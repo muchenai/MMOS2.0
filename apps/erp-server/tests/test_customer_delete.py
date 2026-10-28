@@ -30,7 +30,14 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
     if granular:
         activate_granular_permissions()
         grant_operation(person, "annotation.manage_customers")
-    customer = services.save_customer(user, {"customer_name": "删除测试"})
+    customer = services.save_customer(
+        user,
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "删除测试",
+        },
+    )
     pk, code, prefix = customer.pk, customer.customer_code, customer.project_prefix
     assert services.delete_customer(user, pk) == {"customer_id": pk, "deleted": True}
     assert not Customer.objects.filter(pk=pk).exists()
@@ -45,7 +52,14 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
     assert audit.after == {}
     with pytest.raises(Http404):
         services.delete_customer(user, pk)
-    following = services.save_customer(user, {"customer_name": "后续客户"})
+    following = services.save_customer(
+        user,
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "后续客户",
+        },
+    )
     assert following.customer_code != code
     assert following.project_prefix != prefix
 
@@ -76,7 +90,14 @@ def test_delete_requires_customer_permission(actor, granular):
 @pytest.mark.parametrize("status", ["EDITING", "WITHDRAWN"])
 def test_historical_application_reference_blocks_delete(actor, field, key, as_string, status):
     user, _ = actor
-    customer = services.save_customer(user, {"customer_name": "历史引用"})
+    customer = services.save_customer(
+        user,
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "历史引用",
+        },
+    )
     value = str(customer.pk) if as_string else customer.pk
     payload = {key: {"customer_id": value} if key == "snapshot" else value}
     application = ProjectInitiationRequest.objects.create(status=status, **{field: payload})
@@ -94,7 +115,14 @@ def test_direct_references_block_delete(actor, kind):
     from modules.annotation.models import CollectionRecord
 
     user, _ = actor
-    customer = services.save_customer(user, {"customer_name": "业务引用"})
+    customer = services.save_customer(
+        user,
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "业务引用",
+        },
+    )
     if kind == "requirement":
         row = ProjectRequirement.objects.create(customer=customer, name="需求")
     elif kind == "project":
@@ -111,7 +139,14 @@ def test_audit_failure_rolls_back_deletion(actor, monkeypatch):
     from modules.annotation.use_cases import catalog
 
     user, _ = actor
-    customer = services.save_customer(user, {"customer_name": "事务回滚"})
+    customer = services.save_customer(
+        user,
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "事务回滚",
+        },
+    )
 
     def failed_audit(**kwargs):
         raise RuntimeError("audit unavailable")
@@ -124,6 +159,13 @@ def test_audit_failure_rolls_back_deletion(actor, monkeypatch):
 
 def test_unrelated_snapshot_does_not_block_delete(actor):
     user, _ = actor
-    customer = services.save_customer(user, {"customer_name": "未使用客户"})
+    customer = services.save_customer(
+        user,
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "未使用客户",
+        },
+    )
     ProjectInitiationRequest.objects.create(snapshot={"customer_id": customer.pk + 1})
     assert services.delete_customer(user, customer.pk)["deleted"] is True

@@ -27,6 +27,12 @@ async function write(context: BrowserContext, path: string, data: unknown, expec
 async function read(context: BrowserContext, path: string) {
   const response = await context.request.get(path); expect(response.status(), await response.text()).toBe(200); return response.json();
 }
+async function invoiceFile(context: BrowserContext, id: number) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(id), purpose: "INVOICE", file: { name: "invoice.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()).file_id;
+}
 async function configure(admin: BrowserContext, change: Record<string, unknown>) {
   const preview = await write(admin, `${auth}preview`, change);
   return write(admin, `${auth}save`, { ...change, preview_token: preview.preview_token });
@@ -51,7 +57,7 @@ async function releaseGrants(admin: BrowserContext) {
   if (failures.length) throw new AggregateError(failures, "临时授权清理失败");
 }
 async function approvedProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string, customerId?: number) {
-  const customer = customerId ? { customer_id: customerId } : await write(admin, `${base}customers`, { customer_name: `${title}客户` });
+  const customer = customerId ? { customer_id: customerId } : await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: "SYNTHETIC-QUOTE-AMENDMENT" });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
   const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });
@@ -130,7 +136,8 @@ test("historical explicitly authorized PM amendments preserve original facts thr
     const id = source.id;
     const batch = await acceptedBatch(pm, pmo, id);
     expect(batch.status).toBe("ACCEPTED");
-    const invoice = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `INV-${suffix}`, issued_on: "2026-10-15", amount: "100.00", evidence_url: "https://example.com/invoice", idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "100.00", due_date: "2026-10-15" }] });
+    const firstFile = await invoiceFile(pmo, id);
+    const invoice = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `INV-${suffix}`, issued_on: "2026-10-15", amount: "100.00", invoice_file_id: firstFile, idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "100.00" }] });
     const receipt = await write(pmo, `${base}settlement/receipts`, { project_id: id, reference: `BANK-${suffix}`, received_on: "2026-10-15", amount: "100.00", evidence_url: "https://example.com/bank", idempotency_key: `receipt-${suffix}`, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "100.00" }] });
     const page = await pm.newPage();
     await page.goto(`/projects/${id}/signing`);
@@ -165,7 +172,8 @@ test("historical explicitly authorized PM amendments preserve original facts thr
     const reverse = { version: 1, reason: "原票款保持事实，释放原分配", evidence_url: "https://example.com/reversal" };
     await write(pmo, `${base}settlement/allocations/${receipt.allocations[0].id}/reverse`, { ...reverse, version: receipt.allocations[0].version });
     await write(pmo, `${base}settlement/invoices/${invoice.id}/reverse`, { ...reverse, version: invoice.version });
-    const replacement = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `REISSUE-${suffix}`, issued_on: "2026-10-15", amount: "70.00", evidence_url: "https://example.com/reissue", idempotency_key: `reissue-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "70.00", due_date: "2026-10-15" }] });
+    const replacementFile = await invoiceFile(pmo, id);
+    const replacement = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `REISSUE-${suffix}`, issued_on: "2026-10-15", amount: "70.00", invoice_file_id: replacementFile, idempotency_key: `reissue-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "70.00" }] });
     const currentReceipt = (await read(pmo, `${base}settlement/receipts?project_id=${id}`)).items.find((r: { id: number }) => r.id === receipt.id);
     await write(pmo, `${base}settlement/receipts/${receipt.id}/allocate`, { version: currentReceipt.version, allocations: [{ receivable_id: replacement.allocations[0].receivable_id, amount: "70.00" }] });
     await review.goto(`/projects/${id}/finance`); await review.getByRole("tab", { name: "报价财务差额", exact: true }).click();

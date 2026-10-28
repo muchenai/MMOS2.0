@@ -6,20 +6,42 @@ from django.http import Http404
 
 from granular_settlement_helpers import create_settlement_context
 from modules.annotation import services
+from modules.annotation.models.acceptance import AcceptanceBatch
 from test_granular_settlement import facts, grant
 
 pytestmark = pytest.mark.django_db
 
 
-def test_invoice_options_need_no_acceptance_read_and_keep_draft_candidates(settings):
+def accepted_invoice_candidate(ctx):
+    return AcceptanceBatch.objects.create(
+        project=ctx.project,
+        sequence=2,
+        title="第二期",
+        amount="20.00",
+        status="ACCEPTED",
+        recorded_by=ctx.actor,
+    )
+
+
+def test_invoice_options_need_no_acceptance_read_and_exclude_draft_candidates(settings):
     ctx = create_settlement_context(settings)
     facts(ctx)
+    candidate = accepted_invoice_candidate(ctx)
     grant(ctx, "view_settlement_invoice", "create_settlement_invoice")
+    # An unbilled draft cannot be offered, even when the actor may create invoices.
+    candidate.status = "DRAFT"
+    candidate.save(update_fields=["status"])
+    assert services.settlement_invoice_options(ctx.actor, project_id=ctx.project.pk)["count"] == 0
+    candidate.status = "ACCEPTED"
+    candidate.save(update_fields=["status"])
+    # A previously invoiced acceptance must not be offered a second time.
+    ctx.batch.status = "ACCEPTED"
+    ctx.batch.save(update_fields=["status"])
     result = services.settlement_invoice_options(ctx.actor, project_id=ctx.project.pk)
     assert result == {
         "count": 1,
         "items": [
-            {"id": ctx.batch.pk, "sequence": 1, "title": "第一期", "available_amount": "20.00"}
+            {"id": candidate.pk, "sequence": 2, "title": "第二期", "available_amount": "20.00"}
         ],
     }
     with pytest.raises(PermissionDenied):
@@ -78,6 +100,7 @@ def test_options_require_action_and_corresponding_read_in_current_scope(
 def test_options_filter_voided_full_reversed_before_search_count_page(settings):
     ctx = create_settlement_context(settings)
     invoice, _, _, _ = facts(ctx)
+    candidate = accepted_invoice_candidate(ctx)
     grant(
         ctx,
         "view_settlement_invoice",
@@ -85,8 +108,9 @@ def test_options_filter_voided_full_reversed_before_search_count_page(settings):
         "view_settlement_receipt",
         "allocate_settlement_receipt",
     )
-    ctx.batch.status = "VOIDED"
-    ctx.batch.save(update_fields=["status"])
+    assert services.settlement_invoice_options(ctx.actor, project_id=ctx.project.pk)["count"] == 1
+    candidate.status = "VOIDED"
+    candidate.save(update_fields=["status"])
     assert services.settlement_invoice_options(ctx.actor, project_id=ctx.project.pk)["count"] == 0
     invoice.status = "REVERSED"
     invoice.save(update_fields=["status"])
@@ -105,6 +129,7 @@ def test_options_api_validates_required_project_and_minimum_serialized_fields(se
 
     ctx = create_settlement_context(settings)
     facts(ctx)
+    accepted_invoice_candidate(ctx)
     grant(
         ctx,
         "view_settlement_invoice",
@@ -158,6 +183,7 @@ def test_numeric_search_is_bounded_and_preserves_valid_sequence_matches(
 ):
     ctx = create_settlement_context(settings)
     facts(ctx)
+    accepted_invoice_candidate(ctx)
     grant(
         ctx,
         "view_settlement_invoice",
@@ -165,6 +191,8 @@ def test_numeric_search_is_bounded_and_preserves_valid_sequence_matches(
         "view_settlement_receipt",
         "allocate_settlement_receipt",
     )
+    if kind == "invoice":
+        search = {"1": "2", "１": "２"}.get(search, search)
     assert (
         getattr(services, "settlement_" + kind + "_options")(
             ctx.actor, project_id=ctx.project.pk, search=search

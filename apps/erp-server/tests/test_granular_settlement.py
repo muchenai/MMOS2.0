@@ -50,6 +50,7 @@ def invoice_data(ctx, **changes):
             issued_on=str(timezone.localdate()),
             invoice_no="INV",
             amount="10.00",
+            invoice_file_id=getattr(ctx, "invoice_file_id", 1),
             evidence_url="https://example.com/proof",
             idempotency_key="invoice",
             allocations=[
@@ -325,9 +326,33 @@ def test_invisible_write_target_does_not_disclose_existence(settings, kind, targ
     assert counts() == before
 
 
-def test_draft_batch_invoice_and_exact_capability_without_other_reads(settings):
+def test_invoice_requires_accepted_batch_and_exact_capability_without_other_reads(
+    settings, tmp_path
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.integration import services as file_services
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
     ctx = create_settlement_context(settings)
     grant(ctx, "view_settlement_invoice", "create_settlement_invoice")
+    file = file_services.upload_file(
+        ctx.actor,
+        ctx.project.pk,
+        "INVOICE",
+        SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+    )
+    ctx.invoice_file_id = file.pk
+    ctx.batch.amount = Decimal("10.00")
+    ctx.batch.save(update_fields=["amount"])
+    with pytest.raises(HttpError) as error:
+        services.settlement_create_invoice(ctx.actor, invoice_data(ctx))
+    assert error.value.status_code == 409
+    assert not SettlementInvoice.objects.exists()
+    ctx.batch.status = "ACCEPTED"
+    ctx.batch.save(update_fields=["status"])
     invoice = services.settlement_create_invoice(ctx.actor, invoice_data(ctx))
     assert invoice["can_reverse"] is False
     assert invoice["allocations"][0]["batch_id"] == ctx.batch.pk

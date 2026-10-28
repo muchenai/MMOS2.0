@@ -18,7 +18,7 @@ test("optional deadline is recognized precisely; manual and deadline unpublish r
   await admin.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await admin.request.get("/api/v1/iam/session");
   try {
-    const customer = await write(admin, "customers", { customer_name: "下架验收合成客户" });
+    const customer = await write(admin, "customers", { customer_name: "下架验收合成客户", customer_full_name: "下架验收合成客户有限公司", taxpayer_id: "SYNTHETIC-UNPUBLISH" });
     const page = await admin.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));

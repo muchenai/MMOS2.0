@@ -77,6 +77,8 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await admin.page
       .getByLabel("客户名称", { exact: true })
       .fill("合成验收客户");
+    await admin.page.getByLabel("客户全名", { exact: true }).fill("合成验收客户有限公司");
+    await admin.page.getByLabel("纳税人识别号", { exact: true }).fill("SYNTHETIC-WORKFLOW");
     await readAfter(admin.page, "saved-customer-list", `${base}customers`,
       () => admin.page.getByRole("button", { name: "保存客户", exact: true }).click());
     await expect(
@@ -581,6 +583,8 @@ test("PM starts an editing application from a separate available requirement", a
     await admin.page.goto("/customers");
     await admin.page.getByRole("button", { name: "新建客户", exact: true }).click();
     await admin.page.getByLabel("客户名称", { exact: true }).fill("合成申请客户");
+    await admin.page.getByLabel("客户全名", { exact: true }).fill("合成申请客户有限公司");
+    await admin.page.getByLabel("纳税人识别号", { exact: true }).fill("SYNTHETIC-APPLICATION");
     await admin.page.getByRole("button", { name: "保存客户", exact: true }).click();
     await expect(admin.page.getByRole("cell", { name: "合成申请客户", exact: true })).toBeVisible();
 

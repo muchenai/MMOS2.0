@@ -4,8 +4,10 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from tests.test_acceptance_v2 import setup_v2
+from tests.test_controlled_files import PNG
 from tests.test_quotations import post
 
 from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest, Project
@@ -23,7 +25,9 @@ URL = "/api/v1/annotation-projects/settlement/invoices/from-group"
 
 
 @pytest.fixture(autouse=True)
-def configure(settings):
+def configure(settings, tmp_path):
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
@@ -108,6 +112,10 @@ def approved_group(*, second_amount="50.00"):
             project_code=batch.project.project_code,
             project_name=batch.project.project_name,
             customer_name=group.customer.customer_name,
+            customer_full_name=group.customer.customer_full_name,
+            taxpayer_id=group.customer.taxpayer_id,
+            invoice_project_name=group.customer.invoice_project_name,
+            tax_classification_code=group.customer.tax_classification_code,
             pm_name=batch.project.pm.name,
             acceptance_no=batch.acceptance_no,
             amount=batch.amount,
@@ -123,11 +131,21 @@ def approved_group(*, second_amount="50.00"):
         title="合并开票",
     )
     AcceptanceGroupHandoff.objects.create(group=group, status="READY", finance_work_item=work)
+    uploaded = pmo.post(
+        "/api/v1/integrations/files",
+        {
+            "project_id": first.pk,
+            "purpose": "INVOICE",
+            "file": SimpleUploadedFile("invoice.png", PNG),
+        },
+    )
+    assert uploaded.status_code == 200, uploaded.content
     body = dict(
         group_id=group.pk,
         invoice_no="GROUP-INV-1",
         issued_on="2026-10-20",
         amount=str(group.total_amount),
+        invoice_file_id=uploaded.json()["file_id"],
         evidence_url="https://example.com/invoice",
         idempotency_key="invoice-group",
         allocations=[
@@ -225,6 +243,15 @@ def test_partial_project_scope_hides_whole_invoice_but_keeps_own_receivable():
     listing = pm.get("/api/v1/annotation-projects/settlement/invoices")
     assert listing.status_code == 200, listing.content
     assert listing.json()["count"] == 0
+    # A file attached to the group is subject to the same all-project scope as the invoice.
+    download = f"/api/v1/integrations/files/{body['invoice_file_id']}/download"
+    assert pm.get(download).status_code in {403, 404}
+    from modules.integration.services import download_file
+
+    allowed_actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    allowed_download = download_file(allowed_actor, body["invoice_file_id"])
+    assert allowed_download.status_code == 200
+    allowed_download.file_to_stream.close()
     assert (
         pm.get("/api/v1/annotation-projects/settlement/invoices", {"project_id": first.pk}).json()[
             "count"
@@ -246,8 +273,49 @@ def test_partial_project_scope_hides_whole_invoice_but_keeps_own_receivable():
     assert SettlementInvoice.objects.get(pk=row["id"]).status == "ISSUED"
 
 
+def test_invoice_preserves_buyer_snapshot_after_reversal_and_customer_changes():
+    from modules.annotation.models import Customer
+    from modules.annotation.use_cases.catalog import sync_pending_billing_customer
+
+    pmo, _, first, _, group, batches, body = approved_group()
+    customer = Customer.objects.get(pk=first.customer_id)
+    customer.customer_full_name = "确认时购买方"
+    customer.taxpayer_id = "TAX-ORIGINAL"
+    customer.invoice_project_name = "原开票项目"
+    customer.tax_classification_code = "TAX-CODE-OLD"
+    customer.save()
+    sync_pending_billing_customer(customer)
+    response = post(pmo, URL, body)
+    assert response.status_code == 200, response.content
+    invoice_id = response.json()["id"]
+    expected = {
+        "customer_full_name": "确认时购买方",
+        "taxpayer_id": "TAX-ORIGINAL",
+        "invoice_project_name": "原开票项目",
+        "tax_classification_code": "TAX-CODE-OLD",
+    }
+    assert all(response.json()["allocations"][0][key] == value for key, value in expected.items())
+    reverse = post(
+        pmo,
+        f"/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse",
+        {"version": 1, "reason": "更正", "evidence_url": "https://example.com/reverse"},
+    )
+    assert reverse.status_code == 200, reverse.content
+    customer.customer_full_name = "修改后的购买方"
+    customer.taxpayer_id = "TAX-NEW"
+    customer.invoice_project_name = "新开票项目"
+    customer.tax_classification_code = "TAX-CODE-NEW"
+    customer.save()
+    sync_pending_billing_customer(customer)
+    assert AcceptanceBillingRequest.objects.get(batch=batches[0]).taxpayer_id == "TAX-NEW"
+    invoices = pmo.get("/api/v1/annotation-projects/settlement/invoices").json()["items"]
+    historical = next(item for item in invoices if item["id"] == invoice_id)
+    assert historical["status"] == "REVERSED"
+    assert all(historical["allocations"][0][key] == value for key, value in expected.items())
+
+
 def test_new_project_cannot_bypass_group_with_old_invoice_entry():
-    pmo, _, first, _, _, batches, _ = approved_group()
+    pmo, _, first, _, _, batches, group_body = approved_group()
     response = post(
         pmo,
         "/api/v1/annotation-projects/settlement/invoices",
@@ -257,6 +325,7 @@ def test_new_project_cannot_bypass_group_with_old_invoice_entry():
             amount="100.00",
             issued_on="2026-10-20",
             evidence_url="https://example.com/invoice",
+            invoice_file_id=group_body["invoice_file_id"],
             idempotency_key="bypass",
             allocations=[dict(batch_id=batches[0].pk, amount="100.00", due_date="2026-11-20")],
         ),

@@ -2,7 +2,7 @@
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
 from modules.iam.services import active_person_id
@@ -137,7 +137,12 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
     from ..models import AcceptanceGroupHandoff
     from .acceptance_groups import scoped_group_rows
 
-    group_kinds = ["ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_GROUP_EXCEPTION"]
+    # Finance-only to-dos never leak into the PM/PMO projection below.
+    group_kinds = [
+        "ACCEPTANCE_GROUP_FINANCE",
+        "ACCEPTANCE_GROUP_EXCEPTION",
+        "ACCEPTANCE_BILLING_FINANCE",
+    ]
     allowed = allowed & ~Q(kind__in=group_kinds)
     try:
         finance_groups = scoped_group_rows(actor, finance=True)
@@ -147,6 +152,12 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
             ),
             audience="FINANCE",
         )
+    except PermissionDenied:
+        pass
+    try:
+        from .billing_finance_scope import single_billing_work_rows
+
+        allowed |= Q(pk__in=single_billing_work_rows(actor), audience="FINANCE")
     except PermissionDenied:
         pass
     try:
@@ -163,6 +174,13 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
         ProjectWorkItem.objects.filter(project__in=projects)
         .filter(allowed)
         .select_related("project")
+        .annotate(
+            handoff_error=Subquery(
+                AcceptanceGroupHandoff.objects.filter(exception_work_item_id=OuterRef("pk")).values(
+                    "error_code"
+                )[:1]
+            )
+        )
     )
     operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
     if rows.filter(kind__in=operating_kinds).exists():
@@ -178,35 +196,58 @@ def _work_page(rows, *, offset, limit, pending=False):
     rows = rows.select_related("project").order_by("-status", "-id")
     return {
         "count": rows.count(),
-        "items": [
-            {
-                "id": row.pk,
-                "project_id": row.project_id,
-                "project_name": row.project.project_name,
-                "project_code": row.project.project_code,
-                "kind": row.kind,
-                "title": row.title,
-                "status": "OPEN" if pending else row.status,
-                "created_at": row.created_at,
-                "completed_at": None if pending else row.completed_at,
-                "target_url": _operating_target(row)
-                if row.kind in {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
-                else f"/finance-groups/{row.evidence['approval_group_id']}"
-                if row.kind == "ACCEPTANCE_GROUP_FINANCE"
-                else f"/acceptance-groups/{row.evidence['approval_group_id']}"
-                if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
-                else f"/trials/{row.project_id}"
-                if row.kind == "TRIAL_REVIEW"
-                else f"/projects/{row.project_id}/startup/{row.kind.removeprefix('STARTUP_')}"
-                if row.kind in {"STARTUP_MANAGEMENT", "STARTUP_OUTPUT"}
-                else f"/projects/{row.project_id}",
-            }
-            for row in rows[offset : offset + limit]
-        ],
+        "items": [_work_item_out(row, pending=pending) for row in rows[offset : offset + limit]],
     }
 
 
-def _operating_target(row):
-    from .operations.work_items import issue_result
+INVOICE_WORK_KINDS = {"ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_BILLING_FINANCE"}
 
-    return issue_result(row)["target_url"]
+
+def _work_item_out(row, *, pending=False):
+    """Preserve both finance evidence and the team's startup/operations links."""
+    evidence = row.evidence or {}
+    output = {
+        "id": row.pk,
+        "project_id": row.project_id,
+        "project_name": row.project.project_name,
+        "project_code": row.project.project_code,
+        "kind": row.kind,
+        "title": row.title,
+        "status": "OPEN" if pending else row.status,
+        "created_at": row.created_at,
+        "completed_at": None if pending else row.completed_at,
+        "audience": row.audience,
+        "target_url": _target_url(row),
+        "error_code": (getattr(row, "handoff_error", "") or "")
+        if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
+        else "",
+    }
+    if row.kind in INVOICE_WORK_KINDS:
+        output["acceptance_task"] = True
+        output["customer_id"] = evidence.get("customer_id")
+        output["total_amount"] = evidence.get("total_amount")
+        output["member_count"] = evidence.get("member_count", 0)
+        output["members"] = evidence.get("members", [])
+    else:
+        output["acceptance_task"] = False
+    return output
+
+
+def _target_url(row):
+    if row.kind in {"OPERATING_RECONCILE", "OPERATING_STAFFING"}:
+        from .operations.work_items import issue_result
+
+        return issue_result(row)["target_url"]
+    if row.kind == "ACCEPTANCE_GROUP_FINANCE":
+        return f"/finance-groups/{row.evidence['approval_group_id']}"
+    if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":
+        return f"/acceptance-groups/{row.evidence['approval_group_id']}"
+    if row.kind == "ACCEPTANCE_BILLING_FINANCE":
+        members = (row.evidence or {}).get("members", [])
+        request_id = members[0].get("billing_request_id") if members else None
+        return f"/invoices?billing_request_id={request_id}" if request_id else "/invoices"
+    if row.kind == "TRIAL_REVIEW":
+        return f"/trials/{row.project_id}"
+    if row.kind in {"STARTUP_MANAGEMENT", "STARTUP_OUTPUT"}:
+        return f"/projects/{row.project_id}/startup/{row.kind.removeprefix('STARTUP_')}"
+    return f"/projects/{row.project_id}"

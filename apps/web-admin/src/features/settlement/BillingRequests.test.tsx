@@ -6,7 +6,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", evidence_file_id: 31, status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
-beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 1, items: [request] })); post.mockResolvedValue(ok({})); });
+beforeEach(() => { window.history.replaceState(null, "", "/"); vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 1, items: [request] })); post.mockResolvedValue(ok({})); });
 
 it("uses server billing counts, filters and opens an immutable detail screen", async () => {
   get.mockResolvedValue(ok({ count: 1, summary: { ALL: 20, PENDING: 12, COMPLETED: 8 }, items: [{ ...request, invoice_status: "PENDING", receipt_status: "UNPAID" }] }));
@@ -47,4 +47,34 @@ it("uses the amended zero target rather than original handover when offering inv
   await screen.findByText("2610000001");
   expect(screen.getByRole("button", { name: "确认无需开票" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
+});
+
+it("opens the exact billing request selected by a finance to-do", async () => {
+  window.history.pushState(null, "", "/invoices?billing_request_id=7");
+  render(<BillingRequests />);
+  expect(await screen.findByRole("region", { name: "开票事项详情" })).toBeInTheDocument();
+  expect(screen.getByText("2610000001")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(expect.stringContaining("/billing-requests"), expect.objectContaining({ params: { query: expect.objectContaining({ billing_request_id: 7 }) } }));
+});
+
+it("allows returning to the list if a targeted request is unavailable", async () => {
+  window.history.pushState(null, "", "/invoices?billing_request_id=999");
+  get.mockResolvedValue(ok({ count: 0, items: [] }));
+  render(<BillingRequests />);
+  expect(await screen.findByText("未找到该开票事项，或当前账号无权查看。")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
+  expect(window.location.search).toBe("");
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } })));
+});
+
+it("updates the targeted request when browser history changes its query", async () => {
+  window.history.pushState(null, "", "/invoices?billing_request_id=7");
+  get.mockImplementation((_path: string, options: { params: { query: { billing_request_id?: number } } }) => Promise.resolve(ok({
+    count: 1, items: [{ ...request, id: options.params.query.billing_request_id ?? 7, acceptance_no: options.params.query.billing_request_id === 8 ? "2610000002" : request.acceptance_no }],
+  })));
+  render(<BillingRequests />);
+  expect(await screen.findByText("2610000001")).toBeInTheDocument();
+  window.history.pushState(null, "", "/invoices?billing_request_id=8");
+  fireEvent.popState(window);
+  expect(await screen.findByText("2610000002")).toBeInTheDocument();
 });

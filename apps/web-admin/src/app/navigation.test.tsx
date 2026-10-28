@@ -59,6 +59,7 @@ describe("buildNavigation", () => {
     expect(serialized).not.toContain("已下架");
     expect(serialized).not.toContain("可承接需求");
     expect(serialized).not.toContain("客户管理");
+    expect(serialized).toContain("客户台账");
   });
 
   it("shows independent administrative capabilities", () => {

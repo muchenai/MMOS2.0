@@ -1,7 +1,11 @@
 """No financial or acceptance information through project projections."""
 
+from datetime import timedelta
+from decimal import Decimal
+
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
 from tests.test_granular_settlement import facts
 
 from granular_helpers import grant_operation
@@ -38,7 +42,9 @@ def test_project_detail_list_and_acceptance_filter_hide_private_facts(settings):
     ctx.batch.status = "SUBMITTED"
     ctx.batch.material_url = "https://example.com/private-acceptance"
     ctx.batch.save(update_fields=["status", "material_url"])
-    facts(ctx)
+    _, due, _, _ = facts(ctx)
+    due.due_date = timezone.localdate() - timedelta(days=1)
+    due.save(update_fields=["due_date"])
     detail = services.project_detail(ctx.actor, ctx.project.pk)
     assert detail["acceptance_summary"] == "不可见"
     assert detail["invoice_status"] == detail["receipt_status"] == "HIDDEN"
@@ -50,7 +56,26 @@ def test_project_detail_list_and_acceptance_filter_hide_private_facts(settings):
     grant_operation(ctx.person, "annotation.view_acceptance", "self")
     assert services.projects(ctx.actor, pending_acceptance=True)["count"] == 1
     grant_operation(ctx.person, "annotation.view_settlement_summary", "self")
+    assert services.projects(ctx.actor, invoice_status="PARTIAL")["count"] == 0
+    assert services.projects(ctx.actor, receipt_status="PARTIAL")["count"] == 0
+    assert services.projects(ctx.actor, overdue_only=True)["count"] == 0
+    grant_operation(ctx.person, "annotation.view_settlement_invoice", "self")
     assert services.projects(ctx.actor, invoice_status="PARTIAL")["count"] == 1
+    assert services.projects(ctx.actor, receipt_status="PARTIAL")["count"] == 0
+    assert (
+        services.projects(ctx.actor, invoice_status="PARTIAL", receipt_status="PARTIAL")["count"]
+        == 0
+    )
+    grant_operation(ctx.person, "annotation.view_settlement_receipt", "self")
+    assert services.projects(ctx.actor, receipt_status="PARTIAL")["count"] == 1
+    assert services.projects(ctx.actor, overdue_only=True)["count"] == 0
+    grant_operation(ctx.person, "annotation.view_settlement_receivable", "self")
+    assert services.projects(ctx.actor, overdue_only=True)["count"] == 1
+    ctx.project.pm = ctx.other_person
+    ctx.project.save(update_fields=["pm"])
+    assert services.projects(ctx.actor, invoice_status="PARTIAL")["count"] == 0
+    assert services.projects(ctx.actor, receipt_status="PARTIAL")["count"] == 0
+    assert services.projects(ctx.actor, overdue_only=True)["count"] == 0
 
 
 def test_summary_scope_is_independent_and_batches_require_acceptance_read(settings):
@@ -69,6 +94,46 @@ def test_summary_scope_is_independent_and_batches_require_acceptance_read(settin
     assert detail["can_view_settlement_invoice"] is True
     assert detail["can_view_settlement_receipt"] is False
     assert detail["can_view_settlement_receivable"] is False
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("view_settlement_receipt", "view_settlement_receivable"),
+        ("view_settlement_receivable", "view_settlement_receipt"),
+    ],
+)
+def test_overdue_amount_requires_all_three_reads_in_every_project_projection(
+    settings, first, second
+):
+    ctx = create_settlement_context(settings)
+    _, due, _, _ = facts(ctx)
+    due.due_date = timezone.localdate() - timedelta(days=1)
+    due.save(update_fields=["due_date"])
+    grant_operation(ctx.person, "annotation.view_acceptance", "self")
+    summary_grant = grant_operation(ctx.person, "annotation.view_settlement_summary", "self")
+
+    def overdue_values():
+        summary = services.project_settlement_summary(ctx.actor, ctx.project.pk)
+        assert len(summary["batches"]) == 1
+        return (
+            services.project_detail(ctx.actor, ctx.project.pk)["overdue_amount"],
+            services.projects(ctx.actor)["items"][0]["overdue_amount"],
+            summary["overdue_amount"],
+            summary["batches"][0]["overdue_amount"],
+        )
+
+    assert overdue_values() == (None, None, None, None)
+    grant_operation(ctx.person, "annotation." + first, "self")
+    assert overdue_values() == (None, None, None, None)
+    grant_operation(ctx.person, "annotation." + second, "self")
+    assert tuple(Decimal(value) for value in overdue_values()) == (Decimal("70.00"),) * 4
+    summary_grant.delete()
+    assert services.project_detail(ctx.actor, ctx.project.pk)["overdue_amount"] is None
+    assert services.projects(ctx.actor)["items"][0]["overdue_amount"] is None
+    assert services.projects(ctx.actor, overdue_only=True)["count"] == 0
+    with pytest.raises(PermissionDenied):
+        services.project_settlement_summary(ctx.actor, ctx.project.pk)
 
 
 def test_overview_public_identity_has_no_private_acceptance_or_financial_search(settings):

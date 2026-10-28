@@ -186,6 +186,11 @@ def test_finance_lists_intersect_project_and_operation_scopes(ctx, read, scope, 
     assert result["count"] == 1
     assert result["items"][0]["project_id"] == (ctx.project.pk if expected == "GP" else other.pk)
     assert result["items"][0]["id"] in [row.pk for row in (own if expected == "GP" else theirs)[:3]]
+    if read is billing.billing_requests:
+        visible, hidden = (own[0], theirs[0]) if expected == "GP" else (theirs[0], own[0])
+        selected = read(ctx.actor, billing_request_id=visible.pk)["items"]
+        assert [item["id"] for item in selected] == [visible.pk]
+        assert read(ctx.actor, billing_request_id=hidden.pk)["items"] == []
 
 
 @pytest.mark.parametrize("read", LISTS, ids=["billing", "invoices", "receipts"])

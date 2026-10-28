@@ -18,6 +18,12 @@ async function write(context: BrowserContext, path: string, data: unknown, expec
   expect(response.status(), await response.text()).toBe(expected);
   return response.json();
 }
+async function invoiceFile(context: BrowserContext, projectId: number) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(projectId), purpose: "INVOICE", file: { name: "invoice.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()).file_id;
+}
 async function choose(page: Page, label: string, name: string) {
   await page.getByLabel(label, { exact: true }).click();
   if (label.endsWith("数据范围") && name === "全部") {
@@ -328,12 +334,18 @@ test("independent lifecycle and ledgers work without summary and minimum options
     expect(reads.some(path => path.endsWith("/settlement-summary"))).toBe(false);
     await grant(admin, "ledger_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice", "view_settlement_receipt", "create_settlement_receipt", "allocate_settlement_receipt"], suffix);
     const first = await batch(admin, id, `${suffix}-1`); const second = await batch(admin, id, `${suffix}-2`);
+    for (const item of [first, second]) {
+      const submitted = await write(admin, `${base}acceptances/${item.acceptance_id}/submit`, { version: item.version });
+      const reviewed = await write(admin, `${base}acceptances/${item.acceptance_id}/review`, { version: submitted.version, approve: true });
+      await write(admin, `${base}acceptances/${item.acceptance_id}/confirm`, { version: reviewed.version, accepted: true, confirmed_on: today(), evidence_url: "https://example.com/confirm" });
+    }
     expect((await ledger.request.get(`${base}acceptances?project_id=${id}`)).status()).toBe(403);
     expect((await ledger.request.get(`${base}settlement/receivables?project_id=${id}`)).status()).toBe(403);
     expect((await ledger.request.get(`${base}projects/${id}/settlement-summary`)).status()).toBe(403);
     let options = await (await ledger.request.get(`${base}settlement/invoice-options?project_id=${id}&offset=0&limit=1`)).json();
     expect(options.count).toBe(2); expect(options.items).toHaveLength(1); expect(Object.keys(options.items[0]).sort()).toEqual(["available_amount", "id", "sequence", "title"]);
-    const invoice = await write(ledger, `${base}settlement/invoices`, { project_id: id, invoice_no: `MIN-${suffix}`, issued_on: today(), amount: "100.00", evidence_url: "https://example.com/invoice", idempotency_key: `min-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00", due_date: today() }] });
+    const fileId = await invoiceFile(ledger, id);
+    const invoice = await write(ledger, `${base}settlement/invoices`, { project_id: id, invoice_no: `MIN-${suffix}`, issued_on: today(), amount: "100.00", invoice_file_id: fileId, idempotency_key: `min-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00" }] });
     options = await (await ledger.request.get(`${base}settlement/invoice-options?project_id=${id}&offset=0&limit=1`)).json();
     expect(options.count).toBe(1); expect(options.items.map((row: { id: number }) => row.id)).toEqual([second.acceptance_id]);
     let allocationOptions = await (await ledger.request.get(`${base}settlement/allocation-options?project_id=${id}&offset=0&limit=1`)).json();

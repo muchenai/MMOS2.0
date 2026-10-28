@@ -73,6 +73,7 @@ from .use_cases.attendance_reviews import (
 from .use_cases.catalog import (
     available_requirements,
     customer_detail,
+    customer_summary,
     customers,
     delete_customer,
     options,
@@ -335,6 +336,7 @@ __all__ = [
     "direct_initiate_subproject_application",
     "customers",
     "customer_detail",
+    "customer_summary",
     "delete_customer",
     "options",
     "requirement_detail",

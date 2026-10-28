@@ -24,7 +24,7 @@ test("claimed requirements link to current applications; withdrawals require con
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const customer = await write(admin, "customers", { customer_name: "撤回流程合成客户" });
+    const customer = await write(admin, "customers", { customer_name: "撤回流程合成客户", customer_full_name: "撤回流程合成客户有限公司", taxpayer_id: "SYNTHETIC-WITHDRAWAL" });
     const claim = async (owner: BrowserContext, name: string) => {
       const requirement = await write(pmo, "requirements", { name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
       const available = await write(pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });

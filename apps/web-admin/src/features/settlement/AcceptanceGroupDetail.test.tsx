@@ -18,6 +18,13 @@ it("shows approval facts and retries the same group without financial editing co
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/acceptance-groups/{group_id}/retry", expect.objectContaining({ params: { path: { group_id: 7 } }, body: { idempotency_key: expect.any(String) } })));
 });
 
+it("explains an inactive customer's failed handoff and keeps retry available", async () => {
+  get.mockResolvedValue(ok({ ...group, error_code: "CUSTOMER_INACTIVE" }));
+  render(<AppProviders><AcceptanceGroupDetail groupId={7} /></AppProviders>);
+  expect(await screen.findByText("客户已停用，请启用后重试财务交接")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "补推财务交接" })).toBeInTheDocument();
+});
+
 it("shows one finance item for a group and opens its group-scoped detail", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/finance-groups") ? { count: 1, items: [{ ...group, handoff_status: "READY", current_target_amount: "150.35" }] } : { ...group, handoff_status: "READY", can_retry: false })));
   render(<AppProviders><FinanceGroups /></AppProviders>);

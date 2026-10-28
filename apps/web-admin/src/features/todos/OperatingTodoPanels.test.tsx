@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { ApiError } from '../projects/api';
@@ -60,4 +61,18 @@ it('preserves original approvals on forbidden operating capability lookup', asyn
   await waitFor(() => expect(api.capabilities).toHaveBeenCalled());
   expect(screen.getByText('原有审批列表')).toBeVisible();
   expect(api.issues).not.toHaveBeenCalled();
+});
+
+it('preserves the existing todo selection when operating capabilities arrive late', async () => {
+  let resolveCapabilities!: (value: typeof caps) => void;
+  api.capabilities.mockReturnValue(new Promise<typeof caps>(resolve => { resolveCapabilities = resolve; }));
+  function ExistingTodo() {
+    const [selection, setSelection] = useState('');
+    return <input aria-label="原有待办选择" value={selection} onChange={event => setSelection(event.target.value)} />;
+  }
+  render(<AppProviders><OperatingTodoPanels navigate={vi.fn()}><ExistingTodo /></OperatingTodoPanels></AppProviders>);
+  fireEvent.change(screen.getByLabelText('原有待办选择'), { target: { value: '财务开票事项' } });
+  await act(async () => { resolveCapabilities(caps); });
+  await screen.findByRole('tab', { name: '项目经理待办列表' });
+  expect(screen.getByLabelText('原有待办选择')).toHaveValue('财务开票事项');
 });

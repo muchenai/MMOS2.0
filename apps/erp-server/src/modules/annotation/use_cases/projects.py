@@ -80,8 +80,22 @@ def projects(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
         )
-    if invoice_status or receipt_status or overdue_only:
+    if invoice_status:
+        rows = rows.filter(
+            read_project_filter(
+                actor, "annotation.view_settlement_invoice", authorization=authorization
+            )
+        )
+    if receipt_status:
+        rows = rows.filter(
+            read_project_filter(
+                actor, "annotation.view_settlement_receipt", authorization=authorization
+            )
+        )
+    if overdue_only:
         rows = rows.filter(finance_project_filter(actor, authorization=authorization))
+        for code in ("annotation.view_settlement_receipt", "annotation.view_settlement_receivable"):
+            rows = rows.filter(read_project_filter(actor, code, authorization=authorization))
     from django.db.models import F
 
     if invoice_status == "UNINVOICED":

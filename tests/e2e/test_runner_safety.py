@@ -58,7 +58,7 @@ class RunnerSafetyTests(unittest.TestCase):
                 "PROJECT_E2E_FRONTEND_PORT": "62000",
                 "PROJECT_E2E_BACKEND_PORT": "62001",
             }
-            for revision, partition, count in (("7", "", 5), ("1", "", 0), ("7", "routing", None)):
+            for revision, partition, count in (("7", "", 6), ("1", "", 0), ("7", "routing", None)):
                 environment["PROJECT_E2E_FLOW_REVISION"] = revision
                 environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
                 result = subprocess.run(

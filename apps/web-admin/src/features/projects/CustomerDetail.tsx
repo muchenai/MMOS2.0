@@ -32,6 +32,9 @@ function LoadedCustomer({ customer, navigate, reload, deny }: { customer: Custom
         { key: "name", label: "客户名称", children: customer.customer_name },
         { key: "full", label: "客户全称", children: customer.customer_full_name || "未填写" },
         { key: "tax", label: "纳税人识别号", children: customer.taxpayer_id || "未填写" },
+        { key: "contact", label: "对接人", children: customer.contact_name || "待补充" },
+        { key: "invoiceProject", label: "项目名称（开票）", children: customer.invoice_project_name || "待补充" },
+        { key: "taxCode", label: "产品和服务编码", children: <CodeValue value={customer.tax_classification_code || "待补充"} /> },
         { key: "terms", label: "账期（天）", children: customer.payment_terms_days == null ? "未设置" : `${customer.payment_terms_days} 天` },
         { key: "signing", label: "报价签单确认", children: customer.requires_quotation_signing ? "报价通过前必须完成签单确认" : "不要求签单确认" },
       ]} />}
@@ -44,13 +47,20 @@ function CustomerEditor({ customer, deny, onSaved, onCancel }: { customer: Custo
     customer_name: values.customer_name.trim(),
     customer_full_name: values.customer_full_name?.trim() ?? "",
     taxpayer_id: values.taxpayer_id?.trim() ?? "",
+    contact_name: values.contact_name?.trim() ?? "",
+    invoice_project_name: values.invoice_project_name?.trim() ?? "",
+    tax_classification_code: values.tax_classification_code?.trim() ?? "",
     payment_terms_days: values.payment_terms_days ?? null,
     status: values.status,
     requires_quotation_signing: values.requires_quotation_signing,
+    version: customer.version,
   }), onSaved)}>
     <Form.Item name="customer_name" label="客户名称" extra="用于客户列表和项目选择。" rules={[{ required: true, whitespace: true, message: "请填写客户名称" }, { max: 200 }]}><Input maxLength={200} /></Form.Item>
-    <Form.Item name="customer_full_name" label="客户全称" rules={[{ max: 200 }]}><Input maxLength={200} placeholder="填写客户完整名称" /></Form.Item>
-    <Form.Item name="taxpayer_id" label="纳税人识别号" rules={[{ max: 64 }]}><Input maxLength={64} placeholder="填写纳税人识别号" /></Form.Item>
+    <Form.Item name="customer_full_name" label="客户全称" extra="开票时作为购买方名称。" rules={[{ required: true, whitespace: true }, { max: 200 }]}><Input maxLength={200} placeholder="填写客户完整名称" /></Form.Item>
+    <Form.Item name="taxpayer_id" label="纳税人识别号" rules={[{ required: true, whitespace: true }, { max: 64 }]}><Input maxLength={64} placeholder="填写纳税人识别号" /></Form.Item>
+    <Form.Item name="contact_name" label="对接人" extra="有值时保存；缺失不阻断客户保存。" rules={[{ max: 100 }]}><Input maxLength={100} placeholder="选填" /></Form.Item>
+    <Form.Item name="invoice_project_name" label="项目名称（开票）" extra="用于开票项目名称；留空时开票业务显示待补充。" rules={[{ max: 200 }]}><Input maxLength={200} placeholder="选填" /></Form.Item>
+    <Form.Item name="tax_classification_code" label="产品和服务编码" extra="商品和服务税收编码，按文本保存。" rules={[{ max: 64 }]}><Input maxLength={64} placeholder="选填" /></Form.Item>
     <Form.Item name="payment_terms_days" label="账期（天）" extra="留空表示未设置；填写 0 表示 0 天账期。" rules={[{ validator: (_, value: unknown) => value == null || typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2147483647 ? Promise.resolve() : Promise.reject(new Error("账期请输入非负整数（天）")) }]}><InputNumber min={0} max={2147483647} style={{ width: "100%" }} placeholder="例如 30" /></Form.Item>
     <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select options={[{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>
     <Form.Item name="requires_quotation_signing" valuePropName="checked"><Checkbox>报价通过前必须完成签单确认</Checkbox></Form.Item>

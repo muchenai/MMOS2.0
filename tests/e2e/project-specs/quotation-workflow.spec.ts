@@ -39,7 +39,7 @@ async function releaseReviewRestriction(admin: BrowserContext, original: Awaited
   await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
 }
 async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string, signing = false) {
-  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, requires_quotation_signing: signing });
+  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: "SYNTHETIC-QUOTATION", requires_quotation_signing: signing });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
   const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });

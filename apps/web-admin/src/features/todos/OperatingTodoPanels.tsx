@@ -9,12 +9,15 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 export function OperatingTodoPanels({ navigate, children }: { navigate: (path: string) => void; children: ReactNode }) {
   const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   const caps = state.data;
-  if (!caps?.can_view || caps.is_finance && !(caps.can_submit || caps.can_comment)) return <>{children}</>;
-  const mine = <><OperatingIssues navigate={navigate} />{children}</>;
-  return caps.can_supervise ? <Tabs defaultActiveKey="mine" items={[
-    { key: 'mine', label: '我的待办', children: mine },
-    { key: 'managers', label: '项目经理待办列表', children: <ManagerTodos navigate={navigate} /> },
-  ]} /> : mine;
+  const [tab, setTab] = useState('mine');
+  const showOperating = !!caps?.can_view && !(caps.is_finance && !(caps.can_submit || caps.can_comment));
+  return <>
+    {showOperating && (caps?.can_supervise ? <Tabs activeKey={tab} onChange={setTab} items={[
+      { key: 'mine', label: '我的待办', children: <OperatingIssues navigate={navigate} /> },
+      { key: 'managers', label: '项目经理待办列表', children: <ManagerTodos navigate={navigate} /> },
+    ]} /> : <OperatingIssues navigate={navigate} />)}
+    <div hidden={showOperating && caps?.can_supervise && tab === 'managers'}>{children}</div>
+  </>;
 }
 
 function useRefresh(reload: () => void) {

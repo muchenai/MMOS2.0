@@ -27,7 +27,7 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
  test.setTimeout(180_000);
  const admin = await session(browser, "permission_admin"), pmo = await session(browser, "pmo"), pm = await session(browser, "pm1"), childPm = await session(browser, "subproject_pm"), config = await session(browser, "routing_config"), first = await session(browser, "routing_reviewer"), second = await session(browser, "routing_replacement"), manager = await session(browser, "routing_reassign");
  try {
-  const customer = await write(admin, `${base}customers`, { customer_name: "路由合成客户" });
+  const customer = await write(admin, `${base}customers`, { customer_name: "路由合成客户", customer_full_name: "路由合成客户有限公司", taxpayer_id: "SYNTHETIC-ROUTING" });
   async function ordinary(title: string) {
    const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
    const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });

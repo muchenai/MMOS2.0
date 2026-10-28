@@ -20,7 +20,7 @@ test("customer ledger opens editable details and retains full name, tax ID and p
   const admin = await session(browser, "admin");
   const pm = await session(browser, "pm1");
   try {
-    const response = await write(admin, "customers", { customer_name: "合成台账客户" });
+    const response = await write(admin, "customers", { customer_name: "合成台账客户", customer_full_name: "合成台账客户有限公司", taxpayer_id: "SYNTHETIC-TAX-INITIAL" });
     expect(response.status()).toBe(200);
     const customer = await response.json();
     const path = `/finance/customers/${customer.customer_id}`;
@@ -79,10 +79,10 @@ test("customer management deletes only unused customers after confirmation", asy
   const pm = await session(browser, "pm1");
   try {
     const marker = `合成客户删除-${Date.now()}`;
-    const created = await write(admin, "customers", { customer_name: `${marker}未使用` });
+    const created = await write(admin, "customers", { customer_name: `${marker}未使用`, customer_full_name: `${marker}未使用有限公司`, taxpayer_id: "SYNTHETIC-UNUSED" });
     expect(created.status()).toBe(200);
     const unused = await created.json();
-    const linkedResponse = await write(admin, "customers", { customer_name: `${marker}已引用` });
+    const linkedResponse = await write(admin, "customers", { customer_name: `${marker}已引用`, customer_full_name: `${marker}已引用有限公司`, taxpayer_id: "SYNTHETIC-LINKED" });
     expect(linkedResponse.status()).toBe(200);
     const linked = await linkedResponse.json();
     const requirement = await write(pmo, "requirements", { name: `${marker}需求`, customer_id: linked.customer_id, business_type: "文本" });

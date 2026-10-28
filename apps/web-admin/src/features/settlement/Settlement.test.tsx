@@ -53,6 +53,14 @@ it("keeps permission-filtered financial status in the new full-page acceptance d
   expect(within(screenDetail).getByText("部分到账")).toBeInTheDocument();
   expect(within(screenDetail).queryByText("客户确认日期")).not.toBeInTheDocument();
 });
+
+it("explains an inactive customer on acceptance detail", async () => {
+  const detail = { ...batch, workflow_version: 2, status: "PROCESSING", billing_error_code: "CUSTOMER_INACTIVE" };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/{acceptance_id}") ? detail : { count: 1, items: [detail], summary: { ALL: 1 } }));
+  render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(await within(screen.getByRole("region", { name: "验收详情" })).findByText("客户已停用，请启用后重试财务交接")).toBeInTheDocument();
+});
 it("requires customer evidence and confirmation date before posting", async () => {
   const changed = vi.fn(); post.mockResolvedValue(ok(batch));
   render(<AcceptanceActions batch={batch} onChanged={changed} onDenied={vi.fn()} />);

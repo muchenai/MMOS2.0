@@ -2,10 +2,12 @@
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from tests import test_finance_list_performance as finance_lists
+from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
 from modules.annotation.models import AcceptanceBatch
@@ -55,11 +57,27 @@ def read_options(read, ctx, **kwargs):
     return read(ctx.actor, project_id=ctx.project.pk, **kwargs)
 
 
+def invoice_candidate(ctx):
+    return AcceptanceBatch.objects.create(
+        project=ctx.project,
+        sequence=2,
+        title="Unbilled acceptance",
+        delivery_scope="scope",
+        amount="10.03",
+        workflow_version=2,
+        status="ACCEPTED",
+        recorded_by=ctx.actor,
+    )
+
+
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 @pytest.mark.parametrize("read", READS)
 def test_finance_selector_fixed_authorization_budget(ctx, mode, read):
     grants(ctx, mode)
     request, invoice, _, allocation = records(ctx, 1)
+    candidate = (
+        invoice_candidate(ctx) if read is settlement_options.settlement_invoice_options else None
+    )
     with CaptureQueriesContext(connection) as queries:
         result = read_options(read, ctx)
     print(f"{mode} {read.__name__}: {len(queries)} SQL")
@@ -71,10 +89,10 @@ def test_finance_selector_fixed_authorization_budget(ctx, mode, read):
         assert item["outstanding_amount"] == "10.00"
     elif read is settlement_options.settlement_invoice_options:
         assert item == {
-            "id": request.batch_id,
-            "sequence": 1,
-            "title": "Batch 1",
-            "available_amount": "80.02",
+            "id": candidate.pk,
+            "sequence": 2,
+            "title": "Unbilled acceptance",
+            "available_amount": "10.03",
         }
     elif read is settlement_options.settlement_allocation_options:
         assert item == {
@@ -94,6 +112,8 @@ def test_finance_selector_fixed_authorization_budget(ctx, mode, read):
 def test_finance_selectors_refresh_authorization(ctx, read, revoke):
     assigned = grants(ctx, "GRANULAR")
     records(ctx, 1)
+    if read is settlement_options.settlement_invoice_options:
+        invoice_candidate(ctx)
     assert read_options(read, ctx)["count"] == 1
     if revoke == "permission":
         assigned["view_project"].delete()
@@ -228,9 +248,19 @@ def test_zero_billing_response_budget_and_post_mutation_status(ctx, mode, monkey
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_invoice_write_response_budget_and_default_output(ctx, mode, monkeypatch):
+def test_invoice_write_response_budget_and_default_output(
+    ctx, mode, monkeypatch, settings, tmp_path
+):
+    from modules.integration.services import upload_file
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
     grants(ctx, mode)
-    request, _, _, _ = records(ctx, 1)
+    ctx.customer.customer_full_name = "测试客户有限公司"
+    ctx.customer.taxpayer_id = "TEST-TAX-001"
+    ctx.customer.save(update_fields=["customer_full_name", "taxpayer_id"])
+    batch = invoice_candidate(ctx)
+    file = upload_file(ctx.actor, ctx.project.pk, "INVOICE", SimpleUploadedFile("invoice.png", PNG))
     queries = capture_after(monkeypatch, ledger, "_audit")
     try:
         result = ledger.settlement_create_invoice(
@@ -240,11 +270,12 @@ def test_invoice_write_response_budget_and_default_output(ctx, mode, monkeypatch
                 "invoice_no": "NEW",
                 "issued_on": timezone.localdate(),
                 "amount": "10.03",
+                "invoice_file_id": file.pk,
                 "evidence_url": "https://example.com/new",
                 "idempotency_key": "new-invoice",
                 "allocations": [
                     {
-                        "batch_id": request.batch_id,
+                        "batch_id": batch.pk,
                         "amount": "10.03",
                         "due_date": timezone.localdate(),
                     }
@@ -283,3 +314,44 @@ def test_receipt_response_uses_post_mutation_operation_scope(ctx, monkeypatch):
         queries.__exit__(None, None, None)
     assert result["can_allocate"] is False
     assert result["can_reverse"] is True
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+def test_zero_billing_completes_single_finance_todo_without_cash(ctx, mode):
+    from modules.annotation.models import (
+        CashJournalEntry,
+        ProjectWorkItem,
+        SettlementInvoice,
+        SettlementReceipt,
+    )
+    from modules.annotation.use_cases.project_work_items import _target_url
+
+    grants(ctx, mode)
+    request, _, _, _ = records(ctx, 1, zero=True)
+    work = billing.ensure_single_billing_work(request)
+    assert work.status == "OPEN"
+    assert _target_url(work) == f"/invoices?billing_request_id={request.pk}"
+    invoice_count = SettlementInvoice.objects.count()
+    receipt_count = SettlementReceipt.objects.count()
+    journal_count = CashJournalEntry.objects.count()
+
+    result = billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
+
+    request.refresh_from_db()
+    work = ProjectWorkItem.objects.get(pk=work.pk)
+    assert result["status"] == request.status == "COMPLETED"
+    assert work.status == "DONE" and work.completed_at is not None
+    assert work.evidence["members"][0]["status"] == "COMPLETED"
+    assert SettlementInvoice.objects.count() == invoice_count
+    assert SettlementReceipt.objects.count() == receipt_count
+    assert CashJournalEntry.objects.count() == journal_count
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+def test_billing_request_id_filter_keeps_visible_scope(ctx, mode):
+    grants(ctx, mode)
+    first, _, _, _ = records(ctx, 1, zero=True)
+    second, _, _, _ = records(ctx, 2, zero=True)
+    result = billing.billing_requests(ctx.actor, billing_request_id=first.pk)
+    assert [row["id"] for row in result["items"]] == [first.pk]
+    assert billing.billing_requests(ctx.actor, billing_request_id=second.pk + 100)["items"] == []

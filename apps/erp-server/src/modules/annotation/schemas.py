@@ -55,6 +55,9 @@ class Capabilities(Schema):
 class CustomerFinancialFields(StrictSchema):
     customer_full_name: str = Field(default_factory=str, max_length=200)
     taxpayer_id: str = Field(default_factory=str, max_length=64)
+    contact_name: str = Field(default_factory=str, max_length=100)
+    invoice_project_name: str = Field(default_factory=str, max_length=200)
+    tax_classification_code: str = Field(default_factory=str, max_length=64)
     payment_terms_days: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
 
 
@@ -62,10 +65,14 @@ class CustomerInput(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
     requires_quotation_signing: bool | None = None
+    # Optimistic lock: a stale value means someone else saved first.
+    version: int = Field(strict=True, ge=1)
 
 
 class CustomerCreate(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
+    customer_full_name: NonEmpty = Field(max_length=200)
+    taxpayer_id: NonEmpty = Field(max_length=64)
     customer_code: NonEmpty | None = Field(default=None, max_length=64)
     project_prefix: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9]{0,15}$")
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
@@ -78,10 +85,29 @@ class CustomerOut(Schema):
     customer_name: str
     customer_full_name: str
     taxpayer_id: str
+    contact_name: str = ""
+    invoice_project_name: str = ""
+    tax_classification_code: str = ""
     payment_terms_days: int | None
     project_prefix: str | None
     status: str
     requires_quotation_signing: bool = False
+    version: int = 1
+    created_at: datetime
+
+
+class CustomerSummaryOut(Schema):
+    """The only customer fields a PM or PMO may read."""
+
+    customer_id: int
+    customer_code: str
+    customer_name: str
+    customer_full_name: str
+
+
+class CustomerSummaryPage(Schema):
+    count: int
+    items: list[CustomerSummaryOut]
 
 
 class CustomerDeleteOut(Schema):

@@ -9,6 +9,7 @@ import { canUseObjectAction } from "../projects/permissions";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { safeLink } from "../projects/fieldDefinitions";
+import { handoffFailureMessage } from "./handoffMessage";
 import { settlementApi } from "./api";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
@@ -32,7 +33,7 @@ export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { i
       { key: "evidence", label: "验收截图", children: row.evidence_file_id ? <a href={`/api/v1/integrations/files/${row.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : link(row.evidence_url) },
       { key: "file", label: "验收文件", children: row.acceptance_file_id ? <a href={`/api/v1/integrations/files/${row.acceptance_file_id}/download`} target="_blank" rel="noreferrer">下载文件</a> : link(row.acceptance_url) }, { key: "material", label: "交付资料", children: link(row.material_url) },
       ...(row.workflow_version === 1 ? [{ key: "confirm", label: "客户确认日期", children: row.confirmed_on || "—" }] : [
-        { key: "handoff", label: "财务交接", children: row.billing_error_code ? "交接失败，请重试" : row.billing_request_status ? handoffLabels[row.billing_request_status] || "—" : "尚未交接" },
+        { key: "handoff", label: "财务交接", children: row.billing_error_code ? handoffFailureMessage(row.billing_error_code) : row.billing_request_status ? handoffLabels[row.billing_request_status] || "—" : "尚未交接" },
         { key: "invoice", label: "开票状态", children: invoiceLabels[row.invoice_status] || "—" },
         { key: "receipt", label: "到账状态", children: receiptLabels[row.receipt_status] || "—" },
       ]),

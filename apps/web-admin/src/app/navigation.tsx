@@ -1,7 +1,7 @@
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
-import { canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
+import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
@@ -52,6 +52,8 @@ export function buildNavigation({
 
   if (capabilities.manage_customers) {
     financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
+  } else if (canViewCustomerSummary(capabilities)) {
+    projectItems.push({ key: "/customers", label: "客户台账" });
   }
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });

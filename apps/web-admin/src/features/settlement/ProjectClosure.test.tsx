@@ -16,9 +16,13 @@ const invoice: Invoice = {
   id: 9, project_id: 7, project_name: "项目", invoice_no: "I9", issued_on: "2026-10-08",
   amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "",
   reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [],
+  invoice_file_id: null, invoice_file_name: "", invoice_type: "", invoice_serial_number: "", unit_price_source: "", is_tax_inclusive: true,
+  tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null,
 };
 const request: Schema["BillingRequestOut"] = {
   id: 7, project_id: 7, project_code: "P7", project_name: "项目", customer_name: "客户", pm_name: "PM",
+  customer_id: 3, customer_full_name: "客户有限公司", taxpayer_id: "91310000TEST",
+  invoice_project_name: "开票项目", tax_classification_code: "3040101", payment_terms_days: null,
   batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: true,
   period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z",
   evidence_file_id: 31, status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null,
@@ -53,6 +57,7 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
     throw new Error(`Unexpected request: ${path}`);
   });
   post.mockImplementation(async (path: string) => {
+    if (path.endsWith("/integrations/files")) return ok({ file_id: 42, original_name: "invoice.pdf" });
     if (path.endsWith("/reverse")) status = "DELIVERY_COMPLETED";
     else if (path.endsWith("/complete-zero") || path.endsWith("/invoices") || path.endsWith("/resolve")) status = "CLOSED";
     return ok({});
@@ -95,12 +100,12 @@ it("allows finance to invoice from the pending billing request and refreshes pro
   fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "INV7" } });
   fillDateInput(screen.getByLabelText("开票日期"), "2026-10-22");
   fireEvent.change(screen.getByLabelText("发票金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/invoice" } });
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["invoice"], "invoice.pdf", { type: "application/pdf" })] } });
+  await screen.findByText("invoice.pdf");
   fireEvent.click(screen.getByRole("button", { name: "添加分配" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "验收批次" }));
   fireEvent.click(await screen.findByText("第 1 批 · 最终批次 · CNY 10.00"));
   fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
-  fillDateInput(screen.getByLabelText("到期日"), "2026-10-31");
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
   expect(await screen.findByText("项目结束")).toBeVisible();
 });
