@@ -281,7 +281,14 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
         mapped = {name: row[i] if i < len(row) else None for i, name in positions}
         if mapped.get("工号") is not None:
             mapped["工号"] = str(mapped["工号"])
-        rows.append(ProjectTableRow("", mapped))
+        # Keep full-row evidence before dropping unnamed or trailing cells.
+        # Otherwise a malformed business row can look like a standalone title.
+        populated_columns = tuple(
+            names[i] if i < len(names) and names[i] else f"__unnamed_column_{i + 1}"
+            for i, value in enumerate(row)
+            if value is not None and value != ""
+        )
+        rows.append(ProjectTableRow("", mapped, original_nonempty_columns=populated_columns))
     rows = tuple(rows)
     return ProjectTableSnapshot(headers, rows, True, scope, ())
 

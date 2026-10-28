@@ -922,3 +922,130 @@ def test_current_week_reminder_reopens_source_only_absence_closure(data):
     assert item.status == "OPEN"
     assert item.completed_at is None
     assert item.evidence["weekly_reminder"] is True
+
+
+@pytest.mark.parametrize(
+    "error_date,expected",
+    [("2026-10-20", False), ("2026-10-24", True), ("bad-date", True), ("任务说明", True)],
+)
+def test_partial_sync_coverage_is_local_to_current_week(data, error_date, expected):
+    from types import SimpleNamespace
+
+    from modules.annotation.models import ProjectOutputError
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+
+    actor, _, project, config = data
+    config.locator = {"kind": "SHEETS"}
+    config.save(update_fields=["locator"])
+    start = date(2026, 10, 23)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2026, 10, 16),
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="PARTIAL",
+        error_count=1,
+        frozen_source={"locator": {"kind": "SHEETS"}},
+    )
+    raw = {"日期": error_date}
+    if error_date != "任务说明":
+        raw["姓名"] = "测试人员"
+    ProjectOutputError.objects.create(job=job, row_index=1, code="invalid_row", raw_fields=raw)
+    source = load_report_sources(
+        SimpleNamespace(
+            project=project,
+            week_start=start,
+            first_submitted_at=None,
+            pk=None,
+            version=0,
+            desired_version=0,
+        )
+    )
+    assert ("incomplete:output_date_coverage" in source["issues"]) is expected
+
+
+def test_later_failure_revokes_successful_coverage_and_replacement_restores_it(data):
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+
+    actor, _, project, config = data
+    start = date(2026, 10, 16)
+    common = dict(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+    )
+    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
+    report = SimpleNamespace(
+        project=project,
+        week_start=start,
+        first_submitted_at=None,
+        pk=None,
+        version=0,
+        desired_version=0,
+    )
+    assert "incomplete:output_date_coverage" not in load_report_sources(report)["issues"]
+    ProjectOutputSyncJob.objects.create(**common, status="FAILED")
+    assert "incomplete:output_date_coverage" in load_report_sources(report)["issues"]
+    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
+    assert "incomplete:output_date_coverage" not in load_report_sources(report)["issues"]
+
+
+def test_unsubmitted_calculation_rows_are_authorized_and_omitted_from_lists(data, settings):
+    from django.http import Http404
+
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.annotation.use_cases.operations.unsubmitted import (
+        operating_unsubmitted,
+        operating_week_preview,
+    )
+
+    actor, _, project, config = data
+    start = date(2026, 10, 16)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    fact = ProjectOutputFact.objects.create(
+        project=project,
+        last_job=job,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key="detail",
+        business_key="detail",
+        person_key="detail",
+        person_name="只读展示",
+        person_type="INTERNAL",
+        employee_no="test-001",
+        work_date=start,
+        raw_fields={"secret": "never-return"},
+    )
+    before = OperatingWeeklyReport.objects.count()
+    detail = operating_week_preview(actor, project.pk, start)
+    assert detail["first_submitted_at"] is None
+    assert detail["calculation_detail"]["rows"][0]["source_id"] == fact.pk
+    assert "never-return" not in str(detail)
+    listing = operating_unsubmitted(
+        actor, project_id=project.pk, start=start, end=start + timedelta(days=6)
+    )
+    assert listing["items"][0]["calculation_detail"]["rows"] == []
+    assert OperatingWeeklyReport.objects.count() == before
+    actor.is_superuser = False
+    actor.save(update_fields=["is_superuser"])
+    activate_granular_permissions()
+    grant_operation(project.pm, "annotation.view_operating_reports", "self")
+    _, foreign_pm = create_ready_actor(settings, suffix="calculation-foreign")
+    Project.objects.filter(pk=project.pk).update(pm=foreign_pm)
+    with pytest.raises(Http404):
+        operating_week_preview(actor, project.pk, start)

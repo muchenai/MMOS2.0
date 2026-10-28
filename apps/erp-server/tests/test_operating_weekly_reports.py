@@ -196,6 +196,50 @@ def test_finance_dedicated_permission_is_read_only(setup, settings):
         services.update_operating_report(finance, first["id"], {"version": 1, "subsidy": "10"})
 
 
+def test_pending_detail_keeps_cached_value_price_and_calculation_snapshot(setup, monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.annotation.models import OperatingWeeklyReport
+    from modules.annotation.use_cases.operations import sources
+
+    pm, _, _, _, _, project, _ = setup
+    created = services.create_operating_report(pm, payload(project))
+    computed_at = timezone.now() - timedelta(days=1)
+    cached_detail = {"metrics": [{"key": "value", "value": "100"}], "rows": []}
+    OperatingWeeklyReport.objects.filter(pk=created["id"]).update(
+        calculation_status="PENDING",
+        calculation_version=1,
+        desired_version=2,
+        computed_at=computed_at,
+        result={
+            "output_value": "100",
+            "total_cost": "20",
+            "profit": "80",
+            "details": {"lookups": {"unit_price": "10"}},
+            "calculation_detail": cached_detail,
+            "input_fingerprint": "published",
+        },
+    )
+    reads = []
+
+    def calculate(*args, **kwargs):
+        reads.append(True)
+        return {"calculation_detail": {"metrics": [{"key": "value", "value": "200"}]}}
+
+    monkeypatch.setattr(sources, "calculate_report", calculate)
+    detail = services.operating_report_detail(pm, created["id"])
+    assert detail["output_value"] == "100"
+    assert detail["lookups"]["unit_price"] == "10"
+    assert detail["computed_at"] == computed_at
+    assert detail["calculation_detail"] == cached_detail
+    assert detail["calculated_version"] == 1
+    assert detail["input_version"] == 2
+    assert reads == []
+    assert services.operating_report_page(pm)["items"][0]["calculation_detail"] == cached_detail
+
+
 def test_granular_permissions_require_explicit_scope_and_actual_ownership(setup):
     pm, person, _, _, _, project, foreign = setup
     activate_granular_permissions()

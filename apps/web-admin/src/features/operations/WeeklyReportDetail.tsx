@@ -8,10 +8,12 @@ import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
 import { reportApi, type WeeklyReport } from './reportApi';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
+import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification } from './WeeklyCalculation';
+import { calculationDetail, formatWeeklyNumber } from './weeklyCalculationModel';
 
 const statuses: Record<string, string> = { PENDING: '待重算', RUNNING: '计算中', SUCCEEDED: '已计算', FAILED: '计算失败' };
 const financeStatuses: Record<string, string> = { NOT_APPLICABLE: '不适用', UNPAID: '未回款', PAID: '已回款', PARTIAL: '部分完成', INVOICED: '已开票', UNINVOICED: '未开票', ADJUSTMENT_PENDING: '差额待处理', PENDING: '待开票', COMPLETED: '开票已完成' };
-const pricingNames: Record<string, string> = { PIECEWORK: '计件', HOURLY: '包时', DAILY: '包天', MONTHLY: '包月' };
+const pricingNames: Record<string, string> = { 计件: '计件', 包时: '包时', 包天: '包天', 包月: '包月', PIECEWORK: '计件', HOURLY: '包时', DAILY: '包天', MONTHLY: '包月' };
 const timestamp = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
 const display = (value: string | null | undefined) => value === null || value === undefined || value === '' ? '—' : value;
 function returnPath() {
@@ -39,12 +41,12 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   }, [data, reload, editing, commentDirty]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const report = state.data;
-  const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section).map(metric => ({ key: metric.key, label: metric.label, children: <span title={metric.issues.join('；')}>{display(metric.value)}{metric.value !== null ? ` ${metric.unit}` : ''}{!metric.complete && <span className="weekly-note"> · 待补齐</span>}</span> }));
+  const detail = calculationDetail(report);
+  const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }));
   return <article className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
     <div className="weekly-report-toolbar"><Space><Button onClick={() => navigate(returnPath())}>返回</Button><h2>{report.project_name}</h2></Space><Space><Button disabled={commentDirty} onClick={state.reload}>刷新</Button>{report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}</Space></div>
-    <div><span>{report.project_code} · {report.pm_name || '未指定PM'} · {report.week_start} 至 {report.week_end}</span><Tag style={{ marginLeft: 12 }}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></div>
-    {report.issues.length > 0 && <Alert type="warning" showIcon title="本周数据需要核对" description={<ul>{report.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}{/(external_rate|monthly_days|approved_quote|unit_price)/.test(issue.code) && <Button type="link" onClick={() => navigate(`/projects/${report.project_id}/pricing`)}>前往项目参数</Button>}</li>)}</ul>} />}
+    <div><span>{report.project_code} · {report.pm_name || '未指定PM'} · {report.week_start} 至 {report.week_end}</span><Tag color="success" style={{ marginLeft: 12 }}>已确认</Tag><WeeklyQuality report={report} issues={report.issues} /><Tag>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></div>
     {report.calculated_version !== report.input_version && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}
     <section className="weekly-report-section"><h3>经营数据</h3><Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'number', label: '周报编号', children: `#${report.id}` },
@@ -52,28 +54,31 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'method', label: '计价方式', children: pricingNames[report.lookups.pricing_method ?? ''] ?? '—' },
       { key: 'pm', label: '项目经理', children: report.pm_name || '未指定' },
       { key: 'mentor', label: '带教PM', children: report.lookups.mentor_pm_name ?? '未指定' },
-      { key: 'auto', label: '自动参考量', children: `${display(report.automatic_quantity)} ${report.reference_unit ?? ''}` },
-      { key: 'checked', label: '核对有效量', children: `${report.checked_quantity} ${report.quantity_unit ?? ''}` },
+      { key: 'auto', label: '自动参考量', children: <WeeklyAmount report={report} metricKey="automatic_quantity" /> },
+      { key: 'checked', label: '核对有效量', children: `${formatWeeklyNumber(report.checked_quantity, 'quantity')} ${report.quantity_unit ?? ''}` },
       { key: 'price', label: '报价单价（元）', children: display(report.lookups.unit_price) },
-      { key: 'value', label: '产值（元）', children: display(report.output_value) },
-      { key: 'cost', label: '成本（元）', children: display(report.total_cost) },
-      { key: 'profit', label: '利润（元）', children: display(report.profit) },
-      { key: 'margin', label: '利润率', children: report.profit_margin === null ? '—' : `${(Number(report.profit_margin) * 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}%` },
-      { key: 'subsidy', label: '项目补贴（元）', children: report.subsidy },
-      { key: 'extra', label: '额外成本（元）', children: report.extra_cost }, ...metricItems('operating'),
-    ]} /></section>
+      { key: 'value', label: '产值（元）', children: <WeeklyAmount report={report} metricKey="value" /> },
+      { key: 'cost', label: '成本（元）', children: <WeeklyAmount report={report} metricKey="cost" /> },
+      { key: 'profit', label: '利润（元）', children: <WeeklyAmount report={report} metricKey="profit" /> },
+      { key: 'margin', label: '利润率', children: <WeeklyAmount report={report} metricKey="margin" /> },
+      ...metricItems('operating'),
+    ]} /><WeeklyCostBreakdown report={report} /></section>
+    <WeeklyCalculationTables detail={detail} />
     <section className="weekly-report-section"><h3>人员与出勤</h3>{report.metrics.some(metric => metric.section === 'staffing') ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={metricItems('staffing')} /> : <p className="weekly-note">尚无当前版本的人员与出勤计算结果。</p>}</section>
-    <section className="weekly-report-section"><h3>计划与说明</h3><Descriptions size="small" column={1} items={[
+    <section className="weekly-report-section"><h3>周补充</h3><Descriptions size="small" column={1} items={[
+      { key: 'subsidy', label: '项目补贴（元）', children: formatWeeklyNumber(report.subsidy) },
+      { key: 'extra', label: '额外成本（元）', children: formatWeeklyNumber(report.extra_cost) },
       { key: 'deviation', label: '关键偏差', children: report.deviation }, { key: 'measures', label: '应对措施', children: report.measures },
       { key: 'plan', label: '下周计划完成量', children: display(report.plan_quantity) }, { key: 'staffing', label: '下周上人计划', children: display(report.staffing_plan) },
       { key: 'remarks', label: '补充备注', children: display(report.remarks) },
     ]} />{report.can_comment ? <PmoComment key={`${report.id}-${report.comment_version}`} report={report} onChanged={() => setCommentDirty(true)} onSaved={() => { setCommentDirty(false); state.reload(); }} onDenied={state.deny} /> : <Descriptions column={1} items={[{ key: 'comment', label: 'PMO批注', children: display(report.pmo_comment) }]} />}</section>
+    <WeeklySourceVerification detail={detail} issues={report.issues} projectId={report.project_id} navigate={navigate} />
     <section className="weekly-report-section"><h3>开票与回款</h3><p className="weekly-note">项目累计财务汇总，按现有开票和回款记录实时读取。</p>{report.financial_summary?.available ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
-      { key: 'accepted', label: '累计验收金额（元）', children: display(report.financial_summary.accepted_amount) },
-      { key: 'invoiced', label: '累计开票金额（元）', children: display(report.financial_summary.invoiced_amount) },
-      { key: 'received', label: '累计已分配回款（元）', children: display(report.financial_summary.received_amount) },
-      { key: 'outstanding', label: '应收未收金额（元）', children: display(report.financial_summary.outstanding_amount) },
-      { key: 'unallocated', label: '到账未分配金额（元）', children: display(report.financial_summary.unallocated_amount) },
+      { key: 'accepted', label: '累计验收金额（元）', children: formatWeeklyNumber(report.financial_summary.accepted_amount) },
+      { key: 'invoiced', label: '累计开票金额（元）', children: formatWeeklyNumber(report.financial_summary.invoiced_amount) },
+      { key: 'received', label: '累计已分配回款（元）', children: formatWeeklyNumber(report.financial_summary.received_amount) },
+      { key: 'outstanding', label: '应收未收金额（元）', children: formatWeeklyNumber(report.financial_summary.outstanding_amount) },
+      { key: 'unallocated', label: '到账未分配金额（元）', children: formatWeeklyNumber(report.financial_summary.unallocated_amount) },
       { key: 'invoice-status', label: '开票状态', children: financeStatuses[report.financial_summary.invoice_status ?? ''] ?? '—' },
       { key: 'receipt-status', label: '回款状态', children: financeStatuses[report.financial_summary.receipt_status ?? ''] ?? '—' },
     ]} /> : <p className="weekly-note">{report.financial_summary?.reason ?? '财务汇总暂不可用'}</p>}<Button onClick={() => navigate(`/projects/${report.project_id}`)}>查看项目财务汇总</Button></section>

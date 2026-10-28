@@ -12671,6 +12671,388 @@
         "title": "OperatingAuditEvent",
         "type": "object"
       },
+      "OperatingCalculationDetail": {
+        "properties": {
+          "cutoff": {
+            "format": "date",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingCalculationIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "latest_sync_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sync Id"
+          },
+          "latest_sync_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sync Status"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingCalculationMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingCalculationRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "cutoff",
+          "pricing_method",
+          "source_url",
+          "latest_sync_id",
+          "latest_sync_status",
+          "metrics",
+          "rows",
+          "issues"
+        ],
+        "title": "OperatingCalculationDetail",
+        "type": "object"
+      },
+      "OperatingCalculationIssue": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "count",
+          "source_ids",
+          "dates",
+          "job_id"
+        ],
+        "title": "OperatingCalculationIssue",
+        "type": "object"
+      },
+      "OperatingCalculationMetric": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "known_count": {
+            "title": "Known Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "subtotal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "unit",
+          "value",
+          "subtotal",
+          "complete",
+          "known_count",
+          "missing_count",
+          "issues"
+        ],
+        "title": "OperatingCalculationMetric",
+        "type": "object"
+      },
+      "OperatingCalculationRow": {
+        "properties": {
+          "attendance_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Hours"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "cost_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Effective Month"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "effective_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Quantity"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "hourly_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Cost"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "settlement_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Hours"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "work_type": {
+            "title": "Work Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "job_id",
+          "date",
+          "employee_no",
+          "person_name",
+          "source_kind",
+          "position_name",
+          "work_type",
+          "attendance_hours",
+          "settlement_hours",
+          "effective_quantity",
+          "quantity",
+          "unit_price",
+          "hourly_cost",
+          "value",
+          "cost",
+          "issues"
+        ],
+        "title": "OperatingCalculationRow",
+        "type": "object"
+      },
       "OperatingCapabilities": {
         "properties": {
           "can_comment": {
@@ -13494,6 +13876,16 @@
             "title": "Calculated Version",
             "type": "integer"
           },
+          "calculation_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingCalculationDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "calculation_status": {
             "title": "Calculation Status",
             "type": "string"
@@ -14230,6 +14622,16 @@
           "baseline_version": {
             "title": "Baseline Version",
             "type": "string"
+          },
+          "calculation_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingCalculationDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "calculation_status": {
             "const": "PREVIEW",

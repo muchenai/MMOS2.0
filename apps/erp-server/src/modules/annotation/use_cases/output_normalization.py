@@ -136,6 +136,35 @@ def work_date(value, *, source_kind):
         raise RowError("invalid_date") from None
 
 
+def is_non_data_output_note(values, *, source_kind="SHEETS"):
+    """Recognize an isolated text heading, never a malformed business record.
+
+    Sheets often place task-section titles under the date column. No other
+    populated cell may be discarded, including unknown columns or numeric zero.
+    This is exclusion evidence only, not proof for deleting historical facts.
+    """
+    if source_kind not in {"SHEETS", "FILE"} or not isinstance(values, Mapping):
+        return False
+    populated = {
+        key: value
+        for key, value in values.items()
+        if value is not None and not (isinstance(value, str) and not value.strip())
+    }
+    if set(populated) != {"日期"}:
+        return False
+    value = populated["日期"]
+    if not isinstance(value, str):
+        return False
+    value = value.strip()
+    if value.startswith(("=", "#", "+", "-", "@")) or not any(c.isalpha() for c in value):
+        return False
+    try:
+        work_date(value, source_kind=source_kind)
+    except RowError:
+        return True
+    return False
+
+
 def normalize_identity(project, row, *, source_kind, old=None):
     if not project_row_matches(project, row):
         raise RowError("project_name_mismatch")
@@ -278,6 +307,10 @@ def prepare(project, snapshot, kind, existing):
     counts, keys = {}, {}
     for index, row in enumerate(snapshot.rows):
         try:
+            if set(row.original_nonempty_columns or ()) == {"日期"} and is_non_data_output_note(
+                row.values, source_kind=kind
+            ):
+                continue
             # Shared sheets may contain other projects, including invalid people,
             # dates or duplicate keys. Those rows are outside this sync's scope.
             if not project_row_matches(project, row):

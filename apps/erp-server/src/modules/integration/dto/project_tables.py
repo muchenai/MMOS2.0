@@ -62,8 +62,19 @@ class ProjectTableRow:
     parent_record_key: str = ""
     record_kind: str = "DETAIL"
     source_row: int | None = None
+    # Preserve full-row evidence through later canonical field projections.
+    # Keys only; neither unmapped source contents nor credentials are persisted.
+    original_nonempty_columns: tuple[str, ...] | None = None
 
     def __post_init__(self):
+        columns = self.original_nonempty_columns
+        if columns is None:
+            columns = tuple(
+                key
+                for key, value in self.values.items()
+                if value is not None and not (isinstance(value, str) and not value.strip())
+            )
+        object.__setattr__(self, "original_nonempty_columns", tuple(columns))
         object.__setattr__(self, "values", _freeze(self.values))
 
 

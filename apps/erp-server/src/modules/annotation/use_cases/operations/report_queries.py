@@ -32,6 +32,8 @@ DETAIL_METRICS = (
     ("full_time_days", "全职岗位出勤", "staffing", "人天"),
     ("offline_intern_days", "线下实习生出勤", "staffing", "人天"),
     ("online_intern_days", "线上实习生出勤", "staffing", "人天"),
+    ("deyang_bachelor_days", "德阳本科出勤", "staffing", "人天"),
+    ("deyang_college_days", "德阳专科出勤", "staffing", "人天"),
     ("external_hours", "外部人员出勤", "staffing", "小时"),
     ("operator_count", "作业人数", "staffing", "人"),
     ("quality_count", "质检人数", "staffing", "人"),
@@ -77,10 +79,33 @@ def computation_projection(report):
     }
 
 
+def calculation_detail_projection(report, computed, *, include_rows):
+    """Keep published metrics; enrich only rows from the identical input snapshot."""
+    cached = computed.get("calculation_detail")
+    if cached is None:
+        return None
+    detail = {**cached, "rows": []}
+    current = (
+        report.calculation_status == "SUCCEEDED"
+        and report.calculation_version == report.desired_version
+    )
+    fingerprint = computed.get("input_fingerprint")
+    if include_rows and current and fingerprint:
+        from .sources import calculate_report
+
+        fresh = calculate_report(report, include_calculation_rows=True)
+        if fresh.get("input_fingerprint") == fingerprint:
+            detail["rows"] = fresh["calculation_detail"]["rows"]
+    return detail
+
+
 def report_result(actor, report, *, auth=None, include_audit=True):
     auth = auth or authorization(actor)
     project = report.project
     computed = computation_projection(report)
+    computed["calculation_detail"] = calculation_detail_projection(
+        report, computed, include_rows=include_audit
+    )
     details = computed.get("details", {})
     events = attach_user_names(report.events.all()) if include_audit else []
     return {

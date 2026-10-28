@@ -71,6 +71,81 @@ def test_project_name_header_is_required():
         validate_output_headers(("日期", "工号", "产出量"))
 
 
+@pytest.mark.parametrize("kind", ["SHEETS", "FILE"])
+def test_first_column_section_notes_do_not_become_project_name_errors(kind):
+    valid, errors = prepared(
+        [
+            project_row("Project A"),
+            ProjectTableRow("", {"日期": "专家众测checklist", "姓名": None}),
+        ],
+        kind,
+    )
+    assert len(valid) == 1
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"日期": "专家众测checklist", "出勤工时": 0},
+        {"日期": "专家众测checklist", "工号": "UNKNOWN"},
+        {"日期": "专家众测checklist", "自定义字段": "实际业务内容"},
+        {"日期": "2026-10-10"},
+        {"日期": "2026-02-30"},
+        {"日期": 0},
+        {"日期": "#REF!"},
+        {"日期": "=IMPORTRANGE()"},
+    ],
+)
+def test_note_detection_does_not_hide_invalid_business_rows(values):
+    valid, errors = prepared([ProjectTableRow("", values)])
+    assert valid == [] and len(errors) == 1
+
+
+def test_base_records_are_not_sheet_section_titles():
+    valid, errors = prepared([ProjectTableRow("r1", {"日期": "专家众测checklist"})], "BASE")
+    assert valid == [] and len(errors) == 1
+
+
+def test_mapping_cannot_turn_populated_unknown_columns_into_an_empty_note():
+    from modules.annotation.use_cases.output_mapping import map_snapshot
+
+    project = SimpleNamespace(pk=1, project_code="P1", project_name="Project A")
+    snapshot = ProjectTableSnapshot(
+        ("日期", "项目名称", "人员类型", "实际产量", "自定义字段"),
+        (ProjectTableRow("", {"日期": "专家众测checklist", "自定义字段": "实际业务内容"}),),
+        True,
+        "SOURCE",
+        (),
+    )
+    mapped = map_snapshot(snapshot, {"产出量": "实际产量"})
+    valid, errors = prepare(project, mapped, "SHEETS", {})
+    assert valid == [] and len(errors) == 1
+
+
+@pytest.mark.parametrize(
+    "headers", [["日期", "项目名称", "人员类型", ""], ["日期", "项目名称", "人员类型"]]
+)
+def test_unnamed_or_trailing_populated_cells_are_not_section_notes(headers):
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    project = SimpleNamespace(pk=1, project_code="P1", project_name="Project A")
+    snapshot = _snapshot([headers, ["专家众测checklist", None, None, "实际业务内容"]], "SOURCE")
+    valid, errors = prepare(project, snapshot, "SHEETS", {})
+    assert valid == [] and len(errors) == 1
+
+
+def test_section_notes_are_not_whole_sheet_deletion_evidence(sync_fixture):
+    from modules.annotation import models
+
+    f = sync_fixture
+    f.sync([f.row(), f.row(日期="2026-10-11")])
+    job = f.sync([f.row(), ProjectTableRow("", {"日期": "专家众测checklist"})])
+    assert job.status == "SUCCEEDED" and job.error_count == 0
+    assert job.deletion_status == "PENDING_VERIFICATION"
+    assert models.ProjectOutputFact.objects.count() == 2
+
+
 def test_shared_sheet_sync_imports_only_own_project(sync_fixture):
     from modules.annotation import models
 

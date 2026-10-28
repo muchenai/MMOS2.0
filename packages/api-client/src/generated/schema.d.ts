@@ -9232,6 +9232,111 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** OperatingCalculationDetail */
+        OperatingCalculationDetail: {
+            /**
+             * Cutoff
+             * Format: date
+             */
+            cutoff: string;
+            /** Issues */
+            issues: components["schemas"]["OperatingCalculationIssue"][];
+            /** Latest Sync Id */
+            latest_sync_id: number | null;
+            /** Latest Sync Status */
+            latest_sync_status: string | null;
+            /** Metrics */
+            metrics: components["schemas"]["OperatingCalculationMetric"][];
+            /** Pricing Method */
+            pricing_method: string | null;
+            /** Rows */
+            rows: components["schemas"]["OperatingCalculationRow"][];
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+        };
+        /** OperatingCalculationIssue */
+        OperatingCalculationIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Dates */
+            dates: string[];
+            /** Job Id */
+            job_id: number | null;
+            /** Message */
+            message: string;
+            /** Source Ids */
+            source_ids: number[];
+        };
+        /** OperatingCalculationMetric */
+        OperatingCalculationMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Key */
+            key: string;
+            /** Known Count */
+            known_count: number;
+            /** Label */
+            label: string;
+            /** Missing Count */
+            missing_count: number;
+            /** Subtotal */
+            subtotal: string | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingCalculationRow */
+        OperatingCalculationRow: {
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Cost */
+            cost: string | null;
+            /** Cost Effective Month */
+            cost_effective_month?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Effective Quantity */
+            effective_quantity: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Job Id */
+            job_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Settlement Hours */
+            settlement_hours: string | null;
+            /** Source Id */
+            source_id: number;
+            /** Source Kind */
+            source_kind: string;
+            /** Unit Price */
+            unit_price: string | null;
+            /** Value */
+            value: string | null;
+            /** Work Type */
+            work_type: string;
+        };
         /** OperatingCapabilities */
         OperatingCapabilities: {
             /** Can Comment */
@@ -9498,6 +9603,7 @@ export interface components {
             baseline_version: string;
             /** Calculated Version */
             calculated_version: number;
+            calculation_detail?: components["schemas"]["OperatingCalculationDetail"] | null;
             /** Calculation Status */
             calculation_status: string;
             /** Can Comment */
@@ -9710,6 +9816,7 @@ export interface components {
             automatic_quantity: string | null;
             /** Baseline Version */
             baseline_version: string;
+            calculation_detail?: components["schemas"]["OperatingCalculationDetail"] | null;
             /**
              * Calculation Status
              * @constant

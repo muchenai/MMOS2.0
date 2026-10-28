@@ -26,13 +26,17 @@ def _check_week(week_start):
         raise HttpError(422, "业务周必须从周五开始")
 
 
-def _preview(actor, project, week_start, auth):
+def _preview(actor, project, week_start, auth, *, include_rows=False):
     report = _period_reports([project], DateRange(week_start, week_start + timedelta(days=6)))[0]
     if report.pk is not None:
         raise HttpError(409, f"该周已提交，请打开周报{report.pk}")
     # A detail preview resolves configuration even without any output fact;
     # absence stays explicit and no human submission date/month is manufactured.
-    result = report.result if report.result.get("baseline_version") else calculate_report(report)
+    result = (
+        report.result
+        if report.result.get("calculation_detail") and not include_rows
+        else calculate_report(report, include_calculation_rows=include_rows)
+    )
     details = result.get("details", {})
     return {
         "id": None,
@@ -80,6 +84,7 @@ def _preview(actor, project, week_start, auth):
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": details.get("lookups", {}),
+        "calculation_detail": result.get("calculation_detail"),
     }
 
 
@@ -87,7 +92,7 @@ def operating_week_preview(actor, project_id, week_start):
     _check_week(week_start)
     auth = authorization(actor)
     project = require_project(actor, project_id, auth=auth)
-    return _preview(actor, project, week_start, auth)
+    return _preview(actor, project, week_start, auth, include_rows=True)
 
 
 def _week_search(search):

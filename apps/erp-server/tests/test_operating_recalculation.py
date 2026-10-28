@@ -173,3 +173,60 @@ def test_expired_worker_lease_recovers_with_new_version(report, monkeypatch):
     assert report.desired_version == 2
     assert dispatched == [report.pk]
     assert services.recalculate_operating_report(report.pk, 1) == "STALE"
+
+
+@pytest.mark.django_db
+def test_legacy_detail_recovery_is_bounded_and_preserves_published_snapshot(report):
+    from modules.annotation.models import OperatingWeeklyReport
+    from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
+
+    original_timestamp = report.first_submitted_at
+    old_result = {"profit": "80", "computed_at": "old-success"}
+    OperatingWeeklyReport.objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED", calculation_version=1, result=old_result
+    )
+    second = OperatingWeeklyReport.objects.create(
+        project=report.project,
+        week_start=report.week_start - timedelta(days=7),
+        created_by=report.created_by,
+        first_submitted_at=original_timestamp,
+        idempotency_key="legacy-recovery-second",
+        request_digest="legacy-recovery-second",
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        result=old_result,
+    )
+    assert invalidate_legacy_calculations(limit=1) == 1
+    report.refresh_from_db()
+    second.refresh_from_db()
+    assert report.calculation_status == "PENDING"
+    assert report.desired_version == 2
+    assert report.calculation_version == 1
+    assert report.first_submitted_at == original_timestamp
+    assert report.result == old_result
+    assert second.calculation_status == "SUCCEEDED"
+    assert invalidate_legacy_calculations(limit=1) == 1
+    assert invalidate_legacy_calculations(limit=1) == 0
+
+
+@pytest.mark.django_db
+def test_normal_recovery_dispatches_legacy_detail_recalculation_once(report, monkeypatch):
+    from modules.annotation.use_cases.operations import recalculation
+
+    type(report).objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED", calculation_version=1, result={"profit": "80"}
+    )
+    scheduled = []
+    monkeypatch.setattr(
+        recalculation,
+        "schedule_operating_report_recalculation",
+        lambda pk: scheduled.append(pk) or True,
+    )
+    assert recalculation.recover_operating_calculations() == 1
+    report.refresh_from_db()
+    assert report.desired_version == 2
+    assert report.calculation_status == "PENDING"
+    assert scheduled == [report.pk]
+    recalculation.recover_operating_calculations()
+    report.refresh_from_db()
+    assert report.desired_version == 2

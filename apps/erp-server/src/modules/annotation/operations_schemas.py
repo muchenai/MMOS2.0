@@ -105,6 +105,58 @@ class OperatingIssue(Schema):
     message: str
 
 
+class OperatingCalculationIssue(OperatingIssue):
+    count: int
+    source_ids: list[int]
+    dates: list[date]
+    job_id: int | None
+
+
+class OperatingCalculationMetric(Schema):
+    key: str
+    label: str
+    unit: str
+    value: str | None
+    subtotal: str | None
+    complete: bool
+    known_count: int
+    missing_count: int
+    issues: list[OperatingIssue]
+
+
+class OperatingCalculationRow(Schema):
+    source_id: int
+    job_id: int
+    date: date
+    employee_no: str
+    person_name: str
+    source_kind: str
+    position_name: str | None
+    work_type: str
+    attendance_hours: str | None
+    settlement_hours: str | None
+    effective_quantity: str | None
+    quantity: str | None
+    unit_price: str | None
+    hourly_cost: str | None
+    cost_effective_month: str | None = None
+    value: str | None
+    cost: str | None
+    issues: list[OperatingIssue]
+
+
+class OperatingCalculationDetail(Schema):
+    status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
+    cutoff: date
+    pricing_method: str | None
+    source_url: str
+    latest_sync_id: int | None
+    latest_sync_status: str | None
+    metrics: list[OperatingCalculationMetric]
+    rows: list[OperatingCalculationRow]
+    issues: list[OperatingCalculationIssue]
+
+
 class OperatingAuditEvent(Schema):
     id: int
     actor_id: int
@@ -191,6 +243,7 @@ class OperatingReportOut(Schema):
     metrics: list[OperatingDetailMetric]
     lookups: OperatingLookups
     financial_summary: OperatingFinancialSummary | None
+    calculation_detail: OperatingCalculationDetail | None = None
 
 
 class OperatingReportPage(Schema):

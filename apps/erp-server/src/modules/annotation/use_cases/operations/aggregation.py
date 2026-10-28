@@ -30,6 +30,8 @@ EXTERNAL_TYPES = frozenset(
     }
 )
 ROLE_GROUPS = {
+    "deyang_bachelor_days": {"德阳实习生（本科）"},
+    "deyang_college_days": {"德阳实习生（专科）"},
     "senior_pm_days": {"中级项目经理"},
     "pm_days": {"项目经理"},
     "assistant_days": {"项目助理", "代理PM"},
@@ -256,7 +258,7 @@ def calculate_week(
     metrics["profit"] = profit(value.value, cost.value)
     metrics["margin"] = profit_margin(metrics["profit"].value, value.value)
     metrics["operator_count"] = _headcount(rows, {"标注"})
-    metrics["quality_count"] = _headcount(rows, {"质检", "项目助理"})
+    metrics["quality_count"] = _headcount(rows, {"质检", "有产值质检", "项目助理"})
     all_issues = tuple(
         dict.fromkeys(
             [issue for row in rows for issue in row.issues]

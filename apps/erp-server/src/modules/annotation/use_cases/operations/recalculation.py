@@ -152,6 +152,28 @@ def recalculate_operating_report(report_id, target_version):
     return "SUCCEEDED"
 
 
+def invalidate_legacy_calculations(*, limit=100):
+    """Version old result caches in bounded batches, retaining published evidence."""
+    from .work_items import sync_operating_work_item
+
+    with transaction.atomic():
+        ids = list(
+            OperatingWeeklyReport.objects.select_for_update(skip_locked=True)
+            .filter(calculation_status="SUCCEEDED")
+            .filter(Q(result__calculation_detail__isnull=True) | Q(result__calculation_detail=None))
+            .order_by("pk")
+            .values_list("pk", flat=True)[:limit]
+        )
+        OperatingWeeklyReport.objects.filter(pk__in=ids).update(
+            desired_version=F("desired_version") + 1,
+            calculation_status="PENDING",
+            error_code="",
+        )
+        for report in OperatingWeeklyReport.objects.filter(pk__in=ids).select_related("project"):
+            sync_operating_work_item(report)
+    return len(ids)
+
+
 def recover_operating_calculations():
     from zoneinfo import ZoneInfo
 
@@ -164,6 +186,7 @@ def recover_operating_calculations():
     ensure_operating_source_work_items()
     reconcile_source_work_item_absence()
     recover_operating_weekly_reminders()
+    invalidate_legacy_calculations()
     today = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
     for report in OperatingWeeklyReport.objects.filter(
         calculation_status="SUCCEEDED", week_start__range=(today - timedelta(days=6), today)
@@ -228,6 +251,8 @@ def issue_message(code):
         "output_fact": "产出记录版本已过期",
         "hourly_cost": "岗位小时成本",
         "external_rate": "外部人员单价",
+        "internal_cost": "内部人员成本",
+        "external_cost": "外部人员成本",
         "qc_passed_quantity": "质检通过量",
         "monthly_days": "客户月度要求天数",
         "formula_unit_price": "用于计算的项目单价",

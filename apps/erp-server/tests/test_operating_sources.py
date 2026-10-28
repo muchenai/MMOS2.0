@@ -20,10 +20,11 @@ def test_source_normalizer_retains_explicit_qc_and_category_columns():
     from modules.annotation.use_cases.output_normalization import normalize
     from modules.integration.services import ProjectTableRow
 
-    project = SimpleNamespace(pk=1, project_code="P1")
+    project = SimpleNamespace(pk=1, project_code="P1", project_name="项目一")
     row = ProjectTableRow(
         "row1",
         {
+            "项目名称": "项目一",
             "日期": "2026-10-16",
             "姓名": "外部甲",
             "人员类型": "EXTERNAL",
@@ -74,6 +75,15 @@ def test_explicit_source_person_type_conflict_is_not_overridden():
     fact = SimpleNamespace(person_type="EXTERNAL", person_id=12)
     assert sources._classification(fact, "INTERNAL") == "unknown"
     fact.person_type = "未分类"
+    assert sources._classification(fact, "INTERNAL") == "internal"
+
+
+def test_hr_identity_wins_over_employment_labels_but_not_vendor_category():
+    for label in ("Full-time 全职", "QA", "线上实习生"):
+        fact = SimpleNamespace(person_type=label, person_id=12, raw_fields={})
+        assert sources._classification(fact, "INTERNAL") == "internal"
+        assert sources._classification(fact, "EXTERNAL") == "external"
+    fact.raw_fields = {"外部人员类型": "兼职"}
     assert sources._classification(fact, "INTERNAL") == "unknown"
 
 
