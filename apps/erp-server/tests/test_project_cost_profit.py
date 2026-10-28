@@ -1,0 +1,352 @@
+import json
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from django.http import Http404
+from django.utils import timezone
+
+from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+from modules.annotation.models import (
+    Customer,
+    OperatingExternalRate,
+    OperatingWeeklyReport,
+    Project,
+    ProjectOutputConfiguration,
+    ProjectOutputFact,
+    ProjectOutputSyncJob,
+    ProjectQuote,
+    ProjectTrial,
+    ProjectTrialResultRevision,
+)
+from modules.annotation.use_cases.operations.sources import calculate_report
+from modules.organization.models import CompanyCalendarDay, Organization
+from modules.payroll.models import PositionCostVersion
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def costs(settings):
+    actor, person = create_ready_actor(settings, suffix="cost-profit")
+    actor.is_superuser = True
+    actor.save(update_fields=["is_superuser"])
+    person.person_type = "INTERNAL"
+    person.save(update_fields=["person_type"])
+    company = Organization.objects.create(
+        organization_code="COST", organization_name="成本公司", organization_type="COMPANY"
+    )
+    start = date(2026, 10, 16)
+    project = Project.objects.create(
+        project_code="COST",
+        project_name="成本项目",
+        pm=person,
+        customer=Customer.objects.create(customer_code="COST", customer_name="成本客户"),
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+        started_on=start,
+        ended_on=start + timedelta(days=6),
+    )
+    config = ProjectOutputConfiguration.objects.create(
+        project=project,
+        logical_source_id="cost-source",
+        source_status="CONFIGURED",
+        updated_by=actor,
+    )
+    trial = ProjectTrial.objects.create(project=project)
+    revision = ProjectTrialResultRevision.objects.create(
+        trial=trial, revision=1, result="SUCCESS", recorded_by=actor, recorded_at=timezone.now()
+    )
+    ProjectQuote.objects.create(
+        project=project,
+        is_legacy=False,
+        status="SUCCEEDED",
+        round=1,
+        pricing_method="包时",
+        unit_price=Decimal("10.60"),
+        created_by=actor,
+        submitted_by=actor,
+        submitted_at=timezone.now(),
+        trial_result_revision=revision,
+    )
+    PositionCostVersion.objects.create(
+        position_name=person.position.position_name,
+        effective_month=date(2026, 9, 1),
+        daily_cost=Decimal("200"),
+    )
+    OperatingExternalRate.objects.create(
+        project=project,
+        person_type="兼职",
+        pricing_method="包时",
+        effective_from=start,
+        unit_rate=Decimal("4"),
+        updated_by=actor,
+    )
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    for key, kind in (("in", "INTERNAL"), ("out", "EXTERNAL")):
+        ProjectOutputFact.objects.create(
+            project=project,
+            logical_source_id=config.logical_source_id,
+            source_version=config.version,
+            source_record_key=key,
+            business_key=key,
+            last_job=job,
+            person_key=key,
+            person=person if key == "in" else None,
+            employee_no=person.employee_no if key == "in" else "",
+            person_name="内部甲" if key == "in" else "外部乙",
+            person_type=kind,
+            work_date=start,
+            work_type="标注",
+            attendance_hours=8,
+            settlement_hours=8,
+            trial_cost=0 if key == "in" else 50,
+            raw_fields={"外部人员类型": "兼职"},
+        )
+    for offset in range(7):
+        CompanyCalendarDay.objects.create(
+            company=company,
+            day=start + timedelta(days=offset),
+            is_working_day=offset < 5,
+            updated_by=actor,
+        )
+    report = OperatingWeeklyReport.objects.create(
+        project=project,
+        week_start=start,
+        first_submitted_at=timezone.now(),
+        checked_quantity="16",
+        subsidy="20",
+        extra_cost="10",
+        created_by=actor,
+        idempotency_key="cost-report",
+        request_digest="cost-report",
+    )
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.calculation_status = "SUCCEEDED"
+    report.calculation_version = report.desired_version
+    report.save()
+    return actor, person, project, config, report
+
+
+def query(costs, **kwargs):
+    from modules.annotation.services import project_cost_profit
+
+    return project_cost_profit(costs[0], costs[2].pk, **kwargs)
+
+
+def test_all_project_period_reuses_costs_without_double_counting_trial(costs):
+    result = query(costs)
+    assert result["scope"] == "all"
+    assert result["date_from"] == date(2026, 10, 16)
+    assert result["date_to"] == date(2026, 10, 22)
+    assert result["totals"]["value"]["value"] == "160"
+    assert result["totals"]["cost"]["value"] == "312"
+    assert result["totals"]["profit"]["value"] == "-152"
+    assert result["components"]["internal_cost"]["value"] == "200"
+    assert result["components"]["external_cost"]["value"] == "82"
+    assert result["components"]["external_trial_cost"]["value"] == "50"
+    assert result["components"]["subsidy"]["value"] == "20"
+    assert result["components"]["extra_cost"]["value"] == "10"
+    assert result["row_count"] == 2
+    internal = next(row for row in result["rows"] if row["source_kind"] == "internal")
+    assert internal["employee_no"] == costs[1].employee_no
+    assert internal["amount"] == "200"
+    assert internal["hourly_cost"] == "25"
+    assert internal["cost_month"] == "2026-09"
+
+
+def test_custom_day_uses_real_daily_cost_and_existing_weekly_allocation(costs):
+    result = query(costs, date_from=date(2026, 10, 16), date_to=date(2026, 10, 16))
+    assert result["totals"]["value"]["value"] == "32"
+    assert result["totals"]["cost"]["value"] == "288"
+    assert result["components"]["internal_cost"]["value"] == "200"
+    assert result["components"]["subsidy"]["value"] == "4"
+    assert result["components"]["extra_cost"]["value"] == "2"
+
+
+def test_unknown_manual_charges_do_not_hide_known_attendance_or_turn_into_zero(costs):
+    report = costs[4]
+    report.subsidy = ""
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.save()
+    result = query(costs)
+    assert result["components"]["internal_cost"]["value"] == "200"
+    assert result["totals"]["cost"]["value"] is None
+    assert result["totals"]["profit"]["value"] is None
+
+
+def test_pending_or_changed_source_does_not_mix_old_totals_with_new_lines(costs):
+    report = costs[4]
+    report.calculation_status = "PENDING"
+    report.save()
+    result = query(costs)
+    assert result["totals"]["value"]["value"] is None
+    assert not result["rows"]
+    report.calculation_status = "SUCCEEDED"
+    report.save()
+    ProjectOutputFact.objects.filter(project=costs[2], source_record_key="in").update(
+        attendance_hours=9
+    )
+    # Real sync also updates its timestamp; a late invalidation must never expose mixed versions.
+    fact = ProjectOutputFact.objects.get(project=costs[2], source_record_key="in")
+    fact.save()
+    result = query(costs)
+    assert result["totals"]["cost"]["value"] is None
+    assert not result["rows"]
+
+
+def test_all_period_is_not_truncated_to_one_year_and_ignores_other_project(costs):
+    project = costs[2]
+    project.started_on = date(2024, 1, 1)
+    project.save()
+    Project.objects.create(
+        project_code="OTHER-COST",
+        project_name="其他项目",
+        pm=costs[1],
+        customer=project.customer,
+        started_on=date(2020, 1, 1),
+    )
+    result = query(costs)
+    assert result["date_from"] == date(2024, 1, 1)
+    assert result["totals"]["value"]["value"] is None
+    assert result["missing_week_count"] > 52
+
+
+def test_scoped_reader_cannot_see_person_costs_or_other_project(costs, settings):
+    actor, person, project, _, _ = costs
+    activate_granular_permissions()
+    actor.is_superuser = False
+    actor.save()
+    grant_operation(person, "annotation.view_project", "self")
+    grant_operation(person, "annotation.view_operating_reports", "self")
+    result = query(costs)
+    assert not result["can_view_details"]
+    assert result["rows"] == []
+    assert result["totals"]["cost"]["value"] == "312"
+    _, other = create_ready_actor(settings, suffix="cost-other")
+    project.pm = other
+    project.save()
+    with pytest.raises(Http404):
+        query(costs)
+
+
+def test_new_cost_version_uses_business_month_and_explicit_missing_is_not_old_price(costs):
+    PositionCostVersion.objects.create(
+        position_name=costs[1].position.position_name,
+        effective_month=date(2026, 11, 1),
+        daily_cost=Decimal("800"),
+    )
+    assert query(costs)["components"]["internal_cost"]["value"] == "200"
+    PositionCostVersion.objects.create(
+        position_name=costs[1].position.position_name,
+        effective_month=date(2026, 10, 1),
+        daily_cost=None,
+    )
+    report = costs[4]
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.save()
+    result = query(costs)
+    assert result["components"]["internal_cost"]["value"] is None
+    assert result["totals"]["profit"]["value"] is None
+    assert any(issue["code"] == "missing:hourly_cost" for issue in result["issues"])
+
+
+def test_summary_old_sources_and_other_projects_are_not_added_to_person_cost(costs):
+    source = ProjectOutputFact.objects.get(project=costs[2], source_record_key="in")
+    for key, changes in (
+        ("summary", {"record_kind": "SUMMARY"}),
+        ("old-source", {"logical_source_id": "retired-source", "record_kind": "DETAIL"}),
+    ):
+        source.pk = None
+        source.source_record_key = key
+        source.attendance_hours = 9999
+        for name, value in changes.items():
+            setattr(source, name, value)
+        source.save()
+    result = query(costs, offset=1, limit=1)
+    assert result["row_count"] == 2
+    assert len(result["rows"]) == 1
+    assert result["totals"]["cost"]["value"] == "312"
+
+
+def test_no_data_returns_unknown_not_zero_and_does_not_write(costs):
+    project = costs[2]
+    report = costs[4]
+    report.delete()
+    ProjectOutputFact.objects.filter(project=project).delete()
+    ProjectOutputSyncJob.objects.filter(project=project).delete()
+    project.started_on = None
+    project.ended_on = None
+    project.save()
+    result = query(costs)
+    assert result["date_from"] is None
+    assert result["totals"]["cost"]["value"] is None
+    assert result["rows"] == []
+    assert not OperatingWeeklyReport.objects.filter(project=project).exists()
+
+
+def test_current_project_period_equals_dashboard_same_scope(costs):
+    from modules.annotation.use_cases.operations.dashboard import summary
+
+    result = query(costs)
+    shared = summary(
+        costs[0],
+        kind="custom",
+        selected_date=result["date_from"],
+        custom_end=result["date_to"],
+        project_ids=str(costs[2].pk),
+    )
+    assert result["totals"] == shared["totals"]
+
+
+def test_route_contract_validates_complete_cost_projection(costs):
+    from ninja.testing import TestClient
+
+    from modules.annotation.project_cost_api import router
+
+    response = TestClient(router).get(f"/projects/{costs[2].pk}/cost-profit", auth=costs[0])
+    assert response.status_code == 200
+    assert response.json()["totals"]["cost"]["value"] == "312"
+
+
+def test_partial_week_unknown_person_kind_never_becomes_zero_category_cost(costs):
+    fact = ProjectOutputFact.objects.get(project=costs[2], source_record_key="out")
+    fact.person_type = "UNKNOWN"
+    fact.save()
+    report = costs[4]
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.save()
+    result = query(costs, date_from=date(2026, 10, 16), date_to=date(2026, 10, 16))
+    for key in ("internal_cost", "external_cost", "external_trial_cost"):
+        assert result["components"][key]["value"] is None
+        assert "unknown:source_kind" in result["components"][key]["issues"]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        "date_from=2026-10-16",
+        "date_from=2026-10-22&date_to=2026-10-16",
+        "date_from=2020-01-01&date_to=2026-10-16",
+        "offset=-1",
+        "limit=101",
+    ],
+)
+def test_invalid_query_does_not_silently_change_period_or_pagination(costs, params):
+    from ninja.testing import TestClient
+
+    from modules.annotation.project_cost_api import router
+
+    response = TestClient(router).get(
+        f"/projects/{costs[2].pk}/cost-profit?{params}",
+        auth=costs[0],
+    )
+    assert response.status_code == 422

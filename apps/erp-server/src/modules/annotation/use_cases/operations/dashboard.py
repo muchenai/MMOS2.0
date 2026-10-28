@@ -199,7 +199,8 @@ def _entry(report, period):
     return entry
 
 
-def _period_reports(projects, period):
+def _period_reports(projects, period, *, calculator=None):
+    calculator = calculator or calculate_report
     ids = [project.pk for project in projects]
     reports = list(
         OperatingWeeklyReport.objects.filter(
@@ -259,7 +260,7 @@ def _period_reports(projects, period):
             desired_version=0,
         )
         report.result = (
-            calculate_report(report)
+            calculator(report)
             if (project_id, start) in auto_keys
             else {
                 "output_value": None,

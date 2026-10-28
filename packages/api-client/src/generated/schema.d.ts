@@ -1650,6 +1650,23 @@ export interface paths {
         patch: operations["modules_annotation_api_update_project"];
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/cost-profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Cost Profit */
+        get: operations["modules_annotation_project_cost_api_project_cost_profit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/delivery-action": {
         parameters: {
             query?: never;
@@ -11233,6 +11250,108 @@ export interface components {
             /** Row Count */
             row_count: number;
             total_days: components["schemas"]["ProjectMetricValue"];
+        };
+        /** ProjectCostIssue */
+        ProjectCostIssue: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** ProjectCostLine */
+        ProjectCostLine: {
+            /** Amount */
+            amount: string | null;
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Cost Month */
+            cost_month: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** External Rate */
+            external_rate: string | null;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Id */
+            id: number;
+            /** Issues */
+            issues: string[];
+            /** Job Id */
+            job_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string | null;
+            /** Report Id */
+            report_id: number | null;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Version */
+            source_version: number;
+            /** Trial Cost */
+            trial_cost: string | null;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** ProjectCostMetric */
+        ProjectCostMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Issues */
+            issues: string[];
+            /** Value */
+            value: string | null;
+        };
+        /** ProjectCostProfitOut */
+        ProjectCostProfitOut: {
+            /** Can View Details */
+            can_view_details: boolean;
+            /** Components */
+            components: {
+                [key: string]: components["schemas"]["ProjectCostMetric"];
+            };
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
+            /** Issues */
+            issues: components["schemas"]["ProjectCostIssue"][];
+            /** Limit */
+            limit: number;
+            /** Missing Week Count */
+            missing_week_count: number;
+            /** Offset */
+            offset: number;
+            /** Project Id */
+            project_id: number;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["ProjectCostLine"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "all" | "custom";
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["ProjectCostMetric"];
+            };
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -22761,6 +22880,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_project_cost_api_project_cost_profit: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCostProfitOut"];
                 };
             };
             /** @description Unauthorized */

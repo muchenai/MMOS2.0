@@ -7,7 +7,7 @@ import { ProjectPersonnel } from "./ProjectPersonnel";
 import { ProjectPersonnelEditor } from "./ProjectPersonnelEditor";
 import { ProjectSigningDetails } from "./ProjectSigning";
 
-export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canConfigurePeople, relatedContent, initialCategory = "基本信息", categoryContent }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; relatedContent: ReactNode; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
+export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canConfigurePeople, canViewOperating, relatedContent, initialCategory = "基本信息", categoryContent }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; canViewOperating?: boolean; relatedContent: ReactNode; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
   const [selected, setSelected] = useState(initialCategory);
   const [visited, setVisited] = useState([initialCategory]);
   const [previousInitial, setPreviousInitial] = useState(initialCategory);
@@ -16,7 +16,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     setSelected(initialCategory);
     setVisited(current => current.includes(initialCategory) ? current : [...current, initialCategory]);
   }
-  const groups = projectDetailGroups(project, navigate);
+  const groups = projectDetailGroups(project, navigate, canViewOperating);
   // If permissions change, do not leave an inaccessible category selected.
   const active = selected === "关联记录与配置" || groups.some(group => group.title === selected) ? selected : "基本信息";
   const visible = groups.filter(group => group.title === active);

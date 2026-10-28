@@ -5,7 +5,7 @@ import type { Capabilities, Project } from "../api";
 import { safeLink } from "../fieldDefinitions";
 import { ProjectRecruitment } from "../ProjectRecruitment";
 import { ProjectDetailFields } from "./ProjectDetailFields";
-import { canUseObjectAction } from "../permissions";
+import { canUseObjectAction, hasBusinessAccess } from "../permissions";
 import { ProjectGroupResult } from '../../project-groups/ProjectGroupResult';
 import { HistoricalImportEvidence } from "../HistoricalImportEvidence";
 
@@ -27,5 +27,6 @@ export function ProjectDetailOverview({ project, capabilities, navigate, onDenie
     </section>;
   const visibleProject = { ...project, signing_summary: canUseObjectAction(capabilities, "annotation.view_quotation", Boolean(project.signing_summary)) ? project.signing_summary : null };
   const canConfigurePeople = canUseObjectAction(capabilities, "annotation.edit_project_basics", capabilities?.permissions_mode === "GRANULAR" ? project.can_edit_basics : project.can_edit);
-  return <ProjectDetailFields categoryContent={categoryContent} project={visibleProject} initialCategory={initialCategory} onCategoryChange={onCategoryChange} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} onChanged={onChanged} canConfigurePeople={canConfigurePeople} relatedContent={relatedContent} />;
+  const canViewOperating = !capabilities ? project.can_view_finance : hasBusinessAccess(capabilities, 'annotation.view_operating_reports') || hasBusinessAccess(capabilities, 'annotation.view_operating_finance') || (capabilities.permissions_mode === 'LEGACY' && capabilities.can_view_projects);
+  return <ProjectDetailFields canViewOperating={canViewOperating} categoryContent={categoryContent} project={visibleProject} initialCategory={initialCategory} onCategoryChange={onCategoryChange} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} onChanged={onChanged} canConfigurePeople={canConfigurePeople} relatedContent={relatedContent} />;
 }

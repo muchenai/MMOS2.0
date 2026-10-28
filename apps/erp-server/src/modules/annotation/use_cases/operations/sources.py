@@ -278,6 +278,7 @@ def load_report_sources(report):
     }
     return {
         "inputs": inputs,
+        "facts": facts,
         "quote": quote,
         "monthly": monthly,
         "calendar": calendar,
@@ -288,7 +289,7 @@ def load_report_sources(report):
     }
 
 
-def calculate_report(report):
+def calculate_report(report, *, include_cost_detail=False):
     """Internal deterministic read calculation; never updates report or source facts."""
     source = load_report_sources(report)
     quote, monthly = source["quote"], source["monthly"]
@@ -431,7 +432,7 @@ def calculate_report(report):
         "unit_price": str(quote.unit_price) if quote and quote.unit_price is not None else None,
         "first_submission_month": str(source["first_month"]) if source["first_month"] else None,
     }
-    return {
+    payload = {
         "calculation_status": "SUCCEEDED",
         "computed_at": timezone.now().isoformat(),
         "input_version": report.desired_version,
@@ -463,3 +464,8 @@ def calculate_report(report):
         "cost_complete": details["cost"]["complete"],
         "profit_complete": details["value"]["complete"] and details["cost"]["complete"],
     }
+    if include_cost_detail:
+        from .cost_detail import project_cost_detail
+
+        payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
+    return payload

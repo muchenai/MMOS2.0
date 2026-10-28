@@ -13,6 +13,7 @@ import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
 import { ProjectLifecycle } from "./ProjectLifecycle";
 import { ProjectPricingSettings } from "../operations/ProjectPricingSettings";
 import { ProjectMetrics } from "./ProjectMetrics";
+import { ProjectCostProfit } from "./ProjectCostProfit";
 import { ProjectDocuments } from "./ProjectDocuments";
 import { ProjectMaintenance } from "./ProjectMaintenance";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
@@ -73,6 +74,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const canUseLifecycle = lifecycleActions.length > 0;
   const activeSection = section === "signing" || section === "startup" || section === "pricing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const categoryContent = {
+    "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
     "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true} />,
     "产量与出勤": <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
     "文档与附件": <ProjectDocuments projectId={id} focusKind={startupKind} onChanged={refresh} onDenied={state.deny} />,

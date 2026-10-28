@@ -1002,6 +1002,15 @@ def source_operating_work_items(project_id=None):
 __all__ += ["source_operating_work_items"]
 
 
+def project_cost_profit(actor, project_id, **query):
+    from .use_cases.operations.project_costs import project_cost_profit as execute
+
+    return execute(actor, project_id, **query)
+
+
+__all__ += ["project_cost_profit"]
+
+
 def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
 
