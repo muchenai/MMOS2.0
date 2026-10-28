@@ -1013,6 +1013,15 @@ def project_cost_profit(actor, project_id, **query):
 __all__ += ["project_cost_profit"]
 
 
+def submit_project_startup_documents(actor, project_id, data):
+    from .use_cases.project_startup_documents import submit_project_startup_documents as execute
+
+    return execute(actor, project_id, data)
+
+
+__all__ += ["submit_project_startup_documents"]
+
+
 def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
 

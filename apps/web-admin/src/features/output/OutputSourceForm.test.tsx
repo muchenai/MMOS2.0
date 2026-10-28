@@ -6,10 +6,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { createRef } from "react";
 import { AppProviders } from "../../app/AppProviders";
 import { ApiError } from "../projects/api";
 import type { OutputConfig } from "./api";
-import { OutputSourceForm } from "./OutputSourceForm";
+import { OutputSourceForm, type OutputSourceDraft } from "./OutputSourceForm";
 const { save, upload, preview, loadConfig, sourceOptions } = vi.hoisted(() => ({
   save: vi.fn(),
   upload: vi.fn(),
@@ -71,6 +72,23 @@ it("requires a stable Base view before saving and retains values after failure",
 });
 
 beforeEach(() => vi.clearAllMocks());
+it("returns no output draft after a source edit is restored", async () => {
+  const draft = createRef<OutputSourceDraft>();
+  const dirty = vi.fn();
+  render(<AppProviders><OutputSourceForm config={config} draftRef={draft} onDirtyChange={dirty} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const input = screen.getByLabelText("飞书产出表格链接");
+  fireEvent.change(input, { target: { value: "https://tenant.feishu.cn/sheets/new?sheet=s2" } });
+  await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(true));
+  fireEvent.change(input, { target: { value: "" } });
+  expect(await draft.current!.getDraft()).toBeNull();
+  await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(false));
+});
+it("does not make an unchanged mapping dirty by confirming it", async () => {
+  const draft = createRef<OutputSourceDraft>();
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: "https://tenant.feishu.cn/sheets/book?sheet=s1", field_mapping: { 产出量: "实际产量" } }} draftRef={draft} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByLabelText("确认使用以上字段映射"));
+  expect(await draft.current!.getDraft()).toBeNull();
+});
 
 it("requires explicit workbook selection and saves selected canonical binding", async () => {
   sourceOptions.mockResolvedValue({ options: [
@@ -265,6 +283,8 @@ it("previews aliases without choosing them and requires explicit mapping confirm
       selector: ".ant-select-item-option-content",
     }),
   );
+  expect(screen.getByLabelText("字段映射：产出量")).toBeVisible();
+  expect(screen.getByText("待确认映射")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await screen.findByText("请确认使用以上字段映射");
   expect(save).not.toHaveBeenCalled();
@@ -339,7 +359,19 @@ it("shows skipped columns and adopts suggestions only on request with confirmati
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
-  expect(await screen.findByText("跳过列：实际产量、子项目、备注")).toBeVisible();
+  expect(await screen.findByText("已匹配 1")).toBeVisible();
+  expect(screen.getByText("待确认 1")).toBeVisible();
+  expect(screen.getByText("缺失 2")).toBeVisible();
+  expect(screen.getByText("未使用 3")).toBeVisible();
+  expect(screen.queryByText("跳过列：实际产量、子项目、备注")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看列名详情" }));
+  expect(screen.getByText("跳过列：实际产量、子项目、备注")).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "系统字段" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "来源列" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "状态" })).toBeVisible();
+  expect(screen.queryByLabelText("字段映射：日期")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "展开已匹配字段（1）" }));
+  expect(screen.getByLabelText("字段映射：日期")).toBeVisible();
   expect(screen.queryByLabelText("确认使用以上字段映射")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "采用建议映射" }));
   expect(screen.getByText("跳过列：子项目、备注")).toBeVisible();

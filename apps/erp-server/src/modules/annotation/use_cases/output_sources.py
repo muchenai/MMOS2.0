@@ -253,7 +253,7 @@ def _state(row):
     )
 
 
-def save_output_source(actor, project_id, data):
+def save_output_source(actor, project_id, data, *, _project_for_update=None, _before_publish=None):
     mapping = data.get("field_mapping", {})
     if mapping and data.get("mapping_confirmed") is not True:
         raise HttpError(422, "请显式确认字段映射")
@@ -265,7 +265,11 @@ def save_output_source(actor, project_id, data):
     token = uuid4().hex
     # Reserve a bounded lease under a short project lock, then release before external IO.
     with transaction.atomic():
-        project = output_project(actor, project_id, write=True, lock=True)
+        project = (
+            _project_for_update()
+            if _project_for_update
+            else output_project(actor, project_id, write=True, lock=True)
+        )
         row = ProjectOutputConfiguration.objects.filter(project=project).first()
         _version(row, data["version"])
         now = timezone.now()
@@ -310,7 +314,11 @@ def save_output_source(actor, project_id, data):
         if not disable:
             validate_output_headers(mapping_preview["mapped_columns"])
         with transaction.atomic():
-            project = output_project(actor, project_id, write=True, lock=True)
+            project = (
+                _project_for_update()
+                if _project_for_update
+                else output_project(actor, project_id, write=True, lock=True)
+            )
             row = ProjectOutputConfiguration.objects.get(project=project)
             _version(row, data["version"])
             if row.validation_token != token or row.validation_expires_at <= timezone.now():
@@ -362,6 +370,8 @@ def save_output_source(actor, project_id, data):
             )
             from .output_binding import publish_output_binding
 
+            if _before_publish:
+                _before_publish(project)
             publish_output_binding(actor, project, row)
             return _result(actor, project, row)
     except (PermissionDenied, HttpError):

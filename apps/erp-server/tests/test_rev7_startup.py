@@ -60,7 +60,9 @@ def submit(user, project, kind, *, key=None):
                 ),
                 patch(
                     "modules.integration.services.read_project_table_source",
-                    return_value=ProjectTableSnapshot(("日期", "工号"), (), True, "SCHEMA", ()),
+                    return_value=ProjectTableSnapshot(
+                        ("日期", "工号", "项目名称"), (), True, "SCHEMA", ()
+                    ),
                 ),
             ):
                 services.save_output_source(
@@ -357,7 +359,7 @@ def test_output_configuration_starts_project_without_separate_link_submission(
         integration,
         "read_project_table_source",
         lambda *args, **kwargs: SimpleNamespace(
-            headers=("日期", "工号", "产出量"), complete=True, errors=()
+            headers=("日期", "工号", "产出量", "项目名称"), complete=True, errors=()
         ),
     )
     with django_capture_on_commit_callbacks(execute=True):
