@@ -92,15 +92,8 @@ def signing_permission(actor, project, quote, *, authorization=None):
 
 
 def can_confirm_signing(actor, project, quote, *, authorization=None):
-    return bool(
-        project.flow_revision >= 7
-        and project.status == "WAITING_START"
-        and quote
-        and quote.status == "SUCCEEDED"
-        and quote.signing_required_at_review
-        and quote.signing_confirmation_result != "CONFIRMED"
-        and signing_permission(actor, project, quote, authorization=authorization)
-    )
+    # Legacy quote endpoint is read-only; project signing has its own authority.
+    return False
 
 
 def source_for_project(project):
@@ -440,11 +433,7 @@ def quotation_result(
         "theoretical_output": quote.theoretical_output,
         "profit_file_id": quote.profit_file_id,
         "profit_url": quote.profit_url,
-        "requires_signing_confirmation": (
-            project.customer.requires_quotation_signing
-            if quote.status == "SUBMITTED"
-            else bool(quote.signing_required_at_review)
-        ),
+        "requires_signing_confirmation": False,
         "signing_required_at_review": quote.signing_required_at_review,
         "aidp_project_id": quote.aidp_project_id,
         "aidp_subproject_id": quote.aidp_subproject_id,
@@ -665,7 +654,7 @@ def quotation_context(actor, project_id):
         flow_revision=project.flow_revision,
         project_id=project.pk,
         commercial_workflow_version=project.commercial_workflow_version,
-        requires_signing_confirmation=project.customer.requires_quotation_signing,
+        requires_signing_confirmation=False,
         source=source,
         eligible=eligible,
         blocked_reason=reason,

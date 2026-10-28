@@ -128,7 +128,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   const dialog = screen.getByRole("dialog", { name: "新建客户" });
   expect(dialog).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "删除客户" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "是否需要签单" }));
   expect(screen.queryByRole("textbox", { name: "客户编码" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "项目编号前缀" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
@@ -179,7 +179,7 @@ it("manages a customer with disabled identifiers and updates only editable field
   fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
   const dialog = screen.getByRole("dialog", { name: "管理客户" });
   expect(dialog).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "是否需要签单" })).toBeChecked();
   expect(screen.getByRole("textbox", { name: "客户编码" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "项目编号前缀" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {

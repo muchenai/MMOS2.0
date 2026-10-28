@@ -11,7 +11,7 @@ import { ProjectOutputConfig } from "./ProjectOutputConfig";
 
 type Kind = Schema["StartupLinkInput"]["kind"];
 const labels: Record<Kind, string> = { MANAGEMENT: "项目管理表", OUTPUT: "产出表" };
-const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成", SIGNING: "签单完成" };
+const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成" };
 
 function LinkForm({ kind, detail, projectId, onChanged, onDenied, focus = false }: {
   kind: Kind; detail: Schema["ProjectStartupOut"]; projectId: number;
@@ -56,8 +56,7 @@ export function ProjectStartup({ projectId, onChanged, onDenied, focusKind }: {
   const denied = (error: Error) => { state.deny(error); onDenied(error); };
   return <Card title="启动资料" size="small" style={{ marginBottom: 16 }}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-      {detail.project_status === "WAITING_START" && <Typography.Text>资料与适用签单条件齐全后自动启动</Typography.Text>}
-      {detail.project_status === "WAITING_START" && detail.missing_conditions.length === 1 && detail.missing_conditions[0] === "SIGNING" && <Alert type="info" showIcon title="启动资料已齐全，等待签单确认" />}
+      {detail.project_status === "WAITING_START" && <Typography.Text>报价与启动资料齐全后自动启动</Typography.Text>}
       {detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，状态或待办更新暂未完成，请稍后刷新查看修复结果。" />}
       {repair.error && <Alert type="error" title={repair.error.message} />}
       {detail.progression_status === "FAILED" && (detail.can_retry || detail.can_submit) && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}

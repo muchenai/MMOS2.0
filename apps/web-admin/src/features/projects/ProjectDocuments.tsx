@@ -39,7 +39,7 @@ export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind }: 
   const detail = state.data;
   const changed = () => { changedInDialog.current = true; refreshTodos(); state.reload(); };
   const management = detail.management_document_url || detail.links.MANAGEMENT?.url || "";
-  const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价", SIGNING: "签单确认" };
+  const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
   return <section aria-label="项目文档">
     <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button onClick={() => setOpen(true)}>维护文档</Button></div>
     <dl className="pd-field-grid">
@@ -49,7 +49,7 @@ export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind }: 
     </dl>
     <Modal title="维护文档" open={open} destroyOnHidden footer={null} width={720} style={{ maxWidth: "calc(100vw - 32px)" }} onCancel={() => { if (!managementPending && !outputPending && !repair.pending) { setOpen(false); if (changedInDialog.current) { changedInDialog.current = false; onChanged(); } } }}>
       {open && <Space orientation="vertical" size="large" style={{ width: "100%" }}>
-        {detail.project_status === "WAITING_START" && <Alert type="info" showIcon title="资料与适用签单条件齐全后自动启动" description={detail.missing_conditions.length ? `待完成：${detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}` : undefined} />}
+        {detail.project_status === "WAITING_START" && <Alert type="info" showIcon title="报价与启动资料齐全后自动启动" description={detail.missing_conditions.length ? `待完成：${detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}` : undefined} />}
         {detail.progression_status === "FAILED" && <Alert type="warning" title="资料已保存，流程更新未完成" action={detail.can_retry ? <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button> : undefined} />}
         {repair.error && <Alert type="error" title={repair.error.message} />}
         <section><Typography.Title level={5}>管理文档</Typography.Title>{detail.can_submit_management ? <ManagementForm key={management} detail={detail} onSaved={changed} onDenied={denied} onPending={setManagementPending} /> : <Typography.Text type="secondary">当前状态或权限不允许修改管理文档，请由项目所属 PM 维护。</Typography.Text>}</section>

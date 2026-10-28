@@ -15,7 +15,6 @@ import { quotationApi, type Quote } from "./api";
 import { QuotationForm } from "./QuotationForm";
 import { QuotationActions } from "./QuotationActions";
 import { QuotationSigningDetails } from "./QuotationSigningDetails";
-import { QuotationSigningCompletion } from "./QuotationSigningCompletion";
 import { CommercialDetail } from "@mmos/ui";
 import { QuotationAmendmentRecords } from "./QuotationAmendmentReview";
 import { amendmentApi } from "./amendmentApi";
@@ -76,7 +75,6 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
       ? <section className="stage-detail-section"><h2>报价内容</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
       : quote ? <div className={quote.capabilities.can_review ? "quotation-review-workspace" : undefined}><section className="stage-detail-section">
         <h2>当前报价</h2><QuotationReadOnly quote={quote} compact />
-        <QuotationSigningCompletion key={`${quote.quote_id}-${quote.version}`} quote={quote} onChanged={changed} onDenied={state.deny} />
         {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} projectVersion={project.version} executionPlan={project.execution_plan} actions={project.lifecycle_actions as Schema["DeliveryAction"]["action"][]} onChanged={changed} onDenied={state.deny} />}
       </section><QuotationActions key={`${quote.quote_id}-${quote.version}`} quote={quote} onChanged={changed} onDenied={state.deny} /></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报价内容" />}
   </>;

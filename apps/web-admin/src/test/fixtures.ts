@@ -1,7 +1,7 @@
 import type { Capabilities, Project, Schema } from "../features/projects/api";
 
 export const legacyCapabilities: Capabilities = {
-  can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
+  can_manage_project_signing: false, can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
   permissions_mode: "LEGACY", operations: {}, person_id: null,
   can_pmo_ordinary_initiate: false, can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
   manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
@@ -13,7 +13,7 @@ export const projectFixture: Project = {
   project_origin: "NATIVE",
   project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
-  signing_summary: null,
+  signing_summary: null, quotation_summary: null,
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
   can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
   execution_plan: "",

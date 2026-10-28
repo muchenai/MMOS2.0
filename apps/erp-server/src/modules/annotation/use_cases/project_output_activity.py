@@ -101,6 +101,9 @@ def restore_project_from_output(project_id, *, now=None):
     project.status = "OPERATING"
     project.version += 1
     project.save(update_fields=["status", "version", "updated_at"])
+    from ..services import sync_project_signing_work
+
+    sync_project_signing_work(project)
     evidence = {
         **activity,
         "business_date": activity["business_date"].isoformat(),

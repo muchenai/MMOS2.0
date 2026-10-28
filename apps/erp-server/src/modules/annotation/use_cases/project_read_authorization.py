@@ -44,6 +44,7 @@ class ProjectReadAuthorization:
         self.quotation_policies = None
         self.quotation_task_access = {}
         self.scopes = summary["scopes"]
+        self.denied_scopes = summary.get("denied_scopes", {})
         self.reviewer_eligible = summary["reviewer_eligible"]
         self.direct_eligibility = summary["direct_eligibility"]
         self.person_id = snapshot["person_id"] if snapshot is not None else active_person_id(actor)

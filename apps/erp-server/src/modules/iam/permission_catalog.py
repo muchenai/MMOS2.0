@@ -14,6 +14,8 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.view_project_signing": ("查看项目签单", ["self", "all"]),
+    "annotation.manage_project_signing": ("维护项目签单", ["self", "all"]),
     "approval.configure_project_approval": ("配置项目审批", ["all"]),
     "approval.reassign_project_approval": ("转派项目审批", ["all"]),
     "annotation.bypass_quotation_review": ("报价免审提交", ["self", "all"]),
@@ -45,6 +47,12 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.view_project_signing": PermissionDefinition(
+        "查看项目签单", "project_signing", "view", ("self", "all"), "integrated"
+    ),
+    "annotation.manage_project_signing": PermissionDefinition(
+        "维护项目签单", "project_signing", "manage", ("self", "all"), "integrated"
+    ),
     "approval.configure_project_approval": PermissionDefinition(
         "配置项目审批", "project_approval", "configure", ("all",), "integrated"
     ),

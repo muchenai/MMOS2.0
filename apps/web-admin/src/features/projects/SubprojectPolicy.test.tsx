@@ -84,7 +84,7 @@ it("renders redacted existing-child quotation as no access and preserves permitt
   expect(get.mock.calls.some(([path]) => path.includes("/inheritance"))).toBe(false);
 });
 it("keeps the project amendment entry when the server permits only a review request", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("quotation-amendment-context") ? { capabilities: { can_apply: false, can_request: true } } : { ...projectFixture, status: "OPERATING", signing_summary: { quote_id: 21, has_newer_quote: false } })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("quotation-amendment-context") ? { capabilities: { can_apply: false, can_request: true } } : { ...projectFixture, status: "OPERATING", quotation_summary: { quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false } })));
   render(<AppProviders><ProjectDetail id={1} manageAll={false} navigate={vi.fn()} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_quotation": true, "annotation.request_quotation_amendment": true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
   expect(await screen.findByRole("menuitem", { name: "修改报价" })).toBeInTheDocument();

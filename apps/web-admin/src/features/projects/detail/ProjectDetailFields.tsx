@@ -7,7 +7,7 @@ import { ProjectPersonnel } from "./ProjectPersonnel";
 import { ProjectPersonnelEditor } from "./ProjectPersonnelEditor";
 import { ProjectSigningDetails } from "./ProjectSigning";
 
-export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canConfigurePeople, canViewOperating, relatedContent, initialCategory = "基本信息", categoryContent }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; canViewOperating?: boolean; relatedContent: ReactNode; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
+export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canManageSigning, canConfigurePeople, canViewOperating, relatedContent, initialCategory = "基本信息", categoryContent }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; canManageSigning: boolean; canViewOperating?: boolean; relatedContent: ReactNode; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
   const [selected, setSelected] = useState(initialCategory);
   const [visited, setVisited] = useState([initialCategory]);
   const [previousInitial, setPreviousInitial] = useState(initialCategory);
@@ -35,7 +35,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={group.title}>
-        {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} />}
+        {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} />}
         {group.kind === "people" ? <>
           {canConfigurePeople && <ProjectPersonnelEditor key={`editor:${project.project_id}:${project.version}`} project={project} onChanged={onChanged} onDenied={onDenied} />}
           <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} />

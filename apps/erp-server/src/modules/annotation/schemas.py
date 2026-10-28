@@ -28,6 +28,7 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    can_manage_project_signing: bool = False
     manage_position_costs: bool = False
     can_view_own_project_notifications: bool = False
     flow_revision: int = 1
@@ -527,7 +528,18 @@ class ProjectStageHistory(Schema):
     to_status: str
 
 
+class ProjectQuotationSummary(Schema):
+    quote_id: int | None
+    quote_round: int | None
+    latest_quote_status: str | None
+    has_newer_quote: bool
+
+
 class ProjectSigningSummary(Schema):
+    required: bool = False
+    version: int = 1
+    can_manage: bool = False
+    can_view_quotation: bool = False
     state: Literal["CONFIRMED", "PENDING", "HISTORICAL", "NOT_REQUIRED"]
     quote_id: int | None
     quote_round: int | None
@@ -560,6 +572,7 @@ class ProjectOut(Schema):
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     non_applicable_stages: list[str]
     signing_summary: ProjectSigningSummary | None = None
+    quotation_summary: ProjectQuotationSummary | None = None
     execution_plan: str = ""
     terminal: str = ""
     customer_manager: str = ""
