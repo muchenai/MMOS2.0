@@ -49,7 +49,7 @@ test("preview navigation and real project controls work with fixed synthetic res
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await expect(notice.getByRole("link", { name: "报价审核（需签单）", exact: true })).toBeInViewport();
+    await expect(notice.getByRole("link", { name: "项目签单", exact: true })).toBeInViewport();
     await page.screenshot({ path: resolve(screenshots, `projects-${width}.png`), fullPage: true, animations: "disabled" });
   }
   await projectLink.focus();
@@ -57,8 +57,9 @@ test("preview navigation and real project controls work with fixed synthetic res
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/todos\/5$/);
   await expect(page.locator(".quotation-todo-workspace")).toBeVisible();
-  await notice.getByRole("link", { name: "报价审核（需签单）", exact: true }).click();
-  await expect(page).toHaveURL(/\/todos\/6$/);
+  await notice.getByRole("link", { name: "项目签单", exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/12\/signing$/);
+  await page.getByRole("button", { name: "填写签单", exact: true }).click();
   await expect(page.getByRole("button", { name: "上传文件", exact: true })).toBeVisible();
 });
 
@@ -85,25 +86,23 @@ test("compact approval shows the real 405 error and never claims success", async
   await page.screenshot({ path: resolve(screenshots, "quotation-blocked-write.png"), fullPage: true, animations: "disabled" });
 });
 
-test("signing fields preserve mandatory validation and upload refusal", async ({ page }) => {
+test("independent signing preserves required time and evidence validation with preview upload refusal", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/todos/6");
-  const decision = page.getByRole("complementary", { name: "审核处理", exact: true });
+  await page.goto("/projects/12/signing");
+  await page.getByRole("button", { name: "填写签单", exact: true }).click();
+  const decision = page.getByRole("dialog");
   await expect(decision.getByRole("button", { name: "上传文件", exact: true })).toBeVisible();
-  await page.screenshot({ path: resolve(screenshots, "quotation-signing-desktop.png"), fullPage: true, animations: "disabled" });
+  await page.screenshot({ path: resolve(screenshots, "project-signing-desktop.png"), fullPage: true, animations: "disabled" });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: resolve(screenshots, `quotation-signing-${width}.png`), fullPage: true, animations: "disabled" });
+    await page.screenshot({ path: resolve(screenshots, `project-signing-${width}.png`), fullPage: true, animations: "disabled" });
   }
-  await decision.getByRole("button", { name: "通过报价", exact: true }).click();
-  await expect(page.getByText("请选择确认结果", { exact: true })).toBeVisible();
+  await decision.getByRole("button", { name: "保存签单", exact: true }).click();
   await expect(page.getByText("请填写确认时间", { exact: true })).toBeVisible();
   await expect(page.getByText("请上传签单凭证", { exact: true })).toBeVisible();
-  await decision.getByRole("button", { name: "退回报价", exact: true }).click();
-  await expect(page.getByText("请填写退回原因", { exact: true })).toBeVisible();
   const response = page.waitForResponse(response => response.request().method() === "POST" && response.url().includes("/api/"));
-  await decision.locator('input[type="file"]').setInputFiles({ name: "synthetic-evidence.txt", mimeType: "text/plain", buffer: Buffer.from("synthetic preview only") });
+  await decision.locator('input[type="file"]').setInputFiles({ name: "synthetic-evidence.png", mimeType: "image/png", buffer: Buffer.from("synthetic preview only") });
   expect((await response).status()).toBe(405);
   await expect(decision.getByText("视觉样板禁止业务写入", { exact: true })).toBeVisible();
 });

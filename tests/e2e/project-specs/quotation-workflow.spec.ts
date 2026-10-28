@@ -38,6 +38,13 @@ async function releaseReviewRestriction(admin: BrowserContext, original: Awaited
   const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
   await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
 }
+async function grantPmo(admin: BrowserContext, codes: string[]) {
+  for (const code of codes) {
+    const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "隔离浏览器验收明确授权", scopes: [{ permission_code: `annotation.${code}`, scope: "all" }] };
+    const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
+    await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+  }
+}
 async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string, signing = false) {
   const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, requires_quotation_signing: signing });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
@@ -83,33 +90,18 @@ for (const signing of [false, true]) {
     const pmo = await session(browser, "pmo");
     const pm = await session(browser, "pm1");
     try {
+      await grantPmo(admin, ["bypass_quotation_review"]);
       const id = await candidate(admin, pmo, pm, `PMO直接报价-${signing}-${Date.now()}`, signing);
       const page = await pmo.newPage();
       await page.goto(`/quotations/${id}/edit`);
       await price(page, "2.500000");
-      if (signing) {
-        await page.getByRole("button", { name: "提交项目报价", exact: true }).click();
-        await expect(page.getByText("请上传签单凭证", { exact: true })).toBeVisible();
-        await expect(page).toHaveURL(new RegExp(`/quotations/${id}/edit$`));
-        await page.getByLabel("确认结果", { exact: true }).click();
-        await page.locator(".ant-select-dropdown:visible").getByText("已确认", { exact: true }).click();
-        const at = page.getByLabel("确认时间（北京时间）", { exact: true });
-        await at.fill("2026-10-20 10:30");
-        await at.press("Enter");
-        await at.press("Tab");
-        const uploaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/integrations/files" && response.request().method() === "POST");
-        await page.getByRole("group", { name: "签单状态" }).getByLabel("上传受控文件").setInputFiles({
-          name: "direct-signing.png", mimeType: "image/png",
-          buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64"),
-        });
-        expect((await uploaded).status()).toBe(200);
-        await expect(page.getByRole("link", { name: "direct-signing.png" })).toBeVisible();
-      }
+      await expect(page.getByLabel("确认时间（北京时间）")).toHaveCount(0);
       const quote = await submit(page);
       expect(quote.status).toBe("SUCCEEDED");
       expect(quote.project_status).toBe("OPERATING");
-      expect(quote.signing_required_at_review).toBe(signing);
-      if (signing) expect(quote.signing_confirmation_result).toBe("CONFIRMED");
+      expect(quote.signing_file_id).toBeNull();
+      const signingState = await (await pm.request.get(`${base}projects/${id}/signing`)).json();
+      expect(signingState.state).toBe(signing ? "PENDING" : "NOT_REQUIRED");
       await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
       const detail = await (await pmo.request.get(`${base}quotations/${quote.quote_id}`)).json();
       expect(detail.capabilities.can_review).toBe(false);
@@ -261,124 +253,75 @@ test("quotation success without a plan starts execution automatically and revoke
   } finally { await releaseReviewRestriction(admin, restriction); await Promise.all([admin, pmo, pm, reviewer].map(context => context.close())); }
 });
 
-test("historical pending quotation can complete signing during review after customer policy changes", async ({ browser }) => {
+test("PMO maintains signing independently before quotation and PM reads it", async ({ browser }) => {
   test.setTimeout(120_000);
-  const admin = await session(browser, "permission_admin");
-  const pmo = await session(browser, "pmo");
-  const pm = await session(browser, "pm1");
-  const other = await session(browser, "pm2");
-  const reviewer = await session(browser, "quotation_reviewer");
-  const restriction = await requireIndependentReview(admin);
+  const [admin, pmo, pm, other] = await Promise.all(["permission_admin", "pmo", "pm1", "pm2"].map(role => session(browser, role)));
   try {
-    const title = `签单报价合成-${Date.now()}`;
-    const id = await candidate(admin, pmo, pm, title);
-    const quote = await write(pmo, `${base}quotations`, { project_id: id, submit: true, pricing_method: "计件", unit_price: "1.123456", project_plan: "阶段交付计划", idempotency_key: title });
-    const project = await (await admin.request.get(`${base}projects/${id}`)).json();
-    await write(admin, `${base}customers/${project.customer_id}`, { customer_name: project.customer_name, requires_quotation_signing: true }, 200, "PATCH");
-    await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" }, 422);
-    const page = await reviewer.newPage();
-    await page.goto(`/quotations/${id}`);
-    const panel = page.getByRole("region", { name: "报价审核", exact: true });
-    await panel.getByRole("button", { name: "通过报价", exact: true }).click();
-    await expect(panel.getByText("请选择确认结果", { exact: true })).toBeVisible();
+    await grantPmo(admin, process.env.PROJECT_E2E_MODE === "LEGACY" ? ["bypass_quotation_review"] : ["manage_project_signing", "bypass_quotation_review"]);
+    const title = `独立签单合成-${Date.now()}`;
+    const id = await candidate(admin, pmo, pm, title, true);
+    expect((await (await pmo.request.get(`${base}projects/${id}/quotation-context`)).json()).latest_quote).toBeNull();
+    const page = await pmo.newPage();
+    await page.goto("/todos");
+    await page.getByRole("tab", { name: "签单待办", exact: true }).click();
+    const task = page.getByRole("row", { name: new RegExp(title) });
+    await task.getByRole("button", { name: "填写签单", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}/signing$`));
+    await page.getByRole("button", { name: "填写签单", exact: true }).click();
+    const panel = page.getByRole("dialog");
+    await panel.getByRole("button", { name: "保存签单", exact: true }).click();
     await expect(panel.getByText("请填写确认时间", { exact: true })).toBeVisible();
     await expect(panel.getByText("请上传签单凭证", { exact: true })).toBeVisible();
     await panel.getByLabel("AIDP项目ID", { exact: true }).fill("AIDP-E2E");
-    await panel.getByLabel("确认结果", { exact: true }).click();
-    await page.locator(".ant-select-dropdown:visible").getByText("未确认", { exact: true }).click();
-    await panel.getByRole("button", { name: "通过报价", exact: true }).click();
-    await expect(panel.getByText("仅已确认签单的报价可以通过", { exact: true })).toBeVisible();
-    await panel.getByLabel("确认结果", { exact: true }).click();
-    await page.locator(".ant-select-dropdown:visible").getByText("已确认", { exact: true }).click();
-    const confirmedAt = panel.getByLabel("确认时间（北京时间）", { exact: true });
-    await confirmedAt.fill("2026-10-14 10:30");
-    await confirmedAt.press("Enter");
-    await confirmedAt.press("Tab");
+    const at = panel.getByLabel("确认时间（北京时间）", { exact: true });
+    await at.fill("2026-10-14 10:30"); await at.press("Enter"); await at.press("Tab");
     const uploaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/integrations/files" && response.request().method() === "POST");
     await panel.getByLabel("上传受控文件").setInputFiles({ name: "signing.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
-    const upload = await uploaded;
-    expect(upload.status()).toBe(200);
-    const file = await upload.json();
-    expect(file.purpose).toBe("SIGNING");
+    const upload = await uploaded; expect(upload.status()).toBe(200); const file = await upload.json();
     await expect(panel.getByRole("link", { name: "signing.png", exact: true })).toBeVisible();
-    await panel.getByLabel("处理原因", { exact: true }).click();
-    await expect(panel.getByRole("button", { name: "通过报价", exact: true })).toBeEnabled();
-    await expect(panel.getByText("请上传签单凭证", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("当前项目状态不允许报价", { exact: true })).toHaveCount(0);
     mkdirSync(captures, { recursive: true });
-    await page.setViewportSize({ width: 1440, height: 1100 });
-    await page.screenshot({ path: resolve(captures, "signing-review-desktop.png"), fullPage: true });
-    await page.setViewportSize({ width: 1200, height: 1000 });
-    await expect.poll(async () => {
-      const resultBounds = await panel.locator(".ant-select").boundingBox();
-      const dateBounds = await panel.locator(".mmos-date-picker").boundingBox();
-      return !!resultBounds && !!dateBounds
-        && dateBounds.y >= resultBounds.y + resultBounds.height
-        && Math.abs(dateBounds.width - resultBounds.width) <= 1;
-    }).toBe(true);
+    await page.screenshot({ path: resolve(captures, "project-signing-modal-desktop.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator(".quotation-review-workspace")).toHaveCSS("grid-template-columns", /^\d+(?:\.\d+)?px$/);
-    for (const label of ["AIDP项目ID", "确认结果", "确认时间（北京时间）"]) {
-      const field = panel.getByLabel(label, { exact: true });
-      await field.scrollIntoViewIfNeeded();
-      const bounds = await field.boundingBox();
-      expect(bounds!.x).toBeGreaterThanOrEqual(0);
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
-    }
-    await confirmedAt.scrollIntoViewIfNeeded();
-    await confirmedAt.locator("..").locator("..").click({ position: { x: 4, y: 17 } });
-    const timeCalendar = page.locator(".mmos-calendar-popup:visible");
-    await expect(timeCalendar).toBeVisible();
-    await expect(timeCalendar).not.toHaveClass(/-(?:appear|enter)-active/);
-    await expect(timeCalendar.getByRole("button", { name: /^确\s*定$/ })).toBeVisible();
-    await expect.poll(async () => {
-      const bounds = await timeCalendar.boundingBox();
-      return !!bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390
-        && bounds.y >= 0 && bounds.y + bounds.height <= 844;
-    }).toBe(true);
-    await page.screenshot({ path: resolve(captures, "signing-calendar-mobile.png"), animations: "disabled" });
-    await confirmedAt.press("Escape");
-    await expect(timeCalendar).toHaveCount(0);
-    await page.screenshot({ path: resolve(captures, "signing-review-mobile.png"), fullPage: true });
+    await page.screenshot({ path: resolve(captures, "project-signing-modal-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1100 });
-    const reviewed = page.waitForResponse(response => new URL(response.url()).pathname === `${base}quotations/${quote.quote_id}/review` && response.request().method() === "POST");
-    await panel.getByRole("button", { name: "通过报价", exact: true }).click();
-    const result = await reviewed;
-    expect(result.status()).toBe(200);
-    const body = await result.json();
-    expect(body.status).toBe("SUCCEEDED");
-    expect(body.aidp_project_id).toBe("AIDP-E2E");
-    expect(body.aidp_subproject_id).toBe("");
+    const saved = page.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${id}/signing` && response.request().method() === "PUT");
+    await panel.getByRole("button", { name: "保存签单", exact: true }).click();
+    const result = await saved; expect(result.status()).toBe(200);
+    const body = await result.json(); expect(body.state).toBe("CONFIRMED"); expect(body.aidp_project_id).toBe("AIDP-E2E");
     expect(new Date(body.signing_confirmed_at).toISOString()).toBe("2026-10-14T02:30:00.000Z");
-    await expect(page.getByRole("region", { name: "签单审核记录", exact: true })).toContainText("已确认");
-    await expect(page.getByRole("region", { name: "签单审核记录", exact: true })).toContainText("2026-10-14 10:30");
-    await expect(page.getByRole("link", { name: "预览凭证", exact: true })).toBeVisible();
-    const preview = await pm.request.get(`/api/v1/integrations/files/${file.file_id}/preview`);
-    expect(preview.status()).toBe(200);
-    expect(preview.headers()["content-disposition"]).toMatch(/^inline;/);
-    expect((await other.request.get(`/api/v1/integrations/files/${file.file_id}/download`)).status()).toBe(404);
-    await page.screenshot({ path: resolve(captures, "signing-review-approved.png"), fullPage: true });
-    await page.goto("/projects");
-    const projectRow = page.getByRole("row", { name: new RegExp(title) });
-    await expect(projectRow.getByRole("button", { name: "查看签单情况", exact: true })).toContainText("已确认");
-    await projectRow.getByRole("button", { name: "查看签单情况", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${id}/signing$`));
-    await expect(page.getByRole("tab", { name: "客户标识与签单", exact: true })).toHaveAttribute("aria-selected", "true");
     const signing = page.getByRole("region", { name: "客户标识与签单", exact: true });
-    await expect(signing).toContainText("AIDP-E2E");
-    await expect(signing).toContainText("2026-10-14 10:30");
-    await expect(signing.getByRole("link", { name: "signing.png", exact: true })).toHaveAttribute("href", `/api/v1/integrations/files/${file.file_id}/download`);
+    await expect(signing).toContainText("已签单");
+    await expect(signing.getByRole("region", { name: "签单修改记录" })).toContainText("确认签单");
+    mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "project-signing-desktop.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await signing.getByText("AIDP-E2E", { exact: true }).scrollIntoViewIfNeeded();
-    const signingBounds = await signing.boundingBox();
-    expect(signingBounds!.x).toBeGreaterThanOrEqual(0);
-    expect(signingBounds!.x + signingBounds!.width).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: resolve(captures, "project-signing-mobile.png"), fullPage: true });
-    await page.setViewportSize({ width: 1440, height: 1100 });
-    await signing.getByRole("button", { name: "查看对应报价", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/quotations/${id}/history/${quote.quote_id}$`));
-    await expect(page.getByRole("region", { name: "签单审核记录", exact: true })).toContainText("AIDP-E2E");
-    await expect(page.getByRole("button", { name: "通过报价", exact: true })).toHaveCount(0);
-  } finally { await releaseReviewRestriction(admin, restriction); await Promise.all([admin, pmo, pm, other, reviewer].map(context => context.close())); }
+    const readOnly = await pm.newPage(); await readOnly.goto(`/projects/${id}/signing`);
+    await expect(readOnly.getByRole("link", { name: "signing.png", exact: true })).toBeVisible();
+    await expect(readOnly.getByRole("button", { name: /填写签单|修改签单/ })).toHaveCount(0);
+    expect((await pm.request.get(`/api/v1/integrations/files/${file.file_id}/preview`)).status()).toBe(200);
+    expect((await other.request.get(`/api/v1/integrations/files/${file.file_id}/download`)).status()).toBe(404);
+    const remaining = await (await pmo.request.get(`${base}project-signing-todos`)).json();
+    expect(remaining.items.some((item: { project_id: number }) => item.project_id === id)).toBe(false);
+    const quote = await write(pmo, `${base}quotations`, { project_id: id, submit: true, pricing_method: "计件", unit_price: "1.123456", idempotency_key: title });
+    expect(quote.status).toBe("SUCCEEDED"); expect(quote.signing_file_id).toBeNull();
+    expect((await (await pmo.request.get(`${base}projects/${id}/signing`)).json()).version).toBe(body.version);
+  } finally { await Promise.all([admin, pmo, pm, other].map(context => context.close())); }
+});
+
+test("customer signing defaults stay frozen while a pending quotation is approved", async ({ browser }) => {
+  const [admin, pmo, pm, reviewer] = await Promise.all(["permission_admin", "pmo", "pm1", "quotation_reviewer"].map(role => session(browser, role)));
+  const restriction = await requireIndependentReview(admin);
+  try {
+    const title = `签单要求快照-${Date.now()}`;
+    const id = await candidate(admin, pmo, pm, title);
+    const quote = await write(pmo, `${base}quotations`, { project_id: id, submit: true, pricing_method: "计件", unit_price: "1.123456", idempotency_key: title });
+    const project = await (await admin.request.get(`${base}projects/${id}`)).json();
+    await write(admin, `${base}customers/${project.customer_id}`, { customer_name: project.customer_name, requires_quotation_signing: true }, 200, "PATCH");
+    const accepted = await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
+    expect(accepted.status).toBe("SUCCEEDED");
+    const signing = await (await pm.request.get(`${base}projects/${id}/signing`)).json();
+    expect(signing.required).toBe(false); expect(signing.state).toBe("NOT_REQUIRED");
+  } finally { await releaseReviewRestriction(admin, restriction); await Promise.all([admin, pmo, pm, reviewer].map(context => context.close())); }
 });

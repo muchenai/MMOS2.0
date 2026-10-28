@@ -13,14 +13,6 @@ const initial = {
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(initial)); });
 const mount = () => render(<AppProviders><ProjectStartup projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-it("explains completed documents awaiting signing without asking for repeated submission", async () => {
-  get.mockResolvedValue(ok({ ...initial, missing_conditions: ["SIGNING"], links: {
-    MANAGEMENT: { url: "https://example.com/m" }, OUTPUT: { url: "https://example.com/o" },
-  } }));
-  mount();
-  expect(await screen.findByText("启动资料已齐全，等待签单确认")).toBeVisible();
-});
-
 it("routes output to the canonical versioned editor while management keeps its own submission", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/output-config")
     ? { project_id: 7, version: 2, kind: "FEISHU", table_url: "", can_edit: true, status: "UNCONFIGURED", missing_columns: [], present_columns: [], field_mapping: {} }
@@ -66,7 +58,7 @@ it("saves one link without pretending the project has started", async () => {
     "/api/v1/annotation-projects/projects/{project_id}/startup/links",
     expect.objectContaining({ body: expect.objectContaining({ kind: "MANAGEMENT", url: "https://example.com/manage", version: 4 }) }),
   ));
-  expect(await screen.findByText("资料与适用签单条件齐全后自动启动")).toBeInTheDocument();
+  expect(await screen.findByText("报价与启动资料齐全后自动启动")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "申请启动" })).not.toBeInTheDocument();
 });
 

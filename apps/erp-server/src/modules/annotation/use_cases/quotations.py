@@ -302,10 +302,9 @@ def quotation_create(actor, data):
             if field not in data:
                 fields[field] = getattr(previous, field)
         validate_material(actor, project, fields)
-    from .quotation_completion import SIGNING_FIELDS, validate_draft_signing
+    from .quotation_completion import validate_draft_signing
 
     validate_draft_signing(actor, project, payload)
-    fields.update({key: payload[key] for key in SIGNING_FIELDS if payload.get(key) is not None})
     fields["pricing_method"] = fields["pricing_method"] or ""
     quote = ProjectQuote.objects.create(
         project=project,
@@ -345,12 +344,12 @@ def quotation_update(actor, quote_id, data):
     if quote.status != "DRAFT":
         raise HttpError(409, "已提交报价不可修改，请退回后建立新一轮草稿")
     before = quote_snapshot(quote)
-    from .quotation_completion import validate_draft_signing
+    from .quotation_completion import SIGNING_FIELDS, validate_draft_signing
 
     validate_draft_signing(actor, project, payload)
     # PATCH preserves omitted fields; explicit null clears nullable materials/pricing.
     for field in data:
-        if field != "version":
+        if field != "version" and field not in SIGNING_FIELDS:
             value = payload[field]
             setattr(
                 quote,

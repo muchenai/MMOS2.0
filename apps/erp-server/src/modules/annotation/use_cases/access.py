@@ -388,6 +388,18 @@ def capabilities(actor):
     result["operations"] = operation_capabilities(
         actor, authorization=authorization, person_id=person_id
     )
+    from .project_signing_management import can_manage_project_signing, signing_scope_owners
+
+    signing_auth = ProjectReadAuthorization(
+        actor, snapshot={**authorization, "granular": granular, "person_id": person_id}
+    )
+    result["can_manage_project_signing"] = can_manage_project_signing(
+        actor, authorization=signing_auth
+    )
+    result["operations"]["annotation.manage_project_signing"] = result["can_manage_project_signing"]
+    result["operations"]["annotation.view_project_signing"] = bool(
+        signing_scope_owners(actor, authorization=signing_auth)
+    )
     result["operations"]["annotation.assign_application_pm"] = pmo_initiation_allowed(
         actor,
         authorization=ProjectReadAuthorization(
@@ -539,12 +551,14 @@ def project_snapshot(project):
     return result
 
 
-def project_result(actor, project, *, authorization=None, signing_summaries=None):
+def project_result(
+    actor, project, *, authorization=None, signing_summaries=None, quotation_summaries=None
+):
     from functools import partial
 
     from .delivery import execution_plan, lifecycle_actions, project_progress
     from .project_read_authorization import ProjectReadAuthorization
-    from .project_signing import project_signing_summaries
+    from .project_signing import project_quotation_summaries, project_signing_summaries
     from .settlement_access import operation_allowed as check_operation
 
     # This is a response projection; default write callers need a fresh post-mutation read.
@@ -555,9 +569,16 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
     granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
+    if quotation_summaries is None:
+        quotation_summaries = project_quotation_summaries(
+            actor, [project], authorization=authorization
+        )
     if signing_summaries is None:
-        signing_summaries = project_signing_summaries(actor, [project], authorization=authorization)
+        signing_summaries = project_signing_summaries(
+            actor, [project], authorization=authorization, quotation_summaries=quotation_summaries
+        )
     result["signing_summary"] = signing_summaries[project.pk]
+    result["quotation_summary"] = quotation_summaries[project.pk]
     progress = project_progress(actor, project, authorization=authorization)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])

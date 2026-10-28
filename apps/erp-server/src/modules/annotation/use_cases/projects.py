@@ -44,7 +44,7 @@ from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers, preload_void_blockers
 from .project_names import project_name_write, validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
-from .project_signing import project_signing_summaries
+from .project_signing import project_quotation_summaries, project_signing_summaries
 from .settlement_access import operation_allowed
 from .status import transition_project_status
 
@@ -146,7 +146,10 @@ def projects(
         ),
     )
     page = list(rows.order_by("-project_id")[offset : offset + limit])
-    signing_summaries = project_signing_summaries(actor, page, authorization=authorization)
+    quotation_summaries = project_quotation_summaries(actor, page, authorization=authorization)
+    signing_summaries = project_signing_summaries(
+        actor, page, authorization=authorization, quotation_summaries=quotation_summaries
+    )
     group_summaries = project_group_summaries([project.pk for project in page])
     if authorization.granular:
         preload_void_blockers(
@@ -175,7 +178,11 @@ def projects(
         "items": [
             {
                 **project_result(
-                    actor, p, authorization=authorization, signing_summaries=signing_summaries
+                    actor,
+                    p,
+                    authorization=authorization,
+                    signing_summaries=signing_summaries,
+                    quotation_summaries=quotation_summaries,
                 ),
                 "stage_history": histories[p.pk],
                 **group_summaries.get(

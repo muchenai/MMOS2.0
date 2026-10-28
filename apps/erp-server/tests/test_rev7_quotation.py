@@ -6,7 +6,7 @@ from tests.test_quotation_signing import upload_signing
 from tests.test_quotations import BASE, create, post, setup_quote
 from tests.test_rev7_startup import submit
 
-from modules.annotation.models import ProjectQuote, ProjectQuoteEvent
+from modules.annotation.models import ProjectQuote, ProjectQuoteEvent, ProjectSigning
 from modules.approval.models import ApprovalTask
 
 pytestmark = pytest.mark.django_db
@@ -33,16 +33,16 @@ def ready(*, signing=False):
     project.save(update_fields=["flow_revision"])
     project.customer.requires_quotation_signing = signing
     project.customer.save(update_fields=["requires_quotation_signing"])
+    ProjectSigning.objects.update_or_create(
+        project=project,
+        defaults={"required": signing, "state": "PENDING" if signing else "NOT_REQUIRED"},
+    )
     return pmo, pm, project, payload
 
 
 def historical_unsigned_quote(pmo, project, payload):
-    """Existing successful quotes remain eligible for the legacy completion entry."""
-    project.customer.requires_quotation_signing = False
-    project.customer.save(update_fields=["requires_quotation_signing"])
+    """Seed the old quote snapshot; new submissions never write signing facts."""
     row = create(pmo, payload)
-    project.customer.requires_quotation_signing = True
-    project.customer.save(update_fields=["requires_quotation_signing"])
     ProjectQuote.objects.filter(pk=row["quote_id"]).update(signing_required_at_review=True)
     return pmo.get(f"{BASE}/{row['quote_id']}").json()
 
@@ -166,37 +166,46 @@ def test_post_quote_signing_and_links_are_separate_facts_with_replay():
     row = historical_unsigned_quote(pmo, project, payload)
     user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
     submit(user, project, "MANAGEMENT")
-    assert submit(user, project, "OUTPUT")["project_status"] == "WAITING_START"
+    assert submit(user, project, "OUTPUT")["project_status"] == "OPERATING"
+    project.refresh_from_db()
+    started = project.first_started_at
     assert upload_signing(pm, project.pk).status_code == 403
     upload = upload_signing(pmo, project.pk)
     assert upload.status_code == 200, upload.content
     body = dict(
-        version=row["version"],
+        version=1,
         idempotency_key="signing",
-        signing_confirmation_result="CONFIRMED",
         signing_confirmed_at="2026-10-23T10:00:00+08:00",
         signing_file_id=upload.json()["file_id"],
     )
-    path = f"{BASE}/{row['quote_id']}/signing"
-    assert post(pm, path, body).status_code == 403
-    response = post(pmo, path, body)
+    legacy_path = f"{BASE}/{row['quote_id']}/signing"
+    assert post(pm, legacy_path, body).status_code == 403
+    assert post(pmo, legacy_path, body).status_code == 409
+    path = f"/api/v1/annotation-projects/projects/{project.pk}/signing"
+    response = pmo.put(path, body, content_type="application/json")
     assert response.status_code == 200, response.content
     project.refresh_from_db()
     assert project.status == "OPERATING"
-    started = project.first_started_at
-    assert post(pmo, path, body).status_code == 200
-    assert post(pmo, path, {**body, "aidp_project_id": "changed"}).status_code == 409
+    assert pmo.put(path, body, content_type="application/json").json() == response.json()
+    assert (
+        pmo.put(
+            path, {**body, "aidp_project_id": "changed"}, content_type="application/json"
+        ).status_code
+        == 409
+    )
     project.refresh_from_db()
     assert project.first_started_at == started
     assert (
         ProjectQuoteEvent.objects.filter(
             quote_id=row["quote_id"], action="SIGNING_CONFIRMED"
         ).count()
-        == 1
+        == 0
     )
+    assert project.signing.revisions.count() == 1
+    assert ProjectQuote.objects.get(pk=row["quote_id"]).signing_file_id is None
 
 
-def test_signing_survives_startup_failure_and_background_retry():
+def test_signing_is_independent_of_startup_transition_and_keeps_quote_history():
     pmo, pm, project, payload = ready(signing=True)
     row = historical_unsigned_quote(pmo, project, payload)
     user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
@@ -205,9 +214,8 @@ def test_signing_survives_startup_failure_and_background_retry():
     uploaded = upload_signing(pmo, project.pk)
     assert uploaded.status_code == 200, uploaded.content
     body = dict(
-        version=row["version"],
+        version=1,
         idempotency_key="signed-fact",
-        signing_confirmation_result="CONFIRMED",
         signing_confirmed_at="2026-10-23T10:00:00+08:00",
         signing_file_id=uploaded.json()["file_id"],
     )
@@ -215,9 +223,14 @@ def test_signing_survives_startup_failure_and_background_retry():
         "modules.annotation.use_cases.project_startup.evaluate_project_startup",
         side_effect=RuntimeError,
     ):
-        response = post(pmo, f"{BASE}/{row['quote_id']}/signing", body)
+        response = pmo.put(
+            f"/api/v1/annotation-projects/projects/{project.pk}/signing",
+            body,
+            content_type="application/json",
+        )
     assert response.status_code == 200, response.content
-    assert ProjectQuote.objects.get(pk=row["quote_id"]).signing_file_id == body["signing_file_id"]
+    assert project.signing.signing_file_id == body["signing_file_id"]
+    assert ProjectQuote.objects.get(pk=row["quote_id"]).signing_file_id is None
     from modules.annotation.services import recover_project_flow_events
 
     recover_project_flow_events()
@@ -225,8 +238,10 @@ def test_signing_survives_startup_failure_and_background_retry():
     assert project.status == "OPERATING"
 
 
-@pytest.mark.parametrize("signing", [{}, {"signing_confirmation_result": "CONFIRMED"}])
-def test_new_quote_requires_signing_before_submission(signing):
+@pytest.mark.parametrize(
+    "signing", [{"aidp_project_id": "AIDP-001"}, {"signing_confirmation_result": "CONFIRMED"}]
+)
+def test_new_quote_rejects_project_signing_writes(signing):
     pmo, _, project, payload = ready(signing=True)
     response = post(pmo, BASE, {**payload, **signing})
     assert response.status_code == 422
@@ -235,19 +250,11 @@ def test_new_quote_requires_signing_before_submission(signing):
     assert project.status == "WAITING_QUOTE"
 
 
-def test_new_quote_saves_complete_signing_at_submission():
+def test_new_quote_does_not_require_pending_project_signing():
     pmo, _, project, payload = ready(signing=True)
-    upload = upload_signing(pmo, project.pk)
-    assert upload.status_code == 200
-    row = create(
-        pmo,
-        {
-            **payload,
-            "signing_confirmation_result": "CONFIRMED",
-            "signing_confirmed_at": "2026-10-26T12:00:00+08:00",
-            "signing_file_id": upload.json()["file_id"],
-        },
-    )
-    assert row["signing_confirmation_result"] == "CONFIRMED"
-    assert row["signing_file_id"] == upload.json()["file_id"]
+    row = create(pmo, payload)
+    assert row["status"] == "SUCCEEDED"
+    assert row["signing_confirmation_result"] == ""
+    assert row["signing_file_id"] is None
     assert not row["capabilities"]["can_confirm_signing"]
+    assert project.signing.state == "PENDING"

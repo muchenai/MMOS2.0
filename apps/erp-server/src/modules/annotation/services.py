@@ -1006,3 +1006,56 @@ def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
 
     return execute(actor, project_id, **query)
+
+
+def project_signing(actor, project_id):
+    from .use_cases.project_signing_management import project_signing as execute
+
+    return execute(actor, project_id)
+
+
+def update_project_signing(actor, project_id, data):
+    from .use_cases.project_signing_management import update_project_signing as execute
+
+    return execute(actor, project_id, data)
+
+
+def ensure_project_signing(project):
+    from .use_cases.project_signing_management import ensure_project_signing as execute
+
+    return execute(project)
+
+
+def sync_project_signing_work(project):
+    from .use_cases.project_signing_management import sync_project_signing_work as execute
+
+    return execute(project)
+
+
+def signing_todos(actor, **query):
+    from .use_cases.project_signing_management import signing_todos as execute
+
+    return execute(actor, **query)
+
+
+def signing_todo_count(actor):
+    from .use_cases.project_signing_management import signing_todo_count as execute
+
+    return execute(actor)
+
+
+def reconcile_project_signing(*, actor=None, apply=False, project_id=None):
+    from .use_cases.signing_reconciliation import reconcile_project_signing as execute
+
+    return execute(actor=actor, apply=apply, project_id=project_id)
+
+
+__all__ += [
+    "project_signing",
+    "update_project_signing",
+    "ensure_project_signing",
+    "sync_project_signing_work",
+    "signing_todos",
+    "signing_todo_count",
+    "reconcile_project_signing",
+]

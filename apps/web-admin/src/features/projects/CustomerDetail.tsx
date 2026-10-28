@@ -33,7 +33,7 @@ function LoadedCustomer({ customer, navigate, reload, deny }: { customer: Custom
         { key: "full", label: "客户全称", children: customer.customer_full_name || "未填写" },
         { key: "tax", label: "纳税人识别号", children: customer.taxpayer_id || "未填写" },
         { key: "terms", label: "账期（天）", children: customer.payment_terms_days == null ? "未设置" : `${customer.payment_terms_days} 天` },
-        { key: "signing", label: "报价签单确认", children: customer.requires_quotation_signing ? "报价通过前必须完成签单确认" : "不要求签单确认" },
+        { key: "signing", label: "是否需要签单", children: customer.requires_quotation_signing ? "需要签单" : "无需签单" },
       ]} />}
   </ObjectDetailPage>;
 }
@@ -53,7 +53,7 @@ function CustomerEditor({ customer, deny, onSaved, onCancel }: { customer: Custo
     <Form.Item name="taxpayer_id" label="纳税人识别号" rules={[{ max: 64 }]}><Input maxLength={64} placeholder="填写纳税人识别号" /></Form.Item>
     <Form.Item name="payment_terms_days" label="账期（天）" extra="留空表示未设置；填写 0 表示 0 天账期。" rules={[{ validator: (_, value: unknown) => value == null || typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2147483647 ? Promise.resolve() : Promise.reject(new Error("账期请输入非负整数（天）")) }]}><InputNumber min={0} max={2147483647} style={{ width: "100%" }} placeholder="例如 30" /></Form.Item>
     <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select options={[{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>
-    <Form.Item name="requires_quotation_signing" valuePropName="checked"><Checkbox>报价通过前必须完成签单确认</Checkbox></Form.Item>
+    <Form.Item name="requires_quotation_signing" valuePropName="checked"><Checkbox>是否需要签单</Checkbox></Form.Item>
     {mutation.error && <Alert type="error" title={mutation.error.message} showIcon />}
     <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存客户信息</Button><Button onClick={onCancel}>取消编辑</Button></Space>
   </Form>;

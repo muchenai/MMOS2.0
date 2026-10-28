@@ -44,7 +44,7 @@ function syntheticPreview(): Plugin {
           <nav aria-label="视觉样板导航">
             <a href="/projects">项目主库</a>
             <a href="/todos/5">报价审核（普通）</a>
-            <a href="/todos/6">报价审核（需签单）</a>
+            <a href="/projects/12/signing">项目签单</a>
           </nav>
         ` },
       ];
