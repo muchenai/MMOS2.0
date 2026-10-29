@@ -72,7 +72,7 @@ it.each(["object-denied", "operation-denied", "progress-only", "ended"])("hides 
   if (kind === "ended") { current.status = "ENDED"; current.can_edit = false; current.can_edit_basics = false; }
   render(detail(kind === "operation-denied" ? { ...caps, operations: { "annotation.view_project": true } } : caps));
   await peopleTab();
-  expect(await screen.findByRole("columnheader", { name: "姓名" })).toBeVisible();
+  expect(within(await screen.findByRole("group", { name: "配置人员" })).getByRole("columnheader", { name: "姓名" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "配置项目人员" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("/people-options"))).toBe(false);
 });
