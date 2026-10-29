@@ -2,15 +2,15 @@
 .review-workspace > .erp-page-header { padding-bottom: 18px; }
 .review-workspace .erp-page-header h1.ant-typography { color: var(--mmos-text); line-height: 1.4; font-weight: 600; }
 .review-workspace .erp-page-header .ant-typography-secondary { font-size: 13px; }
-.review-context { display: flex; align-items: center; gap: 24px; padding: 14px 18px; background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius); }
+.review-context { display: flex; align-items: center; gap: 24px; padding: 0 0 20px; border-bottom: 1px solid var(--mmos-border); }
 .review-context-status { display: flex; gap: 12px; align-items: center; flex: none; }
 .review-context-status > span:first-child { font-size: 13px; color: var(--mmos-muted); }
 .review-metadata { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: 13px; }
 .review-metadata > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-metadata dt { color: var(--mmos-muted); }
 .review-metadata dd { margin: 0; font-variant-numeric: tabular-nums; }
-.review-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 24px; margin-top: 20px; align-items: start; }
-.review-reading { min-width: 0; padding: 24px; background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius-card); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
+.review-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; margin-top: 24px; align-items: start; }
+.review-reading { min-width: 0; padding: 24px 28px; background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: 6px; }
 .review-workspace h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; line-height: 24px; color: var(--mmos-text); }
 .review-section-heading { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--mmos-border); }
 .review-section-heading h2 { margin-bottom: 4px; }
@@ -29,7 +29,7 @@
 .review-history .ant-table { font-size: 13px; }
 .review-history .ant-table-cell { vertical-align: top; overflow-wrap: anywhere; }
 .review-history-empty { color: var(--mmos-muted); margin: 0; font-size: 13px; }
-.review-decision { min-width: 0; padding: 20px; background: var(--mmos-atmosphere-decision); border: 1px solid var(--mmos-atmosphere-line); border-radius: var(--mmos-radius-card); box-shadow: var(--mmos-atmosphere-surfaceShadow); }
+.review-decision { min-width: 0; padding: 20px; background: var(--mmos-atmosphere-surface); border: 1px solid var(--mmos-atmosphere-line); border-radius: 6px; }
 .review-workspace .review-decision .ant-form { max-width: none; margin: 0; }
 .review-decision .ant-form-item { margin-bottom: 16px; }
 .review-decision .ant-form-item-extra { font-size: 12px; line-height: 20px; padding-top: 4px; }
@@ -43,6 +43,19 @@
 .review-readonly p { margin: 0; color: var(--mmos-muted); line-height: 22px; }
 .review-period { display: grid; grid-template-columns: minmax(0, 1fr); }
 .review-period input { width: 100%; min-width: 0; }
+.review-workspace { max-width: 1480px; margin: 0 auto; }
+.review-workspace .erp-page-header h1 { font-size: 24px; overflow-wrap: anywhere; }
+.review-body--inline, .review-body--summary { grid-template-columns: minmax(0, 1fr); max-width: 1120px; }
+.review-decision--inline { padding: 24px 0 0; margin-top: 24px; border: 0; border-top: 1px solid var(--mmos-border); border-radius: 0; }
+.review-decision--inline .ant-form { max-width: 780px; }
+.review-outcome { padding-top: 20px; margin-top: 24px; border-top: 1px solid var(--mmos-border); }
+.review-outcome h2 { font-size: 14px; margin-bottom: 8px; }
+.review-history summary { cursor: pointer; font-size: 14px; font-weight: 600; padding: 4px 0; color: var(--mmos-text); }
+.review-history summary:focus-visible { outline: 2px solid var(--ant-color-primary, #65558f); outline-offset: 4px; }
+.review-history-content { padding-top: 16px; }
+.review-workspace .review-material > .ant-alert { margin-bottom: 18px; }
+.review-workspace .ant-descriptions-bordered .ant-descriptions-view { border-radius: 4px; }
+.review-workspace .review-decision .ant-btn-dangerous:not(.ant-btn-primary) { border-color: var(--mmos-border); }
 @media (min-width: 1180px) and (min-height: 720px) {
   .review-decision--compact { position: sticky; top: 20px; }
 }
