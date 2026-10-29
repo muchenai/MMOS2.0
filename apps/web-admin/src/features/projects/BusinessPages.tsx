@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { Alert, Button, Space } from "antd";
 import type { Capabilities } from "./api";
+import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { CustomerDetail } from "./CustomerDetail";
@@ -10,6 +11,9 @@ import { requirementSection } from "./requirementSections";
 import { approvalSection } from '../hr/approvalSections';
 import { canReadApprovals, canReadChanges, canReadPersonDetail } from '../hr/permissions';
 
+const BillingRequestRecordPage = lazy(() => import("../settlement/BillingRequests").then(module => ({ default: module.BillingRequestRecordPage })));
+const InvoiceRecordPage = lazy(() => import("../settlement/FinancialRecordPage").then(module => ({ default: module.InvoiceRecordPage })));
+const ReceiptRecordPage = lazy(() => import("../settlement/FinancialRecordPage").then(module => ({ default: module.ReceiptRecordPage })));
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
 const HistoricalProjectImport = lazy(() => import("./HistoricalProjectImport").then(module => ({ default: module.HistoricalProjectImport })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
@@ -111,12 +115,25 @@ function BusinessRoute({
   if (path === "/trials" && can("annotation.view_trial"))
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   const acceptanceGroup = /^\/(acceptance-groups|finance-groups)\/(\d+)$/.exec(path);
-  if (acceptanceGroup && can("annotation.view_project") && can(acceptanceGroup[1] === "finance-groups" ? "annotation.view_settlement_invoice" : "annotation.view_acceptance")) return <Space orientation="vertical" style={{ width: "100%" }}><Button onClick={() => navigate(acceptanceGroup[1] === "finance-groups" ? "/invoices" : "/acceptances")}>返回列表</Button><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance={acceptanceGroup[1] === "finance-groups"} /></Space>;
+  if (acceptanceGroup && can("annotation.view_project") && can(acceptanceGroup[1] === "finance-groups" ? "annotation.view_settlement_invoice" : "annotation.view_acceptance")) {
+    if (acceptanceGroup[1] === "finance-groups") {
+      const source = new URLSearchParams(window.location.search).get("return_to")?.split("?")[0];
+      const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", source] : ["/invoices"]);
+      return <ObjectDetailPage title="合并开票事项" back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回开票事项", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
+    }
+    return <Space orientation="vertical" style={{ width: "100%" }}><Button onClick={() => navigate("/acceptances")}>返回列表</Button><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></Space>;
+  }
   if (can("annotation.view_project")) {
+    const billingRecord = /^\/invoices\/requests\/([1-9]\d*)$/.exec(path);
+    if (billingRecord && can("annotation.view_settlement_invoice")) return <BillingRequestRecordPage id={Number(billingRecord[1])} canManage={can("annotation.create_settlement_invoice")} navigate={navigate} />;
+    const invoiceRecord = /^\/invoices\/([1-9]\d*)$/.exec(path);
+    const receiptRecord = /^\/receipts\/([1-9]\d*)$/.exec(path);
+    if (invoiceRecord && can("annotation.view_settlement_invoice")) return <InvoiceRecordPage id={Number(invoiceRecord[1])} capabilities={capabilities} navigate={navigate} />;
+    if (receiptRecord && can("annotation.view_settlement_receipt")) return <ReceiptRecordPage id={Number(receiptRecord[1])} capabilities={capabilities} navigate={navigate} />;
     if (path === "/quotations") return <ProjectList canViewFinance={can("annotation.view_settlement_summary")} manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances" && (can("annotation.view_acceptance") || can("annotation.create_acceptance"))) return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
-    if (path === "/invoices" && can("annotation.view_settlement_invoice")) return <InvoiceLedger capabilities={capabilities} canManage={can("annotation.create_settlement_invoice")} />;
-    if (path === "/receipts" && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) return <ReceiptLedger capabilities={capabilities} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} canViewReceipts={can("annotation.view_settlement_receipt")} canViewReceivables={can("annotation.view_settlement_receivable")} />;
+    if (path === "/invoices" && can("annotation.view_settlement_invoice")) return <InvoiceLedger navigate={navigate} capabilities={capabilities} canManage={can("annotation.create_settlement_invoice")} />;
+    if (path === "/receipts" && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) return <ReceiptLedger navigate={navigate} capabilities={capabilities} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} canViewReceipts={can("annotation.view_settlement_receipt")} canViewReceivables={can("annotation.view_settlement_receivable")} />;
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
   if (trial && can("annotation.view_trial"))

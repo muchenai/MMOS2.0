@@ -172,8 +172,6 @@ def create_group_invoice(actor, data):
     )
     buyer_snapshots = {}
     for line in lines:
-        if len(batches) != 1 and any(line.get(key) is not None for key in buyer_fields):
-            raise HttpError(422, "暂仅支持修改单条验收的开票资料")
         billing = requests[line["batch_id"]]
         buyer_snapshots[line["batch_id"]] = {
             key: line[key].strip() if line.get(key) is not None else getattr(billing, key).strip()
@@ -182,6 +180,12 @@ def create_group_invoice(actor, data):
         for key in ("customer_full_name", "taxpayer_id"):
             if not buyer_snapshots[line["batch_id"]][key]:
                 raise HttpError(422, "请补录购买方名称和税号后确认开票")
+    buyers = {
+        (snapshot["customer_full_name"], snapshot["taxpayer_id"])
+        for snapshot in buyer_snapshots.values()
+    }
+    if len(buyers) != 1:
+        raise HttpError(422, "同一张发票的购买方名称和税号须一致")
     if SettlementInvoice.objects.filter(group=group, status="ISSUED").exists():
         raise HttpError(409, "本验收组已开票")
     if SettlementInvoice.objects.filter(invoice_no=payload["invoice_no"]).exists():

@@ -162,7 +162,7 @@ def verify_approval_request(
     )
 
 
-def parse_approval_notification(body: bytes, *, app_id, allowed_tenants, now):
+def parse_approval_notification(body: bytes, *, app_id, allowed_tenants, now, approval_codes=None):
     """只解析 SDK 可信通道的最小事件摘要；该函数不授予业务执行许可。"""
     if not isinstance(body, bytes) or not body or len(body) > MAX_BODY:
         raise VerificationError()
@@ -173,10 +173,13 @@ def parse_approval_notification(body: bytes, *, app_id, allowed_tenants, now):
         now=now,
         nonce="",
         timestamp=int(now),
+        approval_codes=approval_codes,
     )
 
 
-def normalize_approval_notification(envelope, *, app_id, allowed_tenants, now, nonce, timestamp):
+def normalize_approval_notification(
+    envelope, *, app_id, allowed_tenants, now, nonce, timestamp, approval_codes=None
+):
     if (
         not app_id
         or not allowed_tenants
@@ -195,8 +198,13 @@ def normalize_approval_notification(envelope, *, app_id, allowed_tenants, now, n
     if received_app != app_id or tenant not in allowed_tenants:
         raise VerificationError()
     approval_code, instance_code = _id(event.get("approval_code")), _id(event.get("instance_code"))
+    codes = (
+        {mapping.approval_code for mapping in MAPPINGS.values()}
+        if approval_codes is None
+        else approval_codes
+    )
     if (
-        approval_code not in {mapping.approval_code for mapping in MAPPINGS.values()}
+        approval_code not in codes
         or not isinstance(event.get("status"), str)
         or event.get("status") not in STATUSES
     ):

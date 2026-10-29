@@ -17,7 +17,7 @@ const invoice: Invoice = {
   amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "",
   reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [],
   invoice_file_id: null, invoice_file_name: "", invoice_type: "", invoice_serial_number: "", unit_price_source: "", is_tax_inclusive: true,
-  tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null,
+  tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null, can_view_receipts: false, confirmed_by_name: "",
 };
 const request: Schema["BillingRequestOut"] = {
   id: 7, project_id: 7, project_code: "P7", project_name: "项目", customer_name: "客户", pm_name: "PM",

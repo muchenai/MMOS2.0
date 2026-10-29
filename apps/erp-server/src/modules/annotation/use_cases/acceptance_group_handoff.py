@@ -100,27 +100,33 @@ def materialize_group_handoff(group, handoff):
     return work
 
 
-def group_work_evidence(group):
+def group_work_evidence(group, *, requests=None, confirmed=None):
     """The finance work item carries the invoice facts finance must act on.
 
     A single member group is simply the same-customer group with one entry, so the one
     acceptance case uses exactly this path instead of a parallel one.
     """
     from ..models.settlement import InvoiceAllocation
+    from .invoice_details import invoice_work_values
 
-    requests = list(
-        AcceptanceBillingRequest.objects.filter(batch__approval_group_member__group=group)
-        .select_related("customer")
-        .order_by("batch_id")
-    )
-    confirmed = {
-        line.batch_id: line
-        for line in InvoiceAllocation.objects.filter(
-            batch_id__in=[row.batch_id for row in requests], invoice__status="ISSUED"
+    if requests is None:
+        requests = list(
+            AcceptanceBillingRequest.objects.filter(batch__approval_group_member__group=group)
+            .select_related("customer")
+            .order_by("batch_id")
         )
-    }
+    if confirmed is None:
+        confirmed = {
+            line.batch_id: line
+            for line in InvoiceAllocation.objects.filter(
+                batch_id__in=[row.batch_id for row in requests], invoice__status="ISSUED"
+            ).select_related("invoice")
+        }
     entries = [
         {
+            **invoice_work_values(
+                confirmed[row.batch_id].invoice if row.batch_id in confirmed else None
+            ),
             "billing_request_id": row.pk,
             "batch_id": row.batch_id,
             "project_code": row.project_code,
@@ -145,6 +151,17 @@ def group_work_evidence(group):
         "approval_group_id": group.pk,
         "customer_id": group.customer_id,
         "total_amount": str(group.total_amount),
+        "current_target_total_amount": str(
+            sum(
+                (
+                    row.current_target_amount
+                    if row.current_target_amount is not None
+                    else row.amount
+                    for row in requests
+                ),
+                Decimal("0.00"),
+            )
+        ),
         "member_count": len(entries),
         "members": entries,
     }

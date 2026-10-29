@@ -144,13 +144,27 @@ def _sync_group_finance_work(batch):
         sync_group_invoice_work(group_id)
 
 
-def single_billing_work_evidence(request):
+_UNFETCHED_ALLOCATION = object()
+
+
+def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
     """Same invoice facts as the group work item, for one acceptance."""
+    from ..models.settlement import InvoiceAllocation
+    from .invoice_details import invoice_work_values
+
     customer = request.customer
+    if allocation is _UNFETCHED_ALLOCATION:
+        allocation = (
+            InvoiceAllocation.objects.filter(batch_id=request.batch_id, invoice__status="ISSUED")
+            .select_related("invoice")
+            .first()
+        )
+    buyer = allocation or request
     return {
         "approval_group_id": None,
         "customer_id": request.customer_id,
-        "total_amount": str(
+        "total_amount": str(request.amount),
+        "current_target_total_amount": str(
             request.current_target_amount
             if request.current_target_amount is not None
             else request.amount
@@ -158,6 +172,7 @@ def single_billing_work_evidence(request):
         "member_count": 1,
         "members": [
             {
+                **invoice_work_values(allocation.invoice if allocation else None),
                 "billing_request_id": request.pk,
                 "batch_id": request.batch_id,
                 "project_code": request.project_code,
@@ -170,10 +185,10 @@ def single_billing_work_evidence(request):
                     else request.amount
                 ),
                 "customer_name": request.customer_name,
-                "customer_full_name": request.customer_full_name,
-                "taxpayer_id": request.taxpayer_id,
-                "invoice_project_name": request.invoice_project_name,
-                "tax_classification_code": request.tax_classification_code,
+                "customer_full_name": buyer.customer_full_name,
+                "taxpayer_id": buyer.taxpayer_id,
+                "invoice_project_name": buyer.invoice_project_name,
+                "tax_classification_code": buyer.tax_classification_code,
                 "payment_terms_days": getattr(customer, "payment_terms_days", None),
                 "pm_name": request.pm_name,
                 "status": request.status,

@@ -8,6 +8,7 @@ import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
 import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
+import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -20,6 +21,7 @@ const ProjectGroupSettings = lazy(() => import('../features/project-groups/Proje
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
+const FinanceApprovalsPage = lazy(() => import("../features/finance-approvals/FinanceApprovalsPage"));
 const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
 
 interface AppRoutesProps {
@@ -39,6 +41,10 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (/^\/finance\/approvals(?:\/|$)/.test(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
   if (path === '/position-costs') {

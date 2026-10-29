@@ -8,7 +8,7 @@ import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch } }));
 const customer = { customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "客户有限公司", taxpayer_id: "TAX001", contact_name: "", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true, version: 1 };
-beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue({ data: customer, response: new Response() }); });
+beforeEach(() => { window.history.replaceState(null, "", "/"); vi.resetAllMocks(); get.mockResolvedValue({ data: customer, response: new Response() }); });
 function open(allowed = true, navigate = vi.fn()) {
   render(<AppProviders><BusinessPages path="/finance/customers/7" navigate={navigate} userId={1} capabilities={{ ...legacyCapabilities, manage_customers: allowed }} /></AppProviders>);
   return navigate;
@@ -87,4 +87,15 @@ it("does not fetch customer details without permission", async () => {
   open(false);
   expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeVisible();
   expect(get).not.toHaveBeenCalled();
+});
+
+
+it("returns to the originating customer search and page even when the detail read fails", async () => {
+  const source = "/finance/customers?customer_search=星辰&customer_page=2";
+  window.history.replaceState(null, "", `/finance/customers/7?return_to=${encodeURIComponent(source)}`);
+  get.mockResolvedValue({ error: { detail: "denied" }, response: new Response(null, { status: 403 }) });
+  const navigate = open();
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "返回客户台账" }));
+  expect(navigate).toHaveBeenCalledWith(new URL(source, window.location.origin).pathname + new URL(source, window.location.origin).search);
 });

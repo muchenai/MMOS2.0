@@ -528,6 +528,9 @@ def record_business_operation(
         ("requirement.expired", "requirement"),
         ("project.output_recovery", "project"),
         ("lifecycle.processing_blocked", "personnel_change"),
+        ("finance_approval.queued", "finance_approval_record"),
+        ("finance_approval.read_succeeded", "finance_approval_record"),
+        ("finance_approval.read_failed", "finance_approval_record"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
@@ -627,3 +630,15 @@ BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_impo
 
 BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
 BUSINESS_ACTIONS.add("position_cost_import.applied")
+
+BUSINESS_FIELDS["finance_approval_record"] = {
+    "read_status",
+    "job_id",
+    "generation",
+    "version",
+    "source_digest",
+    "error_code",
+}
+BUSINESS_ACTIONS.update(
+    {"finance_approval.queued", "finance_approval.read_succeeded", "finance_approval.read_failed"}
+)

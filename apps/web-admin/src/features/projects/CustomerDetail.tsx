@@ -6,20 +6,21 @@ import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 
 type Customer = Schema["CustomerOut"];
 
 export function CustomerDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.customer(id, signal), [id]), { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ObjectDetailPage title="客户详情" actions={<Button onClick={() => navigate("/finance/customers")}>返回客户台账</Button>}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>;
-  return <LoadedCustomer key={id} customer={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />;
+  const onBack = () => navigate(financeReturnTo("/finance/customers"));
+  if (!state.data) return <ObjectDetailPage title="客户详情" back={{ label: "返回客户台账", onClick: onBack }}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>;
+  return <LoadedCustomer key={id} customer={state.data} onBack={onBack} reload={state.reload} deny={state.deny} />;
 }
 
-function LoadedCustomer({ customer, navigate, reload, deny }: { customer: Customer; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
+function LoadedCustomer({ customer, onBack, reload, deny }: { customer: Customer; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
   const [editing, setEditing] = useState(false);
   const { message } = App.useApp();
-  return <ObjectDetailPage title={customer.customer_name} description="维护客户基础资料与结算信息。" actions={<Space wrap>
-    <Button onClick={() => navigate("/finance/customers")}>返回客户台账</Button>
+  return <ObjectDetailPage title={customer.customer_name} description="维护客户基础资料与结算信息。" back={{ label: "返回客户台账", onClick: onBack }} actions={<Space wrap>
     {!editing && <Button type="primary" onClick={() => setEditing(true)}>编辑客户信息</Button>}
   </Space>}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[

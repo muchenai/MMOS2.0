@@ -5,6 +5,7 @@ import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "
 import { activeNavigationKey } from "./router";
 import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
+import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { approvalSections } from '../features/hr/approvalSections';
 
 export interface NavigationContext {
@@ -50,6 +51,7 @@ export function buildNavigation({
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
+  if (canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批" });
   if (capabilities.manage_customers) {
     financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
   } else if (canViewCustomerSummary(capabilities)) {
@@ -106,6 +108,7 @@ const navigationIcons = {
   "/acceptances": CheckSquareOutlined,
   "/project-group-settings": SettingOutlined,
   "/finance/customers": BankOutlined,
+  "/finance/approvals": AuditOutlined,
   "/people": TeamOutlined,
   "/organization": ApartmentOutlined,
   "/position-costs": WalletOutlined,

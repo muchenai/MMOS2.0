@@ -420,6 +420,8 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code == "integration.read_finance_approval":
+        return ("integration.view_finance_approval",)
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 
@@ -578,6 +580,18 @@ for _code, _name, _action, _scopes in (
     )
     LEGACY_CATALOG[f"annotation.{_code}"] = (_name, list(_scopes))
     SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
+
+
+BUSINESS_CATALOG.update(
+    {
+        "integration.view_finance_approval": PermissionDefinition(
+            "查看财务审批记录", "finance_approval", "view", ("all",), "integrated"
+        ),
+        "integration.read_finance_approval": PermissionDefinition(
+            "读取财务审批", "finance_approval", "read", ("all",), "integrated"
+        ),
+    }
+)
 
 
 PERMISSION_CATALOG = {

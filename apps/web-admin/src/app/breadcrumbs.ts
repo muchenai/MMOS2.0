@@ -2,6 +2,7 @@ import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
 import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
 import { requirementSection } from "../features/projects/requirementSections";
+import { financeApprovalSection } from "../features/finance-approvals/presentation";
 import { approvalSection } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
@@ -48,12 +49,19 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (requirementTab?.status && labels.has("/requirements")) {
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];
   }
+  if (/^\/finance\/approvals(?:\/|$)/.test(currentPath) && labels.has("/finance/approvals")) {
+    const section = financeApprovalSection(currentPath);
+    return [root, { label: "财务" }, { label: "财务审批", ...(currentPath === "/finance/approvals" ? {} : { href: "/finance/approvals" }) }, ...(currentPath === "/finance/approvals" ? [] : [{ label: section?.label || "审批详情" }])];
+  }
   if (currentPath === "/finance/customers" && currentLabel) {
     return [root, { label: "财务" }, { label: currentLabel }];
   }
   if (/^\/finance\/customers\/\d+$/.test(currentPath) && labels.has("/finance/customers")) {
     return [root, { label: "财务" }, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
+  if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=requests" }, { label: "开票事项详情" }];
+  const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
+  if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "收款详情" }];
   if (currentLabel) return [root, { label: currentLabel }];
   const group = /^\/(acceptance-groups|finance-groups)\/\d+$/.exec(currentPath);
   if (group) {

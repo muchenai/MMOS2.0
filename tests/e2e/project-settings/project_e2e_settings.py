@@ -48,3 +48,20 @@ INSTALLED_APPS = [
     "attendance_fixture.AttendanceE2EConfig",
     "group_protocol.GroupProtocolConfig",
 ]
+
+# Explicit opt-in acceptance uses synthetic source identities and never calls Feishu.
+if os.environ.get("PROJECT_E2E_FINANCE_APPROVALS") == "1":
+    FEISHU_FINANCE_APP_ID = "cli_synthetic_finance"
+    FEISHU_FINANCE_APP_SECRET = "synthetic-unused-finance-secret"
+    FEISHU_FINANCE_APPROVAL_TENANT_KEY = "synthetic-project-tenant"
+    FEISHU_FINANCE_APPROVAL_DEFINITIONS = {
+        kind: f"synthetic-{kind.lower()}"
+        for kind in (
+            "PROJECT_PAYMENT",
+            "EXPENSE_CLAIM",
+            "CORPORATE_PAYMENT",
+            "LOAN_REQUEST",
+        )
+    }
+    FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS = {}
+    FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED = False

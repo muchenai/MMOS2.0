@@ -44,6 +44,8 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.assign_application_pm",
         "annotation.create_subproject",
         "integration.configure_project_groups",
+        "integration.view_finance_approval",
+        "integration.read_finance_approval",
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",

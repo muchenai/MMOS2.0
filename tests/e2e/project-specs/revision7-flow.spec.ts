@@ -205,7 +205,7 @@ test("failed trial saves sparse responsibility then review link without closing 
 test("PMO groups two projects; final closes immediately and finance posts one exact invoice", async ({ browser }, info) => {
   const a = await actors(browser); let finance: BrowserContext | undefined;
   try {
-    await grant(a.admin, "financial_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice"]);
+    await grant(a.admin, "financial_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice", "view_settlement_receivable", "view_settlement_receipt"]);
     finance = await session(browser, "financial_operator");
     const one = await candidate(a, `R7合并甲-${Date.now()}`); await priceApi(a, one.id); await linksApi(a.pm, one.id);
     const two = await candidate(a, `R7合并乙-${Date.now()}`, false, one.customerId); await priceApi(a, two.id); await linksApi(a.pm, two.id);
@@ -228,10 +228,22 @@ test("PMO groups two projects; final closes immediately and finance posts one ex
     const closed = await read(a.pm, `projects/${two.id}`); expect(closed.status).toBe("CLOSED"); expect(closed.ended_on).not.toBeNull();
     expect((await read(a.pm, `projects/${one.id}`)).status).toBe("OPERATING");
     expect((await read(a.pm, `acceptances/${pending.acceptance_id}`)).status).toBe("DRAFT");
+    const receiptsBefore = await read(a.admin, "settlement/receipts");
     const financePage = await finance.newPage(); await financePage.setViewportSize({ width: 1440, height: 1000 }); await financePage.goto(`/finance-groups/${group.id}`);
     await expect(financePage.getByText("合并开票事项", { exact: true })).toBeVisible();
     await financePage.getByRole("button", { name: "登记整组发票", exact: true }).click();
     const invoice = financePage.getByRole("dialog");
+    for (const name of ["项目与验收", "开票信息", "回款信息", "责任人"]) {
+      await expect(invoice.getByRole("tab", { name, exact: true })).toBeVisible();
+    }
+    await invoice.getByRole("tab", { name: "项目与验收", exact: true }).click();
+    await expect(invoice.getByRole("table")).toContainText("R7合并甲");
+    await invoice.getByRole("tab", { name: "开票信息", exact: true }).click();
+    for (const member of group.members) {
+      await invoice.getByLabel(`购买方名称（${member.acceptance_no}）`, { exact: true }).fill("合票确认测试有限公司");
+      await invoice.getByLabel(`购买方税号（${member.acceptance_no}）`, { exact: true }).fill("SYNTH-MERGED-TAX");
+      await invoice.getByLabel(`开票项目名称（${member.acceptance_no}）`, { exact: true }).fill(`合成服务-${member.acceptance_no}`);
+    }
     await invoice.getByLabel("发票号码", { exact: true }).fill(`SYNTH-R7-${group.id}`);
     const issued = invoice.getByLabel("开票日期", { exact: true });
     await issued.fill("2026-10-20"); await issued.press("Enter"); await issued.press("Tab");
@@ -244,13 +256,17 @@ test("PMO groups two projects; final closes immediately and finance posts one ex
     const saved = await clickPost(financePage, "settlement/invoices/from-group", "登记发票");
     expect(saved.project_id).toBeNull(); expect(saved.group_id).toBe(group.id); expect(saved.amount).toBe("150.35");
     expect(saved.allocations.map((row: { amount: string }) => row.amount).sort()).toEqual(["100.25", "50.10"]);
+    expect(saved.allocations.every((row: { customer_full_name: string; taxpayer_id: string }) => row.customer_full_name === "合票确认测试有限公司" && row.taxpayer_id === "SYNTH-MERGED-TAX")).toBe(true);
+    expect((await read(a.admin, "settlement/receipts")).count).toBe(receiptsBefore.count);
+    const todos = await read(finance, "project-work-items?limit=100");
+    expect(todos.items.some((row: { target_url: string; status: string }) => row.target_url === `/finance-groups/${group.id}` && row.status === "DONE")).toBe(true);
     expect((await read(a.pm, `projects/${two.id}`)).status).toBe("CLOSED");
     await expect(financePage.getByRole("dialog")).toHaveCount(0);
     await expect(financePage.getByText("已处理", { exact: true })).toBeVisible();
   } finally { await finance?.close(); await a.close(); }
 });
 
-test("single revision7 acceptance is confirmed with a real invoice and no receipt", async ({ browser }) => {
+test("single revision7 acceptance is confirmed with a real invoice and no receipt", async ({ browser }, info) => {
   const a = await actors(browser); let finance: BrowserContext | undefined;
   try {
     await grant(a.admin, "financial_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice", "view_settlement_receipt"]);
@@ -285,6 +301,23 @@ test("single revision7 acceptance is confirmed with a real invoice and no receip
     expect((await read(a.admin, `projects/${item.id}/settlement-summary`)).invoice_status).toBe("COMPLETED");
     const todoAfter = await read(finance, "project-work-items?limit=100");
     expect(todoAfter.items.some((row: { target_url: string; status: string }) => row.target_url === `/finance-groups/${groupId}` && row.status === "DONE")).toBe(true);
+    await page.goto(`/invoices?invoice_tab=invoices&invoice_search=SINGLE-${groupId}`);
+    const invoiceRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: `SINGLE-${groupId}`, exact: true }) });
+    await invoiceRow.getByRole("cell", { name: `SINGLE-${groupId}`, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/invoices/${saved.id}\\?`));
+    await expect(page.getByRole("heading", { name: `发票详情 · SINGLE-${groupId}`, exact: true })).toBeVisible();
+    for (const name of ["项目与验收", "开票信息", "回款信息", "责任人"]) await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "single-invoice.png", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: `发票详情 · SINGLE-${groupId}`, exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("invoice-detail-page.png"), fullPage: true });
+    await page.getByRole("button", { name: "返回发票列表", exact: true }).click();
+    await expect(page).toHaveURL(/\/invoices\?/);
+    await expect(page.getByRole("searchbox", { name: "搜索台账", exact: true })).toHaveValue(`SINGLE-${groupId}`);
+    await expect(page.getByRole("tab", { name: "真实发票", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("cell", { name: `SINGLE-${groupId}`, exact: true })).toBeVisible();
+    expect((await read(a.admin, `settlement/receipts?project_id=${item.id}`)).count).toBe(before.count);
+
   } finally { await finance?.close(); await a.close(); }
 });
 

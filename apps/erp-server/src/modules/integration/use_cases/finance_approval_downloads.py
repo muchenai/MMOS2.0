@@ -1,0 +1,66 @@
+"""Reauthorize every download and re-fetch the source; signed URLs stay server-side."""
+
+import io
+import json
+
+from django.conf import settings
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from django.views.decorators.debug import sensitive_variables
+from ninja.errors import HttpError
+
+from ..dto.finance_approval_source import FinanceApprovalSourceError
+from ..feishu.finance_approval_attachments import attachment_reference, download_attachment_bytes
+from ..feishu.finance_approval_client import FeishuFinanceApprovalClient
+from .finance_approval_access import actor_for_finance, finance_record_rows, valid_record_source
+from .finance_approval_source import _attachment_controls, _unique
+
+
+@sensitive_variables()
+def finance_approval_attachment(actor, record_id, attachment_index):
+    actor = actor_for_finance(actor)
+    row = get_object_or_404(finance_record_rows(actor), pk=record_id)
+    if attachment_index < 0 or attachment_index >= len(row.attachments):
+        raise HttpError(404, "附件不存在")
+    saved = row.attachments[attachment_index]
+    if not isinstance(saved, dict) or saved.get("status") != "CONTROLLED":
+        raise HttpError(409, "来源附件尚无受控下载能力")
+    if not valid_record_source(row, row.config):
+        raise HttpError(409, "来源配置已停用或变化，暂不可下载")
+    version = row.version
+    try:
+        source = FeishuFinanceApprovalClient(
+            definitions=settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS
+        ).fetch_instance(row.approval_type, row.source_instance_code)
+        controls = json.loads(source.form_json, object_pairs_hook=_unique)
+        matches = []
+        for control in _attachment_controls(controls):
+            if control.get("id") == saved.get("source_field_id") and isinstance(
+                control.get("value"), list
+            ):
+                for value in control["value"]:
+                    if attachment_reference(value) == saved.get("source_reference"):
+                        matches.append(value)
+        if len(matches) != 1:
+            raise HttpError(409, "来源附件已变化，请重新读取审批后再下载")
+        data = download_attachment_bytes(matches[0])
+    except FinanceApprovalSourceError as error:
+        messages = {
+            "finance_approval_attachment_expired": "飞书附件已过期或无权访问，请重新读取后重试",
+            "finance_approval_attachment_too_large": "附件超过20MB，请在飞书中查看",
+        }
+        raise HttpError(409, messages.get(error.code, "飞书附件暂不可下载，请稍后重试")) from None
+    # Revocation or record changes during a slow source request must not disclose bytes.
+    actor = actor_for_finance(actor)
+    current = get_object_or_404(finance_record_rows(actor), pk=record_id)
+    if current.version != version or not valid_record_source(current, current.config):
+        raise HttpError(409, "权限或审批内容已变化，请刷新后重试")
+    response = FileResponse(
+        io.BytesIO(data),
+        as_attachment=True,
+        filename=f"approval-{row.pk}-attachment-{attachment_index + 1}.bin",
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "no-store, private"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

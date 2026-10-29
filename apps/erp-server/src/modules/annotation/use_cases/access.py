@@ -209,6 +209,11 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             for required in codes:
                 allowed &= scope_owners[scopes[required]]
             operations[code] = bool(allowed) and (code != "annotation.review_quotation" or manager)
+        finance_view = actor.is_active and actor.has_perm("integration.view_finance_approval")
+        operations["integration.view_finance_approval"] = finance_view
+        operations["integration.read_finance_approval"] = finance_view and actor.has_perm(
+            "integration.read_finance_approval"
+        )
         for code in ("iam.manage_person_links", "iam.view_permission_management"):
             operations[code] = actor.is_active and actor.has_perm(code)
         operations["audit.view_auditevent"] = actor.is_active and actor.has_perm(

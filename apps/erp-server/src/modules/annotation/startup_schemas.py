@@ -55,6 +55,13 @@ class InvoiceWorkMemberOut(Schema):
     invoice_project_name: str = ""
     tax_classification_code: str = ""
     payment_terms_days: int | None = None
+    invoice_serial_number: str = ""
+    invoice_type: str = ""
+    is_tax_inclusive: bool | None = None
+    ocr_remark: str = ""
+    quantity: str | None = None
+    unit_price: str | None = None
+    tax_rate: str | None = None
     pm_name: str
     status: str
 
@@ -75,6 +82,7 @@ class ProjectWorkItemOut(Schema):
     error_code: str = ""
     customer_id: int | None = None
     total_amount: str | None = None
+    current_target_total_amount: str | None = None
     member_count: int = 0
     members: list[InvoiceWorkMemberOut] = []
 

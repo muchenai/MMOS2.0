@@ -441,6 +441,17 @@
             "title": "Material Url",
             "type": "string"
           },
+          "mentor_pm_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentor Pm Name"
+          },
           "period_end": {
             "format": "date",
             "title": "Period End",
@@ -449,6 +460,11 @@
           "period_start": {
             "format": "date",
             "title": "Period Start",
+            "type": "string"
+          },
+          "pm_name": {
+            "default": "",
+            "title": "Pm Name",
             "type": "string"
           },
           "project_code": {
@@ -11184,6 +11200,657 @@
         "title": "FileOut",
         "type": "object"
       },
+      "FinanceApprovalAttachmentOut": {
+        "properties": {
+          "download_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Path"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "default": "来源附件尚未获取，保留引用供核对",
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_field_id": {
+            "default": "",
+            "title": "Source Field Id",
+            "type": "string"
+          },
+          "source_reference": {
+            "default": "",
+            "title": "Source Reference",
+            "type": "string"
+          },
+          "status": {
+            "default": "UNAVAILABLE",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "FinanceApprovalAttachmentOut",
+        "type": "object"
+      },
+      "FinanceApprovalConnectionOut": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "NOT_CONFIGURED",
+              "UNVERIFIED",
+              "READ_SUCCEEDED",
+              "READ_FAILED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason"
+        ],
+        "title": "FinanceApprovalConnectionOut",
+        "type": "object"
+      },
+      "FinanceApprovalDetailOut": {
+        "properties": {
+          "application": {
+            "additionalProperties": true,
+            "title": "Application",
+            "type": "object"
+          },
+          "approval_type": {
+            "enum": [
+              "PROJECT_PAYMENT",
+              "EXPENSE_CLAIM",
+              "CORPORATE_PAYMENT",
+              "LOAN_REQUEST"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "approved_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Amount"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceApprovalAttachmentOut"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "conclusion": {
+            "title": "Conclusion",
+            "type": "string"
+          },
+          "cost_status": {
+            "title": "Cost Status",
+            "type": "null"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_confirmed": {
+            "title": "Invoice Confirmed",
+            "type": "boolean"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceApprovalReadJobOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "match_reason": {
+            "title": "Match Reason",
+            "type": "string"
+          },
+          "paid_amount": {
+            "title": "Paid Amount",
+            "type": "null"
+          },
+          "payment_status": {
+            "title": "Payment Status",
+            "type": "null"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_match": {
+            "title": "Project Match",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "read_status": {
+            "title": "Read Status",
+            "type": "string"
+          },
+          "source_approval_code": {
+            "title": "Source Approval Code",
+            "type": "string"
+          },
+          "source_bound": {
+            "title": "Source Bound",
+            "type": "boolean"
+          },
+          "source_instance_code": {
+            "title": "Source Instance Code",
+            "type": "string"
+          },
+          "unpaid_amount": {
+            "title": "Unpaid Amount",
+            "type": "null"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "approval_type",
+          "source_approval_code",
+          "source_instance_code",
+          "source_bound",
+          "conclusion",
+          "approved_amount",
+          "currency",
+          "project_code",
+          "project_name",
+          "project_match",
+          "match_reason",
+          "invoice_number",
+          "invoice_confirmed",
+          "read_status",
+          "read_at",
+          "last_attempt_at",
+          "last_success_at",
+          "failure_reason",
+          "can_retry",
+          "created_at",
+          "updated_at",
+          "application",
+          "attachments",
+          "jobs"
+        ],
+        "title": "FinanceApprovalDetailOut",
+        "type": "object"
+      },
+      "FinanceApprovalPage": {
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/FinanceApprovalConnectionOut"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceApprovalRecordOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "count",
+          "summary",
+          "items",
+          "connection"
+        ],
+        "title": "FinanceApprovalPage",
+        "type": "object"
+      },
+      "FinanceApprovalQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT_PAYMENT",
+                  "EXPENSE_CLAIM",
+                  "CORPORATE_PAYMENT",
+                  "LOAN_REQUEST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Type"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Q",
+            "type": "string"
+          },
+          "read_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "READ",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Status"
+          }
+        },
+        "title": "FinanceApprovalQuery",
+        "type": "object"
+      },
+      "FinanceApprovalReadJobOut": {
+        "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "event_status": {
+            "title": "Event Status",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "record_id",
+          "generation",
+          "state",
+          "trigger",
+          "attempt_count",
+          "error_code",
+          "event_status",
+          "created_at",
+          "last_attempt_at",
+          "next_attempt_at",
+          "completed_at"
+        ],
+        "title": "FinanceApprovalReadJobOut",
+        "type": "object"
+      },
+      "FinanceApprovalRecordOut": {
+        "properties": {
+          "approval_type": {
+            "enum": [
+              "PROJECT_PAYMENT",
+              "EXPENSE_CLAIM",
+              "CORPORATE_PAYMENT",
+              "LOAN_REQUEST"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "approved_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Amount"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "conclusion": {
+            "title": "Conclusion",
+            "type": "string"
+          },
+          "cost_status": {
+            "title": "Cost Status",
+            "type": "null"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_confirmed": {
+            "title": "Invoice Confirmed",
+            "type": "boolean"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "match_reason": {
+            "title": "Match Reason",
+            "type": "string"
+          },
+          "paid_amount": {
+            "title": "Paid Amount",
+            "type": "null"
+          },
+          "payment_status": {
+            "title": "Payment Status",
+            "type": "null"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_match": {
+            "title": "Project Match",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "read_status": {
+            "title": "Read Status",
+            "type": "string"
+          },
+          "source_approval_code": {
+            "title": "Source Approval Code",
+            "type": "string"
+          },
+          "source_bound": {
+            "title": "Source Bound",
+            "type": "boolean"
+          },
+          "source_instance_code": {
+            "title": "Source Instance Code",
+            "type": "string"
+          },
+          "unpaid_amount": {
+            "title": "Unpaid Amount",
+            "type": "null"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "approval_type",
+          "source_approval_code",
+          "source_instance_code",
+          "source_bound",
+          "conclusion",
+          "approved_amount",
+          "currency",
+          "project_code",
+          "project_name",
+          "project_match",
+          "match_reason",
+          "invoice_number",
+          "invoice_confirmed",
+          "read_status",
+          "read_at",
+          "last_attempt_at",
+          "last_success_at",
+          "failure_reason",
+          "can_retry",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FinanceApprovalRecordOut",
+        "type": "object"
+      },
+      "FinanceApprovalRetryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key"
+        ],
+        "title": "FinanceApprovalRetryInput",
+        "type": "object"
+      },
       "GroupConfigurationInput": {
         "additionalProperties": false,
         "properties": {
@@ -12180,6 +12847,32 @@
             "title": "Invoice Project Name",
             "type": "string"
           },
+          "invoice_serial_number": {
+            "default": "",
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Tax Inclusive"
+          },
+          "ocr_remark": {
+            "default": "",
+            "title": "Ocr Remark",
+            "type": "string"
+          },
           "payment_terms_days": {
             "anyOf": [
               {
@@ -12203,6 +12896,17 @@
             "title": "Project Name",
             "type": "string"
           },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -12212,10 +12916,32 @@
             "title": "Tax Classification Code",
             "type": "string"
           },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
           "taxpayer_id": {
             "default": "",
             "title": "Taxpayer Id",
             "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
@@ -21413,6 +22139,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "current_target_total_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Target Total Amount"
+          },
           "customer_id": {
             "anyOf": [
               {
@@ -27308,9 +28045,42 @@
       },
       "SettlementInvoiceLineOut": {
         "properties": {
+          "acceptance_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance File Id"
+          },
+          "acceptance_no": {
+            "default": "",
+            "title": "Acceptance No",
+            "type": "string"
+          },
+          "acceptance_url": {
+            "default": "",
+            "title": "Acceptance Url",
+            "type": "string"
+          },
           "amount": {
             "title": "Amount",
             "type": "string"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
           },
           "batch_id": {
             "title": "Batch Id",
@@ -27337,6 +28107,17 @@
             ],
             "title": "Due Date"
           },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -27345,6 +28126,94 @@
             "default": "",
             "title": "Invoice Project Name",
             "type": "string"
+          },
+          "is_final": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Final"
+          },
+          "mentor_pm_name": {
+            "default": "",
+            "title": "Mentor Pm Name",
+            "type": "string"
+          },
+          "ocr_remark": {
+            "default": "",
+            "title": "Ocr Remark",
+            "type": "string"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
+          },
+          "parent_project_name": {
+            "default": "",
+            "title": "Parent Project Name",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "pm_name": {
+            "default": "",
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "previous_pm_name": {
+            "default": "",
+            "title": "Previous Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "default": "",
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_ended_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Ended On"
           },
           "project_id": {
             "anyOf": [
@@ -27368,9 +28237,44 @@
             ],
             "title": "Project Name"
           },
+          "project_started_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Started On"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
           "receivable_id": {
-            "title": "Receivable Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivable Id"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
           },
           "tax_classification_code": {
             "default": "",
@@ -27460,6 +28364,11 @@
             "title": "Can Reverse",
             "type": "boolean"
           },
+          "can_view_receipts": {
+            "default": false,
+            "title": "Can View Receipts",
+            "type": "boolean"
+          },
           "confirmed_at": {
             "anyOf": [
               {
@@ -27471,6 +28380,11 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "confirmed_by_name": {
+            "default": "",
+            "title": "Confirmed By Name",
+            "type": "string"
           },
           "currency": {
             "const": "CNY",
@@ -27553,6 +28467,17 @@
             ],
             "title": "Net Amount"
           },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
+          },
           "project_id": {
             "anyOf": [
               {
@@ -27582,6 +28507,28 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "receipt_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Status"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
           },
           "reversal_evidence_url": {
             "title": "Reversal Evidence Url",
@@ -49223,6 +50170,95 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/settlement/invoices/{invoice_id}": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_invoice_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoiceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Invoice Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse": {
       "post": {
         "operationId": "modules_annotation_settlement_api_reverse_invoice",
@@ -49531,6 +50567,95 @@
           }
         ],
         "summary": "Create Receipt",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/receipts/{receipt_id}": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_receipt_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Receipt Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceiptOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Receipt Detail",
         "tags": [
           "annotation-projects",
           "annotation-settlement"
@@ -59980,6 +61105,453 @@
         "tags": [
           "integration",
           "controlled-files"
+        ]
+      }
+    },
+    "/api/v1/integrations/finance-approvals": {
+      "get": {
+        "operationId": "modules_integration_finance_approval_api_records",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "approval_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PROJECT_PAYMENT",
+                    "EXPENSE_CLAIM",
+                    "CORPORATE_PAYMENT",
+                    "LOAN_REQUEST"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "read_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "READ",
+                    "FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Read Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceApprovalPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Records",
+        "tags": [
+          "integration",
+          "finance-approval"
+        ]
+      }
+    },
+    "/api/v1/integrations/finance-approvals/{record_id}": {
+      "get": {
+        "operationId": "modules_integration_finance_approval_api_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceApprovalDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Detail",
+        "tags": [
+          "integration",
+          "finance-approval"
+        ]
+      }
+    },
+    "/api/v1/integrations/finance-approvals/{record_id}/attachments/{attachment_index}": {
+      "get": {
+        "operationId": "modules_integration_finance_approval_api_attachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_index",
+            "required": true,
+            "schema": {
+              "title": "Attachment Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "binary",
+                  "title": "Response",
+                  "type": "string"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Attachment",
+        "tags": [
+          "integration",
+          "finance-approval"
+        ]
+      }
+    },
+    "/api/v1/integrations/finance-approvals/{record_id}/retry": {
+      "post": {
+        "operationId": "modules_integration_finance_approval_api_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceApprovalRetryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceApprovalReadJobOut"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry",
+        "tags": [
+          "integration",
+          "finance-approval"
         ]
       }
     },

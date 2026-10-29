@@ -1,21 +1,25 @@
 import type { ReactNode } from "react";
-import { Button, Space, Tabs, Typography, type TabsProps } from "antd";
+import { Button, Space, Tabs, Tooltip, Typography, type TabsProps } from "antd";
 
 interface PageProps {
   title: string;
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
+  back?: { label: string; onClick: () => void };
 }
 
 export function PageHeader({
   title,
   description,
   actions,
+  back,
 }: Omit<PageProps, "children">) {
   return (
     <header className="erp-page-header">
-      <div>
+      <div className={back ? "erp-page-heading-with-back" : undefined}>
+        {back && <Tooltip title={back.label}><Button type="text" className="erp-detail-back" aria-label={back.label} onClick={back.onClick} icon={<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 4-8 8 8 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>} /></Tooltip>}
+        <div>
         <Typography.Title id="page-title" level={1} tabIndex={-1}>
           {title}
         </Typography.Title>
@@ -24,6 +28,7 @@ export function PageHeader({
             {description}
           </Typography.Paragraph>
         )}
+        </div>
       </div>
       {actions && <Space wrap>{actions}</Space>}
     </header>
@@ -74,10 +79,11 @@ export function ObjectDetailPage({
   actions,
   children,
   tabs,
+  back,
 }: PageProps & { tabs?: TabsProps }) {
   return (
     <section className="erp-workspace">
-      <PageHeader title={title} description={description} actions={actions} />
+      <PageHeader title={title} description={description} actions={actions} back={back} />
       {tabs ? <Tabs {...tabs} /> : children}
     </section>
   );
