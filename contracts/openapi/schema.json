@@ -22383,9 +22383,33 @@
             "title": "Employee No",
             "type": "string"
           },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
           "key": {
             "title": "Key",
             "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Work Date"
           },
           "name": {
             "title": "Name",
@@ -22400,6 +22424,20 @@
               "type": "string"
             },
             "title": "Roles",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "work_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Types",
             "type": "array"
           }
         },

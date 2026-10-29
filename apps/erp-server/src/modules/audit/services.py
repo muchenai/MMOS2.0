@@ -502,6 +502,8 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "status",
     "version",
 }
+BUSINESS_ACTIONS.add("project.output_personnel_reconciled")
+BUSINESS_FIELDS["project_output_personnel"] = {"project_id", "created", "updated", "skipped"}
 BUSINESS_FIELDS["person_identity_link"] = {
     "batch",
     "item",

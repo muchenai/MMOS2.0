@@ -54,6 +54,7 @@ from .output_facts import (
     ProjectOutputRevision,
     ProjectOutputSyncJob,
 )
+from .output_participation import ProjectOutputParticipation
 from .partners import (
     Customer,
     CustomerNumberSequence,
@@ -98,6 +99,7 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "ProjectOutputParticipation",
     "ProjectFlowCommand",
     "ProjectFlowEvent",
     "ProjectStartupLink",

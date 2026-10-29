@@ -12680,14 +12680,22 @@ export interface components {
         ProjectPersonnelOut: {
             /** Employee No */
             employee_no: string;
+            /** First Work Date */
+            first_work_date?: string | null;
             /** Key */
             key: string;
+            /** Last Work Date */
+            last_work_date?: string | null;
             /** Name */
             name: string;
             /** Position */
             position: string;
             /** Roles */
             roles: string[];
+            /** Sources */
+            sources?: string[];
+            /** Work Types */
+            work_types?: string[];
         };
         /** ProjectQuotationSummary */
         ProjectQuotationSummary: {

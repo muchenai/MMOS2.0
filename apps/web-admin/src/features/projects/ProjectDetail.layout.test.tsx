@@ -292,7 +292,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
-  for (const title of ["员工编号", "姓名", "职位", "岗位"])
+  for (const title of ["员工编号", "姓名", "职位", "项目角色", "来源", "首次参与日期", "最近参与日期"])
     expect(within(people).getByRole("columnheader", { name: title })).toBeInTheDocument();
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();

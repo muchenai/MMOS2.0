@@ -441,8 +441,11 @@ def execute_output_sync(job_id):
             current.lease_token = ""
             current.lease_expires_at = None
             current.save()
+            from .output_participation import merge_output_participation
             from .project_output_activity import enqueue_project_output_check
 
+            if current.status in {"SUCCEEDED", "PARTIAL"}:
+                merge_output_participation(current.project, job=current, apply=True)
             enqueue_project_output_check(current)
         from .output_deletion import verify_output_source_deletions
 

@@ -471,6 +471,12 @@ def project_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def reconcile_output_personnel(*, actor, project_id, apply=False):
+    from .use_cases.output_participation import reconcile_output_personnel as execute
+
+    return execute(actor=actor, project_id=project_id, apply=apply)
+
+
 def project_people_options(actor, project_id, **query):
     from .use_cases.project_people import project_people_options as execute
 
