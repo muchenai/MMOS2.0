@@ -10430,6 +10430,12 @@ export interface components {
             mapped_columns: string[];
             /** Missing Columns */
             missing_columns: string[];
+            /**
+             * Read Mode
+             * @default STANDARD
+             * @enum {string}
+             */
+            read_mode: "STANDARD" | "CALCULATED";
             /** Suggested Mapping */
             suggested_mapping: {
                 [key: string]: string;
@@ -10533,6 +10539,17 @@ export interface components {
             mapped_columns: string[] | null;
             /** Missing Columns */
             missing_columns: string[] | null;
+            /**
+             * Read Mode
+             * @default STANDARD
+             * @enum {string}
+             */
+            read_mode: "STANDARD" | "CALCULATED";
+            /**
+             * Source Revision
+             * @default
+             */
+            source_revision: string;
             /**
              * Started At
              * Format: date-time

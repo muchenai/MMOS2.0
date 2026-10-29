@@ -104,7 +104,9 @@ it("explains why a table belonging to another project imported no rows", async (
 });
 
 it.each([
-  ["unsupported_source_formula", "来源含跨表引用或数组公式，接口无法完整展开，请绑定原始源表并指定 sheet。"],
+  ["unsupported_source_formula", "计算结果兼容读取未启用，请联系管理员；历史数据已保留。"],
+  ["calculated_source_incomplete", "公式计算结果未完整返回，已停止同步并保留历史记录。"],
+  ["calculated_source_changed", "读取期间公式计算结果发生变化，将有限重试；历史记录已保留。"],
   ["source_formula_not_expanded", "公式未返回计算结果，已停止同步并保留历史记录，请检查源表。"],
   ["invalid_output_headers", "未识别到日期或人员标识列，已停止同步，请检查表头和字段映射。"],
 ])("explains safe sync failure %s without showing a generic failure", async (code, message) => {

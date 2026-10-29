@@ -412,7 +412,10 @@ def preview_output_source(actor, project_id, data):
             raise HttpError(422, "来源类型无效")
         if snapshot.errors or not snapshot.complete:
             raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
-        return preview_mapping(snapshot.headers, data.get("field_mapping", {}))
+        return {
+            **preview_mapping(snapshot.headers, data.get("field_mapping", {})),
+            "read_mode": getattr(snapshot, "read_mode", "STANDARD"),
+        }
     except HttpError:
         raise
     except integration.ProjectTableSourceError as error:

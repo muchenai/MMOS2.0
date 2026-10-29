@@ -16258,6 +16258,15 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "read_mode": {
+            "default": "STANDARD",
+            "enum": [
+              "STANDARD",
+              "CALCULATED"
+            ],
+            "title": "Read Mode",
+            "type": "string"
+          },
           "suggested_mapping": {
             "additionalProperties": {
               "type": "string"
@@ -16542,6 +16551,20 @@
               }
             ],
             "title": "Missing Columns"
+          },
+          "read_mode": {
+            "default": "STANDARD",
+            "enum": [
+              "STANDARD",
+              "CALCULATED"
+            ],
+            "title": "Read Mode",
+            "type": "string"
+          },
+          "source_revision": {
+            "default": "",
+            "title": "Source Revision",
+            "type": "string"
           },
           "started_at": {
             "format": "date-time",

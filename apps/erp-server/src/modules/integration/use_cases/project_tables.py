@@ -7,6 +7,7 @@ from decimal import Decimal
 from io import BytesIO, StringIO
 from urllib.parse import parse_qs, urlsplit
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -346,6 +347,15 @@ def read_project_table_source(
                 for row in probe["values"]
                 for value in row
             ):
+                if header_profile == "OUTPUT" and settings.FEISHU_CALCULATED_SHEET_READ_ENABLED:
+                    from .project_table_results import read_calculated_sheet
+
+                    try:
+                        return read_calculated_sheet(
+                            client, locator, metadata, schema_only=schema_only, scope=scope
+                        )
+                    except ProjectTableSourceError as exc:
+                        raise ProjectTableSourceError(str(exc), read_mode="CALCULATED") from None
                 fail("unsupported_source_formula")
             revisions.append(probe.get("revision"))
             ranges_verified = ranges_verified and probe.get("range") == span
