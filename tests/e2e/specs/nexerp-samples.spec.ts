@@ -131,7 +131,7 @@ for (const signing of [false, true]) test(`quotation keeps distinct surfaces and
   const decision = page.getByRole("complementary", { name: "审核处理", exact: true });
   await expect(decision).toHaveCSS("background-image", /linear-gradient/);
   const approve = decision.getByRole("button", { name: "通过报价", exact: true });
-  if (!signing) await expect(approve).toBeInViewport();
+  await expect(approve).toBeInViewport();
   await expect(page.getByRole("region", { name: "本次提交资料", exact: true }).getByText("2.123456", { exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(screenshots, `quotation-${signing ? "signing" : "compact"}-desktop.png`), fullPage: true, animations: "disabled" });
   for (const width of [390, 320]) {
@@ -141,12 +141,13 @@ for (const signing of [false, true]) test(`quotation keeps distinct surfaces and
   }
   await decision.getByRole("button", { name: "退回报价", exact: true }).click();
   await expect(page.getByText("请填写退回原因", { exact: true })).toBeVisible();
-  if (signing) {
-    await approve.click();
-    await expect(page.getByText("请选择确认结果", { exact: true })).toBeVisible();
-    await expect(page.getByText("请上传签单凭证", { exact: true })).toBeVisible();
-    await expect(decision.getByRole("button", { name: "上传文件", exact: true })).toBeVisible();
-  }
+  await expect(decision.getByLabel("确认时间（北京时间）")).toHaveCount(0);
+  const submitted = page.waitForRequest(request => request.method() === "POST" && request.url().includes("/review"));
+  await approve.click();
+  const body = (await submitted).postDataJSON();
+  expect(body).toMatchObject({ decision: "APPROVE" });
+  expect(body).not.toHaveProperty("signing_file_id");
+  await expect(page.getByText(/数据已更新，请刷新后重新编辑/)).toBeVisible();
 });
 
 test("reduced motion preserves the complete static atmosphere and focused controls", async ({ page }) => {

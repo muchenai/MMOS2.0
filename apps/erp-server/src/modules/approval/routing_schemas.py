@@ -89,7 +89,11 @@ class RoutingOptionPage(Schema):
 
 
 class RoutingAssignmentOut(Schema):
-    routing_mode: Literal["LEGACY", "CONFIGURED"] = "LEGACY"
+    routing_mode: Literal["LEGACY", "CONFIGURED", "QUOTATION_POLICY"] = "LEGACY"
+    quotation_policy_kind: (
+        Literal["ORDINARY_QUOTATION", "SUBPROJECT_INITIAL", "QUOTATION_AMENDMENT"] | None
+    ) = None
+    quotation_policy_mode: Literal["REQUIRED", "AUTHORIZED_BYPASS"] | None = None
     assignment_version: int = 0
     candidates: list[RoutingCandidate] = Field(default_factory=list)
     can_reassign: bool = False
@@ -99,7 +103,12 @@ class RoutingTaskOut(RoutingAssignmentOut):
     id: int
     title: str
     application_id: int
+    object_type: Literal["project_initiation_request", "project_quote", "quotation_amendment"] = (
+        "project_initiation_request"
+    )
+    object_id: int | None = None
     initiator_id: int
+    owner_person_id: int | None = None
 
 
 class RoutingTaskPage(Schema):

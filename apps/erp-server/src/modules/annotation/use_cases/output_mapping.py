@@ -7,10 +7,11 @@ from ninja.errors import HttpError
 from modules.integration import services as integration
 
 ALIASES = {
-    "产出量": "实际产量",
-    "有效产出量": "有效产量",
-    "项目结算工时": "结算工时",
-    "项目角色": "职务",
+    "产出量": ("实际产量", "产出量（实际）"),
+    "有效产出量": ("有效产量",),
+    "项目结算工时": ("结算工时",),
+    "项目角色": ("职务",),
+    "被抽检量": ("被抽检量（质检填写）",),
 }
 
 
@@ -43,16 +44,23 @@ def preview_mapping(headers, mapping):
     available = [
         target for target in integration.OUTPUT_COLUMNS if mapping.get(target, target) in headers
     ]
+    used = {mapping.get(target, target) for target in available}
+    suggestions = {}
+    for target, aliases in ALIASES.items():
+        candidates = [source for source in aliases if source in headers]
+        if (
+            target not in headers
+            and target not in mapping
+            and len(candidates) == 1
+            and candidates[0] not in used
+        ):
+            suggestions[target] = candidates[0]
     return dict(
         actual_columns=list(headers),
         canonical_columns=list(integration.OUTPUT_COLUMNS),
         missing_columns=[c for c in integration.OUTPUT_COLUMNS if c not in available],
         field_mapping=mapping,
-        suggested_mapping={
-            t: s
-            for t, s in ALIASES.items()
-            if t not in headers and t not in mapping and s in headers
-        },
+        suggested_mapping=suggestions,
         mapped_columns=available,
     )
 

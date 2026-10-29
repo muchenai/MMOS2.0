@@ -30,6 +30,30 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "operating_report_attempt": {"operation", "reason_code", "project_id", "report_id"},
+    "operating_report": {
+        "project_id",
+        "week_start",
+        "version",
+        "comment_version",
+        "changed_fields",
+    },
+    "operating_source": {"project_id", "kind", "version"},
+    "company_calendar": {"company_id", "day", "version", "is_working_day", "source"},
+    "company_calendar_annual": {
+        "company_id",
+        "year",
+        "digest",
+        "changed_count",
+        "pending_count",
+        "confirm_history",
+        "changes",
+        "affected_months",
+        "enabled",
+        "version",
+        "granted_by_id",
+    },
+    "cash_journal": {"version", "status"},
     "person_employment": {"employment_status", "status", "batch_key", "app_id", "digest"},
     "employment_sync": {"batch_key", "digest", "counts", "updated", "read_at", "app_id", "issues"},
     "hr_approval_authority": {"company_id", "enabled", "operations", "valid_until"},
@@ -59,7 +83,7 @@ BUSINESS_FIELDS = {
         "person_ids",
         "department_ids",
     },
-    "quotation_amendment": {"status", "version", "quote_id"},
+    "quotation_amendment": {"status", "version", "quote_id", "quotation_policy"},
     "quotation_adjustment": {"resolution_id", "method", "amount", "target_receipt_id"},
     "approval_target_mapping": {"kind", "target_id", "version", "external_fingerprint"},
     "personnel_change": {
@@ -106,6 +130,7 @@ BUSINESS_FIELDS = {
     "company_mapping": {"inventory_digest", "manifest_digest", "changes"},
     "company_upgrade": {"inventory_digest", "manifest_digest", "root_department_ids"},
     "project_quote": {
+        "quotation_policy",
         "aidp_project_id",
         "aidp_subproject_id",
         "signing_confirmation_result",
@@ -184,6 +209,9 @@ BUSINESS_FIELDS = {
         "customer_name",
         "customer_full_name",
         "taxpayer_id",
+        "contact_name",
+        "invoice_project_name",
+        "tax_classification_code",
         "payment_terms_days",
         "project_prefix",
         "status",
@@ -262,6 +290,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_initiation_request": {
+        "quotation_policy",
         "project_fields",
         "pm_id",
         "parent_id",
@@ -279,6 +308,7 @@ BUSINESS_FIELDS = {
         "version",
     },
     "project_trial": {
+        "responsibility",
         "status",
         "result",
         "first_result_at",
@@ -308,6 +338,7 @@ BUSINESS_FIELDS = {
         "error_code",
         "version",
     },
+    "settlement_receivable": {"due_date"},
     "recruitment_demand": {
         "project_id",
         "trial_id",
@@ -320,6 +351,17 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "operating_report.failed",
+    "operating_report.created",
+    "operating_report.updated",
+    "operating_report.commented",
+    "operating_source.saved",
+    "company_calendar.saved",
+    "company_calendar.annual_applied",
+    "company_calendar.sync_policy_saved",
+    "cash_journal.created",
+    "cash_journal.updated",
+    "cash_journal.voided",
     "person.employment_synced",
     "employment_sync.completed",
     "employment_sync.failed",
@@ -369,6 +411,7 @@ BUSINESS_ACTIONS = {
     "quotation.create",
     "quotation.edit",
     "quotation.submit",
+    "quotation.signing_confirmed",
     "quotation.approve",
     "quotation.return",
     "quotation.review",
@@ -388,7 +431,10 @@ BUSINESS_ACTIONS = {
     "acceptance.withdraw",
     "acceptance.billing_zero_completed",
     "project.delivery",
+    "project.output_recovery",
+    "project.startup_link",
     "settlement.invoice_created",
+    "settlement.receivable_due_date_recalculated",
     "settlement.receipt_created",
     "settlement.receipt_allocated",
     "settlement.record_reversed",
@@ -417,6 +463,7 @@ BUSINESS_ACTIONS = {
     "requirement.updated",
     "requirement.submitted",
     "requirement.unpublished",
+    "requirement.relisted",
     "requirement.expired",
     "requirement.claimed",
     "requirement.claim_completed",
@@ -455,6 +502,8 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "status",
     "version",
 }
+BUSINESS_ACTIONS.add("project.output_personnel_reconciled")
+BUSINESS_FIELDS["project_output_personnel"] = {"project_id", "created", "updated", "skipped"}
 BUSINESS_FIELDS["person_identity_link"] = {
     "batch",
     "item",
@@ -479,7 +528,11 @@ def record_business_operation(
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
+        ("project.output_recovery", "project"),
         ("lifecycle.processing_blocked", "personnel_change"),
+        ("finance_approval.queued", "finance_approval_record"),
+        ("finance_approval.read_succeeded", "finance_approval_record"),
+        ("finance_approval.read_failed", "finance_approval_record"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
@@ -569,3 +622,41 @@ BUSINESS_FIELDS["project_approval_policy"] = {"project_type", "version", "enable
 BUSINESS_FIELDS["approval_task"] = {"candidates", "version"}
 BUSINESS_ACTIONS.update({"approval.policy_published", "approval.task_reassigned"})
 BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")
+BUSINESS_ACTIONS.add("authorization.quotation_permission_transition")
+BUSINESS_FIELDS["quotation_approval_policy"] = {"kind", "version", "mode"}
+BUSINESS_ACTIONS.add("approval.quotation_policy_published")
+BUSINESS_FIELDS["project"].update({"project_origin", "historical_import_metadata"})
+BUSINESS_FIELDS["historical_project_import_batch"] = {"created_count", "fingerprint"}
+BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_import.confirmed"})
+
+
+BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
+BUSINESS_ACTIONS.add("position_cost_import.applied")
+
+BUSINESS_FIELDS["finance_approval_record"] = {
+    "read_status",
+    "job_id",
+    "generation",
+    "version",
+    "source_digest",
+    "error_code",
+}
+BUSINESS_ACTIONS.update(
+    {"finance_approval.queued", "finance_approval.read_succeeded", "finance_approval.read_failed"}
+)
+
+BUSINESS_FIELDS["project_signing"] = {
+    "required",
+    "state",
+    "version",
+    "aidp_project_id",
+    "aidp_subproject_id",
+    "signing_confirmed_at",
+    "signing_file_id",
+    "signing_file_name",
+    "signing_file_content_type",
+    "remarks",
+}
+BUSINESS_ACTIONS.add("project_signing.saved")
+BUSINESS_ACTIONS.add("project.signing_reconciled")
+BUSINESS_FIELDS["project"].add("state")

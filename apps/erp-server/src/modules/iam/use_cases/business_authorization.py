@@ -6,6 +6,7 @@ from django.utils import timezone
 from ..models import BusinessPermissionCutover, User, UserPersonLink
 from ..permission_catalog import BUSINESS_CATALOG
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
+from .lifecycle_access import access_ended_user_ids
 
 
 def business_permission_catalog():
@@ -33,10 +34,14 @@ def business_explanation(person, now=None, context=None):
     context = context if context is not None else evaluation_context(now, person_id=person.pk)
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
+    access_ended = person.pk in context["access_ended"] or bool(
+        link and link.user_id in context["access_ended_users"]
+    )
     from django.conf import settings
 
     ready = bool(
-        link
+        not access_ended
+        and link
         and link.user.is_active
         and not link.user.is_integration_principal
         and grant
@@ -47,7 +52,7 @@ def business_explanation(person, now=None, context=None):
         and person.person_type == "INTERNAL"
         and (link.user_id, grant.tenant_key, person.employee_no) in context["identities"]
     )
-    if link and link.user.is_active and link.user.is_superuser:
+    if not access_ended and link and link.user.is_active and link.user.is_superuser:
         return dict(
             login_ready=ready,
             operations=[
@@ -120,12 +125,16 @@ def business_explanation(person, now=None, context=None):
 def _decision(actor, permission_code):
     if permission_code not in BUSINESS_CATALOG or not business_permissions_enabled():
         return "none", None
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    user = (
+        User.objects.filter(
+            pk=getattr(actor, "pk", None),
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        )
+        .exclude(pk__in=access_ended_user_ids(timezone.now()))
+        .first()
+    )
     if not user:
         return "none", None
     if user.is_superuser:
@@ -162,12 +171,16 @@ def business_authorization_summary(actor, *, granular=None):
     result = dict(scopes=scopes, person_id=None, read_scopes={}, object_scopes={})
     if not enabled:
         return result
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    user = (
+        User.objects.filter(
+            pk=getattr(actor, "pk", None),
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        )
+        .exclude(pk__in=access_ended_user_ids(timezone.now()))
+        .first()
+    )
     if not user:
         return result
     if user.is_superuser:
@@ -219,12 +232,16 @@ def _summary_for_context(person, info, context):
 
 def audit_permission_scope(actor):
     """Union all audit allows, then subtract every deny, across both view codes."""
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    user = (
+        User.objects.filter(
+            pk=getattr(actor, "pk", None),
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        )
+        .exclude(pk__in=access_ended_user_ids(timezone.now()))
+        .first()
+    )
     if not user or not business_permissions_enabled():
         return "none"
     if user.is_superuser:

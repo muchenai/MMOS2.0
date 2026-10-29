@@ -1,6 +1,7 @@
 """Output-specific authorization, schema validation and versioned source replacement."""
 
 from datetime import timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
@@ -30,6 +31,7 @@ from ..models import (
     ProjectOutputSyncJob,
 )
 from .output_mapping import preview_mapping
+from .output_source_validation import SOURCE_ERROR_MESSAGES, validate_output_headers
 
 VIEW = "annotation.view_project_output_configuration"
 MANAGE = "annotation.manage_project_output_configuration"
@@ -99,24 +101,36 @@ def _projects(actor, *, authorization=None, person_id=None):
     return rows
 
 
-def _result(actor, project, row, *, authorization=None, person_id=None, collection_status=None):
+def _result(actor, project, row, *, authorization=None, person_id=None, latest_job=None):
     locator = row.locator if row else {}
     status = row.source_status if row else "UNCONFIGURED"
+    if latest_job is None:
+        latest_job = (
+            ProjectOutputSyncJob.objects.filter(
+                project=project, logical_source_id=row.logical_source_id if row else ""
+            )
+            .order_by("-requested_at", "-pk")
+            .values("status", "source_version", "schema_attempts")
+            .first()
+            or {}
+        )
+    attempts = (
+        latest_job.get("schema_attempts", [])
+        if row and latest_job.get("source_version") == row.version
+        else []
+    )
+    schema = attempts[-1] if attempts else {}
     return dict(
         project_id=project.pk,
+        quantity_basis=row.quantity_basis if row else "OUTPUT",
+        metric_version=row.metric_version if row else 0,
         version=row.version if row else 0,
         table_url=row.table_url if row else "",
         kind=row.kind if row else "FEISHU",
         status=status,
-        collection_status=collection_status
-        if collection_status is not None
-        else ProjectOutputSyncJob.objects.filter(
-            project=project, logical_source_id=row.logical_source_id if row else ""
-        )
-        .order_by("-requested_at", "-pk")
-        .values_list("status", flat=True)
-        .first()
-        or "NOT_CONNECTED",
+        collection_status=latest_job.get("status", "NOT_CONNECTED"),
+        schema_status=schema.get("status", "NOT_READ"),
+        schema_error_code=schema.get("error_code", ""),
         can_edit=output_allowed(
             actor, project, write=True, authorization=authorization, person_id=person_id
         ),
@@ -179,15 +193,16 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
     }
     items = []
-    latest = dict(
-        ProjectOutputSyncJob.objects.filter(
+    latest = {
+        job["project_id"]: job
+        for job in ProjectOutputSyncJob.objects.filter(
             project__in=selected,
             logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
         )
         .order_by("project_id", "-requested_at", "-pk")
         .distinct("project_id")
-        .values_list("project_id", "status")
-    )
+        .values("project_id", "status", "source_version", "schema_attempts")
+    }
     for p in selected:
         result = _result(
             actor,
@@ -195,7 +210,7 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
             configs.get(p.pk),
             authorization=scopes,
             person_id=person_id,
-            collection_status=latest.get(p.pk, "NOT_CONNECTED"),
+            latest_job=latest.get(p.pk, {}),
         )
         result.update(
             project_code=p.project_code,
@@ -241,7 +256,7 @@ def _state(row):
     )
 
 
-def save_output_source(actor, project_id, data):
+def save_output_source(actor, project_id, data, *, _project_for_update=None, _before_publish=None):
     mapping = data.get("field_mapping", {})
     if mapping and data.get("mapping_confirmed") is not True:
         raise HttpError(422, "请显式确认字段映射")
@@ -253,7 +268,11 @@ def save_output_source(actor, project_id, data):
     token = uuid4().hex
     # Reserve a bounded lease under a short project lock, then release before external IO.
     with transaction.atomic():
-        project = output_project(actor, project_id, write=True, lock=True)
+        project = (
+            _project_for_update()
+            if _project_for_update
+            else output_project(actor, project_id, write=True, lock=True)
+        )
         row = ProjectOutputConfiguration.objects.filter(project=project).first()
         _version(row, data["version"])
         now = timezone.now()
@@ -278,6 +297,16 @@ def save_output_source(actor, project_id, data):
         if not disable:
             if kind == "FEISHU":
                 resolved = integration.resolve_project_table_source(url)
+                # Persist the resolved selection, so a later edit/re-save does
+                # not reselect another table after workbook ordering changes.
+                parts = urlsplit(url)
+                query = dict(parse_qsl(parts.query))
+                query.update(
+                    {"sheet": resolved.table_id}
+                    if resolved.kind == "SHEETS"
+                    else {"table": resolved.table_id, "view": resolved.view_id}
+                )
+                url = urlunsplit(parts._replace(query=urlencode(query)))
                 locator = {
                     k: getattr(resolved, k) for k in ("kind", "document_id", "table_id", "view_id")
                 }
@@ -295,8 +324,14 @@ def save_output_source(actor, project_id, data):
             if snapshot.errors or not snapshot.complete:
                 raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
         mapping_preview = preview_mapping(snapshot.headers if snapshot else (), mapping)
+        if not disable:
+            validate_output_headers(mapping_preview["mapped_columns"])
         with transaction.atomic():
-            project = output_project(actor, project_id, write=True, lock=True)
+            project = (
+                _project_for_update()
+                if _project_for_update
+                else output_project(actor, project_id, write=True, lock=True)
+            )
             row = ProjectOutputConfiguration.objects.get(project=project)
             _version(row, data["version"])
             if row.validation_token != token or row.validation_expires_at <= timezone.now():
@@ -346,26 +381,18 @@ def save_output_source(actor, project_id, data):
                 after_state=_state(row),
                 source_version=row.version,
             )
+            from .output_binding import publish_output_binding
+
+            if _before_publish:
+                _before_publish(project)
+            publish_output_binding(actor, project, row)
             return _result(actor, project, row)
     except (PermissionDenied, HttpError):
         raise
     except integration.ProjectTableSourceError as error:
-        messages = {
-            "feishu_rejected": "飞书拒绝读取，请检查应用权限、表格访问授权和应用配置",
-            "feishu_unavailable": "飞书服务暂时不可用，请稍后重试",
-            "unsupported_source": "此知识库节点不支持接入，请选择电子表格或多维表格",
-            "sheet_not_found": "找不到指定子表，请重新打开子表并复制准确链接",
-            "table_not_found": "找不到指定数据表，请重新打开数据表并复制准确链接",
-            "view_not_found": "找不到指定视图，请重新打开视图并复制准确链接",
-            "source_selection_required": "请提供包含子表或视图标识的来源链接",
-            "ambiguous_source": "无法确定唯一子表，请打开具体子表后复制链接",
-            "worksheet_selection_required": "文件包含多个工作表，请填写工作表名称",
-            "worksheet_not_found": "找不到指定工作表，请检查工作表名称",
-            "permission_denied": "来源无访问权限，请为应用授予表格读取权限",
-            "invalid_source_url": "请填写有效的飞书表格 HTTPS 链接",
-        }
         raise HttpError(
-            422, messages.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构")
+            422,
+            SOURCE_ERROR_MESSAGES.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构"),
         ) from None
     except Exception:
         raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构") from None
@@ -398,8 +425,30 @@ def preview_output_source(actor, project_id, data):
             raise HttpError(422, "来源类型无效")
         if snapshot.errors or not snapshot.complete:
             raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
-        return preview_mapping(snapshot.headers, data.get("field_mapping", {}))
+        return {
+            **preview_mapping(snapshot.headers, data.get("field_mapping", {})),
+            "read_mode": getattr(snapshot, "read_mode", "STANDARD"),
+        }
     except HttpError:
         raise
+    except integration.ProjectTableSourceError as error:
+        raise HttpError(
+            422,
+            SOURCE_ERROR_MESSAGES.get(
+                str(error), "来源预检失败，请检查权限、准确子表或视图及字段结构"
+            ),
+        ) from None
     except Exception:
         raise HttpError(422, "来源预检失败，请检查权限、准确子表或视图及字段结构") from None
+
+
+def output_source_options(actor, project_id, url):
+    output_project(actor, project_id, write=True)
+    try:
+        return dict(options=integration.project_table_source_options(url.strip()))
+    except integration.ProjectTableSourceError as error:
+        raise HttpError(
+            422, SOURCE_ERROR_MESSAGES.get(str(error), "来源选项读取失败，请检查链接与访问权限")
+        ) from None
+    except Exception:
+        raise HttpError(422, "来源选项读取失败，请检查链接与访问权限") from None

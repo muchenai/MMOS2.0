@@ -50,6 +50,9 @@ def clone_batch(batch, sequence):
     clone = AcceptanceBatch.objects.get(pk=batch.pk)
     clone.pk = None
     clone.sequence = sequence
+    # Synthetic historical rows are distinct, not retries of the original request.
+    clone.creation_key = ""
+    clone.creation_hash = ""
     clone.acceptance_no = f"AP{sequence:08d}" if clone.workflow_version == 2 else None
     clone.save()
     AcceptanceEvent.objects.create(
@@ -153,7 +156,13 @@ def ledger_facts(ctx, batch, suffix):
 
 def test_settlement_summary_queries_do_not_grow_per_batch_or_receivable(settings, record_property):
     ctx = create_settlement_context(settings)
-    for code in ("view_acceptance", "view_acceptance_history", "view_settlement_summary"):
+    for code in (
+        "view_acceptance",
+        "view_acceptance_history",
+        "view_settlement_summary",
+        "view_settlement_receipt",
+        "view_settlement_receivable",
+    ):
         grant_operation(ctx.person, "annotation." + code)
     ledger_facts(ctx, ctx.batch, "1")
     with CaptureQueriesContext(connection) as queries:
@@ -360,6 +369,7 @@ def test_batch_finance_and_summary_preserve_reversals_and_cents(
         "view_settlement_summary",
         "view_settlement_invoice",
         "view_settlement_receipt",
+        "view_settlement_receivable",
     ):
         grant_operation(ctx.person, "annotation." + code)
     ledger_facts(ctx, ctx.batch, "cents")

@@ -1,0 +1,297 @@
+import { Suspense } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { AppRoutes } from "../../app/AppRoutes";
+import { buildNavigation } from "../../app/navigation";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import type { Capabilities, Schema } from "../projects/api";
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const viewer: Capabilities = { ...EMPTY_CAPABILITIES, operations: { "integration.view_finance_approval": true } };
+const reader: Capabilities = { ...viewer, operations: { ...viewer.operations, "integration.read_finance_approval": true } };
+const record: Schema["FinanceApprovalRecordOut"] = {
+  id: 7, version: 2, approval_type: "PROJECT_PAYMENT", source_approval_code: "definition-A", source_instance_code: "instance-A", source_bound: true,
+  conclusion: "APPROVED", approved_amount: "120.50", currency: "CNY", project_code: "P-7", project_name: "真实项目", project_match: "MATCHED", match_reason: "",
+  invoice_number: "", invoice_confirmed: false, read_status: "FAILED", read_at: "2026-10-28T02:00:00Z", last_attempt_at: "2026-10-28T03:00:00Z", last_success_at: "2026-10-28T02:00:00Z", failure_reason: "finance_approval_rejected", can_retry: true,
+  created_at: "2026-10-28T01:00:00Z", updated_at: "2026-10-28T03:00:00Z", paid_amount: null, unpaid_amount: null, payment_status: null, cost_status: null,
+};
+const detail: Schema["FinanceApprovalDetailOut"] = { ...record, application: { 事由: "真实申请内容", 明细: [{ 内容: "服务", 金额: "120.50" }] }, attachments: [{ name: "结算资料.pdf", source_reference: "source-file-reference", source_field_id: "attachment-widget", status: "UNAVAILABLE", reason: "附件访问权限未取得" }], jobs: [] };
+const listed: Schema["FinanceApprovalPage"] = { count: 1, summary: { PROJECT_PAYMENT: 1, EXPENSE_CLAIM: 2, CORPORATE_PAYMENT: 0, LOAN_REQUEST: 0 }, connection: { state: "UNVERIFIED", reason: "尚未完成真实接口读取验证" }, items: [record] };
+const navigate = vi.fn();
+function page(path: string, capabilities: Capabilities = viewer) {
+  return render(<AppProviders><Suspense fallback={<span>加载页面</span>}><AppRoutes path={path} user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={capabilities} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
+}
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+  vi.clearAllMocks();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/{record_id}") ? detail : listed)));
+  post.mockResolvedValue(ok({ id: 10, record_id: 7, generation: 3, state: "PENDING", trigger: "MANUAL", attempt_count: 0, error_code: "", event_status: "", created_at: "2026-10-28T04:00:00Z", last_attempt_at: null, next_attempt_at: null, completed_at: null }));
+});
+
+it.each(["LEGACY", "GRANULAR"] as const)("uses only the independent finance approval grant for navigation in %s", permissions_mode => {
+  const menu = buildNavigation({ capabilities: { ...viewer, permissions_mode }, canReadAudit: false });
+  expect(menu.find(item => item.key === "finance-management")?.children).toContainEqual(expect.objectContaining({ key: "/finance/approvals", label: "财务审批" }));
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...EMPTY_CAPABILITIES, permissions_mode, can_view_projects: true, can_view_settlement: true, can_manage_settlement: true }, canReadAudit: false }))).not.toContain("/finance/approvals");
+});
+
+it.each(["annotation.view_settlement_invoice", "annotation.view_settlement_receipt", "integration.view_approval_events", "integration.read_finance_approval"])("does not read finance approvals with only %s", operation => {
+  page("/finance/approvals/records/7", { ...EMPTY_CAPABILITIES, operations: { [operation]: true } });
+  expect(screen.getByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
+});
+
+it("shows the four categories, actual counts and an honest unverified connection state", async () => {
+  page("/finance/approvals");
+  expect(await screen.findByRole("columnheader", { name: "审批金额" })).toBeInTheDocument();
+  for (const label of ["项目付款", "费用报销", "对公付款", "借款"]) expect(screen.getByRole("tab", { name: new RegExp(label) })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: /费用报销.*2/ })).toBeInTheDocument();
+  expect(screen.getByText("尚未完成真实接口读取验证")).toBeInTheDocument();
+  expect(screen.getAllByText("120.50 CNY").length).toBeGreaterThan(0);
+  expect(screen.queryByText("0.00")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: /费用报销/ }));
+  expect(navigate).toHaveBeenCalledWith("/finance/approvals/expense-claim");
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  expect(navigate).toHaveBeenCalledWith("/finance/approvals/records/7");
+});
+
+it("uses the category URL and search when loading a paginated list", async () => {
+  page("/finance/approvals/expense-claim");
+  await screen.findByRole("columnheader", { name: "审批金额" });
+  expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "EXPENSE_CLAIM", offset: 0, limit: 20 }) } }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索财务审批" }), { target: { value: "P-7" } });
+  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索财务审批" }), { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ q: "P-7", offset: 0 }) } })));
+});
+
+it("retains the successful source facts while clearly displaying the failed latest attempt", async () => {
+  get.mockResolvedValue(ok({ ...detail, project_match: "NOT_APPLICABLE" }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("真实申请内容")).toBeInTheDocument();
+  expect(screen.getAllByText("120.50 CNY").length).toBeGreaterThan(0);
+  expect(screen.getByText("本次读取失败，保留上次成功内容。")).toBeInTheDocument();
+  expect(screen.getByText("最后成功读取时间")).toBeInTheDocument();
+  expect(screen.getByText("不适用")).toBeInTheDocument();
+  expect(screen.queryByText("NOT_APPLICABLE")).not.toBeInTheDocument();
+  expect(screen.getAllByText("尚未接入").length).toBeGreaterThan(0);
+  expect(screen.queryByText("0.00")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /付款|审批通过|驳回/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
+});
+
+it("keeps unavailable attachment references without treating them as download links", async () => {
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("结算资料.pdf")).toBeInTheDocument();
+  expect(screen.getByText("source-file-reference")).toBeInTheDocument();
+  expect(screen.getByText("附件访问权限未取得")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "结算资料.pdf" })).not.toBeInTheDocument();
+  expect(document.querySelector('a[href="source-file-reference"]')).toBeNull();
+});
+
+it("submits one versioned retry and reports queued rather than successful reading", async () => {
+  page("/finance/approvals/records/7", reader);
+  const retry = await screen.findByRole("button", { name: "重新读取" });
+  fireEvent.click(retry); fireEvent.click(retry);
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals/{record_id}/retry", expect.objectContaining({ params: { path: { record_id: 7 } }, body: { version: 2, idempotency_key: expect.any(String) } }));
+  expect(await screen.findByText("读取任务已提交，请刷新查看处理结果。")).toBeInTheDocument();
+  expect(screen.queryByText("读取成功")).not.toBeInTheDocument();
+});
+
+it("keeps the same retry identity after a transport failure and preserves source facts", async () => {
+  post.mockRejectedValueOnce(new Error("网络暂不可用"));
+  page("/finance/approvals/records/7", reader);
+  fireEvent.click(await screen.findByRole("button", { name: "重新读取" }));
+  expect(await screen.findByText("网络暂不可用")).toBeInTheDocument();
+  expect(screen.getByText("真实申请内容")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "重新读取" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0]).toEqual(post.mock.calls[1]);
+});
+
+it("clears private facts on MMOS denial and does not reload them on the denial notification", async () => {
+  post.mockResolvedValue({ error: { detail: "拒绝读取" }, response: new Response(null, { status: 403 }) });
+  const view = page("/finance/approvals/records/7", reader);
+  fireEvent.click(await screen.findByRole("button", { name: "重新读取" }));
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
+  expect(screen.queryByText("真实申请内容")).not.toBeInTheDocument();
+  const count = get.mock.calls.length;
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+  expect(get).toHaveBeenCalledTimes(count);
+  view.unmount();
+});
+
+it("clears the page when the independent view grant is revoked", async () => {
+  const view = page("/finance/approvals/records/7", viewer);
+  await screen.findByText("真实申请内容");
+  view.rerender(<AppProviders><Suspense fallback={null}><AppRoutes path="/finance/approvals/records/7" user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={EMPTY_CAPABILITIES} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
+  expect(screen.queryByText("真实申请内容")).not.toBeInTheDocument();
+  expect(screen.getByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
+});
+
+it("does not replace a missing approval amount with zero", async () => {
+  get.mockResolvedValue(ok({ ...detail, approved_amount: null, application: {} }));
+  page("/finance/approvals/records/7");
+  await screen.findByText("审批金额");
+  expect(screen.queryByText("0.00")).not.toBeInTheDocument();
+  expect(screen.getAllByText("未提供").length).toBeGreaterThan(0);
+});
+
+it("paginates within a category and resets the offset when search changes", async () => {
+  get.mockResolvedValue(ok({ ...listed, count: 41 }));
+  page("/finance/approvals/corporate-payment");
+  await screen.findByRole("columnheader", { name: "审批金额" });
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "CORPORATE_PAYMENT", offset: 20 }) } })));
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索财务审批" }), { target: { value: "instance-A" } });
+  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索财务审批" }), { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ q: "instance-A", offset: 0 }) } })));
+});
+
+it("does not offer retry when the server says the source is not eligible", async () => {
+  get.mockResolvedValue(ok({ ...detail, source_bound: false, can_retry: false }));
+  page("/finance/approvals/records/7", reader);
+  await screen.findByText("真实申请内容");
+  expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("preserves successful facts and requires refresh after a version conflict", async () => {
+  post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
+  page("/finance/approvals/records/7", reader);
+  fireEvent.click(await screen.findByRole("button", { name: "重新读取" }));
+  expect(await screen.findByText(/数据已更新，请刷新后重新编辑/)).toBeInTheDocument();
+  expect(screen.getByText("真实申请内容")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /刷\s*新/ })).toBeInTheDocument();
+});
+
+it("ignores a late response from a different approval record", async () => {
+  let finishOld!: (value: unknown) => void;
+  get.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+  const view = page("/finance/approvals/records/7");
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  get.mockResolvedValue(ok({ ...detail, id: 8, source_instance_code: "instance-B", application: { 事由: "当前审批内容" } }));
+  view.rerender(<AppProviders><Suspense fallback={null}><AppRoutes path="/finance/approvals/records/8" user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={viewer} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
+  expect(await screen.findByText("当前审批内容")).toBeInTheDocument();
+  await act(async () => finishOld(ok(detail)));
+  expect(screen.queryByText("真实申请内容")).not.toBeInTheDocument();
+  expect(screen.getByText("instance-B")).toBeInTheDocument();
+});
+
+it("shows actual read-job outcomes and preserves the source text without executing it", async () => {
+  get.mockResolvedValue(ok({ ...detail, application: { 原申请内容: '<script>alert("source")</script>' }, jobs: [{ id: 9, record_id: 7, generation: 2, state: "FAILED", trigger: "EVENT", attempt_count: 2, error_code: "finance_approval_source_invalid", event_status: "APPROVED", created_at: "2026-10-28T01:00:00Z", last_attempt_at: "2026-10-28T03:00:00Z", next_attempt_at: null, completed_at: "2026-10-28T03:00:00Z" }] }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText('<script>alert("source")</script>')).toBeInTheDocument();
+  expect(document.querySelector("script")).toBeNull();
+  expect(screen.getByText("审批事件")).toBeInTheDocument();
+  expect(screen.getByText("来源字段不完整或结构不符合要求，已保留此前成功内容。")).toBeInTheDocument();
+});
+
+it("shows a genuine unconfigured empty source without inventing approval records", async () => {
+  get.mockResolvedValue(ok({ ...listed, count: 0, items: [], connection: { state: "NOT_CONFIGURED", reason: "finance_approval_not_configured" } }));
+  page("/finance/approvals/loan-request");
+  expect(await screen.findByText("暂无借款审批记录")).toBeInTheDocument();
+  expect(screen.getByText("财务审批来源未配置")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "查看详情" })).not.toBeInTheDocument();
+  expect(screen.queryByText("读取成功")).not.toBeInTheDocument();
+});
+
+it("presents confirmed source form keys with readable labels and the actual control names", async () => {
+  get.mockResolvedValue(ok({ ...detail, application: { fields: [{ id: "reason-widget", name: "报销事由", type: "textarea", value: "真实差旅说明" }], reason: "测试事由", requested_amount: "120.50", source_status: "APPROVED", reverted: false, serial_number: "FS-20261028" } }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("真实差旅说明")).toBeInTheDocument();
+  expect(screen.getByText("申请金额")).toBeInTheDocument();
+  expect(screen.getByText("报销事由")).toBeInTheDocument();
+  expect(screen.getByText("飞书审批单号")).toBeInTheDocument();
+  expect(screen.queryByText("requested_amount")).not.toBeInTheDocument();
+});
+
+it("does not claim previous success for a first read that is still pending", async () => {
+  get.mockResolvedValue(ok({ ...detail, read_status: "PENDING", last_success_at: null, application: {}, attachments: [], failure_reason: "" }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("本次读取尚未完成，尚无成功读取内容。")).toBeInTheDocument();
+  expect(screen.queryByText("本次读取尚未完成；已有成功内容继续保留。")).not.toBeInTheDocument();
+});
+
+it("shows source payment date and distinct project payment line amounts", async () => {
+  get.mockResolvedValue(ok({ ...detail, approved_amount: "100.30", application: { payment_date: "2026-10-30", payment_details: [
+    { source_line_no: 1, project_name: "甲项目", project_code: "P-A", reason: "一期费用", amount: "80.10" },
+    { source_line_no: 2, project_name: "乙项目", project_code: "P-B", reason: "二期费用", amount: "20.20" },
+  ] } }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("来源付款日期")).toBeInTheDocument();
+  expect(screen.getByText("2026-10-30")).toBeInTheDocument();
+  const table = screen.getByRole("columnheader", { name: "来源行号" }).closest("table")!;
+  const first = within(table).getByText("甲项目").closest("tr")!;
+  expect(within(first).getByText("80.10")).toBeInTheDocument();
+  expect(within(first).queryByText("100.30")).not.toBeInTheDocument();
+  expect(within(table).getByText("20.20")).toBeInTheDocument();
+  expect(screen.queryByText("payment_details")).not.toBeInTheDocument();
+});
+
+
+it("displays a foreign approval amount in its original currency", async () => {
+  get.mockResolvedValue(ok({ ...detail, approved_amount: "123.45", currency: "USD" }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("123.45 USD")).toBeInTheDocument();
+  expect(screen.queryByText("123.45 CNY")).not.toBeInTheDocument();
+});
+
+
+it("shows download failures in place and keeps the saved approval facts", async () => {
+  get.mockImplementation((path: string) => path.endsWith("/{attachment_index}")
+    ? Promise.resolve({ error: { detail: "飞书附件已过期，请重新读取后重试" }, response: new Response(null, { status: 409 }) })
+    : Promise.resolve(ok({ ...detail, attachments: [{ ...detail.attachments[0], status: "CONTROLLED", download_path: "/api/v1/integrations/finance-approvals/7/attachments/0" }] })));
+  page("/finance/approvals/records/7");
+  fireEvent.click(await screen.findByRole("button", { name: "下载附件" }));
+  expect(await screen.findByText(/飞书附件已过期，请重新读取后重试/)).toBeInTheDocument();
+  expect(screen.getByText("真实申请内容")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals/{record_id}/attachments/{attachment_index}", expect.objectContaining({ params: { path: { record_id: 7, attachment_index: 0 } }, parseAs: "blob" }));
+});
+
+it("downloads only the generated authenticated endpoint, never a supplied external URL", async () => {
+  const create = vi.fn(() => "blob:controlled-download");
+  const revoke = vi.fn();
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = create; static revokeObjectURL = revoke; });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  get.mockImplementation((path: string) => path.endsWith("/{attachment_index}")
+    ? Promise.resolve(ok(new Blob(["test-file"])))
+    : Promise.resolve(ok({ ...detail, attachments: [{ ...detail.attachments[0], status: "CONTROLLED", download_path: "https://example.com/untrusted" }] })));
+  try {
+    page("/finance/approvals/records/7");
+    fireEvent.click(await screen.findByRole("button", { name: "下载附件" }));
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(create).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("link", { name: "下载附件" })).not.toBeInTheDocument();
+  } finally { click.mockRestore(); vi.unstubAllGlobals(); }
+});
+
+
+it("restores approval list filters and opens details by row or keyboard with the source route", async () => {
+  const source = "/finance/approvals/corporate-payment?approval_search=instance&approval_page=2&approval_read_status=FAILED";
+  window.history.replaceState(null, "", source);
+  get.mockResolvedValue(ok({ ...listed, count: 41 }));
+  page("/finance/approvals/corporate-payment");
+  const row = (await screen.findByText("instance-A")).closest("tr")!;
+  expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "CORPORATE_PAYMENT", q: "instance", read_status: "FAILED", offset: 20 }) } }));
+  fireEvent.click(screen.getByText("真实项目"));
+  fireEvent.keyDown(row, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledTimes(2);
+  const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
+  expect(destination.pathname).toBe("/finance/approvals/records/7");
+  expect(destination.searchParams.get("return_to")).toBe(source);
+  fireEvent.click(within(row).getByRole("button", { name: "查看详情" }));
+  expect(navigate).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the approval back action available on an unreadable record and restores the source category", async () => {
+  const source = "/finance/approvals/expense-claim?approval_search=P-7&approval_page=2";
+  window.history.replaceState(null, "", `/finance/approvals/records/7?return_to=${encodeURIComponent(source)}`);
+  get.mockResolvedValue({ error: { detail: "denied" }, response: new Response(null, { status: 403 }) });
+  page("/finance/approvals/records/7");
+  fireEvent.click(await screen.findByRole("button", { name: "返回审批列表" }));
+  expect(navigate).toHaveBeenCalledWith(source);
+});

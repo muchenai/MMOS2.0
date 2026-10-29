@@ -1,0 +1,63 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { ProjectCostProfit } from './ProjectCostProfit';
+import { PERMISSIONS_CHANGED_EVENT } from './permissions';
+
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
+const metric = (value: string | null) => ({ value, complete: value !== null, issues: [], confirmed: true });
+const data = {
+  project_id: 3, scope: 'all', date_from: '2024-01-01', date_to: '2026-10-28',
+  totals: { value: metric('1000'), cost: metric('600'), profit: metric('400'), margin: metric('0.4') },
+  components: { internal_cost: metric('200'), external_cost: metric('300'), external_trial_cost: metric('50'), subsidy: metric('70'), extra_cost: metric('30') },
+  can_view_details: true, rows: [{ id: 8, work_date: '2026-10-16', employee_no: 'EMP01', person_name: '测试甲', position_name: '训练师', source_kind: 'internal', attendance_hours: '8', hourly_cost: '25', cost_month: '2026-09', amount: '200', trial_cost: '0', source_version: 2, job_id: 5, issues: [] }],
+  row_count: 1, offset: 0, limit: 50, missing_week_count: 0, issues: [], computed_at: '2026-10-28T01:00:00Z',
+};
+const ok = (value: unknown) => ({ data: value, response: new Response() });
+beforeEach(() => { get.mockReset(); get.mockResolvedValue(ok(data)); });
+
+it('defaults to all project history and does not send a hidden one-year date cap', async () => {
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await screen.findByText('1,000.00');
+  expect(screen.getByText(/2024-01-01/)).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/cost-profit'), expect.objectContaining({ params: { path: { project_id: 3 }, query: { offset: 0, limit: 50 } } }));
+  expect(screen.getByText('测试甲')).toBeInTheDocument();
+  expect(screen.queryByText('暂未接入')).not.toBeInTheDocument();
+  expect(screen.getByText(/已包含在外部成本中/)).toBeInTheDocument();
+});
+
+it('keeps complete components while total cost and profit are unknown', async () => {
+  get.mockResolvedValue(ok({ ...data, totals: { ...data.totals, cost: metric(null), profit: metric(null), margin: metric(null) }, issues: [{ code: 'missing:subsidy', message: '缺少本周项目补贴' }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await screen.findByText('缺少本周项目补贴');
+  expect(screen.getAllByText('200.00').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+  expect(screen.queryByText('0.00')).not.toBeInTheDocument();
+});
+
+it('uses existing business links with the current project fixed', async () => {
+  const navigate = vi.fn();
+  render(<ProjectCostProfit projectId={3} navigate={navigate} />);
+  await screen.findByText('1,000.00');
+  fireEvent.click(screen.getByRole('button', { name: '维护经营参数' }));
+  expect(navigate).toHaveBeenCalledWith('/projects/3/pricing');
+  fireEvent.click(screen.getByRole('button', { name: '查看已提交周报' }));
+  expect(navigate).toHaveBeenCalledWith('/workbench?tab=reports&start=2024-01-01&end=2026-10-28&project=3&reportStatus=CONFIRMED');
+});
+
+it('clears sensitive rows on permission invalidation and does not keep a denied result', async () => {
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await screen.findByText('测试甲');
+  get.mockResolvedValue({ error: { detail: '无权查看' }, response: new Response(null, { status: 403 }) });
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  await waitFor(() => expect(screen.queryByText('测试甲')).not.toBeInTheDocument());
+  expect(screen.queryByText('1,000.00')).not.toBeInTheDocument();
+});
+
+it('does not render personnel rates for summary-only access', async () => {
+  get.mockResolvedValue(ok({ ...data, rows: [], can_view_details: false, row_count: 0 }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await screen.findByText('1,000.00');
+  expect(screen.queryByText('岗位小时成本')).not.toBeInTheDocument();
+  expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+});

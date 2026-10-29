@@ -14,6 +14,8 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.view_project_signing": ("查看项目签单", ["self", "all"]),
+    "annotation.manage_project_signing": ("维护项目签单", ["self", "all"]),
     "approval.configure_project_approval": ("配置项目审批", ["all"]),
     "approval.reassign_project_approval": ("转派项目审批", ["all"]),
     "annotation.bypass_quotation_review": ("报价免审提交", ["self", "all"]),
@@ -45,6 +47,12 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.view_project_signing": PermissionDefinition(
+        "查看项目签单", "project_signing", "view", ("self", "all"), "integrated"
+    ),
+    "annotation.manage_project_signing": PermissionDefinition(
+        "维护项目签单", "project_signing", "manage", ("self", "all"), "integrated"
+    ),
     "approval.configure_project_approval": PermissionDefinition(
         "配置项目审批", "project_approval", "configure", ("all",), "integrated"
     ),
@@ -420,6 +428,8 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code == "integration.read_finance_approval":
+        return ("integration.view_finance_approval",)
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 
@@ -562,6 +572,35 @@ BUSINESS_CATALOG["integration.configure_project_groups"] = PermissionDefinition(
 BUSINESS_CATALOG["integration.configure_hr_approvals"] = PermissionDefinition(
     "配置人事审批自动生效", "hr_approval", "configure", ("all",), "integrated"
 )
+
+# Explicit operating permissions are registered without assigning existing users or roles.
+for _code, _name, _action, _scopes in (
+    ("view_operating_reports", "查看经营周报", "view", ("self", "all")),
+    ("submit_operating_reports", "填写经营周报", "submit", ("self", "all")),
+    ("comment_operating_reports", "PMO批注经营周报", "comment", ("all",)),
+    ("view_operating_finance", "财务查看全部经营数据", "finance_view", ("all",)),
+    ("manage_operating_sources", "维护经营计算来源与公司日历", "manage_sources", ("all",)),
+    ("view_cash_journal", "查看财务日记账", "view_cash", ("all",)),
+    ("manage_cash_journal", "维护财务日记账", "manage_cash", ("all",)),
+):
+    BUSINESS_CATALOG[f"annotation.{_code}"] = PermissionDefinition(
+        _name, "operating_report", _action, _scopes, "integrated"
+    )
+    LEGACY_CATALOG[f"annotation.{_code}"] = (_name, list(_scopes))
+    SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
+
+
+BUSINESS_CATALOG.update(
+    {
+        "integration.view_finance_approval": PermissionDefinition(
+            "查看财务审批记录", "finance_approval", "view", ("all",), "integrated"
+        ),
+        "integration.read_finance_approval": PermissionDefinition(
+            "读取财务审批", "finance_approval", "read", ("all",), "integrated"
+        ),
+    }
+)
+
 
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(

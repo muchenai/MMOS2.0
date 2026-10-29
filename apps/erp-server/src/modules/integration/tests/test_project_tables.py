@@ -3,6 +3,54 @@ import pytest
 from modules.integration import services
 
 
+def test_sheet_single_dropdown_value_retains_its_display_name(monkeypatch):
+    from modules.integration.dto.project_tables import ProjectTableLocator
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.project_tables import _sheet_range
+
+    monkeypatch.setattr(
+        FeishuTableClient,
+        "get",
+        lambda *a, **kw: {"valueRange": {"values": [["项目名称"], [["Project A"]]]}},
+    )
+    result = _sheet_range(
+        FeishuTableClient(),
+        ProjectTableLocator("SHEETS", "abc", "s1"),
+        "s1!A1:A2",
+        "UnformattedValue",
+    )
+    assert result["values"] == [["项目名称"], ["Project A"]]
+
+
+def test_sheets_rich_text_and_images_keep_numeric_values(monkeypatch):
+    from modules.integration.dto.project_tables import ProjectTableLocator
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.project_tables import _sheet_range
+
+    values = [
+        [
+            [{"type": "text", "text": "备注", "segmentStyle": {"bold": True}}],
+            "日期",
+            "有效产出量",
+            "截图",
+        ],
+        ["正常", 46303, 1.25, {"type": "embed-image", "fileToken": "synthetic-image", "text": ""}],
+    ]
+    monkeypatch.setattr(
+        FeishuTableClient, "get", lambda *args, **kwargs: {"valueRange": {"values": values}}
+    )
+    result = _sheet_range(
+        FeishuTableClient(),
+        ProjectTableLocator("SHEETS", "abc", "s1"),
+        "s1!A1:D2",
+        "UnformattedValue",
+    )
+    assert result["values"] == [
+        ["备注", "日期", "有效产出量", "截图"],
+        ["正常", 46303, 1.25, "[图片附件]"],
+    ]
+
+
 def test_invalid_url_does_not_call_upstream():
     with pytest.raises(ValueError):
         services.resolve_project_table_source("https://evil.example/sheets/abc?sheet=s1")
@@ -43,8 +91,6 @@ def test_schema_only_uses_header_only(monkeypatch):
 @pytest.mark.parametrize(
     "url",
     [
-        "https://tenant.feishu.cn/sheets/abc",
-        "https://tenant.feishu.cn/base/abc?table=t1",
         "https://tenant.feishu.cn.evil.example/sheets/abc?sheet=s1",
         "https://user@tenant.feishu.cn/sheets/abc?sheet=s1",
         "http://tenant.feishu.cn/sheets/abc?sheet=s1",
@@ -352,3 +398,42 @@ def test_attendance_ambiguous_equal_header_candidates_fail_explicitly():
             "SOURCE",
             header_profile="ATTENDANCE",
         )
+
+
+@pytest.mark.parametrize("alias", ["员工编号*", " 员工\n编号＊ "])
+def test_attendance_duplicate_normalized_columns_cannot_overwrite_identity(alias):
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    with pytest.raises(services.ProjectTableSourceError, match="^invalid_headers$"):
+        _snapshot(
+            [["员工编号", alias, "备注"], ["E1", "E2", "synthetic"]],
+            "SOURCE",
+            header_profile="ATTENDANCE",
+        )
+
+
+def test_attendance_normalized_equal_header_candidates_remain_ambiguous():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    with pytest.raises(services.ProjectTableSourceError, match="^ambiguous_attendance_headers$"):
+        _snapshot(
+            [["员工编号", "工资天数"], ["员工编号*", "出勤总\n天数＊"], ["E1", "20"]],
+            "SOURCE",
+            header_profile="ATTENDANCE",
+        )
+
+
+def test_attendance_normalized_headers_keep_empty_column_offsets():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    snapshot = _snapshot(
+        [
+            ["合成说明"],
+            ["员工编号*", " \n", "成员*", None, "工资天数*"],
+            ["E1", "ignored", "合成人员", "ignored", "20"],
+        ],
+        "SOURCE",
+        header_profile="ATTENDANCE",
+    )
+    assert snapshot.headers == ("员工编号", "成员", "工资天数")
+    assert dict(snapshot.rows[0].values) == {"员工编号": "E1", "成员": "合成人员", "工资天数": "20"}

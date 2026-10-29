@@ -9,14 +9,15 @@ import { AcceptanceActions, AcceptanceEditor } from "./AcceptanceActions";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
 import { api } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
-import { formatDateTime } from "../../shared/presentation/dateTime";
+import { AcceptanceHistory } from "./AcceptanceHistory";
 import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import type { Schema } from "../projects/api";
+import { AcceptanceGroups } from "./AcceptanceGroups";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
-const actions: Record<string, string> = { CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收", APPROVE: "审核通过", REJECT: "审核退回", CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回", VOID: "作废批次", WITHDRAW: "撤回验收", RETRY_BILLING: "重试财务交接" };
+import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
 const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
 const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票事项", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
@@ -46,7 +47,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
           { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <a href={`/api/v1/integrations/files/${selected.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
           { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <a href={`/api/v1/integrations/files/${selected.acceptance_file_id}/download`} target="_blank" rel="noreferrer">下载文件</a> : materialLink(selected.acceptance_url) },
           { key: "remarks", label: "备注", children: selected.remarks || "—" },
-          { key: "handoff", label: "财务交接", children: selected.billing_error_code ? "交接失败，请重试" : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
+          { key: "handoff", label: "财务交接", children: selected.billing_error_code ? handoffFailureMessage(selected.billing_error_code) : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
           { key: "invoice", label: "开票状态", children: invoiceLabels[selected.invoice_status] ?? selected.invoice_status },
           { key: "receipt", label: "到账状态", children: receiptLabels[selected.receipt_status] ?? selected.receipt_status },
         ] : [
@@ -56,7 +57,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
         { key: "scope", label: "交付范围", children: selected.delivery_scope },
         { key: "material", label: "交付材料", children: materialLink(selected.material_url) },
         { key: "final", label: "最终批次", children: selected.is_final ? "是" : "否" },
-      ]} />{canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false} dataSource={selected.revisions} columns={[{ title: "动作", dataIndex: "action", render: (value: string) => actions[value] ?? value }, { title: "说明", dataIndex: "reason" }, { title: "时间", dataIndex: "recorded_at", render: formatDateTime }]} />}</>}
+      ]} />{canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <AcceptanceHistory revisions={selected.revisions} />}</>}
     </Drawer>
   </>;
 }
@@ -80,7 +81,7 @@ export function AcceptancePage({ capabilities, navigate, canCreate, canView = tr
   const sum = (...keys: string[]) => summary ? keys.reduce((total, key) => total + (summary[key] ?? 0), 0) : undefined;
   if (selected !== undefined) return <AcceptanceDetailPage capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
   return <CommercialWorkbench title="验收管理" description="发起阶段或最终验收，审核生效后生成开票事项。阶段验收不改变项目执行状态。"
-    actions={canCreate && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
+    actions={<Space>{state.data?.items.some(row => (row.flow_revision ?? 1) >= 7 && row.can_approve) && <AcceptanceGroups onApproved={id => navigate(`/acceptance-groups/${id}`)} onDenied={state.deny} />}{canCreate && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}</Space>}
     stats={[{ label: "待审核", value: sum("SUBMITTED", "INTERNAL_APPROVED", "PROCESSING") }, { label: "待修改", value: sum("DRAFT", "NEEDS_CHANGES", "WITHDRAWN") }, { label: "已通过", value: sum("ACCEPTED") }]}
     tabs={{ activeKey: stage, onChange: key => { setStage(key as typeof stage); setStatus(undefined); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<><Input.Search placeholder="搜索验收编号、项目、客户、PM" allowClear onSearch={(v) => { setSearch(v.trim()); setPage(1); }} /><ProjectSelect value={projectId} onChange={(v) => { setProjectId(v); setPage(1); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setStatus(value); setStage("ALL"); setPage(1); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /></>}>

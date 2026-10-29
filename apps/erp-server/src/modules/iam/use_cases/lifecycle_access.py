@@ -2,7 +2,7 @@
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from modules.audit.services import record_security_event
@@ -12,23 +12,39 @@ from modules.organization.services import lock_structure_mutation
 from ..models import LoginGrant, User, UserPersonLink
 
 
+def _access_ended_changes(now):
+    return PersonnelChange.objects.filter(
+        change_type="RESIGNATION",
+        access_cutoff_at__lte=now,
+        source_event__provider="FEISHU_APPROVAL_V1",
+        source_event__verified_at__isnull=False,
+        approval_evidence__isnull=False,
+    ).exclude(status="CANCELED")
+
+
 def access_ended_person_ids(now):
-    return (
-        PersonnelChange.objects.filter(
-            change_type="RESIGNATION",
-            access_cutoff_at__lte=now,
-            source_event__provider="FEISHU_APPROVAL_V1",
-            source_event__verified_at__isnull=False,
+    return _access_ended_changes(now).values_list("person_id", flat=True)
+
+
+def access_ended_user_ids(now):
+    """Exact source tenant + employee grants also fence pre-provisioned accounts."""
+    matching = LoginGrant.objects.filter(
+        Exists(
+            _access_ended_changes(now).filter(
+                person__employee_no=OuterRef("employee_no"),
+                source_event__config__tenant__tenant_key=OuterRef("tenant_key"),
+            )
         )
-        .exclude(status="CANCELED")
-        .values_list("person_id", flat=True)
-    )
+    ).values_list("user_id", flat=True)
+    return User.objects.filter(
+        Q(userpersonlink__person_id__in=access_ended_person_ids(now)) | Q(pk__in=matching),
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).values_list("pk", flat=True)
 
 
 def person_access_ended(user_id):
-    return UserPersonLink.objects.filter(
-        user_id=user_id, person_id__in=access_ended_person_ids(timezone.now())
-    ).exists()
+    return User.objects.filter(pk=user_id, pk__in=access_ended_user_ids(timezone.now())).exists()
 
 
 @transaction.atomic
@@ -59,13 +75,27 @@ def revoke_resigned_person_access(change_id):
         operation="RESIGNATION",
         expected_version=change.approval_evidence.authority_version,
     )
-    linked = UserPersonLink.objects.filter(person_id=change.person_id).values_list(
-        "user_id", flat=True
+    tenant_key = change.source_event.config.tenant.tenant_key
+    employee_no = change.person.employee_no
+    linked = set(
+        UserPersonLink.objects.filter(person_id=change.person_id).values_list("user_id", flat=True)
     )
-    for user_id in linked:
+    matching = set(
+        LoginGrant.objects.filter(tenant_key=tenant_key, employee_no=employee_no).values_list(
+            "user_id", flat=True
+        )
+    )
+    ids = linked | matching
+    if UserPersonLink.objects.filter(user_id__in=ids).exclude(person_id=change.person_id).exists():
+        raise PermissionDenied("账号已关联其他人员，需要人工核实")
+    for user_id in sorted(ids):
         # 与现有登录一致：先授权，再 User。绑定本身保留供历史追溯。
         grants = list(LoginGrant.objects.select_for_update().filter(user_id=user_id))
+        if any(g.tenant_key != tenant_key or g.employee_no != employee_no for g in grants):
+            raise PermissionDenied("关联账号与人员工号或租户不一致")
         user = User.objects.select_for_update().get(pk=user_id)
+        if user.is_integration_principal or user.integration_authorities.exists():
+            raise PermissionDenied
         if user.is_active or any(item.is_active for item in grants):
             LoginGrant.objects.filter(user_id=user_id).update(
                 is_active=False, updated_at=timezone.now()

@@ -14,7 +14,12 @@ ZERO = Decimal("0.00")
 
 def acceptance_read_rows(rows):
     return rows.select_related(
-        "project__customer", "project__pm", "evidence_file", "acceptance_file", "billing_request"
+        "project__customer",
+        "project__pm",
+        "evidence_file",
+        "acceptance_file",
+        "billing_request",
+        "approval_group_member",
     ).prefetch_related("events")
 
 

@@ -28,3 +28,11 @@
 实际截图位于工作区 `scratch/todo-ui/`，覆盖列表、普通立项、报价、需签单报价及两类通知。相关运行日志为根目录 `todo-regression.log`、`todo-browser-verified.log`、`todo-build-final.log`（忽略文件）。
 
 代码未提交、未合并或推送，业务服务未切换。浏览器截图已实际查看并据此修正背景、排版和聚焦截图状态。
+# Local main integration
+
+- Integrated main at 240dff8, retaining signing tasks, project work, operating panels, quote-ready notifications and routing assignment permissions.
+- Pre-commit verify:static passed. After integration, TypeScript and ESLint passed after installing the updated locked dependencies.
+- Targeted todo suite: 49 tests passed initially; 4 failures were isolated to list test fixtures and the missing approval section heading. After correcting these, both affected files passed all 7 tests.
+- Earlier browser and build results below apply to the pre-integration implementation, not the merged main. No unrelated backend suite or full frontend suite was repeated.
+- Local merge only; no remote push, database migration or business-service switch.
+

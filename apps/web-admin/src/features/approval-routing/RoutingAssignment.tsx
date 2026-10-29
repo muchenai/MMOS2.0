@@ -6,6 +6,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { CandidateTable } from "./CandidateTable";
 import { RoutingEditor } from "./RoutingEditor";
 import { routingApi, sources } from "./api";
+import { quotationPolicyKinds, quotationPolicyModes } from "./policyLabels";
 
 export function RoutingAssignment({ assignment, taskId, onSaved, onDenied }: {
   assignment: Schema["RoutingAssignmentOut"];
@@ -33,11 +34,13 @@ export function RoutingAssignment({ assignment, taskId, onSaved, onDenied }: {
   return (
     <section aria-label="审批分派">
       <h3>
-        {assignment.routing_mode === "CONFIGURED"
+        {assignment.quotation_policy_kind && assignment.quotation_policy_mode
+          ? `本轮审批规则 · ${quotationPolicyKinds[assignment.quotation_policy_kind]} · ${quotationPolicyModes[assignment.quotation_policy_mode]} · 分派版本 ${assignment.assignment_version}`
+          : assignment.routing_mode === "CONFIGURED"
           ? `按审批配置分派 · 冻结候选 · 分派版本 ${assignment.assignment_version}`
           : "旧规则 · 沿用原审批权限"}
       </h3>
-      {assignment.routing_mode === "CONFIGURED" && (
+      {["CONFIGURED", "QUOTATION_POLICY"].includes(assignment.routing_mode) && (
         <>
           <p>以下为分派时冻结名单；当前可处理操作以本页审核按钮为准。</p>
           <CandidateTable candidates={assignment.candidates ?? []} />
@@ -87,6 +90,7 @@ export function RoutingTaskQueue() {
         pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }}
         columns={[
           { title: "任务", dataIndex: "title" },
+          { title: "业务对象", render: (_, row) => `${row.object_type === "project_quote" ? "首次报价" : row.object_type === "quotation_amendment" ? "报价修改" : "立项申请"} #${row.object_id ?? row.application_id ?? "—"}` },
           {
             title: "分派",
             render: (_, row) => (

@@ -4,7 +4,7 @@ import pytest
 from tests.test_quotation_signing import local_files, upload_signing  # noqa: F401
 from tests.test_quotations import BASE, create, post, setup_quote
 
-from modules.annotation.models import ProjectQuote, ProjectQuoteEvent
+from modules.annotation.models import ProjectQuote, ProjectQuoteEvent, ProjectSigning
 from modules.approval.models import ApprovalTask
 
 pytestmark = pytest.mark.django_db
@@ -36,52 +36,38 @@ def test_pmo_submission_succeeds_once_without_pending_task(plan, status, draft):
     )
 
 
-def test_direct_signing_requires_complete_evidence_and_exposes_policy_before_draft():
+def test_direct_submission_succeeds_without_signing_and_keeps_signing_separate():
     pmo, pm, project, _, payload = setup_quote()
     project.customer.requires_quotation_signing = True
     project.customer.save()
+    ProjectSigning.objects.filter(project=project).update(required=True, state="PENDING")
     url = f"/api/v1/annotation-projects/projects/{project.pk}/quotation-context"
     context = pmo.get(url).json()
-    assert context["requires_signing_confirmation"] is True
+    assert context["requires_signing_confirmation"] is False
     assert context["capabilities"]["can_submit_directly"] is True
     assert pm.get(url).json()["capabilities"]["can_submit_directly"] is False
     result = post(pmo, BASE, payload)
-    assert result.status_code == 422
-    assert not ProjectQuote.objects.exists()
-    uploaded = upload_signing(pmo, project.pk)
-    assert uploaded.status_code == 200, uploaded.content
-    payload.update(
-        signing_confirmation_result="CONFIRMED",
-        signing_confirmed_at="2026-10-20T09:00:00+08:00",
-        signing_file_id=uploaded.json()["file_id"],
-        aidp_project_id=" AIDP-1 ",
-    )
-    result = post(pmo, BASE, payload)
     assert result.status_code == 200, result.content
     assert result.json()["status"] == "SUCCEEDED"
-    assert result.json()["signing_required_at_review"] is True
-    assert result.json()["aidp_project_id"] == "AIDP-1"
-    assert result.json()["signing_file_id"] == payload["signing_file_id"]
+    assert result.json()["signing_required_at_review"] is None
+    assert result.json()["aidp_project_id"] == ""
+    assert result.json()["signing_file_id"] is None
+    assert result.json()["capabilities"]["can_confirm_signing"] is False
+    assert project.signing.state == "PENDING"
 
 
-def test_pmo_can_retry_draft_after_missing_signing_without_version_change():
+def test_pmo_can_retry_draft_after_rejected_signing_write_without_version_change():
     pmo, pm, project, _, payload = setup_quote()
     project.customer.requires_quotation_signing = True
     project.customer.save()
+    ProjectSigning.objects.filter(project=project).update(required=True, state="PENDING")
     row = create(pm, {**payload, "submit": False})
     url = f"{BASE}/{row['quote_id']}/submit"
     data = {"version": row["version"], "idempotency_key": "signing-retry"}
-    assert post(pmo, url, data).status_code == 422
+    assert post(pmo, url, {**data, "aidp_project_id": "old-client"}).status_code == 422
     saved = ProjectQuote.objects.get(pk=row["quote_id"])
     assert saved.status == "DRAFT"
     assert saved.version == row["version"]
-    uploaded = upload_signing(pmo, project.pk)
-    assert uploaded.status_code == 200, uploaded.content
-    data.update(
-        signing_confirmation_result="CONFIRMED",
-        signing_confirmed_at="2026-10-20T09:00:00+08:00",
-        signing_file_id=uploaded.json()["file_id"],
-    )
     result = post(pmo, url, data)
     assert result.status_code == 200, result.content
     assert result.json()["status"] == "SUCCEEDED"
@@ -155,6 +141,11 @@ def test_granular_direct_submission_uses_current_scoped_bypass_authority(setting
     from modules.annotation.models import ProjectTrial, ProjectTrialResultRevision
 
     ctx = create_settlement_context(settings)
+    from tests.granular_helpers import create_ready_actor
+
+    _, reviewer = create_ready_actor(settings, suffix="direct-reviewer")
+    for code in ("view_project", "view_quotation", "review_quotation"):
+        grant_operation(reviewer, "annotation." + code)
     ctx.project.commercial_workflow_version = 2
     ctx.project.status = "WAITING_QUOTE"
     ctx.project.save()
@@ -201,6 +192,7 @@ def test_direct_submission_rejects_invalid_signing_and_rolls_back(invalid):
     pmo, _, project, _, payload = setup_quote()
     project.customer.requires_quotation_signing = True
     project.customer.save()
+    ProjectSigning.objects.filter(project=project).update(required=True, state="PENDING")
     uploaded = upload_signing(pmo, project.pk)
     assert uploaded.status_code == 200, uploaded.content
     file = FileObject.objects.get(pk=uploaded.json()["file_id"])

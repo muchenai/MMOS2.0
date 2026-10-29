@@ -1,0 +1,53 @@
+from datetime import date, datetime
+from typing import Literal
+
+from ninja import Schema
+
+
+class ProjectCostMetric(Schema):
+    value: str | None
+    complete: bool
+    issues: list[str]
+    confirmed: bool
+
+
+class ProjectCostIssue(Schema):
+    code: str
+    message: str
+
+
+class ProjectCostLine(Schema):
+    id: int
+    work_date: date
+    employee_no: str
+    person_name: str
+    position_name: str | None
+    source_kind: str
+    attendance_hours: str | None
+    hourly_cost: str | None
+    cost_month: str | None
+    external_rate: str | None
+    amount: str | None
+    trial_cost: str | None
+    source_version: int
+    job_id: int
+    report_id: int | None
+    week_start: date
+    issues: list[str]
+
+
+class ProjectCostProfitOut(Schema):
+    project_id: int
+    scope: Literal["all", "custom"]
+    date_from: date | None
+    date_to: date | None
+    totals: dict[str, ProjectCostMetric]
+    components: dict[str, ProjectCostMetric]
+    can_view_details: bool
+    rows: list[ProjectCostLine]
+    row_count: int
+    offset: int
+    limit: int
+    missing_week_count: int
+    issues: list[ProjectCostIssue]
+    computed_at: datetime

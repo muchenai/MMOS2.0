@@ -1,0 +1,6 @@
+.project-pricing { display: grid; gap: 24px; min-width: 0; }
+.project-pricing > section { min-width: 0; }
+.project-pricing header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.project-pricing h3 { margin: 0; font-size: 15px; }
+.project-pricing-note { color: var(--ant-color-text-secondary); margin: 10px 0; }
+.project-pricing .ant-table-wrapper { min-width: 0; }

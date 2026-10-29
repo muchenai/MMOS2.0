@@ -28,7 +28,7 @@ class SubprojectApprovalEvent(models.Model):
         "annotation.ProjectInitiationRequest", on_delete=models.PROTECT
     )
     project = models.OneToOneField("annotation.Project", on_delete=models.PROTECT)
-    quote = models.OneToOneField("annotation.ProjectQuote", on_delete=models.PROTECT)
+    quote = models.OneToOneField("annotation.ProjectQuote", on_delete=models.PROTECT, null=True)
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     snapshot = models.JSONField()
     group_delivery_attempts = models.PositiveIntegerField(default=0)

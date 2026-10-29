@@ -109,7 +109,7 @@ class ProjectQuote(models.Model):
                     is_legacy=False,
                     source_application__isnull=False,
                     trial_result_revision__isnull=True,
-                    status="SUCCEEDED",
+                    status__in=["DRAFT", "SUCCEEDED"],
                 ),
                 name="quote_source_required_links",
             ),

@@ -18,6 +18,23 @@ class OutputConfigurationInput(StrictSchema):
     sheet_name: str = Field(default="", max_length=255)
 
 
+class OutputSourceOptionsInput(StrictSchema):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class OutputSourceOption(Schema):
+    label: str
+    canonical_url: str
+    resource_kind: Literal["SHEETS", "BASE"]
+    document_id: str
+    table_id: str
+    view_id: str
+
+
+class OutputSourceOptions(Schema):
+    options: list[OutputSourceOption]
+
+
 class OutputSyncInput(StrictSchema):
     version: int = Field(ge=1)
     date_from: date
@@ -33,6 +50,8 @@ class OutputSyncReview(StrictSchema):
 
 
 class OutputConfigurationOut(Schema):
+    quantity_basis: Literal["OUTPUT", "EFFECTIVE"] = "OUTPUT"
+    metric_version: int = 0
     field_mapping: dict[str, str]
     project_id: int
     version: int
@@ -40,6 +59,8 @@ class OutputConfigurationOut(Schema):
     kind: Literal["FEISHU", "FILE"]
     status: Literal["UNCONFIGURED", "CONFIGURED", "DISABLED", "NEEDS_VALIDATION"]
     collection_status: str
+    schema_status: str = "NOT_READ"
+    schema_error_code: str = ""
     can_edit: bool
     sync_ready: bool
     logical_source_id: str
@@ -157,10 +178,24 @@ class OutputErrorOut(Schema):
     missing_columns: list[str]
 
 
+class OutputSchemaAttempt(Schema):
+    read_mode: Literal["STANDARD", "CALCULATED"] = "STANDARD"
+    source_revision: str = ""
+    attempt: int
+    started_at: datetime
+    status: Literal["READING", "VALIDATED", "FAILED"]
+    field_mapping: dict[str, str]
+    actual_columns: list[str] | None
+    mapped_columns: list[str] | None
+    missing_columns: list[str] | None
+    error_code: str
+
+
 class OutputJobDetail(Schema):
     job: OutputJobOut
     error_count: int
     errors: list[OutputErrorOut]
+    schema_attempts: list[OutputSchemaAttempt] = Field(default_factory=list)
 
 
 class OutputFactProjectOut(Schema):
@@ -216,6 +251,7 @@ class OutputSummaryOut(Schema):
 
 
 class OutputMappingPreview(Schema):
+    read_mode: Literal["STANDARD", "CALCULATED"] = "STANDARD"
     actual_columns: list[str]
     canonical_columns: list[str]
     mapped_columns: list[str]
@@ -256,3 +292,93 @@ class OutputWorkspacePage(Schema):
     date_from: date
     date_to: date
     recent_date_from: date
+
+
+class ProjectMetricValue(Schema):
+    value: str | None
+    reason: str
+    partial: bool = False
+
+
+class OutputMetricBasisInput(StrictSchema):
+    version: int = Field(ge=1)
+    quantity_basis: Literal["OUTPUT", "EFFECTIVE"]
+
+
+class MetricDataIssue(Schema):
+    key: str
+    work_date: date
+    employee_no: str
+    person_name: str
+    column: str
+    reason: str
+    source_value: str
+    job_id: int | None
+
+
+class MetricDataIssuePage(Schema):
+    count: int
+    items: list[MetricDataIssue]
+
+
+class MetricDataIssueSummary(Schema):
+    column: str
+    reason: str
+    count: int
+
+
+class ProjectPersonTypeIssue(Schema):
+    id: int
+    work_date: date
+    employee_no: str
+    person_name: str
+    source_person_type: str
+    source_external_type: str = ""
+    master_person_type: str
+    work_type: str
+    reason: str
+
+
+class ProjectPersonTypeIssuePage(Schema):
+    count: int
+    items: list[ProjectPersonTypeIssue]
+
+
+class ProjectOutputMetrics(Schema):
+    quantity_basis: Literal["OUTPUT", "EFFECTIVE"] = "OUTPUT"
+    data_issue_count: int = 0
+    data_issue_summary: list[MetricDataIssueSummary] = Field(default_factory=list)
+    metrics: dict[str, ProjectMetricValue]
+    warnings: list[str]
+    basis: str
+    detail_count: int
+    summary_count: int
+    unknown_type_rows: int = 0
+    unknown_type_people: int = 0
+    source_status: str
+    logical_source_id: str
+    confirmation_statuses: list[str]
+    last_sync_status: str
+    last_sync_at: datetime | None
+    last_success_at: datetime | None
+    error_count: int
+    coverage_from: date | None
+    coverage_to: date | None
+    can_sync: bool
+    active_job: bool
+
+
+class ProjectAttendanceMetrics(Schema):
+    row_count: int
+    people_count: int
+    total_days: ProjectMetricValue
+    latest_effective_at: datetime | None
+
+
+class ProjectMetricsOut(Schema):
+    project_id: int
+    month: str
+    date_from: date
+    date_to: date
+    output: ProjectOutputMetrics | None
+    attendance: ProjectAttendanceMetrics | None

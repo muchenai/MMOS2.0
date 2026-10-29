@@ -4,6 +4,8 @@ import { TodoList } from "./TodoList";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+// Startup work has dedicated integration coverage in TodoPage.test.tsx.
+vi.mock("./ProjectWorkItems", () => ({ ProjectWorkItems: () => null }));
 const row = { id: 8, title: "长名称多语种语音项目", type: "PROJECT_QUOTATION", customer_name: "示例客户", initiator_name: "林清", initiator_department_name: "交付一部", round: 2, status: "PENDING", can_review: true, created_at: "2026-10-29T01:00:00Z", handled_at: null };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok({ count: 21, items: [row] })); });

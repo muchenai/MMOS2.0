@@ -29,6 +29,7 @@ from ..models import (
     SubprojectCommand,
 )
 from ..project_roles import MULTI_ROLES, role_ids, write_assignments
+from ..schemas import ApplicationUpdate
 from ..subproject_queries import (
     INHERITED_FIELDS,
     inheritance,
@@ -46,7 +47,6 @@ from .applications import (
     _application_for_actor,
     _application_result,
     application_review_allowed,
-    has_approver,
     require_application_operation,
 )
 from .creation import next_code, valid_pm
@@ -113,6 +113,8 @@ def _version(row, payload, states):
 
 
 def _quote(row):
+    if row.flow_revision >= 7 and row.quotation is None:
+        return None
     if not quote_confirmed(row):
         raise HttpError(422, "客户已变更，请重新确认子项目报价适用于当前客户")
     quote = validated(SubprojectQuotation, row.quotation or {})
@@ -122,12 +124,33 @@ def _quote(row):
 
 
 def _business_valid(row):
+    if row.status != "SUBMITTED":
+        validated(
+            ApplicationUpdate,
+            {"version": row.version, "start_date": row.snapshot.get("start_date")},
+        )
+    if (
+        row.flow_revision >= 7
+        and row.details.get("initiation_entry") != "PMO"
+        and row.quotation is not None
+    ):
+        raise PermissionDenied("最终报价由有权限的 PMO 确认")
     if not fields_complete(row):
         raise HttpError(422, "请补充客户、任务类型及起始日期")
     # Frozen labels remain unchanged; current validity is independently checked.
     parent = parent_for_inheritance(row.parent_id, lock=True)
-    if row.details.get("initiation_entry") == "PMO" or pmo_initiation_allowed(row.actor):
+    if (
+        row.details.get("initiation_entry") == "PMO"
+        or row.flow_revision < 7
+        and pmo_initiation_allowed(row.actor)
+    ):
         require_pmo_initiator(row.actor)
+        if row.details.get("quotation_composite") or row.status != "SUBMITTED":
+            require_subproject_assignment_scope(
+                row.actor,
+                row.responsible_pm_id,
+                quotation=row.flow_revision < 7 or row.quotation is not None,
+            )
         selected_pm(row.responsible_pm_id)
     elif active_person_id(row.actor) != row.responsible_pm_id:
         raise HttpError(409, "创建人ERP身份已失效，请退回修正")
@@ -144,11 +167,17 @@ def _business_valid(row):
 @transaction.atomic
 def submit_subproject_application(actor, application_id, data):
     row = _locked(actor, application_id)
-    if row.details.get("initiation_entry") == "PMO" or pmo_initiation_allowed(actor):
-        raise HttpError(409, "PMO 发起的申请请使用确认立项")
-    creator = subproject_creator(actor)
-    if row.actor_id != actor.pk or row.responsible_pm_id != creator.pk:
+    subproject_creator(actor, flow_revision=row.flow_revision)
+    if row.actor_id != actor.pk:
         raise PermissionDenied
+    if row.flow_revision < 7 and row.details.get("initiation_entry") != "PMO":
+        raise PermissionDenied
+    if row.details.get("initiation_entry") == "PMO" or row.flow_revision >= 7:
+        require_subproject_assignment_scope(
+            actor,
+            row.responsible_pm_id,
+            quotation=row.flow_revision < 7 or row.quotation is not None,
+        )
     require_application_operation(actor, row, "submit_application")
     payload = validated(SubprojectAction, data)
     replay, fingerprint = _command(actor, row, payload, "SUBMIT")
@@ -162,15 +191,15 @@ def submit_subproject_application(actor, application_id, data):
         or parent.version != row.parent_version
     ):
         raise HttpError(409, "主项目资料已更新，请重新保存继承预览")
-    if row.details.get("entry_source") == "PROJECT_DETAIL" and parent.pm_id != creator.pk:
-        raise PermissionDenied
     if not str(row.snapshot.get("project_name") or "").strip():
         raise HttpError(422, "请填写子项目名称")
     validate_project_name(row.snapshot["project_name"])
     quote = _quote(row)
-    routing_version, _ = approvals.routing_for_submission(row)
-    if not routing_version and not has_approver(row):
-        raise HttpError(409, "没有可用的 PMO 审核人")
+    policy = _quotation_decision(actor, row) if row.flow_revision < 7 else None
+    if (policy and policy["direct"]) or (
+        row.flow_revision >= 7 and row.details.get("initiation_entry") == "PMO"
+    ):
+        return _direct_locked(actor, row, payload, policy, fingerprint, action="SUBMIT")
     submissions = row.details.get("submissions", [])
     submission = {
         "round": len(submissions) + 1,
@@ -180,9 +209,15 @@ def submit_subproject_application(actor, application_id, data):
         "group_audience": capture_group_submission(row, actor),
         "quotation": quote,
         "inheritance_snapshot": row.inheritance_snapshot,
+        "quotation_policy": policy,
     }
     row.quotation = quote
-    row.details = {**row.details, "submissions": [*submissions, submission]}
+    row.details = {
+        **row.details,
+        "submissions": [*submissions, submission],
+        "quotation_policy": policy,
+        "quotation_composite": row.flow_revision < 7,
+    }
     row.status = "SUBMITTED"
     row.version += 1
     row.save(update_fields=["quotation", "details", "status", "version", "updated_at"])
@@ -190,7 +225,14 @@ def submit_subproject_application(actor, application_id, data):
         application_id=row.pk,
         initiator_id=actor.pk,
         round=submission["round"],
-        snapshot={**row.snapshot, "quotation": quote, "application_id": row.pk},
+        snapshot={
+            **row.snapshot,
+            **({"flow_revision": row.flow_revision} if row.flow_revision >= 7 else {}),
+            "quotation": quote,
+            "application_id": row.pk,
+            "quotation_composite": row.flow_revision < 7,
+        },
+        quotation_decision=policy,
     )
     _receipt(actor, row, payload, "SUBMIT", fingerprint)
     record_business_operation(
@@ -198,7 +240,14 @@ def submit_subproject_application(actor, application_id, data):
         action="application.submitted",
         object_type="project_initiation_request",
         object_id=row.pk,
-        after={"status": row.status, "version": row.version, "round": submission["round"]},
+        after={
+            "status": row.status,
+            "version": row.version,
+            "round": submission["round"],
+            "quotation_policy": {
+                key: value for key, value in (policy or {}).items() if key != "candidates"
+            },
+        },
     )
     return _application_result(row, actor)
 
@@ -259,11 +308,12 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
                 raise PermissionDenied
             return prior["result"]
     _application_for_actor(actor, application_id)
+    if not replay:
+        _version(row, payload, {"SUBMITTED"})
     if not application_review_allowed(actor, row, operation):
         raise PermissionDenied
     if replay:
         return _application_result(row, actor)
-    _version(row, payload, {"SUBMITTED"})
     task = approvals.current_project_task(row.pk)
     if not task or task.status != "PENDING" or task_id is not None and task.pk != task_id:
         raise HttpError(409, "待办已更新，请刷新后重试")
@@ -273,11 +323,21 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
     submissions = row.details.get("submissions", [])
     if not submissions:
         raise HttpError(409, "申请缺少提交快照")
+    if (
+        task.instance.object_type != "project_initiation_request"
+        or task.round != len(submissions)
+        or task.round != task.instance.current_round
+    ):
+        raise HttpError(409, "审批对象或轮次不匹配")
     at = timezone.now()
     decision = "APPROVED" if payload["decision"] == "APPROVE" else "RETURNED"
     if decision == "APPROVED":
         try:
             _, customer = _business_valid(row)
+        except PermissionDenied:
+            raise HttpError(
+                409, "发起人身份或报价权限已失效，请退回后由有资格的 PMO 重新发起"
+            ) from None
         except HttpError as error:
             raise HttpError(409, error.message) from None
         project, quote, event = _create(actor, row, customer, at)
@@ -316,7 +376,7 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
                 "snapshot": row.snapshot.copy(),
             },
             approval_event_id=str(event.pk),
-            confirmed_quote_id=quote.pk,
+            confirmed_quote_id=quote.pk if quote and quote.status == "SUCCEEDED" else None,
         )
     row.status = decision
     row.version += 1
@@ -341,7 +401,11 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
             robust=True,
         )
     result = _application_result(row, actor)
-    if task.routing_version_id:
+    if (
+        task.routing_version_id
+        or task.quotation_policy_version_id
+        or task.details.get("snapshot", {}).get("quotation_composite")
+    ):
         result = json.loads(json.dumps(result, cls=DjangoJSONEncoder))
         row.details["review_commands"][str(payload["idempotency_key"])]["result"] = result
         row.save(update_fields=["details", "updated_at"])
@@ -352,15 +416,32 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
 def direct_initiate_subproject_application(actor, application_id, data):
     row = _locked(actor, application_id)
     require_pmo_initiator(actor)
-    subproject_creator(actor)
+    subproject_creator(actor, flow_revision=row.flow_revision)
     if row.actor_id != actor.pk:
         raise PermissionDenied
-    require_subproject_assignment_scope(actor, row.responsible_pm_id)
+    if row.details.get("initiation_entry") != "PMO":
+        raise PermissionDenied
+    if row.details.get("initiation_entry") == "PMO":
+        require_subproject_assignment_scope(
+            actor,
+            row.responsible_pm_id,
+            quotation=row.flow_revision < 7 or row.quotation is not None,
+        )
     require_application_operation(actor, row, "direct_create_project")
     payload = validated(SubprojectAction, data)
     replay, fingerprint = _command(actor, row, payload, "DIRECT")
     if replay:
         return _application_result(row, actor)
+    if row.status == "SUBMITTED" and row.details.get("quotation_composite"):
+        raise HttpError(409, "待审立项及报价须先撤回，再按当前策略重新提交")
+    policy = _quotation_decision(actor, row) if row.flow_revision < 7 else None
+    if policy and not policy["direct"]:
+        raise HttpError(409, "当前报价策略要求提交立项及报价审核")
+    return _direct_locked(actor, row, payload, policy, fingerprint, action="DIRECT")
+
+
+def _direct_locked(actor, row, payload, policy, fingerprint, *, action):
+    require_application_operation(actor, row, "direct_create_project")
     _version(row, payload, {"EDITING", "RETURNED", "WITHDRAWN", "SUBMITTED"})
     parent, customer = _business_valid(row)
     preview = inheritance(parent)
@@ -369,6 +450,7 @@ def direct_initiate_subproject_application(actor, application_id, data):
     ] != row.inheritance_snapshot.get("inheritance_token"):
         raise HttpError(409, "主项目资料已更新，请重新保存继承预览")
     row.quotation = _quote(row)
+    row.details = {**row.details, "quotation_policy": policy}
     at = timezone.now()
     approvals.finish_project_task(
         application_id=row.pk, actor_id=actor.pk, status="CANCELLED", at=at
@@ -385,16 +467,23 @@ def direct_initiate_subproject_application(actor, application_id, data):
             "snapshot": row.snapshot.copy(),
         },
         "approval_event_id": str(event.pk),
-        "confirmed_quote_id": quote.pk,
+        "confirmed_quote_id": quote.pk if quote and quote.status == "SUCCEEDED" else None,
     }
     row.save(update_fields=["project", "quotation", "status", "version", "details", "updated_at"])
-    _receipt(actor, row, payload, "DIRECT", fingerprint)
+    _receipt(actor, row, payload, action, fingerprint)
     record_business_operation(
         actor=actor,
         action="application.direct_initiated",
         object_type="project_initiation_request",
         object_id=row.pk,
-        after={"project_id": project.pk, "pm_id": row.responsible_pm_id, "method": "DIRECT"},
+        after={
+            "project_id": project.pk,
+            "pm_id": row.responsible_pm_id,
+            "method": "DIRECT",
+            "quotation_policy": {
+                key: value for key, value in (policy or {}).items() if key != "candidates"
+            },
+        },
     )
     transaction.on_commit(
         partial(
@@ -405,8 +494,31 @@ def direct_initiate_subproject_application(actor, application_id, data):
     return _application_result(row, actor)
 
 
+def _quotation_decision(actor, row):
+    from modules.iam.services import project_has_permission
+
+    return approvals.quotation_policy_decision(
+        actor,
+        "SUBPROJECT_INITIAL",
+        row.responsible_pm_id,
+        has_bypass=project_has_permission(
+            actor,
+            "annotation.bypass_quotation_review",
+            owner_person_id=row.responsible_pm_id,
+        ),
+        for_submission=True,
+    )
+
+
 def _create(actor, row, customer, at, *, direct=False):
     snapshot = row.snapshot
+    policy_evidence = {
+        key: value
+        for key, value in (row.details.get("quotation_policy") or {}).items()
+        if key != "candidates"
+    } or None
+    quote_data = _quote(row)
+    target_status = "WAITING_QUOTE" if row.flow_revision >= 7 else "OPERATING"
     fields = {source: snapshot.get(name) for name, source in INHERITED_FIELDS.items()}
     fields.pop("customer_id")
     fields["started_on"] = fields.pop("started_on", None)
@@ -423,11 +535,15 @@ def _create(actor, row, customer, at, *, direct=False):
             parent_id=row.parent_id,
             customer=customer,
             pm_id=row.responsible_pm_id,
-            status="OPERATING",
+            status=target_status,
+            flow_revision=row.flow_revision,
             is_legacy=False,
             commercial_workflow_version=2,
             **{role + "_id": snapshot.get(role + "_id") for role in ("deputy_pm", "mentor_pm")},
         )
+    from ..services import ensure_project_signing
+
+    ensure_project_signing(project)
     write_assignments(
         project,
         {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},
@@ -437,61 +553,75 @@ def _create(actor, row, customer, at, *, direct=False):
     row.project = project
     ProjectStatusHistory.objects.create(
         project=project,
-        to_status="OPERATING",
+        to_status=target_status,
         changed_by_id=actor.pk,
-        reason="PMO 直接立项，子项目运行" if direct else "子项目立项审核通过，直接运行",
+        reason=(
+            "子项目立项生效，待报价"
+            if row.flow_revision >= 7
+            else "PMO 直接立项，子项目运行"
+            if direct
+            else "子项目立项审核通过，直接运行"
+        ),
     )
-    quote = ProjectQuote.objects.create(
-        project=project,
-        source="SUBPROJECT",
-        source_application=row,
-        status="SUCCEEDED",
-        round=1,
-        pricing_method=row.quotation["pricing_method"],
-        unit_price=row.quotation["unit_price"],
-        currency="CNY",
-        project_plan=snapshot.get("execution_plan") or "",
-        submitted_at=at,
-        submitted_by_id=row.actor_id,
-        created_by_id=row.actor_id,
-        updated_by=actor,
-        is_legacy=False,
-        details={
-            "source": {
-                "project_type": "SUBPROJECT",
-                "project_id": project.pk,
-                "project_code": project.project_code,
-                "project_name": project.project_name,
-                "customer_id": customer.pk,
-                "customer_name": snapshot.get("customer_name", ""),
-                "pm_id": row.responsible_pm_id,
-                "pm_name": snapshot.get("pm_name", ""),
-                "requirement_id": None,
-                "requirement_name": "",
-                "requirement_code": None,
-                "requirement_pricing_method": "",
-                "initiation_id": row.pk,
-                "initiation_status": "APPROVED",
-                "trial_id": None,
-                "trial_result": "",
-                "trial_status": "",
-                "trial_result_revision_id": None,
-                "trial_result_revision": None,
-            }
-        },
-    )
-    ProjectQuoteEvent.objects.create(
-        quote=quote,
-        actor=actor,
-        action="SUBPROJECT_DIRECT" if direct else "SUBPROJECT_APPROVED",
-        after={
-            "source_application_id": row.pk,
-            "status": "SUCCEEDED",
-            "pricing_method": quote.pricing_method,
-            "unit_price": str(quote.unit_price),
-            "currency": "CNY",
-        },
-    )
+    quote = None
+    if quote_data is not None:
+        quote = ProjectQuote.objects.create(
+            project=project,
+            source="SUBPROJECT",
+            source_application=row,
+            status="SUCCEEDED",
+            round=1,
+            pricing_method=quote_data["pricing_method"],
+            unit_price=quote_data["unit_price"],
+            currency="CNY",
+            project_plan=snapshot.get("execution_plan") or "",
+            submitted_at=at,
+            submitted_by_id=row.actor_id,
+            created_by_id=row.actor_id,
+            updated_by=actor,
+            is_legacy=False,
+            details={
+                "quotation_policy": policy_evidence,
+                "source": {
+                    "project_type": "SUBPROJECT",
+                    "project_id": project.pk,
+                    "project_code": project.project_code,
+                    "project_name": project.project_name,
+                    "customer_id": customer.pk,
+                    "customer_name": snapshot.get("customer_name", ""),
+                    "pm_id": row.responsible_pm_id,
+                    "pm_name": snapshot.get("pm_name", ""),
+                    "requirement_id": None,
+                    "requirement_name": "",
+                    "requirement_code": None,
+                    "requirement_pricing_method": "",
+                    "initiation_id": row.pk,
+                    "initiation_status": "APPROVED",
+                    "trial_id": None,
+                    "trial_result": "",
+                    "trial_status": "",
+                    "trial_result_revision_id": None,
+                    "trial_result_revision": None,
+                },
+            },
+        )
+        ProjectQuoteEvent.objects.create(
+            quote=quote,
+            actor=actor,
+            action="SUBPROJECT_DIRECT" if direct else "SUBPROJECT_APPROVED",
+            after={
+                "source_application_id": row.pk,
+                "status": quote.status,
+                "pricing_method": quote.pricing_method,
+                "unit_price": str(quote.unit_price),
+                "currency": "CNY",
+                "quotation_policy": policy_evidence,
+            },
+        )
+        if row.flow_revision >= 7:
+            from .project_startup import mark_project_waiting_start
+
+            mark_project_waiting_start(actor, project, quote, "子项目初始报价已确认")
     event = SubprojectApprovalEvent.objects.create(
         application=row,
         project=project,
@@ -502,10 +632,11 @@ def _create(actor, row, customer, at, *, direct=False):
             **({"group_feature": 0, "initiation_method": "DIRECT"} if direct else {}),
             "application_id": row.pk,
             "project_id": project.pk,
-            "quote_id": quote.pk,
+            "quote_id": quote.pk if quote else None,
             "project_type": "SUBPROJECT",
             "parent_id": row.parent_id,
             "creator_id": row.actor_id,
+            "quotation_policy": policy_evidence,
         },
     )
     record_business_operation(
@@ -514,7 +645,7 @@ def _create(actor, row, customer, at, *, direct=False):
         object_type="project",
         object_id=project.pk,
         after={
-            "status": "OPERATING",
+            "status": project.status,
             "pm_id": project.pm_id,
             "parent_id": project.parent_id,
             "requirement_id": None,

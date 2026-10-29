@@ -17,6 +17,7 @@ import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } fr
 import { linkLabels, accessLabels } from '../person-links/presentation';
 import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 import { usePersonLinkResource } from '../person-links/hooks';
+import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -25,6 +26,8 @@ const personFields: Field[] = [
 ];
 const customerFields: Field[] = [
   { name: "customer_name", label: "客户名称", required: true, max: 200 },
+  { name: "customer_full_name", label: "客户全名", required: true, max: 200 },
+  { name: "taxpayer_id", label: "纳税人识别号", required: true, max: 64 },
   { name: "status", label: "状态", kind: "status", required: true },
 ];
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
@@ -41,6 +44,12 @@ type Row = {
   probationStatus?: Schema["PersonDetail"]["probation_status"];
   conversionDate?: string | null;
   prefix?: string | null;
+  customerFullName?: string | null;
+  taxpayerId?: string | null;
+  invoiceProjectName?: string | null;
+  taxClassificationCode?: string | null;
+  paymentTermsDays?: number | null;
+  version?: number;
   identity?: LinkPerson;
 };
 
@@ -83,13 +92,18 @@ function MasterForm({
           if (!row)
             return api.createCustomer({
               customer_name: values.customer_name,
+              customer_full_name: values.customer_full_name ?? "",
+              taxpayer_id: values.taxpayer_id ?? "",
               status: values.status,
               requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
           return api.updateCustomer(row.id, {
             customer_name: values.customer_name,
+            customer_full_name: values.customer_full_name,
+            taxpayer_id: values.taxpayer_id,
             status: values.status,
             requires_quotation_signing: values.requires_quotation_signing ?? false,
+            version: row.version!,
           });
         }, onSaved)
       }
@@ -117,7 +131,7 @@ function MasterForm({
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields} />
-      {!people && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="启用后，待审核报价通过前须填写确认结果、北京时间及真实签单附件；不修改历史已通过报价。"><Checkbox>报价通过前必须完成签单确认</Checkbox></Form.Item>}
+      {!people && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求，PMO 可在立项后填写签单资料；不影响报价和启动，也不改变已有项目。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
         {!people && row && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
@@ -168,8 +182,8 @@ function MasterForm({
   );
 }
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
-  const [search, setSearch] = useState(() => kind === "people" ? new URLSearchParams(window.location.search).get("search") ?? "" : "");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get(kind === "people" ? "search" : "customer_search") ?? "");
+  const [page, setPage] = useState(() => kind === "customers" ? financePage("customer_page") : 1);
   const [identityMode, setIdentityMode] = useState(() => new URLSearchParams(window.location.search).get('identity_links') === '1');
   const [linkFilters, setLinkFilters] = useState<Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>>({ login_state: '', hr_state: '' });
   const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
@@ -211,6 +225,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           id: row.customer_id,
           values: {
             customer_name: row.customer_name,
+            customer_full_name: row.customer_full_name,
+            taxpayer_id: row.taxpayer_id,
             requires_quotation_signing: row.requires_quotation_signing ?? false,
             status: row.status as "ACTIVE" | "INACTIVE",
           },
@@ -218,6 +234,12 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           name: row.customer_name,
           status: row.status,
           prefix: row.project_prefix,
+          customerFullName: row.customer_full_name,
+          taxpayerId: row.taxpayer_id,
+          invoiceProjectName: row.invoice_project_name,
+          taxClassificationCode: row.tax_classification_code,
+          paymentTermsDays: row.payment_terms_days,
+          version: row.version,
         })),
       };
     },
@@ -254,10 +276,12 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       onSearch={(value) => {
         setSearch(value);
         setPage(1);
+        if (kind === "customers") updateFinanceQuery({ customer_search: value, customer_page: undefined });
         state.reload();
       }}
       onPageChange={(value) => {
         setPage(value);
+        if (kind === "customers") updateFinanceQuery({ customer_page: value === 1 ? undefined : value });
         state.reload();
       }}
     />
@@ -362,10 +386,10 @@ function LoadedMasterDataPage({
         key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
         rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered
-        onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? `/finance/customers/${row.id}` : `/people/${row.id}`)) : undefined}
+        onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: 650 }}
+        scroll={{ x: kind === "customers" ? 1500 : 650 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={{
           current: page,
@@ -380,7 +404,7 @@ function LoadedMasterDataPage({
           {
             title: kind === "people" ? "姓名" : "客户名称",
             dataIndex: "name",
-            render: (value: string, row: Row) => kind === "customers" && navigate ? <a href={`/finance/customers/${row.id}`} onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(`/finance/customers/${row.id}`); } }}>{value}</a> : value,
+            render: (value: string, row: Row) => kind === "customers" && navigate ? <a href={withFinanceReturnTo(`/finance/customers/${row.id}`)} onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(withFinanceReturnTo(`/finance/customers/${row.id}`)); } }}>{value}</a> : value,
           },
           ...(kind === "people"
             ? [
@@ -393,7 +417,14 @@ function LoadedMasterDataPage({
               ]
             : []),
           ...(kind === "customers"
-            ? [{ title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> }]
+            ? [
+                { title: "客户全名", dataIndex: "customerFullName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "纳税人识别号", dataIndex: "taxpayerId", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "项目名称（开票）", dataIndex: "invoiceProjectName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "产品和服务编码", dataIndex: "taxClassificationCode", render: (value: string | null | undefined) => value?.trim() || "待补充" },
+                { title: "账期", dataIndex: "paymentTermsDays", render: (value: number | null | undefined) => value == null ? "待补充" : `${value} 天` },
+                { title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> },
+              ]
             : []),
           { title: kind === 'people' ? '档案状态' : '状态', dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
           ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),

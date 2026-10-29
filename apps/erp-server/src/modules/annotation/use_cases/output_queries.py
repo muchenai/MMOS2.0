@@ -19,6 +19,7 @@ from .output_access import (
     output_scope,
     output_sync_allowed,
 )
+from .output_trial_scope import trial_output_filter
 
 
 def pagination(query):
@@ -54,7 +55,10 @@ def output_person_records(actor, project_id, person_key, query):
     output_fact_project(actor, project_id)
     return records(
         ProjectOutputFact.objects.filter(
-            project_id=project_id, person_key=person_key, record_kind="DETAIL"
+            trial_output_filter(),
+            project_id=project_id,
+            person_key=person_key,
+            record_kind="DETAIL",
         ),
         query,
     )
@@ -83,7 +87,9 @@ def records(rows, query):
 
 def output_records(actor, project_id, query):
     output_fact_project(actor, project_id)
-    return records(ProjectOutputFact.objects.filter(project_id=project_id), query)
+    return records(
+        ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id), query
+    )
 
 
 def job_result(row, names):
@@ -145,6 +151,7 @@ def output_job_detail(actor, job_id, query):
     errors = row.row_errors.order_by("row_index")
     return dict(
         job=job_result(row, user_display_names([row.actor_id])),
+        schema_attempts=row.schema_attempts,
         error_count=errors.count(),
         errors=[
             dict(
@@ -240,7 +247,7 @@ def output_project_detail(actor, project_id):
 
 def output_summary(actor, project_id, query):
     output_fact_project(actor, project_id)
-    rows = ProjectOutputFact.objects.filter(project_id=project_id)
+    rows = ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id)
     source = (
         ProjectOutputConfiguration.objects.filter(project_id=project_id)
         .values_list("logical_source_id", flat=True)
@@ -253,7 +260,7 @@ def output_summary(actor, project_id, query):
     return summarize_output_rows(project_id, list(rows))
 
 
-def summarize_output_rows(project_id, rows, *, include_completeness=False):
+def summarize_output_rows(project_id, rows, *, include_completeness=False, include_fact_ids=False):
     # Choose an explicit summary per day/subproject/work type. Never add its details a second time.
     summaries = [r for r in rows if r.record_kind == "SUMMARY"]
     candidates = list(summaries)
@@ -316,6 +323,7 @@ def summarize_output_rows(project_id, rows, *, include_completeness=False):
         detail_count=len(details),
         summary_count=len(summaries),
         error_code="",
+        **({"contributing_fact_ids": [row.pk for row in contributing]} if include_fact_ids else {}),
         **(
             {
                 "incomplete_metrics": [

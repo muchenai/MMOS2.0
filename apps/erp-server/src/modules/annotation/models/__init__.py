@@ -6,13 +6,21 @@ from .acceptance import (
     AcceptanceNumberSequence,
     AcceptanceStatus,
 )
+from .acceptance_groups import (
+    AcceptanceApprovalGroup,
+    AcceptanceApprovalMember,
+    AcceptanceGroupHandoff,
+    AcceptanceGroupHandoffAttempt,
+)
 from .attendance_batch import AttendanceBatch, AttendanceBatchRow
 from .billing_requests import AcceptanceBillingRequest
+from .cash_journal import CashJournalAllocation, CashJournalEntry, CashJournalRevision
 from .execution import (
     ExternalWorkSubject,
     ProjectMember,
     ProjectWorkRecord,
 )
+from .historical_imports import HistoricalProjectImportBatch
 from .legacy_finance import (
     CollectionAllocation,
     CollectionRecord,
@@ -32,6 +40,11 @@ from .monthly_attendance import (
     MonthlyAttendanceRow,
     MonthlyAttendanceSubmission,
 )
+from .operating_reports import OperatingReportEvent, OperatingWeeklyReport
+from .operating_sources import (
+    OperatingCustomerMonthDays,
+    OperatingExternalRate,
+)
 from .output_facts import (
     OutputJobStatus,
     ProjectOutputDeletionLog,
@@ -41,12 +54,15 @@ from .output_facts import (
     ProjectOutputRevision,
     ProjectOutputSyncJob,
 )
+from .output_participation import ProjectOutputParticipation
 from .partners import (
     Customer,
     CustomerNumberSequence,
     Supplier,
 )
+from .project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink, ProjectWorkItem
 from .project_group_events import ProjectGroupApprovalEvent
+from .project_signing import ProjectSigning, ProjectSigningRevision
 from .projects import (
     Project,
     ProjectAcceptance,
@@ -55,6 +71,7 @@ from .projects import (
     ProjectDailyOperation,
     ProjectDailyOutputSummary,
     ProjectInitiationRequest,
+    ProjectOrigin,
     ProjectRequirement,
     ProjectRiskReview,
     ProjectRoleAssignment,
@@ -82,6 +99,13 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "ProjectOutputParticipation",
+    "ProjectFlowCommand",
+    "ProjectFlowEvent",
+    "ProjectStartupLink",
+    "ProjectWorkItem",
+    "HistoricalProjectImportBatch",
+    "ProjectOrigin",
     "AttendanceBatch",
     "AttendanceBatchRow",
     "SubprojectApprovalEvent",
@@ -179,3 +203,15 @@ __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttend
 
 
 __all__ += ["ProjectGroupApprovalEvent"]
+__all__ += ["OperatingWeeklyReport", "OperatingReportEvent"]
+__all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate"]
+__all__ += ["CashJournalAllocation", "CashJournalEntry", "CashJournalRevision"]
+__all__ += ["ProjectSigning", "ProjectSigningRevision"]
+
+
+__all__ += [
+    "AcceptanceApprovalGroup",
+    "AcceptanceApprovalMember",
+    "AcceptanceGroupHandoff",
+    "AcceptanceGroupHandoffAttempt",
+]

@@ -1,9 +1,27 @@
 import { expect, it } from "vitest";
 import { buildBreadcrumbs } from "./breadcrumbs";
+it.each([
+  ["/acceptance-groups/7", "/acceptances", "验收管理", "合并验收详情"],
+  ["/finance-groups/7", "/invoices", "开票管理", "合并开票事项"],
+])("keeps the authorized parent link for %s", (path, parent, label, detail) => {
+  expect(buildBreadcrumbs(path, "MMOS", [{ key: parent, label }])).toEqual([
+    { label: "MMOS", href: "/" }, { label, href: parent }, { label: detail },
+  ]);
+  expect(buildBreadcrumbs(path, "MMOS", [])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
+  ]);
+});
+
 const items = [{ key: "project-center", label: "项目中心", children: [
   { key: "/projects", label: "项目主库" }, { key: "/requirements", label: "需求列表" },
   { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
 ] }];
+
+it("places historical import under the project master", () => {
+  expect(buildBreadcrumbs("/projects/historical-import", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "历史项目导入" },
+  ]);
+});
 
 it.each([
   ["/output-attendance", ["MMOS", "产出出勤"]],
@@ -115,4 +133,8 @@ it("places customer management under finance for current and legacy links", () =
   expect(buildBreadcrumbs("/finance/customers/7", "MMOS", navigation)).toEqual([
     { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理", href: "/finance/customers" }, { label: "客户详情" },
   ]);
+});
+
+it("places position costs under finance", () => {
+  expect(buildBreadcrumbs("/position-costs", "MMOS", [{ key: "finance-management", label: "财务", children: [{ key: "/position-costs", label: "岗位成本" }] }]).map(item => item.label)).toEqual(["MMOS", "财务", "岗位成本"]);
 });

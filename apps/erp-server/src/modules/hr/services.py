@@ -36,6 +36,7 @@ from .use_cases.execution_recruitment import (
     retry_execution_recruitment,
 )
 from .use_cases.lifecycle import apply_lifecycle_approval
+from .use_cases.operating_positions import operating_position_projection
 from .use_cases.people import import_directory_people, save_person
 from .use_cases.people_queries import people_page, people_projection
 from .use_cases.personnel_queries import (
@@ -107,3 +108,6 @@ __all__ = [
 from .use_cases.group_audience import group_department_staff, group_people, group_person_options
 
 __all__ += ["group_people", "group_department_staff", "group_person_options"]
+
+
+__all__ += ["operating_position_projection"]

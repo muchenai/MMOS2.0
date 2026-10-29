@@ -34,6 +34,11 @@ from ..models import (
     UserPersonLink,
 )
 from ..permission_catalog import BUSINESS_CATALOG, CATALOG, LEGACY_CATALOG, catalog_items
+from .authorization_expansion import (
+    propagate_role_permissions,
+    referenced_people,
+    validate_expansion,
+)
 from .display_names import attach_user_names, user_display_names
 
 NOTICE = (
@@ -44,6 +49,10 @@ NOTICE = (
 
 def require(actor, write=False):
     from .business_authorization import business_has_permission, business_permissions_enabled
+    from .lifecycle_access import person_access_ended
+
+    if not actor or person_access_ended(actor.pk):
+        raise PermissionDenied
 
     if business_permissions_enabled():
         user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
@@ -274,6 +283,8 @@ def authorization_state(actor):
 
 
 def evaluation_context(now, person_id=None):
+    from .lifecycle_access import access_ended_person_ids, access_ended_user_ids
+
     person_filter = {"person_id": person_id} if person_id is not None else {}
     user_filter = {"user__userpersonlink__person_id": person_id} if person_id is not None else {}
     assignments = {}
@@ -284,10 +295,13 @@ def evaluation_context(now, person_id=None):
         effective_from__lte=timezone.localdate(now),
     ).filter(Q(effective_to=None) | Q(effective_to__gt=timezone.localdate(now))):
         assignments.setdefault(row.person_id, []).append(row)
-    return dict(
+    context = dict(
         departments={d.pk: d for d in Organization.objects.all()},
         positions={p.pk: p for p in Position.objects.all()},
-        people={p.pk: p for p in Person.objects.all()},
+        people={
+            p.pk: p
+            for p in Person.objects.annotate(access_ended=Q(pk__in=access_ended_person_ids(now)))
+        },
         assignments=assignments,
         links={
             link.person_id: link
@@ -297,7 +311,12 @@ def evaluation_context(now, person_id=None):
                 **person_filter,
             )
         },
-        grants={g.user_id: g for g in LoginGrant.objects.filter(**user_filter)},
+        grants={
+            g.user_id: g
+            for g in LoginGrant.objects.filter(**user_filter).annotate(
+                access_ended=Q(user_id__in=access_ended_user_ids(now))
+            )
+        },
         identities={
             (i.user_id, i.tenant_key, i.employee_no)
             for i in FeishuIdentity.objects.filter(
@@ -318,6 +337,14 @@ def evaluation_context(now, person_id=None):
             .prefetch_related("departments", "people")
         ),
     )
+    # Both facts are projected in existing SQL reads, never one lookup per person.
+    context["access_ended"] = {p.pk for p in context["people"].values() if p.access_ended}
+    context["access_ended_users"] = {
+        link.user_id
+        for link in context["links"].values()
+        if link.person_id in context["access_ended"]
+    } | {g.user_id for g in context["grants"].values() if g.access_ended}
+    return context
 
 
 def legacy_permissions_by_user(user_ids):
@@ -393,8 +420,12 @@ def explanation(person, now, context=None):
     granular = context["granular"] if "granular" in context else business_permissions_enabled()
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
+    access_ended = person.pk in context["access_ended"] or bool(
+        link and link.user_id in context["access_ended_users"]
+    )
     ready = bool(
-        link
+        not access_ended
+        and link
         and link.user.is_active
         and grant
         and grant.is_active
@@ -405,7 +436,8 @@ def explanation(person, now, context=None):
         and (link.user_id, grant.tenant_key, person.employee_no) in context["identities"]
     )
     eligible = (
-        person.status == "ACTIVE"
+        not access_ended
+        and person.status == "ACTIVE"
         and person.person_type == "INTERNAL"
         and (not link or link.user.is_active)
     )
@@ -455,7 +487,13 @@ def explanation(person, now, context=None):
         for key in legacy.intersection(LEGACY_CATALOG):
             item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
             own = (
-                key in {"annotation.view_project", "annotation.change_project"}
+                key
+                in {
+                    "annotation.view_project",
+                    "annotation.change_project",
+                    "annotation.view_quotation",
+                    "annotation.change_quotation",
+                }
                 and "annotation.manage_all_projects" not in legacy
             )
             item["allows"].append(
@@ -467,7 +505,7 @@ def explanation(person, now, context=None):
                     valid_until=None,
                 )
             )
-    if link and link.user.is_active and link.user.is_superuser:
+    if not access_ended and link and link.user.is_active and link.user.is_superuser:
         operations = {
             key: dict(
                 permission_code=key,
@@ -508,6 +546,7 @@ def explanation(person, now, context=None):
         status="inactive" if not eligible else ("ready" if assignment else "assignment_invalid"),
         notice=NOTICE + " 允许范围并集减去禁止范围；禁止优先。",
         login_ready=ready,
+        access_ended=access_ended,
         is_superuser=bool(link and link.user.is_superuser),
         operations=list(operations.values()),
     )
@@ -520,6 +559,7 @@ def authorization_explain(actor, person_id):
 
 def validate_change(data):
     data = validated(AuthorizationChange, data)
+    validate_expansion(data, validate_scopes)
     from ..permission_catalog import PERMISSION_CATALOG
     from .business_authorization import business_permissions_enabled
 
@@ -574,7 +614,11 @@ def validate_change(data):
         if data["kind"] == "binding":
             role = get_object_or_404(RoleProfile, pk=data["role_id"])
             allowed = {code(p) for p in role.permissions.all()}
-            shape = tuple(bool(data[k]) for k in ["department_id", "position_id", "person_id"])
+            shape = (
+                bool(data["department_id"]),
+                bool(data["position_id"]),
+                bool(data["person_id"] or data["person_ids"]),
+            )
             expected = {
                 "department": (True, False, False),
                 "position": (False, True, False),
@@ -606,23 +650,27 @@ def validate_change(data):
                 or position.status != "ACTIVE"
             ):
                 raise HttpError(422, "部门和职位必须属于同一启用公司")
-        if len({s["permission_code"] for s in data["scopes"]}) != len(data["scopes"]):
-            raise HttpError(422, "操作重复")
-        for s in data["scopes"]:
-            permission(s["permission_code"])
-            if s["scope"] not in CATALOG[s["permission_code"]][1]:
-                raise HttpError(422, "当前业务操作不支持该数据范围")
-            for ids, model, expected_scope in [
-                (s["department_ids"], Organization, "departments"),
-                (s["person_ids"], Person, "people"),
-            ]:
-                if (
-                    bool(ids) != (s["scope"] == expected_scope)
-                    or len(set(ids)) != len(ids)
-                    or model.objects.filter(pk__in=ids).count() != len(ids)
-                ):
-                    raise HttpError(422, "范围目标不合法")
+        validate_scopes(data["scopes"])
     return data
+
+
+def validate_scopes(scopes):
+    if len({s["permission_code"] for s in scopes}) != len(scopes):
+        raise HttpError(422, "操作重复")
+    for s in scopes:
+        permission(s["permission_code"])
+        if s["scope"] not in CATALOG[s["permission_code"]][1]:
+            raise HttpError(422, "当前业务操作不支持该数据范围")
+        for ids, model, expected_scope in [
+            (s["department_ids"], Organization, "departments"),
+            (s["person_ids"], Person, "people"),
+        ]:
+            if (
+                bool(ids) != (s["scope"] == expected_scope)
+                or len(set(ids)) != len(ids)
+                or model.objects.filter(pk__in=ids).count() != len(ids)
+            ):
+                raise HttpError(422, "范围目标不合法")
 
 
 def put_scope(data, **owner):
@@ -637,6 +685,12 @@ def put_scope(data, **owner):
 
 def mutate(data):
     kind, object_id = data["kind"], data["id"]
+    if data["person_ids"]:
+        records = [
+            mutate({**data, "person_ids": [], "person_id": person_id})
+            for person_id in data["person_ids"]
+        ]
+        return records[0][0], {}, {"kind": "batch_binding", "bindings": [r[2] for r in records]}
     if kind == "role":
         obj = get_object_or_404(RoleProfile, pk=object_id) if object_id else None
         before = role_data(obj) if obj else {}
@@ -657,6 +711,7 @@ def mutate(data):
         PermissionScope.objects.filter(binding__role=obj, is_legacy_source=False).exclude(
             permission__in=selected
         ).delete()
+        propagate_role_permissions(obj, data, put_scope)
         after = role_data(obj)
         after["bindings"] = [binding_data(b) for b in AuthorizationBinding.objects.filter(role=obj)]
         return obj.pk, before, after
@@ -858,10 +913,7 @@ def authorization_events(actor, search="", offset=0, limit=50):
     for row in rows:
         for values in (row.before, row.after):
             configuration = values.get("configuration", {})
-            if configuration.get("person_id"):
-                referenced.add(configuration["person_id"])
-            for scope in configuration.get("scopes", []):
-                referenced.update(scope.get("person_ids", []))
+            referenced.update(referenced_people(configuration))
     names = person_display_names(referenced)
     for row in rows:
         row.person_names = names

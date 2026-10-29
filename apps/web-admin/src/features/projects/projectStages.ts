@@ -17,18 +17,20 @@ export const statusStage: Partial<Record<Project["status"], ProjectStageKey>> = 
   TRIAL_FAILED: "trial", RETROSPECTIVE: "trial", ENDED: "trial", QUOTING: "quotation", WAITING_QUOTE: "quotation",
   ESTABLISHED: "initiation", OPERATING: "execution", PAUSED: "execution", DELIVERY_COMPLETED: "acceptance", ACCEPTING: "acceptance",
   SETTLING: "settlement", CLOSED: "closure",
+  WAITING_START: "execution", STAGE_DELIVERED: "execution", FINAL_DELIVERED: "execution",
 };
 
 export function hasTrialDetail(status: Project["status"]) {
   return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
-type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "can_view_trial" | "project_type" | "non_applicable_stages">>;
+type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "can_view_trial" | "project_type" | "non_applicable_stages" | "project_origin">>;
 function stageItemsForStatus(project: StageProject): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
     let tone: StageProgressItem["tone"] = "pending";
     let stateLabel = "未开始或暂无完成记录";
+    if (project.project_origin === "HISTORICAL_IMPORT" && ["initiation", "trial", "quotation"].includes(key)) return { key, label, tone: "pending", stateLabel: "历史资料未提供", href: `/projects/${id}/stages/${key}` };
     if (project.project_type === "SUBPROJECT" && key === "trial" && project.non_applicable_stages?.includes("TRIAL")) return { key, label, tone: "pending", stateLabel: "不适用", href: `/projects/${id}` };
     if (project.project_type === "SUBPROJECT" && key === "quotation" && project.non_applicable_stages?.includes("QUOTATION_REVIEW")) return { key, label, tone: "complete", stateLabel: "随立项确认", href: `/quotations/${id}` };
     // A persisted project proves initiation. Never infer all earlier stages from an index.
@@ -43,9 +45,12 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
         if (status === "ENDED") stateLabel = "试标失败，复盘已完成";
       }
     }
-    if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "已结项"; }
+    if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "项目结束"; }
     if (key === "quotation" && status === "ESTABLISHED") { tone = "complete"; stateLabel = "已完成"; }
     if (key === "execution" && status === "PAUSED") { tone = "paused"; stateLabel = "已暂停"; }
+    if (key === "quotation" && status === "WAITING_START") { tone = "complete"; stateLabel = "已完成"; }
+    if (key === "execution" && status === "WAITING_START") { tone = "paused"; stateLabel = "待启动"; }
+    if (key === "execution" && ["STAGE_DELIVERED", "FINAL_DELIVERED"].includes(status)) { tone = "complete"; stateLabel = status === "STAGE_DELIVERED" ? "阶段交付" : "最终交付"; }
     if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     if (key === "acceptance" && ["DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     return { key, label, tone, stateLabel,
@@ -65,8 +70,12 @@ export function projectStageItems(project: StageProject, history: readonly Stage
         if (["complete", "error", "active", "paused"].includes(item.tone)) evidence.set(item.key, item);
       }
     }
-    if (row.from_status === "SETTLING" && row.to_status === "CLOSED") {
+    if (["SETTLING", "DELIVERY_COMPLETED"].includes(row.from_status) && row.to_status === "CLOSED") {
       evidence.set("settlement", { key: "settlement", label: "结算", tone: "complete", stateLabel: "已完成", href: `/projects/${project.project_id}/finance` });
+    }
+    if (row.from_status === "CLOSED" && row.to_status === "DELIVERY_COMPLETED") {
+      evidence.delete("settlement");
+      evidence.delete("closure");
     }
   }
   return stageItemsForStatus(project).map(item => {

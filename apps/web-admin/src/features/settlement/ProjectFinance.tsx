@@ -5,11 +5,12 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
+import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { BillingRequests } from "./BillingRequests";
 import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
 type FinancePermissions = Pick<Project, "can_view_settlement_summary" | "can_view_settlement_invoice" | "can_view_settlement_receipt" | "can_view_settlement_receivable">;
-const labels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未收款", PAID: "已收齐", HIDDEN: "无权限" };
+const labels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", PENDING: "待开票", COMPLETED: "开票事项已完成", NO_INVOICE_REQUIRED: "无需开票", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未收款", PAID: "已收齐", HIDDEN: "无权限" };
 function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { projectId: number; capabilities?: Capabilities; onDenied: (error: Error) => void; onAdjustments?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.summary(projectId, signal), [projectId]));
   useEffect(() => {
@@ -20,7 +21,7 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const data = state.data;
   return <>
-    {data.quotation_adjustment_pending && <Alert type="warning" showIcon title="报价调整有未处理差额，完成票款处理后方可结算或关闭。" action={onAdjustments && <Button onClick={onAdjustments}>查看财务差额</Button>} />}
+    {data.quotation_adjustment_pending && <Alert type="warning" showIcon title="报价调整有未处理财务差额，请核对并处理相关票款。" action={onAdjustments && <Button onClick={onAdjustments}>查看财务差额</Button>} />}
     <Descriptions bordered column={3} items={[
       { key: "invoice", label: "开票状态", children: labels[data.invoice_status] ?? data.invoice_status },
       { key: "receipt", label: "收款状态", children: labels[data.receipt_status] ?? data.receipt_status },
@@ -36,8 +37,9 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
   </>;
 }
 
-export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, onDenied }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void }) {
-  const [activeTab, setActiveTab] = useState("batches");
+export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, initialTab, onTabChange, onDenied, onChanged, navigate }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; initialTab?: string; onTabChange?: (key: string) => void; onDenied?: (error: Error) => void; onChanged?: () => void; navigate?: (path: string) => void }) {
+  const [activeTab, setActiveTab] = useState(initialTab ?? new URLSearchParams(window.location.search).get("finance_tab") ?? "batches");
+  const changeTab = (key: string) => { setActiveTab(key); updateFinanceQuery({ finance_tab: key }); onTabChange?.(key); };
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);
@@ -51,18 +53,19 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   ];
   const selected = keys.includes(activeTab) ? activeTab : keys[0];
   const refresh = () => { setError(undefined); setRevision((value) => value + 1); };
+  const changed = () => { refresh(); onChanged?.(); };
   if (error) return <ResourceState error={error} reload={refresh} />;
-  const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh };
+  const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh, navigate };
   const tabs = [
-    { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => setActiveTab("adjustments") : undefined} /> },
-    { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} /> },
-    { key: "requests", label: "待开票事项", children: <BillingRequests projectId={projectId} onDenied={deny} /> },
-    { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} embedded canManage={canManage} /> },
+    { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => changeTab("adjustments") : undefined} /> },
+    { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} onChanged={changed} /> },
+    { key: "requests", label: "待开票事项", children: <BillingRequests navigate={navigate} projectId={projectId} onDenied={deny} onChanged={changed} canManage={canManage} /> },
+    { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={canManage} /> },
     { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },
     { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={canRecord} canAllocate={canAllocate} /> },
   ];
   return <>
     <Button onClick={refresh}>{selected === "batches" ? "刷新财务汇总" : "刷新财务"}</Button>
-    <Tabs activeKey={selected} onChange={setActiveTab} destroyOnHidden items={tabs.filter((tab) => keys.includes(tab.key)).map((tab) => ({ ...tab, children: tab.key === selected ? <div key={`${tab.key}-${revision}`}>{tab.children}</div> : null }))} />
+    <Tabs activeKey={selected} onChange={changeTab} destroyOnHidden items={tabs.filter((tab) => keys.includes(tab.key)).map((tab) => ({ ...tab, children: tab.key === selected ? <div key={`${tab.key}-${revision}`}>{tab.children}</div> : null }))} />
   </>;
 }

@@ -8,7 +8,7 @@ from django.http import Http404
 from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
-from tests.granular_helpers import create_ready_actor, grant_operation
+from tests.granular_helpers import attach_company_fixture, create_ready_actor, grant_operation
 
 from modules.annotation import services
 from modules.annotation.models import Customer, Project, ProjectInitiationRequest
@@ -27,6 +27,7 @@ def test_creation_permission_is_registered_for_manual_assignment():
 def subproject_fixture(settings, request):
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": request.param})
     creator, person = create_ready_actor(settings, suffix="child-pm")
+    attach_company_fixture(person)
     other, other_person = create_ready_actor(settings, suffix="parent-pm")
     pa, pa_person = create_ready_actor(settings, suffix="child-pa")
     pa_person.employment_status = "EMPLOYED"
@@ -54,6 +55,23 @@ def subproject_fixture(settings, request):
         grant_operation(owner, "annotation.view_application", "self")
         grant_operation(owner, "annotation.edit_application", "self")
     grant = grant_operation(person, "annotation.create_subproject", "self")
+    # New child writes are PMO operations; the assigned PM remains a separate
+    # validated identity (this fixture deliberately selects the initiator).
+    for code in (
+        "assign_application_pm",
+        "direct_create_project",
+        "view_application",
+        "edit_application",
+    ):
+        grant_operation(person, "annotation." + code)
+        creator.user_permissions.add(
+            Permission.objects.get(content_type__app_label="annotation", codename=code)
+        )
+    grant_operation(
+        person, "annotation.view_project", "all" if request.param == "LEGACY" else "self"
+    )
+    for code in ("view_quotation", "change_quotation"):
+        grant_operation(person, "annotation." + code, "self")
 
     def preview(project=parent, actor=creator):
         return services.subproject_inheritance(actor, project.pk)
@@ -67,6 +85,7 @@ def subproject_fixture(settings, request):
                 "parent_version": inheritance["parent_version"],
                 "inheritance_token": inheritance["inheritance_token"],
                 "idempotency_key": "first-draft",
+                "pm_id": person.pk,
                 **extra,
             },
         )
@@ -158,23 +177,19 @@ def test_draft_rejects_client_inheritance_or_pm_tampering(subproject_fixture, ta
     assert not ProjectInitiationRequest.objects.exists()
 
 
-def test_detail_entry_requires_current_parent_pm_even_on_save(subproject_fixture):
+def test_pmo_detail_entry_keeps_parent_fixed_across_parent_pm_changes(subproject_fixture):
     f = subproject_fixture
-    with pytest.raises(PermissionDenied):
-        f.save(entry_source="PROJECT_DETAIL", entry_parent_id=f.parent.pk)
+    result = f.save(entry_source="PROJECT_DETAIL", entry_parent_id=f.parent.pk)
     f.parent.pm = f.person
     f.parent.save(update_fields=["pm"])
-    result = f.save(entry_source="PROJECT_DETAIL", entry_parent_id=f.parent.pk)
-    f.parent.pm = f.other_person
-    f.parent.save(update_fields=["pm"])
-    with pytest.raises(PermissionDenied):
-        f.save(
-            application_id=result["id"],
-            version=result["version"],
-            idempotency_key="edit-detail",
-            entry_source="PROJECT_DETAIL",
-            entry_parent_id=f.parent.pk,
-        )
+    saved = f.save(
+        application_id=result["id"],
+        version=result["version"],
+        idempotency_key="edit-detail",
+        entry_source="PROJECT_DETAIL",
+        entry_parent_id=f.parent.pk,
+    )
+    assert saved["parent_id"] == f.parent.pk and saved["entry_parent_id"] == f.parent.pk
 
 
 @pytest.mark.parametrize("change", ["version", "field", "role"])
@@ -377,6 +392,7 @@ def test_http_draft_validation_null_detail_permissions_versions_and_replay(subpr
     preview = preview_response.json()
     payload = {key: preview[key] for key in ("parent_id", "parent_version", "inheritance_token")}
     payload["idempotency_key"] = "http-first"
+    payload["pm_id"] = f.person.pk
     url = f"{base}subprojects/applications"
     assert (
         client.post(

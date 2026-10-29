@@ -10,6 +10,8 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
 import { ProjectNotifications } from "./ProjectNotifications";
 import { OutputNotices } from "./OutputNotices";
+import { ProjectSigningTodos } from "./ProjectSigningTodos";
+import { ProjectWorkItems } from "./ProjectWorkItems";
 
 const types: Record<string, string> = {
   PROJECT_INITIATION: "立项审核", PROJECT_SUBPROJECT: "子项目立项审核",
@@ -43,15 +45,17 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   </>;
 }
 
-export function TodoList({ navigate, canViewOutputTasks }: { navigate: (path: string) => void; canViewOutputTasks: boolean }) {
-  const [tab, setTab] = useState<TodoTab | "NOTIFICATIONS">("PENDING");
+export function TodoList({ navigate, canViewOutputTasks, canManageSigning = false }: { navigate: (path: string) => void; canViewOutputTasks: boolean; canManageSigning?: boolean }) {
+  const [selectedTab, setTab] = useState<TodoTab | "NOTIFICATIONS" | "PROJECT_WORK" | "SIGNING">("PENDING");
+  const tab = selectedTab === "SIGNING" && !canManageSigning ? "PENDING" : selectedTab;
   const [notice, setNotice] = useState("PROJECT");
   return <div className="todo-center"><EntityListPage title="待办中心" description="集中处理审批，跟进申请与项目动态。">
     <Tabs className="todo-primary-tabs" activeKey={tab} onChange={value => setTab(value as typeof tab)} items={[
+      ...(canManageSigning ? [{ key: "SIGNING", label: "签单待办" }] : []), { key: "PROJECT_WORK", label: "项目事项" },
       { key: "PENDING", label: "待我处理" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: <span className="todo-notification-tab">通知</span> },
     ]} />
-    {tab === "NOTIFICATIONS" ? <div className="todo-notices"><Segmented aria-label="通知类型" value={notice} onChange={setNotice} options={[{ value: "PROJECT", label: "项目通知" }, { value: "OUTPUT", label: "产出通知" }]} />
+    {tab === "SIGNING" ? <ProjectSigningTodos navigate={navigate} /> : tab === "PROJECT_WORK" ? <ProjectWorkItems navigate={navigate} /> : tab === "NOTIFICATIONS" ? <div className="todo-notices"><Segmented aria-label="通知类型" value={notice} onChange={setNotice} options={[{ value: "PROJECT", label: "项目通知" }, { value: "OUTPUT", label: "产出通知" }]} />
       {notice === "PROJECT" ? <ProjectNotifications navigate={navigate} /> : <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} />}
-    </div> : <ApprovalList key={tab} tab={tab} navigate={navigate} />}
+    </div> : <>{tab === "PENDING" && <><ProjectWorkItems key="pending-startup" pendingStartup navigate={navigate} /><h3>审批待办</h3></>}<ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
   </EntityListPage></div>;
 }

@@ -72,7 +72,7 @@ it.each(["object-denied", "operation-denied", "progress-only", "ended"])("hides 
   if (kind === "ended") { current.status = "ENDED"; current.can_edit = false; current.can_edit_basics = false; }
   render(detail(kind === "operation-denied" ? { ...caps, operations: { "annotation.view_project": true } } : caps));
   await peopleTab();
-  expect(await screen.findByRole("columnheader", { name: "姓名" })).toBeVisible();
+  expect(within(await screen.findByRole("group", { name: "配置人员" })).getByRole("columnheader", { name: "姓名" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "配置项目人员" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("/people-options"))).toBe(false);
 });
@@ -166,8 +166,8 @@ it("does not expose the basics editor to progress-only permissions", async () =>
 });
 
 
-it.each([true, false])("offers approved quotation maintenance only with PMO amendment authority (%s)", async permitted => {
-  current.signing_summary = { quote_id: 9, quote_round: 1, signing_confirmation_result: "CONFIRMED", state: "CONFIRMED", has_newer_quote: false, latest_quote_status: "SUCCEEDED", aidp_project_id: "", aidp_subproject_id: "", signing_file_id: null, signing_file_name: "", signing_file_content_type: "", signing_confirmed_at: null };
+it.each([true, false])("offers quotation maintenance without signing access only with amendment authority (%s)", async permitted => {
+  current.quotation_summary = { quote_id: 9, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false };
   const navigate = vi.fn();
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={permitted} navigate={navigate} capabilities={{ ...caps, operations: { ...caps.operations, "annotation.view_quotation": true, "annotation.apply_quotation_amendment": permitted } }} /></AppProviders></ConfigProvider>);
   await screen.findByRole("heading", { name: current.project_name });

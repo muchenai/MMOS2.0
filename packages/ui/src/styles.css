@@ -65,6 +65,14 @@ body {
   height: 34px;
   flex: none;
 }
+.erp-brand-wordmark {
+  display: block;
+  width: 100%;
+  max-width: 192px;
+  height: auto;
+  aspect-ratio: 756 / 241;
+  object-fit: contain;
+}
 .ant-layout-sider-collapsed .erp-brand {
   justify-content: center;
   padding-inline: 0;
@@ -80,6 +88,10 @@ body {
 .erp-mobile-navigation .ant-drawer-body { padding-top: 12px; }
 .erp-user-menu-trigger .ant-avatar { background: var(--mmos-hover); color: var(--mmos-accent); }
 .erp-topbar {
+  position: sticky;
+  top: 0;
+  /* Above scrolling tables, below body-mounted dropdowns, drawers and dialogs. */
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -89,8 +101,12 @@ body {
   border-bottom: 1px solid var(--mmos-divider);
 }
 .erp-content {
+  /* Contain column-count-dependent table layers below the shared sticky header.
+     Body-mounted dropdowns, drawers and dialogs retain their overlay layers. */
+  isolation: isolate;
   padding: 24px;
   background: var(--mmos-bg);
+  scroll-margin-top: var(--mmos-header-height);
 }
 .erp-breadcrumbs {
   display: block;
@@ -243,7 +259,8 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* Popup alignment measures position synchronously; do not animate its offsets. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -251,3 +268,7 @@ body {
 .ant-table-tbody > tr.mmos-clickable-row { cursor: pointer; }
 .ant-table-tbody > tr.mmos-clickable-row:hover > td { background: var(--mmos-hover); }
 .ant-table-tbody > tr.mmos-clickable-row:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: -2px; }
+
+.erp-page-heading-with-back { display: flex; align-items: flex-start; gap: 12px; }
+.erp-page-heading-with-back > div { min-width: 0; }
+.erp-detail-back.ant-btn { flex: 0 0 36px; width: 36px; height: 36px; }

@@ -76,6 +76,9 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  historicalImportCapabilities: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/historical-project-import/capabilities", { signal }), false),
+  previewHistoricalImport: (body: Schema["HistoricalProjectImportPreviewInput"]) => result(erpApi.POST("/api/v1/annotation-projects/historical-project-import/preview", { body })),
+  confirmHistoricalImport: (body: Schema["HistoricalProjectImportConfirmInput"]) => result(erpApi.POST("/api/v1/annotation-projects/historical-project-import/confirm", { body })),
   subprojectFieldOptions: (kind: "people" | "customers", query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/field-options/{kind}", { params: { path: { kind }, query }, signal })),
   pmoRequirements: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/requirements", { params: { query }, signal })),
   pmoPmOptions: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/pm-options", { params: { query }, signal })),
@@ -200,6 +203,10 @@ export const api = {
         body: { version, idempotency_key },
       }),
     ),
+  relistRequirement: (requirement_id: number, version: number) =>
+    result(erpApi.POST("/api/v1/annotation-projects/requirements/{requirement_id}/relist", {
+      params: { path: { requirement_id } }, body: { version },
+    })),
   unpublishRequirement: (requirement_id: number, version: number, reason: string) =>
     result(erpApi.POST("/api/v1/annotation-projects/requirements/{requirement_id}/unpublish", {
       params: { path: { requirement_id } }, body: { version, reason },
@@ -235,6 +242,7 @@ export const api = {
     result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete", {
       params: { path: { trial_id } }, body,
     })),
+  retryTrialReviewWork: (trial_id: number) => result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/retrospective/retry", { params: { path: { trial_id } } })),
   application: (application_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/applications/{application_id}", {

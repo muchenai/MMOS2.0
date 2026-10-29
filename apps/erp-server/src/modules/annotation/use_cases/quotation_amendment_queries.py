@@ -11,6 +11,7 @@ from .quotation_queries import (
     quotation_project,
     quotation_projects,
     quotation_result,
+    rev7_quote_manager,
 )
 
 TERMINAL = {"CLOSED", "VOIDED", "CANCELLED", "ENDED"}
@@ -45,6 +46,12 @@ def finance_visibility(authorization, project):
 def capabilities(actor, project, *, row=None, authorization=None, pending=False):
     authorization = authorization or quotation_authorization(actor)
     active = project.status not in TERMINAL
+    from modules.approval.services import quotation_review_projection
+
+    if row and row.status == "SUBMITTED" and "amendment_reviews" not in authorization:
+        authorization["amendment_reviews"] = quotation_review_projection(
+            actor, "PROJECT_QUOTATION_AMENDMENT", [row.pk], authorization=authorization
+        )
     history = scope_allows(authorization, "adjust_quotation_history", project)
     can_view = history or any(
         scope_allows(authorization, code, project)
@@ -55,17 +62,41 @@ def capabilities(actor, project, *, row=None, authorization=None, pending=False)
             "resolve_quotation_adjustment",
         )
     )
+    from modules.approval.services import quotation_policy_capability
+
+    policy = (
+        None
+        if project.flow_revision >= 7
+        else quotation_policy_capability(
+            authorization.get("quotation_policies", {}),
+            "QUOTATION_AMENDMENT",
+            project.pm_id,
+            has_bypass=scope_allows(authorization, "apply_quotation_amendment", project),
+        )
+    )
     return dict(
-        can_request=active
+        submission_policy=policy,
+        can_request=project.flow_revision < 7
+        and active
+        and not policy["blocked_reason"]
         and not pending
         and scope_allows(authorization, "request_quotation_amendment", project),
         can_apply=active
+        and (
+            rev7_quote_manager(actor, authorization=authorization)
+            if project.flow_revision >= 7
+            else authorization.get("quotation_policies", {})
+            .get("QUOTATION_AMENDMENT", {})
+            .get("mode")
+            != "REQUIRED"
+        )
         and not pending
         and scope_allows(authorization, "apply_quotation_amendment", project),
         can_adjust_history=active and history,
         can_view_adjustments=can_view,
         can_review=bool(
             active
+            and (not row or authorization.get("amendment_reviews", {}).get(row.pk, True))
             and row
             and row.status == "SUBMITTED"
             and row.actor_id != actor.pk
@@ -139,7 +170,11 @@ def amendment_out(actor, row, *, authorization=None):
             "created_at",
             "decided_at",
         )
-    } | {"history": history, "capabilities": caps}
+    } | {
+        "history": history,
+        "capabilities": caps,
+        "quotation_policy": row.response_snapshot.get("quotation_policy"),
+    }
 
 
 def quotation_amendment_context(actor, project_id):
@@ -162,12 +197,16 @@ def quotation_amendments(actor, project_id, *, offset=0, limit=50):
     rows = (
         QuotationAmendment.objects.filter(project=project).select_related("project").order_by("-pk")
     )
+    count = rows.count()
+    page = list(rows[offset : offset + limit])
+    from modules.approval.services import quotation_review_projection
+
+    authorization["amendment_reviews"] = quotation_review_projection(
+        actor, "PROJECT_QUOTATION_AMENDMENT", [row.pk for row in page], authorization=authorization
+    )
     return dict(
-        count=rows.count(),
-        items=[
-            amendment_out(actor, row, authorization=authorization)
-            for row in rows[offset : offset + limit]
-        ],
+        count=count,
+        items=[amendment_out(actor, row, authorization=authorization) for row in page],
     )
 
 

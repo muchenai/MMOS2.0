@@ -7,7 +7,7 @@ import { MasterDataPage } from "./MasterDataPage";
 const { get, post, patch, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), remove: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch, DELETE: remove } }));
 
-beforeEach(() => { remove.mockReset(); });
+beforeEach(() => { window.history.replaceState(null, "", "/"); remove.mockReset(); });
 
 it("opens customer details from the name and keyboard while keeping management actions separate", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", status: "ACTIVE" }] }, response: new Response() });
@@ -22,6 +22,23 @@ it("opens customer details from the name and keyboard while keeping management a
   fireEvent.click(screen.getByRole("button", { name: "管理客户" }));
   expect(await screen.findByRole("dialog", { name: "管理客户" })).toBeInTheDocument();
   expect(navigate).toHaveBeenCalledTimes(2);
+});
+
+it("shows finance customer billing fields and distinguishes empty terms from zero days", async () => {
+  get.mockResolvedValue({ data: { count: 2, items: [
+    { customer_id: 7, customer_code: "KH7", customer_name: "客户甲", customer_full_name: "客户甲有限公司", taxpayer_id: "税号甲", invoice_project_name: "开票项目甲", tax_classification_code: "00123", payment_terms_days: 0, status: "ACTIVE" },
+    { customer_id: 8, customer_code: "KH8", customer_name: "客户乙", customer_full_name: "", taxpayer_id: "", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, status: "INACTIVE" },
+  ] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="customers" /></AppProviders>);
+  const first = (await screen.findByText("客户甲")).closest("tr")!;
+  expect(within(first).getByText("客户甲有限公司")).toBeInTheDocument();
+  expect(within(first).getByText("税号甲")).toBeInTheDocument();
+  expect(within(first).getByText("开票项目甲")).toBeInTheDocument();
+  expect(within(first).getByText("00123")).toBeInTheDocument();
+  expect(within(first).getByText("0 天")).toBeInTheDocument();
+  const second = screen.getByText("客户乙").closest("tr")!;
+  expect(within(second).getAllByText("待补充")).toHaveLength(5);
+  expect(within(second).getByText("停用")).toBeInTheDocument();
 });
 
 it("opens personnel creation in a dialog", async () => {
@@ -128,18 +145,20 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   const dialog = screen.getByRole("dialog", { name: "新建客户" });
   expect(dialog).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "删除客户" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "是否需要签单" }));
   expect(screen.queryByRole("textbox", { name: "客户编码" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "项目编号前缀" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
     target: { value: "新客户" },
   });
+  fireEvent.change(screen.getByRole("textbox", { name: "客户全名" }), { target: { value: "新客户有限公司" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "纳税人识别号" }), { target: { value: "TAX001" } });
   fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
 
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/customers",
-      expect.objectContaining({ body: { customer_name: "新客户", status: "ACTIVE", requires_quotation_signing: true } }),
+      expect.objectContaining({ body: { customer_name: "新客户", customer_full_name: "新客户有限公司", taxpayer_id: "TAX001", status: "ACTIVE", requires_quotation_signing: true } }),
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());
@@ -153,9 +172,12 @@ it("manages a customer with disabled identifiers and updates only editable field
         customer_id: 1,
         customer_code: "KH000001",
         customer_name: "原客户",
+        customer_full_name: "原客户有限公司",
+        taxpayer_id: "TAX001",
         requires_quotation_signing: true,
         project_prefix: "C0001",
         status: "ACTIVE",
+        version: 3,
       }],
     },
     response: new Response(),
@@ -179,7 +201,7 @@ it("manages a customer with disabled identifiers and updates only editable field
   fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
   const dialog = screen.getByRole("dialog", { name: "管理客户" });
   expect(dialog).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: "报价通过前必须完成签单确认" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "是否需要签单" })).toBeChecked();
   expect(screen.getByRole("textbox", { name: "客户编码" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "项目编号前缀" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
@@ -192,7 +214,7 @@ it("manages a customer with disabled identifiers and updates only editable field
       "/api/v1/annotation-projects/customers/{customer_id}",
       expect.objectContaining({
         params: { path: { customer_id: 1 } },
-        body: { customer_name: "新名称", status: "ACTIVE", requires_quotation_signing: true },
+        body: { customer_name: "新名称", customer_full_name: "原客户有限公司", taxpayer_id: "TAX001", status: "ACTIVE", requires_quotation_signing: true, version: 3 },
       }),
     ),
   );
@@ -344,4 +366,21 @@ it("returns to the previous page after deleting its last customer", async () => 
   expect(await screen.findByText("前页客户")).toBeInTheDocument();
   expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+
+it("restores customer list filters and carries them through row navigation", async () => {
+  const source = "/finance/customers?customer_search=详情&customer_page=2";
+  window.history.replaceState(null, "", source);
+  get.mockResolvedValue({ data: { count: 41, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "详情客户有限公司", status: "ACTIVE" }] }, response: new Response() });
+  const navigate = vi.fn();
+  render(<AppProviders><MasterDataPage kind="customers" navigate={navigate} /></AppProviders>);
+  await screen.findByRole("link", { name: "详情客户" });
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "详情", offset: 20, limit: 20 } } }));
+  expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("详情");
+  fireEvent.click(screen.getByText("详情客户有限公司"));
+  expect(navigate).toHaveBeenCalledOnce();
+  const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
+  expect(destination.pathname).toBe("/finance/customers/7");
+  expect(destination.searchParams.get("return_to")).toBe(new URL(source, window.location.origin).pathname + new URL(source, window.location.origin).search);
 });

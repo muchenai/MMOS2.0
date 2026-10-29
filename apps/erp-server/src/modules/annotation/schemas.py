@@ -1,10 +1,13 @@
+from calendar import monthrange
 from datetime import date, datetime
 from typing import Annotated, Literal
 
+from django.utils import timezone
 from ninja import Schema
 from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.approval.types import QuotationDecisionOut, RoutingAssignmentOut
 
 from .pricing import PricingMethod
 from .project_status import ProjectStatus
@@ -25,12 +28,17 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    can_manage_project_signing: bool = False
+    manage_position_costs: bool = False
+    can_view_own_project_notifications: bool = False
+    flow_revision: int = 1
     can_view_settlement: bool = False
     can_manage_settlement: bool = False
     can_record_receipt: bool = False
     operations: dict[str, bool] = Field(default_factory=dict)
     permissions_mode: Literal["LEGACY", "GRANULAR"] = "LEGACY"
     can_direct_create_project: bool = False
+    can_pmo_ordinary_initiate: bool = False
     can_view_projects: bool
     can_edit_projects: bool
     manage_all_projects: bool
@@ -48,6 +56,9 @@ class Capabilities(Schema):
 class CustomerFinancialFields(StrictSchema):
     customer_full_name: str = Field(default_factory=str, max_length=200)
     taxpayer_id: str = Field(default_factory=str, max_length=64)
+    contact_name: str = Field(default_factory=str, max_length=100)
+    invoice_project_name: str = Field(default_factory=str, max_length=200)
+    tax_classification_code: str = Field(default_factory=str, max_length=64)
     payment_terms_days: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
 
 
@@ -55,10 +66,14 @@ class CustomerInput(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
     requires_quotation_signing: bool | None = None
+    # Optimistic lock: a stale value means someone else saved first.
+    version: int = Field(strict=True, ge=1)
 
 
 class CustomerCreate(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
+    customer_full_name: NonEmpty = Field(max_length=200)
+    taxpayer_id: NonEmpty = Field(max_length=64)
     customer_code: NonEmpty | None = Field(default=None, max_length=64)
     project_prefix: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9]{0,15}$")
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
@@ -71,10 +86,29 @@ class CustomerOut(Schema):
     customer_name: str
     customer_full_name: str
     taxpayer_id: str
+    contact_name: str = ""
+    invoice_project_name: str = ""
+    tax_classification_code: str = ""
     payment_terms_days: int | None
     project_prefix: str | None
     status: str
     requires_quotation_signing: bool = False
+    version: int = 1
+    created_at: datetime
+
+
+class CustomerSummaryOut(Schema):
+    """The only customer fields a PM or PMO may read."""
+
+    customer_id: int
+    customer_code: str
+    customer_name: str
+    customer_full_name: str
+
+
+class CustomerSummaryPage(Schema):
+    count: int
+    items: list[CustomerSummaryOut]
 
 
 class CustomerDeleteOut(Schema):
@@ -147,6 +181,8 @@ class RequirementClaimSummary(Schema):
 
 
 class RequirementOut(RequirementFields):
+    flow_revision: int = 1
+    can_relist: bool = False
     can_edit: bool = False
     can_submit: bool = False
     can_claim: bool = False
@@ -189,7 +225,7 @@ class RequirementSubmit(StrictSchema):
 
 class RequirementUnpublish(StrictSchema):
     version: PositiveId
-    reason: NonEmpty = Field(max_length=1000)
+    reason: str = Field(default="", max_length=1000)
 
 
 class RequirementClaim(StrictSchema):
@@ -213,7 +249,11 @@ class PmoRequirementPage(Schema):
     items: list[PmoRequirementOption]
 
 
-class InitiationApplicationOut(Schema):
+class InitiationApplicationOut(RoutingAssignmentOut):
+    flow_revision: int = 1
+    can_view_quotation: bool = True
+    quotation_policy: QuotationDecisionOut | None = None
+    submission_policy: QuotationDecisionOut | None = None
     parent_name: str | None = None
     requires_business_fields: bool = False
     requires_quotation_confirmation: bool = False
@@ -287,6 +327,22 @@ class ApplicationCandidatePage(Schema):
     items: list[ApplicationCandidate]
 
 
+def validate_application_start_date(value):
+    if value is None:
+        return value
+    today = timezone.localdate()
+
+    def boundary(year):
+        return date(year, today.month, min(today.day, monthrange(year, today.month)[1]))
+
+    if not boundary(today.year - 2) <= value <= boundary(today.year + 2):
+        raise ValueError("起始日期只能选择今天前后两年以内的日期")
+    return value
+
+
+ApplicationStartDate = Annotated[date, AfterValidator(validate_application_start_date)]
+
+
 class ApplicationUpdate(StrictSchema):
     version: PositiveId
     pm_id: PositiveId | None = None
@@ -294,7 +350,7 @@ class ApplicationUpdate(StrictSchema):
     customer_id: PositiveId | None = None
     customer_manager: str | None = Field(default=None, max_length=200)
     task_type: str | None = Field(default=None, max_length=100)
-    start_date: date | None = None
+    start_date: ApplicationStartDate | None = None
     terminal: str | None = Field(default=None, max_length=200)
     security_level: str | None = Field(default=None, pattern=r"^(L[1-4])?$")
     pa_ids: RoleIds = Field(default_factory=list)
@@ -323,6 +379,8 @@ class TrialResultInput(StrictSchema):
     version: PositiveId
     result: Literal["SUCCESS", "FAILURE"]
     failure_reason: str = Field(default="", max_length=1000)
+    responsibility: str | None = Field(default=None, max_length=200)
+    idempotency_key: str | None = Field(default=None, max_length=128)
     retrospective_content: str = Field(default="", max_length=9000)
     lessons_learned: str = Field(default="", max_length=4000)
     improvement_actions: str = Field(default="", max_length=4000)
@@ -333,16 +391,18 @@ class TrialResultInput(StrictSchema):
         if self.result == "FAILURE":
             self.failure_reason = self.failure_reason.strip()
             self.retrospective_content = self.retrospective_content.strip()
-            if not self.failure_reason or not self.retrospective_content:
-                raise ValueError("试标失败必须填写失败原因和失败复盘内容")
+            if not self.failure_reason:
+                raise ValueError("试标失败必须填写失败原因")
         return self
 
 
 class TrialRetrospectiveComplete(StrictSchema):
     version: PositiveId
-    failure_reason: NonEmpty = Field(max_length=1000)
-    retrospective_content: NonEmpty = Field(max_length=9000)
-    material_url: str = Field(default="", max_length=2000)
+    failure_reason: str | None = Field(default=None, max_length=1000)
+    responsibility: str | None = Field(default=None, max_length=200)
+    retrospective_content: str | None = Field(default=None, max_length=9000)
+    material_url: str | None = Field(default=None, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=128)
 
 
 class TrialRetrospectiveStart(StrictSchema):
@@ -354,6 +414,7 @@ class TrialCorrection(TrialResultInput):
 
 
 class TrialResultRevisionOut(Schema):
+    responsibility: str = ""
     recorded_by_name: str = "姓名未维护"
     revision: int
     result: str
@@ -368,6 +429,10 @@ class TrialResultRevisionOut(Schema):
 
 
 class TrialOut(Schema):
+    work_update_status: str = "COMPLETE"
+    can_retry_work: bool = False
+    flow_revision: int = 1
+    responsibility: str = ""
     can_correct_result: bool = False
     can_correct_failure: bool = False
     can_record_failure: bool = False
@@ -395,6 +460,8 @@ class TrialOut(Schema):
 
 
 class TrialListItem(Schema):
+    flow_revision: int = 1
+    responsibility: str = ""
     can_record_failure: bool = False
     trial_id: int
     project_id: int
@@ -487,7 +554,18 @@ class ProjectStageHistory(Schema):
     to_status: str
 
 
+class ProjectQuotationSummary(Schema):
+    quote_id: int | None
+    quote_round: int | None
+    latest_quote_status: str | None
+    has_newer_quote: bool
+
+
 class ProjectSigningSummary(Schema):
+    required: bool = False
+    version: int = 1
+    can_manage: bool = False
+    can_view_quotation: bool = False
     state: Literal["CONFIRMED", "PENDING", "HISTORICAL", "NOT_REQUIRED"]
     quote_id: int | None
     quote_round: int | None
@@ -511,11 +589,16 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    flow_revision: int = 1
+    first_started_at: datetime | None = None
+    project_origin: Literal["NATIVE", "HISTORICAL_IMPORT"] = "NATIVE"
+    historical_import_metadata: dict = Field(default_factory=dict)
     project_group_state: str | None = None
     project_group_chat_id: str = ""
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     non_applicable_stages: list[str]
     signing_summary: ProjectSigningSummary | None = None
+    quotation_summary: ProjectQuotationSummary | None = None
     execution_plan: str = ""
     terminal: str = ""
     customer_manager: str = ""
@@ -666,9 +749,6 @@ class ApplicationProjectSnapshot(Schema):
     requirement: RequirementOut
 
 
-from modules.approval.types import RoutingAssignmentOut  # noqa: E402
-
-
 class ApplicationOut(RoutingAssignmentOut):
     can_view_parent_project: bool = False
     can_view_project: bool = False
@@ -684,6 +764,8 @@ class ApplicationOut(RoutingAssignmentOut):
 
 
 class ProjectHistory(Schema):
+    project_origin: Literal["NATIVE", "HISTORICAL_IMPORT"] = "NATIVE"
+    historical_import_metadata: dict = Field(default_factory=dict)
     statuses: list[StatusEntry]
     operations: list[OperationEntry]
     application: ApplicationOut | None

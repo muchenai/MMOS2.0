@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
+from ninja.errors import HttpError
 from tests.test_project_trials import _approved_trial
 
 from modules.annotation.models import (
@@ -62,10 +63,10 @@ def setup_v2(*, amount="100.00", final=False):
         "is_final": final,
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
-        "quantity_description": "100 条",
+        "quantity_description": "100",
         "evidence_file_id": file.pk,
     }
-    result = post(pm, BASE, payload)
+    result = post(pm, BASE, {**payload, "idempotency_key": "setup-v2"})
     assert result.status_code == 200, result.content
     return pmo, pm, project, result.json(), payload
 
@@ -76,6 +77,60 @@ def action(client, row, name, **fields):
     )
 
 
+def invoice_file(actor, project, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.integration import services as file_services
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
+    return file_services.upload_file(
+        actor,
+        project.pk,
+        "INVOICE",
+        SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
+    ).pk
+
+
+def test_legacy_acceptance_and_project_status_require_finance_authorization():
+    from tests.test_project_review import _actor
+
+    finance, pm, project, row, _ = setup_v2()
+    pmo = _actor(
+        "STATUS-PMO",
+        permissions=(
+            "annotation.view_project",
+            "annotation.change_project",
+            "annotation.manage_all_projects",
+        ),
+    )
+    acceptance_id = row["acceptance_id"]
+    for client in (pm, pmo):
+        detail = client.get(f"{BASE}/{acceptance_id}")
+        assert detail.status_code == 200, detail.content
+        assert detail.json()["invoice_status"] == "HIDDEN"
+        assert detail.json()["receipt_status"] == "HIDDEN"
+        assert detail.json()["billing_request_status"] is None
+        listing = client.get(BASE, {"project_id": project.pk})
+        assert listing.status_code == 200, listing.content
+        assert listing.json()["items"][0]["invoice_status"] == "HIDDEN"
+        assert listing.json()["items"][0]["receipt_status"] == "HIDDEN"
+        project_detail = client.get(f"/api/v1/annotation-projects/projects/{project.pk}")
+        assert project_detail.status_code == 200, project_detail.content
+        assert project_detail.json()["invoice_status"] == "HIDDEN"
+        assert project_detail.json()["receipt_status"] == "HIDDEN"
+
+    detail = finance.get(f"{BASE}/{acceptance_id}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["invoice_status"] == "NOT_APPLICABLE"
+    assert detail.json()["receipt_status"] == "NOT_APPLICABLE"
+    project_detail = finance.get(f"/api/v1/annotation-projects/projects/{project.pk}")
+    assert project_detail.status_code == 200, project_detail.content
+    assert project_detail.json()["invoice_status"] == "NOT_APPLICABLE"
+    assert project_detail.json()["receipt_status"] == "NOT_APPLICABLE"
+
+
 @pytest.mark.parametrize("workflow_version", [1, 2])
 def test_acceptance_project_options_match_create_status_and_keep_history(workflow_version):
     _, pm, project, _, _ = setup_v2()
@@ -84,6 +139,7 @@ def test_acceptance_project_options_match_create_status_and_keep_history(workflo
     payload = {
         "project_id": project.pk,
         "title": "状态校验",
+        "idempotency_key": "status-test",
         "delivery_scope": "交付",
         "amount": "1",
         "is_final": False,
@@ -140,11 +196,15 @@ def test_acceptance_options_require_edit_access_and_support_paging():
 def test_compact_form_generates_title_and_preserves_hidden_history():
     _, pm, project, original, payload = setup_v2(amount="0")
     compact = {k: v for k, v in payload.items() if k not in {"title", "delivery_scope"}}
-    response = post(pm, BASE, compact)
+    response = post(pm, BASE, {**compact, "idempotency_key": "compact-create"})
     assert response.status_code == 200, response.content
     created = response.json()
     assert created["title"] == "第 2 批验收"
     assert created["delivery_scope"] == ""
+    replayed = post(pm, BASE, {**compact, "idempotency_key": "compact-create"})
+    assert replayed.status_code == 200, replayed.content
+    assert replayed.json()["acceptance_id"] == created["acceptance_id"]
+    assert AcceptanceBatch.objects.filter(project=project).count() == 2
     assert action(pm, created, "submit").status_code == 200
 
     old = AcceptanceBatch.objects.get(pk=original["acceptance_id"])
@@ -302,12 +362,19 @@ def test_v2_withdraw_reuses_number_and_rejects_cross_project_file():
     assert resubmitted.json()["acceptance_no"] == submitted["acceptance_no"]
 
 
-def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_reversal():
+def test_v2_invoice_request_completes_once_and_reopens_on_reversal(settings, tmp_path):
+    from modules.annotation.models.settlement import (
+        ReceiptAllocation,
+        SettlementInvoice,
+        SettlementReceipt,
+    )
+
     pmo, pm, project, row, _ = setup_v2()
     submitted = action(pm, row, "submit").json()
     accepted = action(pmo, submitted, "review", approve=True)
     assert accepted.status_code == 200, accepted.content
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    file_id = invoice_file(actor, project, settings, tmp_path)
     batch = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
     request = AcceptanceBillingRequest.objects.get(batch=batch)
 
@@ -319,6 +386,7 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
                 "invoice_no": number,
                 "issued_on": timezone.localdate(),
                 "amount": amount,
+                "invoice_file_id": file_id,
                 "evidence_url": "https://example.com/invoice",
                 "idempotency_key": number,
                 "allocations": [
@@ -327,12 +395,18 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
             },
         )
 
-    first = invoice("INV-V2-1", "40.00")
+    with pytest.raises(HttpError) as error:
+        invoice("INV-V2-PARTIAL", "40.00")
+    assert error.value.status_code == 409
     request.refresh_from_db()
     assert request.status == "PENDING"
-    invoice("INV-V2-2", "60.00")
+    first = invoice("INV-V2-1", "100.00")
+    assert invoice("INV-V2-1", "100.00")["id"] == first["id"]
     request.refresh_from_db()
     assert request.status == "COMPLETED"
+    assert SettlementInvoice.objects.count() == 1
+    assert not SettlementReceipt.objects.exists()
+    assert not ReceiptAllocation.objects.exists()
     settlement_reverse_invoice(
         actor,
         first["id"],
@@ -340,11 +414,16 @@ def test_v2_invoice_request_completes_only_at_full_allocation_and_reopens_on_rev
     )
     request.refresh_from_db()
     assert request.status == "PENDING"
+    invoice("INV-V2-2", "100.00")
+    request.refresh_from_db()
+    assert request.status == "COMPLETED"
+    assert SettlementInvoice.objects.filter(status="ISSUED").count() == 1
 
 
 def test_final_v2_can_complete_with_existing_phase_still_pending():
     pmo, pm, project, phase, _ = setup_v2()
     final_payload = {
+        "idempotency_key": "final-create",
         "project_id": project.pk,
         "title": "最终验收",
         "delivery_scope": "最终交付",
@@ -352,25 +431,28 @@ def test_final_v2_can_complete_with_existing_phase_still_pending():
         "is_final": True,
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
-        "quantity_description": "最终批次 100 条",
+        "quantity_description": "100",
         "evidence_file_id": AcceptanceBatch.objects.get(pk=phase["acceptance_id"]).evidence_file_id,
     }
     final_response = post(pm, BASE, final_payload)
     assert final_response.status_code == 200, final_response.content
+    phase_submitted = action(pm, phase, "submit")
+    assert phase_submitted.status_code == 200
     submitted = action(pm, final_response.json(), "submit").json()
     approved = action(pmo, submitted, "review", approve=True)
     assert approved.status_code == 200, approved.content
     assert approved.json()["status"] == "ACCEPTED"
     project.refresh_from_db()
-    assert project.status == "DELIVERY_COMPLETED"
+    assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
-    assert post(pm, BASE, final_payload).status_code == 409
-    phase_submitted = action(pm, phase, "submit")
-    assert phase_submitted.status_code == 200, phase_submitted.content
+    replayed = post(pm, BASE, final_payload)
+    assert replayed.status_code == 200, replayed.content
+    assert replayed.json()["acceptance_id"] == final_response.json()["acceptance_id"]
+    assert post(pm, BASE, {**final_payload, "idempotency_key": "another-final"}).status_code == 409
     phase_accepted = action(pmo, phase_submitted.json(), "review", approve=True)
     assert phase_accepted.status_code == 200, phase_accepted.content
     project.refresh_from_db()
-    assert project.status == "DELIVERY_COMPLETED"
+    assert project.status == "CLOSED"
 
 
 def test_paused_v2_project_exposes_acceptance_creation_and_source():
@@ -418,7 +500,7 @@ def test_acceptance_todo_and_failed_handoff_retry_keep_single_snapshot():
     assert ApprovalTask.objects.get(pk=task.pk).status == "APPROVE"
 
 
-def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
+def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm(settings, tmp_path):
     pmo, pm, project, row, _ = setup_v2()
     submitted = action(pm, row, "submit").json()
     assert action(pmo, submitted, "review", approve=True).status_code == 200
@@ -430,6 +512,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
             "invoice_no": "INV-V2-PAID",
             "issued_on": timezone.localdate(),
             "amount": "100.00",
+            "invoice_file_id": invoice_file(actor, project, settings, tmp_path),
             "evidence_url": "https://example.com/invoice",
             "idempotency_key": "paid-invoice",
             "allocations": [
@@ -455,7 +538,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
         },
     )
 
-    def projection(expected):
+    def projection(expected, paid):
         detail = pm.get(f"{BASE}/{row['acceptance_id']}").json()
         listing = pm.get(BASE, {"project_id": project.pk}).json()["items"][0]
         summary = pm.get(
@@ -463,17 +546,31 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
         ).json()
         project_detail = pm.get(f"/api/v1/annotation-projects/projects/{project.pk}").json()
         for item in (detail, listing, summary["batches"][0]):
-            assert item["invoice_status"] == "COMPLETED"
-            assert item["receipt_status"] == expected
-        assert summary["receipt_status"] == expected
-        assert project_detail["receipt_status"] == expected
+            assert item["invoice_status"] == "HIDDEN"
+            assert item["receipt_status"] == "HIDDEN"
+        assert summary["receipt_status"] == "HIDDEN"
+        assert project_detail["receipt_status"] == "HIDDEN"
         assert project_detail["can_view_finance"] is False
         assert summary["invoiced_amount"] is None
         assert summary["received_amount"] is None
         assert summary["batches"][0]["invoiced_amount"] is None
         assert summary["batches"][0]["received_amount"] is None
 
-    projection("PARTIAL")
+        finance_detail = pmo.get(f"{BASE}/{row['acceptance_id']}").json()
+        finance_listing = pmo.get(BASE, {"project_id": project.pk}).json()["items"][0]
+        finance_summary = pmo.get(
+            f"/api/v1/annotation-projects/projects/{project.pk}/settlement-summary"
+        ).json()
+        finance_project = pmo.get(f"/api/v1/annotation-projects/projects/{project.pk}").json()
+        for item in (finance_detail, finance_listing, finance_summary["batches"][0]):
+            assert item["invoice_status"] == "COMPLETED"
+            assert item["receipt_status"] == expected
+        assert finance_summary["receipt_status"] == expected
+        assert finance_project["receipt_status"] == expected
+        assert Decimal(str(finance_summary["received_amount"])) == Decimal(paid)
+        assert Decimal(str(finance_summary["batches"][0]["received_amount"])) == Decimal(paid)
+
+    projection("PARTIAL", "40.00")
     settlement_create_receipt(
         actor,
         {
@@ -486,7 +583,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm():
             "allocations": [{"receivable_id": receivable_id, "amount": "60.00"}],
         },
     )
-    projection("PAID")
+    projection("PAID", "100.00")
 
 
 def test_v2_submission_requires_quantity_and_image_evidence():
@@ -517,51 +614,98 @@ def test_v2_submission_requires_quantity_and_image_evidence():
         post(
             pm,
             BASE,
-            {**payload, "evidence_file_id": non_image.pk},
+            {**payload, "evidence_file_id": non_image.pk, "idempotency_key": "non-image"},
         ).status_code
         == 422
     )
 
 
-def test_v2_preinvoice_before_acceptance_blocks_amount_reduction_and_completes_handoff():
-    pmo, pm, project, row, payload = setup_v2()
+def test_v2_preinvoice_before_acceptance_is_rejected(settings, tmp_path):
+    from modules.annotation.models.settlement import SettlementInvoice, SettlementReceipt
+
+    pmo, pm, project, row, _ = setup_v2()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
-    settlement_create_invoice(
-        actor,
-        {
-            "project_id": project.pk,
-            "invoice_no": "INV-V2-PRE",
-            "issued_on": timezone.localdate(),
-            "amount": "100.00",
-            "evidence_url": "https://example.com/preinvoice",
-            "idempotency_key": "preinvoice-1",
-            "allocations": [
-                {
-                    "batch_id": row["acceptance_id"],
-                    "amount": "100.00",
-                    "due_date": timezone.localdate(),
-                }
-            ],
-        },
-    )
+    with pytest.raises(HttpError) as error:
+        settlement_create_invoice(
+            actor,
+            {
+                "project_id": project.pk,
+                "invoice_no": "INV-V2-PRE",
+                "issued_on": timezone.localdate(),
+                "amount": "100.00",
+                "invoice_file_id": invoice_file(actor, project, settings, tmp_path),
+                "idempotency_key": "preinvoice-1",
+                "allocations": [{"batch_id": row["acceptance_id"], "amount": "100.00"}],
+            },
+        )
+    assert error.value.status_code == 409
+    assert not SettlementInvoice.objects.exists()
+    assert not SettlementReceipt.objects.exists()
     assert AcceptanceBillingRequest.objects.count() == 0
-    assert pm.get(f"{BASE}/{row['acceptance_id']}").json()["invoice_status"] == "PARTIAL"
-    lower = pm.patch(
-        f"{BASE}/{row['acceptance_id']}",
-        {
-            **{key: value for key, value in payload.items() if key != "project_id"},
-            "version": row["version"],
-            "amount": "99.99",
-        },
-        content_type="application/json",
-    )
-    assert lower.status_code == 409
     submitted = action(pm, row, "submit")
     assert submitted.status_code == 200, submitted.content
     accepted = action(pmo, submitted.json(), "review", approve=True)
     assert accepted.status_code == 200, accepted.content
     assert accepted.json()["status"] == "ACCEPTED"
-    assert accepted.json()["billing_request_status"] == "COMPLETED"
+    assert accepted.json()["billing_request_status"] == "PENDING"
     request = AcceptanceBillingRequest.objects.get(batch_id=row["acceptance_id"])
-    assert request.status == "COMPLETED"
+    assert request.status == "PENDING"
     assert request.amount == Decimal("100.00")
+
+
+@pytest.mark.parametrize(
+    "quantity", ["-1", "0", "0.00", "-0.1", "100条", "一千", "NaN", "Infinity", "1e3"]
+)
+def test_v2_rejects_nonpositive_or_nonnumeric_quantity_on_create_and_edit(quantity):
+    _, pm, project, row, payload = setup_v2()
+    count = AcceptanceBatch.objects.count()
+    created = post(
+        pm, BASE, {**payload, "quantity_description": quantity, "idempotency_key": "bad-quantity"}
+    )
+    assert created.status_code == 422, created.content
+    assert created.json()["detail"] == "验收数据量必须是大于 0 的数字"
+    assert AcceptanceBatch.objects.count() == count
+    updated = pm.patch(
+        f"{BASE}/{row['acceptance_id']}",
+        {
+            **{k: v for k, v in payload.items() if k != "project_id"},
+            "version": row["version"],
+            "quantity_description": quantity,
+        },
+        content_type="application/json",
+    )
+    assert updated.status_code == 422, updated.content
+    saved = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
+    assert saved.quantity_description == "100"
+    assert saved.version == row["version"]
+
+
+@pytest.mark.parametrize("quantity", ["-10", "0", "100 条"])
+def test_v2_legacy_invalid_quantity_cannot_be_submitted_without_correction(quantity):
+    _, pm, _, row, _ = setup_v2()
+    AcceptanceBatch.objects.filter(pk=row["acceptance_id"]).update(quantity_description=quantity)
+    tasks = ApprovalTask.objects.count()
+    response = action(pm, row, "submit")
+    assert response.status_code == 422
+    saved = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
+    assert saved.status == "DRAFT"
+    assert saved.quantity_description == quantity
+    assert saved.version == row["version"]
+    assert ApprovalTask.objects.count() == tasks
+
+
+@pytest.mark.parametrize("quantity", ["0.5", ".5", "0.00000000000001", "2000.50"])
+def test_v2_accepts_positive_decimal_quantity(quantity):
+    _, pm, _, row, payload = setup_v2()
+    result = pm.patch(
+        f"{BASE}/{row['acceptance_id']}",
+        {
+            **{k: v for k, v in payload.items() if k != "project_id"},
+            "version": row["version"],
+            "quantity_description": quantity,
+        },
+        content_type="application/json",
+    )
+    assert result.status_code == 200, result.content
+    assert result.json()["quantity_description"] == quantity
+    assert action(pm, result.json(), "submit").status_code == 200

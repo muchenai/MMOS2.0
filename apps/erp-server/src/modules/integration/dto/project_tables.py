@@ -22,6 +22,8 @@ OUTPUT_COLUMNS = tuple(
         "目标产量",
         "产出量",
         "有效产出量",
+        "质检通过量",
+        "外部人员类型",
         "被抽检量",
         "返修量",
         "准确率",
@@ -35,6 +37,10 @@ OUTPUT_COLUMNS = tuple(
 
 class ProjectTableSourceError(ValueError):
     """Safe error code only; never expose upstream bodies or credentials."""
+
+    def __init__(self, code, *, read_mode=None):
+        super().__init__(code)
+        self.read_mode = read_mode
 
 
 @dataclass(frozen=True)
@@ -60,8 +66,19 @@ class ProjectTableRow:
     parent_record_key: str = ""
     record_kind: str = "DETAIL"
     source_row: int | None = None
+    # Preserve full-row evidence through later canonical field projections.
+    # Keys only; neither unmapped source contents nor credentials are persisted.
+    original_nonempty_columns: tuple[str, ...] | None = None
 
     def __post_init__(self):
+        columns = self.original_nonempty_columns
+        if columns is None:
+            columns = tuple(
+                key
+                for key, value in self.values.items()
+                if value is not None and not (isinstance(value, str) and not value.strip())
+            )
+        object.__setattr__(self, "original_nonempty_columns", tuple(columns))
         object.__setattr__(self, "values", _freeze(self.values))
 
 
@@ -76,6 +93,7 @@ class ProjectTableSnapshot:
     deletion_verified: bool = False
     revision: str = ""
     content_digest: str = ""
+    read_mode: str = "STANDARD"
 
     @property
     def missing_columns(self):

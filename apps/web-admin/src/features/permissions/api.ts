@@ -13,6 +13,8 @@ export function changeInput(value: Change): Change {
     is_active: value.is_active, permission_codes: value.permission_codes, role_id: value.role_id,
     target_type: value.target_type, department_id: value.department_id, position_id: value.position_id,
     person_id: value.person_id, include_descendants: value.include_descendants,
+    person_ids: value.person_ids, sync_existing_bindings: value.sync_existing_bindings,
+    sync_scopes: value.sync_scopes?.map((scope) => ({ permission_code: scope.permission_code, scope: scope.scope, department_ids: scope.department_ids, person_ids: scope.person_ids })),
     scopes: value.scopes?.map((scope) => ({ permission_code: scope.permission_code, scope: scope.scope, department_ids: scope.department_ids, person_ids: scope.person_ids })),
     effect: value.effect, valid_from: value.valid_from, valid_until: value.valid_until, reason: value.reason,
   };

@@ -1,0 +1,163 @@
+"""Unsubmitted project-week views are read projections, never fabricated reports."""
+
+import re
+from datetime import date, timedelta
+
+from django.db.models import Q
+from ninja.errors import HttpError
+
+from ...models import OperatingWeeklyReport
+from .access import (
+    authorization,
+    can_edit,
+    current_week,
+    require_project,
+    visible_operating_projects,
+)
+from .dashboard import _period_reports
+from .periods import DateRange
+from .recalculation import issue_message
+from .report_queries import DETAIL_METRICS
+from .sources import calculate_report
+
+
+def _check_week(week_start):
+    if week_start.weekday() != 4:
+        raise HttpError(422, "业务周必须从周五开始")
+
+
+def _preview(actor, project, week_start, auth, *, include_rows=False):
+    report = _period_reports(
+        [project], DateRange(week_start, week_start + timedelta(days=6)), include_inactive=True
+    )[0]
+    if report.pk is not None:
+        raise HttpError(409, f"该周已提交，请打开周报{report.pk}")
+    # A detail preview resolves configuration even without any output fact;
+    # absence stays explicit and no human submission date/month is manufactured.
+    result = (
+        report.result
+        if report.result.get("calculation_detail") and not include_rows
+        else calculate_report(report, include_calculation_rows=include_rows)
+    )
+    details = result.get("details", {})
+    return {
+        "id": None,
+        "project_id": project.pk,
+        "project_name": project.project_name,
+        "project_code": project.project_code,
+        "pm_id": project.pm_id,
+        "pm_name": project.pm.name if project.pm_id else "",
+        "week_start": week_start,
+        "week_end": week_start + timedelta(days=6),
+        "first_submitted_at": None,
+        "confirmation_status": "UNSUBMITTED",
+        "calculation_status": "PREVIEW",
+        "can_create": week_start == current_week()[0] and can_edit(auth, project),
+        "baseline_version": result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
+        "computed_at": result.get("computed_at"),
+        **{
+            key: result.get(key)
+            for key in (
+                "automatic_quantity",
+                "output_value",
+                "total_cost",
+                "profit",
+                "profit_margin",
+                "quantity_unit",
+                "reference_unit",
+            )
+        },
+        "issues": [
+            {"code": code, "message": issue_message(code)} for code in result.get("issues", [])
+        ],
+        "warnings": [
+            {"code": code, "message": issue_message(code)} for code in result.get("warnings", [])
+        ],
+        "metrics": [
+            {
+                "key": key,
+                "label": label,
+                "section": section,
+                "unit": unit,
+                "value": details.get(key, {}).get("value"),
+                "complete": details.get(key, {}).get("complete", False),
+                "issues": details.get(key, {}).get("issues", []),
+            }
+            for key, label, section, unit in DETAIL_METRICS
+        ],
+        "lookups": details.get("lookups", {}),
+        "calculation_detail": result.get("calculation_detail"),
+    }
+
+
+def operating_week_preview(actor, project_id, week_start):
+    _check_week(week_start)
+    auth = authorization(actor)
+    project = require_project(actor, project_id, auth=auth)
+    return _preview(actor, project, week_start, auth, include_rows=True)
+
+
+def _week_search(search):
+    match = re.fullmatch(
+        r"(\d{4}-\d{2}-\d{2})(?:\s*(?:~|至|到|—)\s*(\d{4}-\d{2}-\d{2}))?", search.strip()
+    )
+    if match:
+        try:
+            return tuple(date.fromisoformat(value) for value in match.groups() if value)
+        except ValueError:
+            pass
+    return ()
+
+
+def operating_unsubmitted(
+    actor, *, project_id=None, pm_id=None, start=None, end=None, search="", offset=0, limit=50
+):
+    auth = authorization(actor)
+    begin, finish = current_week()
+    searched_dates = _week_search(search)
+    start = start or (searched_dates[0] if searched_dates else begin)
+    end = end or (searched_dates[-1] if searched_dates else finish)
+    if end < start or (end - start).days > 366 or offset < 0 or limit < 1 or limit > 100:
+        raise HttpError(422, "未提交周报查询范围不合法")
+    projects = visible_operating_projects(actor, auth=auth)
+    if project_id is not None:
+        require_project(actor, project_id, auth=auth)
+        projects = projects.filter(pk=project_id)
+    if pm_id is not None:
+        projects = projects.filter(pm_id=pm_id)
+    if search and not searched_dates:
+        projects = projects.filter(
+            Q(project_name__icontains=search)
+            | Q(project_code__icontains=search)
+            | Q(pm__name__icontains=search)
+        )
+    projects = list(projects.order_by("project_id"))
+    first = start - timedelta(days=(start.weekday() - 4) % 7)
+    weeks = [first + timedelta(days=7 * i) for i in range((end - first).days // 7 + 1)]
+    if searched_dates:
+        weeks = [
+            week
+            for week in weeks
+            if (
+                searched_dates[0] in {week, week + timedelta(days=6)}
+                if len(searched_dates) == 1
+                else (week, week + timedelta(days=6)) == searched_dates
+            )
+        ]
+    existing = set(
+        OperatingWeeklyReport.objects.filter(
+            project__in=projects, week_start__in=weeks
+        ).values_list("project_id", "week_start")
+    )
+    keys = [
+        (project, week)
+        for week in reversed(weeks)
+        for project in projects
+        if (project.pk, week) not in existing
+    ]
+    return {
+        "items": [
+            _preview(actor, project, week, auth) for project, week in keys[offset : offset + limit]
+        ],
+        "total": len(keys),
+    }

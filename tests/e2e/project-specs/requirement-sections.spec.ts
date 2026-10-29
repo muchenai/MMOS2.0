@@ -26,7 +26,7 @@ test("requirement sections show claiming until approval and retain completed and
   const pm = await session(browser, "pm1");
   const other = await session(browser, "pm2");
   try {
-    const customer = await write(admin, "customers", { customer_name: "需求分类合成客户" });
+    const customer = await write(admin, "customers", { customer_name: "需求分类合成客户", customer_full_name: "需求分类合成客户有限公司", taxpayer_id: "SYNTHETIC-SECTIONS" });
     const draft = await write(pmo, "requirements", {
       name: "需求分类审批项目", customer_id: customer.customer_id, business_type: "文本",
       pricing_method: "计件", resource_start_date: "2026-10-01", source_text: "只供需求管理员查看的原文",

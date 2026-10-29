@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Card, DatePicker, Modal, Select, Space, Tabs, Tooltip, Typography } from "antd";
+import dayjs from "dayjs";
+import { erpApi } from "../../shared/api/client";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { result, type Schema } from "./api";
+import { useResource } from "./useResource";
+import { ResourceState } from "./ResourceState";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+import { ProjectAttendanceRows, ProjectOutputRows } from "./ProjectMetricTables";
+import { ProjectMetricSync } from "./ProjectMetricSync";
+import { useOutputPolling } from "../output/useOutputPolling";
+import { ProjectMetricDataIssues } from "./ProjectMetricDataIssues";
+import { numericIssueLabels } from "./metricDataIssueLabels";
+import { ProjectPersonTypeIssues } from "./ProjectPersonTypeIssues";
+
+const labels: Record<string, string> = { internal_output: "内部产量", external_output: "外部产量", total_output: "总产量", efficiency: "人效", internal_hours: "内部工时", external_hours: "外部工时" };
+const reasons: Record<string, string> = { MISSING_COLUMN: "缺少对应列或字段映射", INVALID_NUMBER: "存在无效数字", INCOMPLETE_EFFICIENCY: "产量或工时存在异常，暂不计算人效", NO_DATA: "暂无数据", MISSING_FIELD: "源表字段缺失或数值不完整", UNKNOWN_PERSON_TYPE: "存在未明确人员类型的明细，无法完整拆分", MIXED_WORK_TYPES: "工作类型不同，不混算人效", WORK_TYPE_MISSING: "缺少工作类型，无法确认统一口径", ZERO_HOURS: "工时为零或无有效工时", overlapping_summary_scopes: "源表汇总范围重叠，无法可靠汇总" };
+const jobs: Record<string, string> = { NOT_SYNCED: "待同步", QUEUED: "排队中", RUNNING: "同步中", PENDING_APPROVAL: "待补采审核", SUCCEEDED: "同步成功", PARTIAL: "部分成功", FAILED: "同步失败", REJECTED: "补采被退回", CANCELED: "已取消" };
+function MetricCard({ name, item, effective }: { name: string; item: Schema["ProjectMetricValue"]; effective: boolean }) {
+  return <Card size="small" style={{ minWidth: 0 }}><Typography.Text type="secondary">{effective ? ({ internal_output: "内部有效产量", external_output: "外部有效产量", total_output: "总有效产量", efficiency: "有效人效" }[name] || labels[name]) : labels[name]}</Typography.Text><div style={{ fontSize: 24, fontWeight: 600, overflowWrap: "anywhere" }}>{item.value ?? "—"}</div><Typography.Text type="secondary">{item.reason ? reasons[item.reason] || item.reason : name === "efficiency" ? (effective ? "有效产量 / 小时（人员明细口径）" : "产量 / 小时（人员明细口径）") : name.endsWith("hours") ? "小时" : "按源表计量口径"}</Typography.Text>{item.partial && <div><Typography.Text type="warning">已知数据小计，未含待核对或异常记录</Typography.Text></div>}</Card>;
+}
+export function ProjectMetrics({ projectId, navigate, onDocuments, active = true }: { projectId: number; navigate: (path: string) => void; onDocuments: () => void; active?: boolean }) {
+  const [month, setMonth] = useState(() => formatDateTime(new Date().toISOString()).slice(0, 7));
+  const [confirmation, setConfirmation] = useState("");
+  const [open, setOpen] = useState(false);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [dataIssuesOpen, setDataIssuesOpen] = useState(false);
+  const [tab, setTab] = useState("output");
+  const [refresh, setRefresh] = useState(0);
+  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics", { params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation } }, signal })), [projectId, month, confirmation]), { refreshOnPermissionsChanged: true });
+  useEffect(() => { const close = () => { setOpen(false); setIssuesOpen(false); setDataIssuesOpen(false); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
+  useOutputPolling(Boolean(active && state.data?.output?.active_job && ["QUEUED", "RUNNING"].includes(state.data.output.last_sync_status)), state.data, state.reload);
+  const data = state.data;
+  if (!data) return <ResourceState error={state.error} reload={state.reload} />;
+  const output = data.output;
+  const currentTab = tab === "output" && output ? "output" : data.attendance ? "attendance" : "output";
+  const reload = () => { setIssuesOpen(false); setDataIssuesOpen(false); setRefresh(value => value + 1); state.reload(); };
+  const items = [
+    ...(output ? [{ key: "output", label: "产出明细", children: output.logical_source_id ? <ProjectOutputRows key={`${month}:${confirmation}:${refresh}:${output.last_sync_at}`} projectId={projectId} source={output.logical_source_id} from={data.date_from} to={data.date_to} confirmation={confirmation} /> : <Alert type="info" title="尚未配置产出来源" /> }] : []),
+    ...(data.attendance ? [{ key: "attendance", label: "月度出勤", children: <><Typography.Paragraph type="secondary">当前生效记录 {data.attendance.row_count} 条，涉及 {data.attendance.people_count} 人；按人员、岗位、月份保留最新生效版本。出勤天数不折算为工时。</Typography.Paragraph><ProjectAttendanceRows key={`${month}:${refresh}`} projectId={projectId} month={month} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
+  ];
+  return <section aria-label="项目产量与出勤"><Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+    <Space wrap><DatePicker aria-label="统计月份" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) { setMonth(value.format("YYYY-MM")); setConfirmation(""); setIssuesOpen(false); setDataIssuesOpen(false); } }} />
+      {output && <Select aria-label="产出确认状态" value={confirmation} style={{ minWidth: 150 }} options={[{ value: "", label: "全部确认状态" }, ...output.confirmation_statuses.map(value => ({ value, label: value }))]} onChange={value => { setConfirmation(value); setIssuesOpen(false); setDataIssuesOpen(false); }} />}
+      <Button onClick={reload}>刷新数据</Button>
+      {output?.can_sync && output.source_status === "CONFIGURED" && <Button disabled={output.active_job} onClick={() => setOpen(true)}>手动同步产出</Button>}
+      {output && <Button onClick={onDocuments}>维护文档</Button>}
+    </Space>
+    {output ? <>
+      <Alert type={output.last_sync_status === "FAILED" || output.last_sync_status === "PARTIAL" ? "warning" : "info"} showIcon title={output.source_status === "UNCONFIGURED" ? "未配置产出表" : output.source_status === "DISABLED" ? "产出来源已停用" : output.source_status === "NEEDS_VALIDATION" ? "产出来源待校验" : jobs[output.last_sync_status] || output.last_sync_status} description={`仅统计本项目当前产出来源，选定月份的数据覆盖：${output.coverage_from || "—"} 至 ${output.coverage_to || "—"}。最近任务：${formatDateTime(output.last_sync_at)}；最近成功/部分成功：${formatDateTime(output.last_success_at)}${output.error_count ? `；异常记录 ${output.error_count} 条` : ""}。`} />
+      {output.warnings.includes("SUMMARY_MISMATCH") && <Alert type="warning" title="项目汇总与人员明细产量不一致；总产量采用去重后的源表汇总，内部/外部产量采用人员明细。" />}
+      {output.warnings.includes("UNKNOWN_PERSON_TYPE") && <Alert type="warning" showIcon title={`${output.unknown_type_rows ?? 0} 条明细涉及 ${output.unknown_type_people ?? 0} 位人员，内部／外部身份待核对。`}
+        action={<Button onClick={() => setIssuesOpen(true)}>查看待核对明细</Button>} />}
+      {Boolean(output.data_issue_count) && <Alert type="warning" showIcon title={`存在 ${output.data_issue_count} 处数据异常`} description={output.data_issue_summary?.map(item => `${item.column}：${numericIssueLabels[item.reason] || item.reason}（${item.count} 条）`).join("；")} action={<Button onClick={() => setDataIssuesOpen(true)}>查看数据异常</Button>} />}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>{Object.keys(labels).map(name => <MetricCard key={name} name={name} item={output.metrics[name]} effective={output.quantity_basis === "EFFECTIVE"} />)}</div>
+      <Tooltip title="总产量优先使用明确项目汇总，覆盖的人员明细不再累加；人效仅使用同一工作类型的完整人员明细产量和工时。"><Typography.Text type="secondary">统计口径：{output.basis === "DETAIL_ONLY" ? "人员明细汇总" : "源表汇总及其未覆盖明细"}。确认状态筛选只影响产出统计，不影响整月出勤。</Typography.Text></Tooltip>
+    </> : <Alert type="info" title="无权查看产出数据" />}
+    {!data.attendance && <Alert type="info" title="无权查看出勤数据" />}
+    {items.length > 0 && <Tabs activeKey={currentTab} onChange={setTab} items={items} destroyOnHidden />}
+    <Modal title="手动同步产出" open={open} footer={null} destroyOnHidden onCancel={() => setOpen(false)}>{open && <ProjectMetricSync projectId={projectId} from={data.date_from} to={data.date_to} onSaved={() => { setOpen(false); reload(); }} onDenied={error => { setOpen(false); state.deny(error); }} />}</Modal>
+    <Modal title="人员类型待核对" open={issuesOpen && Boolean(output)} width={1100} footer={null} destroyOnHidden onCancel={() => setIssuesOpen(false)}>
+      {issuesOpen && output && <ProjectPersonTypeIssues key={`${projectId}:${month}:${confirmation}:${refresh}`} projectId={projectId} month={month} confirmation={confirmation} onDenied={error => { setIssuesOpen(false); setDataIssuesOpen(false); state.deny(error); }} />}
+    </Modal>
+    <Modal title="统计数据异常" open={dataIssuesOpen && Boolean(output)} width={1100} footer={null} destroyOnHidden onCancel={() => setDataIssuesOpen(false)}>
+      {dataIssuesOpen && output && <ProjectMetricDataIssues key={`${projectId}:${month}:${confirmation}:${refresh}`} projectId={projectId} month={month} confirmation={confirmation} onDenied={error => { setDataIssuesOpen(false); state.deny(error); }} />}
+    </Modal>
+  </Space></section>;
+}

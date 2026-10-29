@@ -5,6 +5,22 @@ from django.db import connection
 from ninja.errors import HttpError
 
 from .models import Organization, Position
+from .use_cases.calendar import (
+    company_calendar_projection as company_calendar_projection,
+)
+from .use_cases.calendar import (
+    list_calendar_days as list_calendar_days,
+)
+from .use_cases.calendar import operating_calendar_companies as operating_calendar_companies
+from .use_cases.calendar import (
+    require_calendar_company as require_calendar_company,
+)
+from .use_cases.calendar import (
+    save_calendar_day as save_calendar_day,
+)
+from .use_cases.calendar import (
+    sole_calendar_company_id as sole_calendar_company_id,
+)
 from .use_cases.company_mapping import apply_company_mapping as apply_company_mapping
 from .use_cases.company_upgrade import initialize_company_upgrade as initialize_company_upgrade
 from .use_cases.departments import save_department as save_department
@@ -12,6 +28,24 @@ from .use_cases.departments import update_department as update_department
 from .use_cases.group_configuration import group_company_valid as group_company_valid
 from .use_cases.group_configuration import group_department_options as group_department_options
 from .use_cases.group_configuration import group_department_valid as group_department_valid
+from .use_cases.holiday_calendar import (
+    apply_holiday_calendar as apply_holiday_calendar,
+)
+from .use_cases.holiday_calendar import (
+    calendar_sync_policy as calendar_sync_policy,
+)
+from .use_cases.holiday_calendar import (
+    preview_holiday_calendar as preview_holiday_calendar,
+)
+from .use_cases.holiday_calendar import (
+    refresh_company_holiday_calendar as refresh_company_holiday_calendar,
+)
+from .use_cases.holiday_calendar import (
+    save_calendar_sync_policy as save_calendar_sync_policy,
+)
+from .use_cases.holiday_calendar import (
+    schedule_holiday_calendar_refresh as schedule_holiday_calendar_refresh,
+)
 from .use_cases.mappings import bind_feishu_department as bind_feishu_department
 from .use_cases.mappings import bind_feishu_position as bind_feishu_position
 from .use_cases.model_inventory import audit_organization_model as audit_organization_model

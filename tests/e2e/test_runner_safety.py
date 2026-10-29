@@ -23,32 +23,128 @@ spec.loader.exec_module(runner)
 
 
 class RunnerSafetyTests(unittest.TestCase):
-    def test_legacy_browser_partition_planner_preserves_default_and_exact_selections(self):
+    def test_revision_seven_is_explicit_and_uses_one_owned_partition(self):
+        with patch.dict(os.environ, {"PROJECT_E2E_FLOW_REVISION": "7"}):
+            for mode in ("LEGACY", "GRANULAR"):
+                self.assertEqual(runner.browser_partitions(mode, []), (None,))
+                self.assertEqual(
+                    runner.browser_partitions(
+                        mode, ["revision7-flow.spec.ts", "--grep", "startup"]
+                    ),
+                    (None,),
+                )
+        for invalid in ("0", "8", "7.0", ""):
+            with (
+                self.subTest(revision=invalid),
+                patch.dict(os.environ, {"PROJECT_E2E_FLOW_REVISION": invalid}),
+                self.assertRaises(SystemExit),
+            ):
+                runner.require_local_environment()
+
+    def test_revision_seven_native_collection_cannot_mix_historical_partitions(self):
+        pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
+        with tempfile.TemporaryDirectory() as parent:
+            database = "erp_e2e_" + uuid.uuid4().hex
+            directory = Path(parent) / database
+            directory.mkdir()
+            fixture = directory / "sessions.json"
+            runner.write_private_json(fixture, {})
+            environment = {
+                **os.environ,
+                "E2E_BASE_URL": "",
+                "POSTGRES_DB": database,
+                "PROJECT_E2E_FIXTURES": str(fixture),
+                "PROJECT_E2E_MODE": "GRANULAR",
+                "PROJECT_E2E_FRONTEND_PORT": "62000",
+                "PROJECT_E2E_BACKEND_PORT": "62001",
+            }
+            for revision, partition, count in (("7", "", 6), ("1", "", 0), ("7", "routing", None)):
+                environment["PROJECT_E2E_FLOW_REVISION"] = revision
+                environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
+                result = subprocess.run(
+                    [
+                        pnpm,
+                        "exec",
+                        "playwright",
+                        "test",
+                        "--config",
+                        "playwright.project.config.ts",
+                        "revision7-flow.spec.ts",
+                        "--list",
+                        "--reporter=json",
+                        "--pass-with-no-tests",
+                    ],
+                    cwd=Path(__file__).parent,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=60,
+                    check=False,
+                )
+                if count is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("cannot reuse", result.stdout + result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(runner.collected_tests(report["suites"]), count)
+
+    def test_quotation_policy_partition_is_isolated_for_both_authorization_modes(self):
+        for mode in ("LEGACY", "GRANULAR"):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    runner.browser_partitions(mode, ["pmo-quotation-policy.spec.ts"]),
+                    ("quotation-policy",),
+                )
+                self.assertEqual(
+                    runner.browser_partitions(
+                        mode, ["pmo-quotation-policy.spec.ts", "pmo-todos.spec.ts"]
+                    ),
+                    ("quotation-policy", "remaining"),
+                )
+                self.assertIn("quotation-policy", runner.browser_partitions(mode, []))
+
+    def test_legacy_browser_partition_planner_preserves_default_and_exact_selections(
+        self,
+    ):
         cases = [
-            ("LEGACY", [], ("workflow", "remaining")),
+            ("LEGACY", [], ("quotation-policy", "workflow", "remaining")),
             (
                 "LEGACY",
                 ["project-groups.spec.ts", "project-workflow.spec.ts", "--headed"],
-                ("workflow", "remaining"),
+                ("quotation-policy", "workflow", "remaining"),
             ),
             ("LEGACY", ["project-workflow.spec.ts"], (None,)),
             ("LEGACY", ["project-groups.spec.ts"], (None,)),
             ("LEGACY", ["subproject-initiation.spec.ts"], (None,)),
-            ("LEGACY", ["project-.*"], ("workflow", "remaining")),
-            ("LEGACY", ["subproject-initiation.spec.ts", "project-.*"], ("workflow", "remaining")),
+            ("LEGACY", ["project-.*"], ("quotation-policy", "workflow", "remaining")),
+            (
+                "LEGACY",
+                ["subproject-initiation.spec.ts", "project-.*"],
+                ("quotation-policy", "workflow", "remaining"),
+            ),
             (
                 "LEGACY",
                 ["subproject-initiation.spec.ts", "--headed", "project-.*"],
-                ("workflow", "remaining"),
+                ("quotation-policy", "workflow", "remaining"),
             ),
             (
                 "LEGACY",
                 ["project-workflow.spec.ts", "--grep", "personnel"],
-                ("workflow", "remaining"),
+                ("quotation-policy", "workflow", "remaining"),
             ),
-            ("LEGACY", ["subproject-initiation.spec.ts", "--headed"], ("workflow", "remaining")),
-            ("GRANULAR", [], ("routing", "remaining")),
-            ("GRANULAR", ["project-groups.spec.ts", "project-workflow.spec.ts"], (None,)),
+            (
+                "LEGACY",
+                ["subproject-initiation.spec.ts", "--headed"],
+                ("quotation-policy", "workflow", "remaining"),
+            ),
+            ("GRANULAR", [], ("quotation-policy", "routing", "remaining")),
+            (
+                "GRANULAR",
+                ["project-groups.spec.ts", "project-workflow.spec.ts"],
+                (None,),
+            ),
         ]
         for mode, arguments, expected in cases:
             with self.subTest(mode=mode, arguments=arguments):
@@ -58,17 +154,23 @@ class RunnerSafetyTests(unittest.TestCase):
 
     def test_granular_routing_partition_planner_isolates_singleton_mutations(self):
         cases = [
-            ([], ("routing", "remaining")),
+            ([], ("quotation-policy", "routing", "remaining")),
             (["approval-routing.spec.ts"], ("routing",)),
-            (["approval-routing.spec.ts", "pmo-todos.spec.ts"], ("routing", "remaining")),
+            (
+                ["approval-routing.spec.ts", "pmo-todos.spec.ts"],
+                ("routing", "remaining"),
+            ),
             (
                 ["project-specs/approval-routing.spec.ts", "pmo-todos.spec.ts"],
                 ("routing", "remaining"),
             ),
             (["pmo-todos.spec.ts"], (None,)),
             (["project-groups.spec.ts", "project-workflow.spec.ts"], (None,)),
-            (["approval-routing.spec.ts", "--grep", "published"], ("routing", "remaining")),
-            (["approval-.*"], ("routing", "remaining")),
+            (
+                ["approval-routing.spec.ts", "--grep", "published"],
+                ("quotation-policy", "routing", "remaining"),
+            ),
+            (["approval-.*"], ("quotation-policy", "routing", "remaining")),
         ]
         for arguments, expected in cases:
             with self.subTest(arguments=arguments):
@@ -98,7 +200,8 @@ class RunnerSafetyTests(unittest.TestCase):
                 ):
                     self.assertEqual(call.args, ("GRANULAR", arguments))
                     self.assertEqual(
-                        call.kwargs["environment"]["PROJECT_E2E_BROWSER_PARTITION"], partition
+                        call.kwargs["environment"]["PROJECT_E2E_BROWSER_PARTITION"],
+                        partition,
                     )
 
     def test_private_granular_partition_worker_rejects_other_mode_partitions(self):
@@ -200,7 +303,8 @@ class RunnerSafetyTests(unittest.TestCase):
                     if expected is None:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertIn(
-                            "exact owned database and fixture", result.stdout + result.stderr
+                            "exact owned database and fixture",
+                            result.stdout + result.stderr,
                         )
                     else:
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -221,7 +325,9 @@ class RunnerSafetyTests(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 self.assertEqual(runner.partition_needs_collection(arguments), expected)
 
-    def test_windows_controller_forwards_break_to_its_exact_worker_and_waits_for_cleanup(self):
+    def test_windows_controller_forwards_break_to_its_exact_worker_and_waits_for_cleanup(
+        self,
+    ):
         handlers = {}
         child = unittest.mock.Mock()
         child.poll.return_value = None
@@ -261,7 +367,13 @@ class RunnerSafetyTests(unittest.TestCase):
             "--grep",
             "selected title",
         ]
-        for results, expected in [([5, 0], 0), ([0, 5], 0), ([5, 5], 1), ([1, 0], 1)]:
+        for results, expected in [
+            ([5, 5, 0], 0),
+            ([5, 0, 5], 0),
+            ([5, 5, 5], 1),
+            ([5, 1, 0], 1),
+            ([1, 0, 0], 1),
+        ]:
             children = [
                 unittest.mock.Mock(
                     wait=unittest.mock.Mock(return_value=code),
@@ -275,13 +387,21 @@ class RunnerSafetyTests(unittest.TestCase):
                 patch.object(runner.subprocess, "Popen", side_effect=children) as popen,
             ):
                 self.assertEqual(runner.run_mode("LEGACY", arguments), expected)
-                self.assertEqual(popen.call_count, 2)
+                self.assertEqual(popen.call_count, 3)
                 for call, partition in zip(
-                    popen.call_args_list, ("workflow", "remaining"), strict=True
+                    popen.call_args_list,
+                    ("quotation-policy", "workflow", "remaining"),
+                    strict=True,
                 ):
                     self.assertEqual(
                         call.args[0],
-                        [runner.sys.executable, runner.__file__, "--mode", "LEGACY", *arguments],
+                        [
+                            runner.sys.executable,
+                            runner.__file__,
+                            "--mode",
+                            "LEGACY",
+                            *arguments,
+                        ],
                     )
                     self.assertEqual(call.kwargs["env"]["PROJECT_E2E_BROWSER_PARTITION"], partition)
 
@@ -337,7 +457,11 @@ class RunnerSafetyTests(unittest.TestCase):
                     "PROJECT_E2E_RUNNER_PID": str(os.getpid()),
                 }
             )
-            for partition, expected in (("workflow", 1), ("remaining", 0), ("wrong-owner", None)):
+            for partition, expected in (
+                ("workflow", 1),
+                ("remaining", 0),
+                ("wrong-owner", None),
+            ):
                 environment["PROJECT_E2E_BROWSER_PARTITION"] = (
                     "remaining" if expected is None else partition
                 )
@@ -376,14 +500,19 @@ class RunnerSafetyTests(unittest.TestCase):
                 )
                 if expected is None:
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("exact owned database and fixture", result.stdout + result.stderr)
+                    self.assertIn(
+                        "exact owned database and fixture",
+                        result.stdout + result.stderr,
+                    )
                 else:
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     report = json.loads(result.stdout)
                     self.assertEqual(report.get("errors"), [])
                     self.assertEqual(runner.collected_tests(report["suites"]), expected)
 
-    def test_subproject_fixture_requires_exact_database_path_and_live_runner_owner(self):
+    def test_subproject_fixture_requires_exact_database_path_and_live_runner_owner(
+        self,
+    ):
         fixture_spec = importlib.util.spec_from_file_location(
             "subproject_fixture",
             Path(__file__).parent / "project-settings" / "subproject_fixture.py",
@@ -421,7 +550,9 @@ class RunnerSafetyTests(unittest.TestCase):
                 patch.object(hr_runner.shutil, "which", return_value="uv"),
                 patch.object(hr_runner.psycopg, "connect") as connect,
                 patch.object(
-                    hr_runner.subprocess, "run", return_value=unittest.mock.Mock(returncode=23)
+                    hr_runner.subprocess,
+                    "run",
+                    return_value=unittest.mock.Mock(returncode=23),
                 ) as run,
             ):
                 self.assertEqual(hr_runner.main(["--env-file", str(env_file)]), 23)

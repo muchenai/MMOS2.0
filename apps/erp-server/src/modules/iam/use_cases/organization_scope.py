@@ -145,15 +145,20 @@ def business_read_scope(actor, permission_code):
 def business_object_scope(actor, permission_code):
     """解释已定义对象范围，不代替执行权限；写调用方须在结构锁内即时取值。"""
     from .business_authorization import business_explanation, business_permissions_enabled
+    from .lifecycle_access import access_ended_user_ids
 
     if permission_code not in OBJECT_OPERATIONS or not business_permissions_enabled():
         raise PermissionDenied
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    user = (
+        User.objects.filter(
+            pk=getattr(actor, "pk", None),
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        )
+        .exclude(pk__in=access_ended_user_ids(timezone.now()))
+        .first()
+    )
     if not user:
         raise PermissionDenied
     if user.is_superuser:

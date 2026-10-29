@@ -187,7 +187,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "project-routing-manual-grants.v10"
+CONVERTER_COVERAGE_VERSION = "project-routing-manual-grants.v11"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(
@@ -197,12 +197,23 @@ MANUAL_ONLY_OPERATIONS = (
             "approval.reassign_project_approval",
             "annotation.bypass_quotation_review",
             "annotation.assign_application_pm",
+            "annotation.view_project_signing",
+            "annotation.manage_project_signing",
             "annotation.create_subproject",
             "integration.configure_project_groups",
             "integration.configure_hr_approvals",
+            "integration.view_finance_approval",
+            "integration.read_finance_approval",
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",
+            "annotation.view_operating_reports",
+            "annotation.submit_operating_reports",
+            "annotation.comment_operating_reports",
+            "annotation.view_operating_finance",
+            "annotation.manage_operating_sources",
+            "annotation.view_cash_journal",
+            "annotation.manage_cash_journal",
             "annotation.view_project_output_configuration",
             "annotation.view_project_output",
             "annotation.sync_project_output",
@@ -725,7 +736,11 @@ def _file_projection(scopes, *, legacy_change=None):
             f"files.{purpose}.{action}": scope
             for purpose in ("PROFIT", "EVIDENCE", "ACCEPTANCE")
             for action, scope in (("read", read), ("write", write))
-        } | {"files.PROFIT.write": _scope(_owners(write) | amendment_write)}
+        } | {
+            "files.PROFIT.write": _scope(
+                _owners(scopes.get("annotation.change_quotation", "none")) | amendment_write
+            )
+        }
     writes = set()
     for operation in ("create_acceptance", "edit_acceptance", "submit_acceptance"):
         writes |= _owners(scopes.get(f"annotation.{operation}", "none"))

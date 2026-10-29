@@ -100,6 +100,8 @@ def test_child_quote_amendments_preserve_initial_approval_and_selective_history(
 ):
     from copy import deepcopy
 
+    from tests.granular_helpers import grant_operation
+
     from modules.annotation.models import (
         AcceptanceBatch,
         ProjectInitiationRequest,
@@ -111,9 +113,17 @@ def test_child_quote_amendments_preserve_initial_approval_and_selective_history(
     quote = ProjectQuote.objects.get(project_id=result["project_id"])
     application = ProjectInitiationRequest.objects.get(pk=result["id"])
     original = deepcopy((application.quotation, application.details, application.snapshot))
+    if operation == "request":
+        grant_operation(f.person, "annotation.adjust_quotation_history", "self")
+        f.amendment_policy()
     batch = services.acceptance_create(
         f.reviewer,
-        {"project_id": quote.project_id, "title": "子项目原验收", "amount": "100.00"},
+        {
+            "project_id": quote.project_id,
+            "title": "子项目原验收",
+            "amount": "100.00",
+            "idempotency_key": "child-original",
+        },
     )
     payload = {
         "version": quote.version,
@@ -236,7 +246,13 @@ def test_child_accepted_quote_is_source_for_new_acceptance(review_fixture):
     )
     acceptance = services.acceptance_create(
         f.reviewer,
-        {"project_id": project.pk, "title": "子项目首期", "is_final": False, "amount": "12.50"},
+        {
+            "project_id": project.pk,
+            "title": "子项目首期",
+            "is_final": False,
+            "amount": "12.50",
+            "idempotency_key": "child-first",
+        },
     )
     assert acceptance["source"]["unit_price"] == "2.125000"
 
@@ -384,7 +400,10 @@ def test_withdrawn_child_is_findable_and_reopenable_through_real_session_http(re
 
 
 @pytest.mark.parametrize("pmo,denied", [(False, False), (False, True), (True, False), (True, True)])
-def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pmo, denied):
+@pytest.mark.parametrize("composite", [True, False])
+def test_returned_child_todo_preserves_legacy_detail_or_composite_snapshot(
+    review_fixture, pmo, denied, composite
+):
     from django.contrib.auth.models import Permission
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
@@ -393,7 +412,7 @@ def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pm
     from modules.approval import services as approvals
 
     f = review_fixture
-    submitted = f.submit()
+    submitted = f.submit() if composite else f.legacy_submit()
     services.review_subproject_application(
         f.reviewer,
         submitted["id"],
@@ -413,11 +432,13 @@ def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pm
             grant_operation(f.person, "annotation." + code, "all")
         grant_operation(f.person, "annotation.view_application", "all")
         grant_operation(f.person, "annotation.edit_application", "all")
+        grant_operation(f.person, "annotation.bypass_quotation_review", "all")
     if denied:
         grant_operation(f.person, "annotation.create_subproject", "all", effect="deny")
     direct = services.application_detail(f.creator, submitted["id"])
     with CaptureQueriesContext(connection) as queries:
-        todo = approvals.todo_detail(f.creator, submitted["todo_id"])["application"]
+        detail = approvals.todo_detail(f.creator, submitted["todo_id"])
+        todo = detail["application"]
     keys = (
         "can_edit",
         "can_submit",
@@ -425,15 +446,18 @@ def test_returned_child_todo_capabilities_match_direct_detail(review_fixture, pm
         "can_assign_pm",
         "can_convert_to_direct",
     )
-    assert {key: todo[key] for key in keys} == {key: direct[key] for key in keys}
+    if composite:
+        assert todo is None
+        assert detail["submitted_snapshot"]["quotation"]["unit_price"] == "2.125000"
+    else:
+        assert {key: todo[key] for key in keys} == {key: direct[key] for key in keys}
     assert direct["can_edit"] is (not denied)
     assert direct["can_submit"] is (not pmo and not denied)
     assert direct["can_direct_initiate"] is (pmo and not denied)
-    assert direct["can_assign_pm"] is (pmo and not denied)
+    assert direct["can_assign_pm"] is (not denied)
     assert len(queries) <= 70, len(queries)
     if pmo:
         grant_operation(f.person, "annotation.assign_application_pm", "all", effect="deny")
         assert not services.application_detail(f.creator, submitted["id"])["can_assign_pm"]
-        assert not approvals.todo_detail(f.creator, submitted["todo_id"])["application"][
-            "can_assign_pm"
-        ]
+        todo = approvals.todo_detail(f.creator, submitted["todo_id"])["application"]
+        assert todo is None if composite else not todo["can_assign_pm"]

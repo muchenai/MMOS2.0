@@ -11,13 +11,15 @@ from ..models import (
     ProjectOutputFact,
     ProjectOutputSyncJob,
 )
+from .output_normalization import project_name_identity
 from .output_sync import authorize, source_current
+from .output_trial_scope import is_trial_project
 
 
 def verify_output_source_deletions(job_id):
     with transaction.atomic():
         initial = ProjectOutputSyncJob.objects.get(pk=job_id)
-        Project.objects.select_for_update().get(pk=initial.project_id)
+        project = Project.objects.select_for_update().get(pk=initial.project_id)
         job = (
             ProjectOutputSyncJob.objects.select_for_update(of=("self",))
             .select_related("actor")
@@ -30,10 +32,15 @@ def verify_output_source_deletions(job_id):
         eligible = bool(
             job.status in {"SUCCEEDED", "PARTIAL"}
             and source_current(job, config)
+            and evidence.get("trial_only", False) == is_trial_project(project)
             and evidence.get("valid")
             and evidence.get("complete")
             and evidence.get("kind") != "FILE"
             and evidence.get("scope") in {"SOURCE", "ORIGINAL_TABLE"}
+            and (
+                "project_name" not in evidence
+                or evidence["project_name"] == project_name_identity(project.project_name)
+            )
         )
         try:
             authorize(job)
@@ -54,6 +61,8 @@ def verify_output_source_deletions(job_id):
             if evidence["kind"] == "BASE"
             else facts.exclude(source_record_key__in=evidence["keys"])
         )
+        if evidence.get("trial_only"):
+            facts = facts.filter(work_type="试标")
         count = facts.count()
         if count:
             keys = list(facts.values_list("source_record_key", flat=True))

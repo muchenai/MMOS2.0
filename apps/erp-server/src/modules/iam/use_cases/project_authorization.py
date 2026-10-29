@@ -36,6 +36,15 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "annotation.view_project_signing",
+    "annotation.manage_project_signing",
+    "annotation.view_operating_reports",
+    "annotation.submit_operating_reports",
+    "annotation.comment_operating_reports",
+    "annotation.view_operating_finance",
+    "annotation.manage_operating_sources",
+    "annotation.view_cash_journal",
+    "annotation.manage_cash_journal",
     "approval.configure_project_approval",
     "approval.reassign_project_approval",
     "annotation.bypass_quotation_review",
@@ -54,19 +63,25 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 
 
 def runtime_context(actor, *, now=None):
+    from .lifecycle_access import access_ended_user_ids
+
+    now = now or timezone.now()
     user = (
         User.objects.filter(
             pk=actor.pk,
             is_active=True,
             is_integration_principal=False,
             integration_authorities__isnull=True,
-        ).first()
+        )
+        .exclude(pk__in=access_ended_user_ids(now))
+        .first()
         if actor
         else None
     )
-    now = now or timezone.now()
     link = UserPersonLink.objects.filter(user=user).first() if user else None
     context = evaluation_context(now, person_id=link.person_id if link else -1)
+    if user and user.pk in context["access_ended_users"]:
+        user = None
     # 本次即时上下文已批量读取人员/主管，复用同一读取，不额外查询当前人员。
     person = context["people"].get(link.person_id) if link else None
     info = explanation(person, now, context) if person else None
@@ -99,7 +114,7 @@ def legacy_permissions(user):
 
 
 def permission_scope_from_context(user, person, info, legacy, permission_code):
-    if not user:
+    if not user or info and info.get("access_ended"):
         return "none"
     if user.is_superuser:
         return "all"
@@ -116,6 +131,8 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
                 "annotation.change_quotation",
                 "annotation.request_quotation_amendment",
                 "annotation.adjust_quotation_history",
+                "annotation.view_operating_reports",
+                "annotation.submit_operating_reports",
             )
             else "all"
         )
@@ -222,6 +239,11 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     return {
         "scopes": scopes,
+        "denied_scopes": {
+            row["permission_code"]: [entry["scope"] for entry in row["denies"]]
+            for row in ((business_info if granular else info) or {}).get("operations", [])
+            if row.get("denies") and user and not user.is_superuser
+        },
         "application_context": application_context,
         "routing_subject": _routing_subject(user, person, info, context),
         "audit_scope": audit_scope,
@@ -273,6 +295,8 @@ def project_reviewer_candidates(*, granular=None):
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     candidates = []
     for user in users:
+        if user.pk in context["access_ended_users"]:
+            continue
         link = links.get(user.pk)
         person = people.get(link.person_id) if link else None
         info = (
@@ -344,7 +368,7 @@ def reviewer_qualified(actor, *, granular, now=None):
 
 
 def reviewer_from_context(user, person, assignment, info, context, now, policy, granular, scopes):
-    if not user:
+    if not user or user.pk in context["access_ended_users"]:
         return False
     if user.is_superuser:
         return True

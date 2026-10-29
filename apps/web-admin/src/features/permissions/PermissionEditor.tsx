@@ -7,6 +7,7 @@ import { useMutation } from "../projects/useResource";
 import { type Change, type Scope, type State, changeInput, permissionApi, scopeLabels } from "./api";
 import { OperationTable } from "./PermissionManagementPage";
 import { PersonSelect } from "./PersonSelect";
+import { RolePermissionSync } from "./RolePermissionSync";
 import { PermissionDescription, PermissionGroups, PermissionStatus } from "./PermissionGroups";
 
 function departmentTree(rows: State["departments"], parent: number | null = null): { value: number; title: string; children: ReturnType<typeof departmentTree>; disabled: boolean }[] {
@@ -14,12 +15,14 @@ function departmentTree(rows: State["departments"], parent: number | null = null
 }
 
 export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: { initial: Change; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [draft, setDraft] = useState<Change>(() => changeInput(initial));
+  const [draft, setDraft] = useState<Change>(() => ({ ...changeInput(initial), sync_existing_bindings: initial.kind === "role" && !!initial.id, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}) }));
   const [preview, setPreview] = useState<Schema["AuthorizationPreview"]>();
   const [validation, setValidation] = useState("");
   const generation = useRef(0);
   const mutation = useMutation(onDenied);
-  const update = (patch: Partial<Change>) => { generation.current++; setDraft((value) => ({ ...value, ...patch })); setPreview(undefined); setValidation(""); };
+  const update = (patch: Partial<Change>) => { generation.current++; setDraft((value) => ({ ...value, ...patch, ...(patch.permission_codes ? { sync_scopes: value.sync_scopes?.filter(scope => patch.permission_codes?.includes(scope.permission_code)) } : {}) })); setPreview(undefined); setValidation(""); };
+  const added = data.catalog.filter(item => draft.permission_codes?.includes(item.code) && !initial.permission_codes?.includes(item.code));
+  const batch = draft.kind === "binding" && !draft.id && draft.target_type === "person";
   const role = data.roles.find((item) => item.id === draft.role_id);
   const permissions = (draft.kind === "binding" ? data.catalog.filter((item) => role?.permission_codes.includes(item.code)) : data.catalog).toSorted((a, b) => `${a.module}/${a.object}`.localeCompare(`${b.module}/${b.object}`));
   const setScope = (code: string, patch?: Partial<Scope>) => {
@@ -37,6 +40,9 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
     }
   };
   const previewDraft = () => {
+    if (batch && !draft.person_ids?.length) { setValidation("请选择至少一位授权人员。"); return; }
+    if (batch && (draft.person_ids?.length ?? 0) > 100) { setValidation("每批最多选择 100 位授权人员。"); return; }
+    if (draft.sync_existing_bindings && added.some(item => !draft.sync_scopes?.some(scope => scope.permission_code === item.code))) { setValidation("请为每项新增权限选择同步数据范围。"); return; }
     if (!draft.reason.trim() || (draft.kind === "role" && !draft.name?.trim())) { setValidation("请填写名称（角色）和变更原因。"); return; }
     const version = generation.current;
     void mutation.run(() => permissionApi.preview(draft), (value) => { if (version === generation.current) setPreview(value); });
@@ -54,15 +60,16 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
             { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
             { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
           ]} />}</PermissionGroups>
+          {!!draft.id && <RolePermissionSync draft={draft} data={data} added={added} update={update} />}
         </> : <>
           {draft.kind === "binding" && <>
-            <Form.Item label="授权对象类型"><Select aria-label="授权对象类型" value={draft.target_type} onChange={(value) => update({ target_type: value, department_id: null, position_id: null, person_id: null, include_descendants: false })} options={[{ value: "department", label: "部门" }, { value: "position", label: "职位（按 ID）" }, { value: "department_position", label: "部门 + 职位" }, { value: "person", label: "人员" }]} /></Form.Item>
+            <Form.Item label="授权对象类型"><Select aria-label="授权对象类型" value={draft.target_type} onChange={(value) => update({ target_type: value, department_id: null, position_id: null, person_id: null, person_ids: [], include_descendants: false })} options={[{ value: "department", label: "部门" }, { value: "position", label: "职位（按 ID）" }, { value: "department_position", label: "部门 + 职位" }, { value: "person", label: "人员" }]} /></Form.Item>
             {(draft.target_type === "department" || draft.target_type === "department_position") && <Form.Item label="授权部门"><TreeSelect aria-label="授权部门" value={draft.department_id} treeData={departmentTree(data.departments)} onChange={(value) => update({ department_id: value, position_id: null })} treeDefaultExpandAll /></Form.Item>}
             {(draft.target_type === "position" || draft.target_type === "department_position") && <Form.Item label="授权职位"><Select aria-label="授权职位" value={draft.position_id} onChange={(value) => update({ position_id: value })} options={data.positions.filter((row) => draft.target_type !== "department_position" || row.department_id === draft.department_id).map((row) => ({ value: row.id, label: `${data.departments.find((item) => item.id === row.department_id)?.name ?? ""} / ${row.name} (#${row.id})`, disabled: row.status !== "ACTIVE" }))} /></Form.Item>}
             {draft.target_type === "department" && <Checkbox checked={draft.include_descendants} onChange={(e) => update({ include_descendants: e.target.checked })}>授权对象包含下级部门成员（独立于数据范围）</Checkbox>}
             <Form.Item label="角色"><Select aria-label="角色" value={draft.role_id} onChange={(value) => update({ role_id: value, scopes: [] })} options={data.roles.map((row) => ({ value: row.id, label: row.name, disabled: !row.is_active }))} /></Form.Item>
           </>}
-          {(draft.kind === "exception" || draft.target_type === "person") && <Form.Item label="授权人员"><PersonSelect label="授权人员" value={draft.person_id} onChange={(value) => update({ person_id: value as number })} known={data.people} /></Form.Item>}
+          {(draft.kind === "exception" || draft.target_type === "person") && <Form.Item label="授权人员" extra={batch ? `已选择 ${draft.person_ids?.length ?? 0} 人，每批最多 100 人；保存后每人生成独立授权记录。` : undefined}><PersonSelect label="授权人员" multiple={batch} value={batch ? draft.person_ids ?? [] : draft.person_id} onChange={(value) => update(batch ? { person_ids: value as number[], person_id: null } : { person_id: value as number })} known={data.people} /></Form.Item>}
           {draft.kind === "exception" && <Form.Item label="例外类型"><Select aria-label="例外类型" value={draft.effect} onChange={(value) => update({ effect: value })} options={[{ value: "allow", label: "额外授予" }, { value: "deny", label: "明确禁止（优先扣除）" }]} /></Form.Item>}
           <Alert type="info" title="本部门指接收授权人员的当前有效主任职部门；不支持的数据范围不能启用。" />
           {draft.kind === "exception" && <Typography.Paragraph type="secondary">人员例外一次选择一项权限；日常批量授权请通过角色分配。</Typography.Paragraph>}

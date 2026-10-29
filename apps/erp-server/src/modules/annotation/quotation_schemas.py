@@ -6,6 +6,7 @@ from ninja import Schema
 from pydantic import AwareDatetime, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.approval.types import QuotationDecisionOut
 
 from .pricing import PricingMethod
 
@@ -17,7 +18,7 @@ QuotationStageFilter = QuotationStage | Literal["ACTIONABLE"]
 class QuotationSigningInput(StrictSchema):
     aidp_project_id: str | None = Field(default=None, max_length=200)
     aidp_subproject_id: str | None = Field(default=None, max_length=200)
-    signing_confirmation_result: Literal["CONFIRMED", "NOT_CONFIRMED"] | None = None
+    signing_confirmation_result: Literal["", "CONFIRMED", "NOT_CONFIRMED"] | None = None
     signing_confirmed_at: AwareDatetime | None = None
     signing_file_id: PositiveId | None = None
 
@@ -43,7 +44,7 @@ class QuotationCreate(QuotationInput, QuotationSigningInput):
         return self
 
 
-class QuotationUpdate(StrictSchema):
+class QuotationUpdate(QuotationSigningInput):
     version: PositiveId
     pricing_method: PricingMethod | None = None
     unit_price: Price | None = None
@@ -58,6 +59,10 @@ class QuotationSubmit(QuotationSigningInput):
     idempotency_key: NonEmpty = Field(max_length=128)
 
 
+class QuotationSigningConfirm(QuotationSubmit):
+    pass
+
+
 class QuotationReview(QuotationSigningInput):
     version: PositiveId
     decision: Literal["APPROVE", "RETURN"]
@@ -65,6 +70,8 @@ class QuotationReview(QuotationSigningInput):
 
 
 class QuotationCapabilities(Schema):
+    can_confirm_signing: bool = False
+    submission_policy: QuotationDecisionOut | None = None
     can_submit_directly: bool = False
     can_request_amendment: bool = False
     can_apply_amendment: bool = False
@@ -111,6 +118,7 @@ class QuotationHistoryOut(Schema):
 
 
 class QuotationListItem(Schema):
+    flow_revision: int = 1
     project_type: Literal["ORDINARY", "SUBPROJECT"]
     project_id: int
     project_code: str
@@ -145,6 +153,7 @@ class QuotationEventOut(Schema):
 
 
 class QuotationOut(QuotationListItem):
+    quotation_policy: QuotationDecisionOut | None = None
     source_type: Literal["ORDINARY", "SUBPROJECT"]
     source_application_id: int | None
     requires_signing_confirmation: bool = False
@@ -176,6 +185,7 @@ class QuotationOut(QuotationListItem):
 
 
 class QuotationContext(Schema):
+    flow_revision: int = 1
     requires_signing_confirmation: bool = False
     project_id: int
     commercial_workflow_version: int

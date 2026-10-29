@@ -17,6 +17,7 @@ from .output_access import BYPASS, SYNC, VIEW, output_authorization, output_scop
 from .output_queries import job_result, pagination, summarize_output_rows
 from .output_sources import MANAGE, _scope
 from .output_sources import VIEW as SOURCE_VIEW
+from .output_trial_scope import trial_output_filter
 
 
 def scoped(scope, person):
@@ -35,13 +36,7 @@ def output_workspace(actor, query):
     scopes, person = auth["scopes"], auth["person_id"]
     source_scope = _scope(actor, authorization=scopes, granular=auth["granular"])
     edit_scope = _scope(actor, write=True, authorization=scopes, granular=auth["granular"])
-    # Keep VIEW independent from SYNC, preserving legacy project permission fallbacks.
-    view_auth = {**auth, "scopes": {k: v for k, v in scopes.items() if k != SYNC}}
-    view_scope = (
-        scopes.get(VIEW, "none")
-        if auth["granular"]
-        else output_scope(actor, authorization=view_auth)[0]
-    )
+    view_scope = output_scope(actor, authorization=auth)[0]
     sync_scope = output_scope(actor, sync=True, authorization=auth)[0]
     if all(s == "none" for s in (source_scope, view_scope, sync_scope)):
         raise PermissionDenied
@@ -111,6 +106,7 @@ def output_workspace(actor, query):
     readable = [p.pk for p in selected if permits(view_scope, person, p)]
     facts = defaultdict(list)
     for fact in ProjectOutputFact.objects.filter(
+        trial_output_filter(),
         project_id__in=readable,
         logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
         work_date__gte=start,

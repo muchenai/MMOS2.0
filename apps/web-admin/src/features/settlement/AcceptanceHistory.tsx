@@ -1,26 +1,24 @@
-import { Empty, Space, Timeline, Typography } from "antd";
+import { Table } from "antd";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { personName } from "../../shared/presentation/personName";
 import type { Acceptance } from "./api";
 
-const actions: Record<string, string> = {
-  CREATE: "创建验收", UPDATE: "修改资料", SUBMIT: "提交验收", APPROVE: "审核通过",
-  REJECT: "退回验收", CONFIRM: "客户确认", CUSTOMER_REJECT: "客户退回",
-  VOID: "作废验收", WITHDRAW: "撤回验收", HANDOFF: "财务交接", RETRY_BILLING: "重试财务交接",
+const actionLabels: Record<string, string> = {
+  CREATE: "新建批次", UPDATE: "修改批次", SUBMIT: "提交验收",
+  APPROVE: "审核通过", REJECT: "审核退回", RETURN: "审核退回",
+  CONFIRM: "客户确认通过", CUSTOMER_REJECT: "客户退回",
+  VOID: "作废批次", WITHDRAW: "撤回验收", HANDOFF: "财务交接完成",
+  RETRY_BILLING: "重试财务交接", QUOTATION_AMEND: "报价变更",
 };
 
 export function AcceptanceHistory({ revisions }: { revisions: Acceptance["revisions"] }) {
-  return <section aria-label="验收流程记录">
-    <Typography.Title level={5}>验收流程记录</Typography.Title>
-    {revisions.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无验收流程记录" /> : <Timeline items={revisions.map(event => ({
-      key: event.id,
-      color: ["REJECT", "CUSTOMER_REJECT", "VOID"].includes(event.action) ? "red" : ["APPROVE", "CONFIRM", "HANDOFF"].includes(event.action) ? "green" : "blue",
-      title: <Space wrap><Typography.Text strong>{actions[event.action] || event.action}</Typography.Text><Typography.Text type="secondary">{formatDateTime(event.recorded_at)}</Typography.Text></Space>,
-      content: <Space orientation="vertical" size={4} style={{ width: "100%", overflowWrap: "anywhere" }}>
-        <span>操作人：<Typography.Text>{event.action === "HANDOFF" ? "系统" : personName(event.recorded_by_name)}</Typography.Text></span>
-        {event.action === "HANDOFF" && <span>触发人：<Typography.Text>{personName(event.recorded_by_name)}</Typography.Text></span>}
-        {event.reason?.trim() && <div style={{ whiteSpace: "pre-wrap" }}>处理意见：<Typography.Text>{event.reason}</Typography.Text></div>}
-      </Space>,
-    }))} />}
-  </section>;
+  return <Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false}
+    scroll={{ x: 600 }} dataSource={revisions} columns={[
+      { title: "动作", dataIndex: "action", render: (value: string) => actionLabels[value] ?? "其他操作" },
+      { title: "说明", dataIndex: "reason" },
+      { title: "操作人", dataIndex: "recorded_by_name", render: (value?: string | null) => {
+        const name = value?.trim();
+        return name && name !== "姓名未维护" ? name : "未知";
+      } },
+      { title: "时间", dataIndex: "recorded_at", render: formatDateTime },
+    ]} />;
 }

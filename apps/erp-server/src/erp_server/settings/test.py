@@ -12,3 +12,6 @@ CELERY_TASK_ALWAYS_EAGER = True
 DATABASES["default"]["TEST"] = {
     "NAME": f"test_mmos_granular_{sha256(DATABASES['default']['NAME'].encode()).hexdigest()[:20]}"
 }
+
+# Existing suites represent historical workflows; rev7 tests explicitly override this.
+PROJECT_FLOW_REVISION = 1

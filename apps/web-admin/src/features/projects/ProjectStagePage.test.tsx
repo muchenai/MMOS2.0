@@ -21,7 +21,7 @@ it("opens a legacy stage URL inside the project detail shell", async () => {
     ? { application: { snapshot: {} }, statuses: [], operations: [] }
     : { ...projectFixture, can_view_acceptance: true, project_id: 12, project_code: "P-12", project_name: "语音质检", status: "TRIAL", customer_name: "客户甲", pm_name: "李四", key_progress: "等待样本反馈" }, response: new Response() }));
   const navigate = vi.fn();
-  render(<BusinessPages path="/projects/12/stages/acceptance" capabilities={capabilities} navigate={navigate} userId={7} />);
+  const { rerender } = render(<BusinessPages path="/projects/12/stages/acceptance" capabilities={capabilities} navigate={navigate} userId={7} />);
   expect(await screen.findByRole("heading", { name: "语音质检" }, { timeout: 5_000 })).toBeInTheDocument();
   expect(screen.getByText("P-12")).toBeInTheDocument();
   expect(await screen.findByRole("columnheader", { name: "验收编号 / 批次" })).toBeInTheDocument();
@@ -29,7 +29,10 @@ it("opens a legacy stage URL inside the project detail shell", async () => {
   expect(navigate).toHaveBeenCalledWith("/projects/12");
   expect(screen.queryByText("验收业务功能尚未开放")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "返回项目列表" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "返回项目列表" })).not.toBeInTheDocument();
+  rerender(<BusinessPages path="/projects/12" capabilities={capabilities} navigate={navigate} userId={7} />);
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目列表" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects");
 });
 
 it("does not expose a project when the server denies a stage deep link", async () => {

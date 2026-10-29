@@ -12,6 +12,16 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const task: Schema["TodoDetail"] = { routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, id: 5, application_id: 9, type: "PROJECT_INITIATION", customer_name: "客户", initiator_name: "PM", initiator_department_name: "部门", title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: false, can_view_parent_project: false, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
 const ok = (data: unknown) => ({ data, response: new Response() });
+it("shows startup work in the default inbox and opens the exact missing field", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items")
+    ? { count: 1, items: [{ id: 3, project_id: 7, project_code: "C007", project_name: "待启动项目", kind: "STARTUP_OUTPUT", title: "提交产出表链接", status: "OPEN", created_at: "2026-10-23T10:00:00+08:00", completed_at: null, target_url: "/projects/7/startup/OUTPUT" }] }
+    : { count: 0, items: [] })));
+  const navigate = vi.fn();
+  render(<TodoPage path="/todos" navigate={navigate} />);
+  expect(await screen.findByText("提交产出表链接")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "去填写" }));
+  expect(navigate).toHaveBeenCalledWith("/projects/7/startup/OUTPUT");
+});
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
 it.each([
@@ -62,6 +72,19 @@ it("separates frozen quotation material from the decision without losing precise
   expect(within(decision).getByRole("button", { name: "通过报价" })).toBeEnabled();
   expect(within(material).queryByRole("button", { name: "通过报价" })).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "处理记录" })).toBeInTheDocument();
+});
+
+it("presents the quotation task's frozen routing policy and reassignment authority", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION", project_id: 12, quote_id: 21, quotation: quotationFixture, routing_mode: "QUOTATION_POLICY", quotation_policy_kind: "ORDINARY_QUOTATION", quotation_policy_mode: "REQUIRED", can_reassign: true }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText(/本轮审批规则 · 普通项目首次报价 · 必须审批/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "改派" })).toBeEnabled();
+});
+it("presents amendment task candidates and reassignment under its own frozen rule", async () => {
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_QUOTATION_AMENDMENT", routing_mode: "QUOTATION_POLICY", quotation_policy_kind: "QUOTATION_AMENDMENT", quotation_policy_mode: "REQUIRED", can_reassign: true, amendment: { id: 11, project_id: 12, version: 2, status: "SUBMITTED", reason: "合成调价原因", review_reason: "", before: { unit_price: "1" }, after: { unit_price: "2" }, history: [], capabilities: { can_review: false, can_withdraw: false } } }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText(/本轮审批规则 · 已生效报价修改 · 必须审批/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "改派" })).toBeEnabled();
 });
 
 it("places signing results recorded during approval in history, not submitted material", async () => {
@@ -132,7 +155,7 @@ it("keeps a handled old round read-only when the current resubmission is reviewa
 });
 
 it("paginates each todo tab and opens its own detail route", async () => {
-  get.mockResolvedValue(ok({ count: 25, items: [task] }));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items") ? { count: 0, items: [] } : { count: 25, items: [task] })));
   const navigate = vi.fn();
   render(<TodoPage path="/todos" navigate={navigate} />);
   fireEvent.click(await screen.findByRole("button", { name: "处理" }));

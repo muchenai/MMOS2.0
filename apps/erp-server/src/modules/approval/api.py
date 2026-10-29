@@ -4,7 +4,7 @@ from typing import Literal
 from ninja import Router, Schema
 from pydantic import Field
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, PositiveId
 from modules.annotation.types import (
     AcceptanceOut,
     AttendanceDetail,
@@ -109,6 +109,32 @@ def todo_count(request):
     return services.todo_count(request.auth)
 
 
+class ProjectManagerTodoOut(Schema):
+    id: str
+    task_id: int | None
+    source: Literal["APPROVAL", "APPLICATION", "WORK_ITEM"]
+    owner_basis: Literal["REVIEWER", "ORIGINAL_CREATOR", "ASSIGNEE"]
+    pm_id: int
+    pm_name: str
+    type: str
+    title: str
+    created_at: datetime
+    status: str
+    can_review: Literal[False]
+
+
+class ProjectManagerTodoPage(Schema):
+    count: int
+    items: list[ProjectManagerTodoOut]
+
+
+@router.get("project-manager-todos", response={200: ProjectManagerTodoPage, **ERRORS})
+def project_manager_todos(
+    request, pm_id: PositiveId | None = None, offset: Offset = 0, limit: Limit = 20
+):
+    return services.project_manager_todos(request.auth, pm_id=pm_id, offset=offset, limit=limit)
+
+
 @router.get(
     "todos/{task_id}",
     response={
@@ -205,3 +231,32 @@ def preview_project_reassignment(request, task_id: int, payload: RoutingSources)
 @router.post("todos/{task_id}/reassignment", response={200: RoutingAssignmentOut, **ERRORS})
 def save_project_reassignment(request, task_id: int, payload: RoutingReassignmentSave):
     return services.save_project_reassignment(request.auth, task_id, payload.model_dump())
+
+
+from .quotation_policy_schemas import (  # noqa: E402
+    QuotationPolicyInput,
+    QuotationPolicyKind,
+    QuotationPolicyOut,
+    QuotationPolicyPage,
+    QuotationPolicySave,
+)
+
+
+@router.get("quotation-policies", response={200: QuotationPolicyPage, **ERRORS})
+def quotation_policy_list(request):
+    return services.quotation_policy_list(request.auth)
+
+
+@router.get("quotation-policies/{kind}", response={200: QuotationPolicyOut, **ERRORS})
+def quotation_policy_detail(request, kind: QuotationPolicyKind):
+    return services.quotation_policy_detail(request.auth, kind)
+
+
+@router.post("quotation-policies/{kind}/preview", response={200: RoutingPreview, **ERRORS})
+def preview_quotation_policy(request, kind: QuotationPolicyKind, payload: QuotationPolicyInput):
+    return services.preview_quotation_policy(request.auth, kind, payload.model_dump())
+
+
+@router.put("quotation-policies/{kind}", response={200: QuotationPolicyOut, **ERRORS})
+def save_quotation_policy(request, kind: QuotationPolicyKind, payload: QuotationPolicySave):
+    return services.save_quotation_policy(request.auth, kind, payload.model_dump())

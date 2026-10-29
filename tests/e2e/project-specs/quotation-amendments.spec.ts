@@ -2,7 +2,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+const fixtureIdentities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "utf8"));
+// This compatibility suite explicitly tests an old PM's personal quotation grant.
+// The normal default PM is exercised separately without quotation writes.
+const identities = { ...fixtureIdentities, pm1: fixtureIdentities.historical_quote_pm, pm2: fixtureIdentities.historical_quote_pm, default_pm: fixtureIdentities.pm1 };
 const base = "/api/v1/annotation-projects/";
 const auth = "/api/v1/iam/authorization/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
@@ -23,6 +26,12 @@ async function write(context: BrowserContext, path: string, data: unknown, expec
 }
 async function read(context: BrowserContext, path: string) {
   const response = await context.request.get(path); expect(response.status(), await response.text()).toBe(200); return response.json();
+}
+async function invoiceFile(context: BrowserContext, id: number) {
+  const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
+  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(id), purpose: "INVOICE", file: { name: "invoice.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()).file_id;
 }
 async function configure(admin: BrowserContext, change: Record<string, unknown>) {
   const preview = await write(admin, `${auth}preview`, change);
@@ -48,7 +57,7 @@ async function releaseGrants(admin: BrowserContext) {
   if (failures.length) throw new AggregateError(failures, "临时授权清理失败");
 }
 async function approvedProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string, customerId?: number) {
-  const customer = customerId ? { customer_id: customerId } : await write(admin, `${base}customers`, { customer_name: `${title}客户` });
+  const customer = customerId ? { customer_id: customerId } : await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: "SYNTHETIC-QUOTE-AMENDMENT" });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
   const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });
@@ -67,7 +76,7 @@ async function acceptedBatch(pm: BrowserContext, pmo: BrowserContext, id: number
   const upload = await pm.request.post("/api/v1/integrations/files", { multipart: { project_id: String(id), purpose: "EVIDENCE", file: { name: "evidence.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });
   expect(upload.status(), await upload.text()).toBe(200);
   const file = await upload.json();
-  const draft = await write(pm, `${base}acceptances`, { project_id: id, title: "原始百元批次", amount: "100.00", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "合成100条", evidence_file_id: file.file_id });
+  const draft = await write(pm, `${base}acceptances`, { project_id: id, title: "原始百元批次", amount: "100.00", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "100", evidence_file_id: file.file_id, idempotency_key: `acceptance-original-${id}` });
   const submitted = await write(pm, `${base}acceptances/${draft.acceptance_id}/submit`, { version: draft.version });
   return write(pmo, `${base}acceptances/${draft.acceptance_id}/review`, { version: submitted.version, approve: true });
 }
@@ -108,11 +117,18 @@ async function recordResolution(page: Page, method: string, reference: string, a
   await expect(page.getByRole("button", { name: "保存处理凭证", exact: true })).toHaveCount(0);
 }
 
-test("approved quotation proposal, independent review, direct apply and evidenced differences preserve original facts", async ({ browser }) => {
+test("historical explicitly authorized PM amendments preserve original facts through independent review and direct apply", async ({ browser }) => {
   test.setTimeout(240_000);
   const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm1"); const pmo = await session(browser, "pmo");
   const suffix = `${Date.now()}`;
   try {
+    const defaultPm = await session(browser, "default_pm");
+    try {
+      const defaults = await read(defaultPm, `${base}capabilities`);
+      expect(defaults.operations["annotation.change_quotation"]).toBe(false);
+      expect(defaults.operations["annotation.request_quotation_amendment"]).toBe(false);
+      expect(defaults.operations["annotation.create_subproject"]).toBe(false);
+    } finally { await defaultPm.close(); }
     await grant(admin, "pm1", ["request_quotation_amendment", "review_quotation_amendment", "adjust_quotation_history"], suffix);
     await grant(admin, "pmo", ["review_quotation_amendment", "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment", "view_settlement_invoice", "create_settlement_invoice", "reverse_settlement_invoice", "view_settlement_receipt", "create_settlement_receipt", "allocate_settlement_receipt", "reverse_settlement_allocation"], suffix);
     const source = await approvedProject(admin, pmo, pm, `报价变更合成-${suffix}-跨期交付长名称项目`);
@@ -120,7 +136,8 @@ test("approved quotation proposal, independent review, direct apply and evidence
     const id = source.id;
     const batch = await acceptedBatch(pm, pmo, id);
     expect(batch.status).toBe("ACCEPTED");
-    const invoice = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `INV-${suffix}`, issued_on: "2026-10-15", amount: "100.00", evidence_url: "https://example.com/invoice", idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "100.00", due_date: "2026-10-15" }] });
+    const firstFile = await invoiceFile(pmo, id);
+    const invoice = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `INV-${suffix}`, issued_on: "2026-10-15", amount: "100.00", invoice_file_id: firstFile, idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "100.00" }] });
     const receipt = await write(pmo, `${base}settlement/receipts`, { project_id: id, reference: `BANK-${suffix}`, received_on: "2026-10-15", amount: "100.00", evidence_url: "https://example.com/bank", idempotency_key: `receipt-${suffix}`, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "100.00" }] });
     const page = await pm.newPage();
     await page.goto(`/projects/${id}/signing`);
@@ -155,7 +172,8 @@ test("approved quotation proposal, independent review, direct apply and evidence
     const reverse = { version: 1, reason: "原票款保持事实，释放原分配", evidence_url: "https://example.com/reversal" };
     await write(pmo, `${base}settlement/allocations/${receipt.allocations[0].id}/reverse`, { ...reverse, version: receipt.allocations[0].version });
     await write(pmo, `${base}settlement/invoices/${invoice.id}/reverse`, { ...reverse, version: invoice.version });
-    const replacement = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `REISSUE-${suffix}`, issued_on: "2026-10-15", amount: "70.00", evidence_url: "https://example.com/reissue", idempotency_key: `reissue-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "70.00", due_date: "2026-10-15" }] });
+    const replacementFile = await invoiceFile(pmo, id);
+    const replacement = await write(pmo, `${base}settlement/invoices`, { project_id: id, invoice_no: `REISSUE-${suffix}`, issued_on: "2026-10-15", amount: "70.00", invoice_file_id: replacementFile, idempotency_key: `reissue-${suffix}`, allocations: [{ batch_id: batch.acceptance_id, amount: "70.00" }] });
     const currentReceipt = (await read(pmo, `${base}settlement/receipts?project_id=${id}`)).items.find((r: { id: number }) => r.id === receipt.id);
     await write(pmo, `${base}settlement/receipts/${receipt.id}/allocate`, { version: currentReceipt.version, allocations: [{ receivable_id: replacement.allocations[0].receivable_id, amount: "70.00" }] });
     await review.goto(`/projects/${id}/finance`); await review.getByRole("tab", { name: "报价财务差额", exact: true }).click();
@@ -179,7 +197,7 @@ test("approved quotation proposal, independent review, direct apply and evidence
   }
 });
 
-test("conflicts preserve draft, late real previews stay invalid, owners withdraw and revoked grants discard inputs", async ({ browser }) => {
+test("historical explicitly authorized PM conflicts preserve draft, late previews stay invalid and revoked grants discard inputs", async ({ browser }) => {
   test.setTimeout(180_000);
   const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm2"); const pmo = await session(browser, "pmo");
   const suffix = `${Date.now()}`;
@@ -188,7 +206,7 @@ test("conflicts preserve draft, late real previews stay invalid, owners withdraw
     const binding = await grant(admin, "pm2", ["request_quotation_amendment", "adjust_quotation_history"], suffix);
     await grant(admin, "pmo", ["review_quotation_amendment", "apply_quotation_amendment", "adjust_quotation_history"], suffix);
     const { id } = await approvedProject(admin, pmo, pm, `并发报价合成-${suffix}`);
-    const batch = await write(pm, `${base}acceptances`, { project_id: id, title: "草稿批次", amount: "100.00" });
+    const batch = await write(pm, `${base}acceptances`, { project_id: id, title: "草稿批次", amount: "100.00", idempotency_key: `acceptance-draft-${id}` });
     const page = await pm.newPage(); await page.goto(`/quotations/${id}/amend`);
     await page.getByLabel("拟修改单价", { exact: true }).fill("7.123456"); await page.getByLabel("修改原因", { exact: true }).fill("并发后保留此原因");
     await page.getByLabel("调整草稿批次", { exact: true }).check(); await page.getByLabel("草稿批次目标金额", { exact: true }).fill("55.00");
@@ -239,7 +257,7 @@ test("conflicts preserve draft, late real previews stay invalid, owners withdraw
     await expect(page.getByLabel("修改原因", { exact: true })).toHaveValue("");
     await expect(page.getByLabel("拟修改单价", { exact: true })).toHaveValue("2.123456");
     const project = await read(admin, `${base}projects/${id}`);
-    await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.pm1.person_id, reason: "隔离场景收回项目范围" });
+    await write(admin, `${base}projects/${id}/reassign`, { version: project.version, pm_id: identities.default_pm.person_id, reason: "隔离场景收回项目范围" });
     await page.evaluate(() => window.dispatchEvent(new Event("erp:permissions-changed")));
     await expect(page.getByText(/已清除页面资料/)).toBeVisible();
     await expect(page.getByLabel("拟修改单价", { exact: true })).toHaveCount(0);

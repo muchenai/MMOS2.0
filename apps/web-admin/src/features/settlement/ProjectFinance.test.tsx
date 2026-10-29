@@ -12,17 +12,19 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => {
+  window.history.replaceState({}, "", "/projects/7/finance");
   vi.clearAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("settlement-summary") ? { can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID", batches: [], invoiced_amount: "345.67" } : { count: 0, items: [] })));
   post.mockResolvedValue(ok({}));
 });
-function mountFinanceDetail(project_type: Project["project_type"], permissions_mode: Capabilities["permissions_mode"], canViewQuotation = true) {
+function mountFinanceDetail(project_type: Project["project_type"], permissions_mode: Capabilities["permissions_mode"], canViewQuotation = true, canViewSigning = false) {
   const project: Project = {
     ...permissions, project_type, project_id: 7, project_name: "有权查看的财务项目", status: "OPERATING",
     parent: project_type === "SUBPROJECT" ? { project_code: "PARENT-1", project_name: "主项目" } : null,
     requirement_id: project_type === "SUBPROJECT" ? null : 1,
-    signing_summary: canViewQuotation ? {
-      state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
+    quotation_summary: canViewQuotation ? { quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false } : null,
+    signing_summary: canViewSigning ? {
+      required: false, version: 1, can_manage: false, can_view_quotation: false, state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
       aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "", signing_confirmed_at: null,
       signing_file_id: null, signing_file_name: "", signing_file_content_type: "",
     } : null,
@@ -39,7 +41,7 @@ function mountFinanceDetail(project_type: Project["project_type"], permissions_m
   ));
   render(<AppProviders><ProjectDetail id={7} section="finance" manageAll={false} navigate={vi.fn()} capabilities={capabilities} /></AppProviders>);
 }
-it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjustments without clearing other ledgers in %s mode", async mode => {
+it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjustments without signing access in %s mode", async mode => {
   mountFinanceDetail("SUBPROJECT", mode);
   await screen.findByText("345.67");
   fireEvent.click(screen.getByRole("tab", { name: "报价财务差额" }));
@@ -54,8 +56,8 @@ it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjus
   expect(await screen.findByText("345.67")).toBeVisible();
   expect(screen.getByRole("heading", { name: "有权查看的财务项目" })).toBeVisible();
 });
-it.each(["LEGACY", "GRANULAR"] as const)("keeps child finance accessible without probing quotation data when quote access is absent in %s mode", async mode => {
-  mountFinanceDetail("SUBPROJECT", mode, false);
+it.each(["LEGACY", "GRANULAR"] as const)("keeps signing-only child finance from probing quotation data in %s mode", async mode => {
+  mountFinanceDetail("SUBPROJECT", mode, false, true);
   await screen.findByText("345.67");
   expect(screen.queryByRole("tab", { name: "报价财务差额" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "开票台账" }));
@@ -106,20 +108,24 @@ it("clears summary and propagates a denied ledger request", async () => {
 
 it("locks invoice project for both allocation candidates and the submitted invoice", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 20, sequence: 1, title: "首批", available_amount: "10.00" }] }));
+  post.mockImplementation(async (path: string) => path.endsWith("/integrations/files") ? ok({ file_id: 42, original_name: "invoice.pdf" }) : ok({}));
   render(<FinanceEditor kind="invoice" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
   fireEvent.click(screen.getByText("登记发票"));
   expect(screen.getByLabelText("项目")).toHaveAttribute("readonly");
   fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "INV7" } });
   fillDateInput(screen.getByLabelText("开票日期"), "2026-09-30");
   fireEvent.change(screen.getByLabelText("发票金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/proof" } });
   fireEvent.click(screen.getByText("添加分配"));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "验收批次" }));
   fireEvent.click(await screen.findByText("第 1 批 · 首批 · CNY 10.00"));
   fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
-  fillDateInput(screen.getByLabelText("到期日"), "2026-10-31");
   fireEvent.click(screen.getByRole("button", { name: "保 存" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/invoices"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, allocations: [{ batch_id: 20, amount: "10.00", due_date: "2026-10-31" }] }) })));
+  expect(await screen.findByText("请上传当前项目的真实发票文件后确认开票")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["invoice"], "invoice.pdf", { type: "application/pdf" })] } });
+  await screen.findByText("invoice.pdf");
+  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/invoices"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, invoice_file_id: 42, allocations: [{ batch_id: 20, amount: "10.00" }] }) })));
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/invoice-options"), expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 7 }) } }));
 });
 
@@ -141,6 +147,6 @@ it("preserves finance-only ledger access without offering a quotation-protected 
 it("keeps a summary-only difference notice informative without an unauthorized action", async () => {
   get.mockResolvedValue(ok({ invoice_status: "ADJUSTMENT_PENDING", receipt_status: "ADJUSTMENT_PENDING", quotation_adjustment_pending: true, batches: [] }));
   render(<ProjectFinance projectId={7} permissions={{ ...permissions, can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false }} />);
-  expect(await screen.findByText(/报价调整有未处理差额/)).toBeVisible();
+  expect(await screen.findByText("报价调整有未处理财务差额，请核对并处理相关票款。")).toBeVisible();
   expect(screen.queryByRole("button", { name: "查看财务差额" })).not.toBeInTheDocument();
 });

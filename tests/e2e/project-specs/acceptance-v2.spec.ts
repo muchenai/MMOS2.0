@@ -6,6 +6,7 @@ const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, "u
 const base = "/api/v1/annotation-projects/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
 const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/acceptance-v2-ui`);
+test.use({ actionTimeout: 15_000 });
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -24,8 +25,8 @@ async function acceptanceTask(context: BrowserContext, acceptanceId: number) {
   expect(task).toBeTruthy();
   return task.id as number;
 }
-async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string) {
-  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户` });
+async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, reviewer: BrowserContext, title: string) {
+  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: "验收测试客户有限公司", taxpayer_id: "SYNTHETIC-ACCEPTANCE" });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
   const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });
@@ -35,21 +36,44 @@ async function executingProject(admin: BrowserContext, pmo: BrowserContext, pm: 
   const trials = await (await pm.request.get(`${base}trials`)).json();
   const trial = trials.items.find((row: { project_id: number }) => row.project_id === approved.project_id);
   await write(pm, `${base}trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
-  const quote = await write(pm, `${base}quotations`, { project_id: approved.project_id, pricing_method: "计件", unit_price: "1", submit: true, idempotency_key: `quote-${title}` });
-  await write(pmo, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
+  const quote = await write(pmo, `${base}quotations`, { project_id: approved.project_id, pricing_method: "计件", unit_price: "1", submit: true, idempotency_key: `quote-${title}` });
+  expect(quote.status).toBe("SUBMITTED");
+  const confirmed = await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
+  expect(confirmed.status).toBe("SUCCEEDED");
   return approved.project_id as number;
 }
 
-test("paused final acceptance completes delivery while existing stages continue and finance confirms zero", async ({ browser }) => {
+test("final acceptance closes the project while a submitted stage continues and finance confirms zero", async ({ browser }) => {
   test.setTimeout(150_000);
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
+  const reviewer = await session(browser, "quotation_reviewer");
   try {
     const title = `V2验收合成-${Date.now()}-跨阶段交付质量与资料验收项目长名称布局验证`;
-    const id = await executingProject(admin, pmo, pm, title);
-    const prior = await write(pm, `${base}acceptances`, { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00" });
+    const id = await executingProject(admin, pmo, pm, reviewer, title);
+    const priorIntent = { project_id: id, title: "待补一期", delivery_scope: "一期", amount: "100.00", idempotency_key: `acceptance-${id}` };
+    const prior = await write(pm, `${base}acceptances`, priorIntent);
+    const replayed = await write(pm, `${base}acceptances`, priorIntent);
+    expect(replayed.acceptance_id).toBe(prior.acceptance_id);
+    const batches = await (await pm.request.get(`${base}acceptances?project_id=${id}`)).json();
+    expect(batches.count).toBe(1);
     const page = await pm.newPage();
+    await page.goto(`/projects/${id}/acceptances`);
+    const priorRow = page.getByRole("row", { name: /待补一期/ });
+    await priorRow.getByRole("button", { name: "编辑批次", exact: true }).click();
+    const stageDialog = page.getByRole("dialog");
+    await stageDialog.getByPlaceholder("开始日期", { exact: true }).fill("2026-10-01");
+    await stageDialog.getByPlaceholder("开始日期", { exact: true }).press("Enter");
+    await stageDialog.getByPlaceholder("结束日期", { exact: true }).fill("2026-10-02");
+    await stageDialog.getByPlaceholder("结束日期", { exact: true }).press("Enter");
+    await stageDialog.getByLabel("验收数据量", { exact: true }).fill("100");
+    await stageDialog.getByLabel("上传受控文件").first().setInputFiles({ name: "stage.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
+    await expect(stageDialog.getByRole("link", { name: "stage.png", exact: true })).toBeVisible();
+    const stageResponse = page.waitForResponse(response => response.url().endsWith(`/acceptances/${prior.acceptance_id}/submit`));
+    await stageDialog.getByRole("button", { name: "提交验收", exact: true }).click();
+    const stage = await (await stageResponse).json();
+    expect(stage.status).toBe("SUBMITTED");
     await page.goto(`/projects/${id}`);
     const summary = page.getByRole("region", { name: "项目摘要", exact: true });
     await expect(summary.getByRole("heading", { name: title, exact: true })).toBeVisible();
@@ -63,11 +87,22 @@ test("paused final acceptance completes delivery while existing stages continue 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: resolve(captures, "project-summary-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByRole("button", { name: "项目暂停", exact: true }).click();
+    async function executionAction(label: string, status: string, text: string) {
+      const updated = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === `${base}projects/${id}`);
+      const mutation = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `${base}projects/${id}/delivery-action`);
+      await page.getByRole("button", { name: "更多操作", exact: true }).click();
+      await page.getByRole("menuitem", { name: label, exact: true }).click();
+      expect((await mutation).status()).toBe(200);
+      expect((await (await updated).json()).status).toBe(status);
+      await expect(summary.getByText(text, { exact: true }).first()).toBeVisible();
+    }
+    await executionAction("项目暂停", "PAUSED", "已暂停");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "项目恢复", exact: true }).click();
-    await page.getByRole("button", { name: "项目暂停", exact: true }).click();
-    await expect(page.getByRole("button", { name: "项目恢复", exact: true })).toBeVisible();
+    await executionAction("项目恢复", "OPERATING", "进行中");
+    await executionAction("项目暂停", "PAUSED", "已暂停");
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "项目恢复", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     const history = await (await pm.request.get(`${base}projects/${id}/history`)).json();
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目暂停")).toBe(true);
     expect(history.statuses.some((row: { reason: string }) => row.reason === "项目恢复")).toBe(true);
@@ -81,7 +116,7 @@ test("paused final acceptance completes delivery while existing stages continue 
     await dialog.getByPlaceholder("开始日期", { exact: true }).press("Enter");
     await dialog.getByPlaceholder("结束日期", { exact: true }).fill("2026-10-08");
     await dialog.getByPlaceholder("结束日期", { exact: true }).press("Enter");
-    await dialog.getByLabel("验收数据量", { exact: true }).fill("1000条");
+    await dialog.getByLabel("验收数据量", { exact: true }).fill("1000");
     await page.setViewportSize({ width: 390, height: 844 });
     await dialog.getByPlaceholder("开始日期", { exact: true }).scrollIntoViewIfNeeded();
     await dialog.locator(".mmos-date-range-picker").click({ position: { x: 4, y: 17 } });
@@ -126,7 +161,7 @@ test("paused final acceptance completes delivery while existing stages continue 
     expect((await finalReview).status()).toBe(200);
     await expect(reviewPage.getByRole("button", { name: "通过验收", exact: true })).toHaveCount(0);
     const completed = await (await pm.request.get(`${base}projects/${id}`)).json();
-    expect(completed.status).toBe("DELIVERY_COMPLETED");
+    expect(completed.status).toBe("CLOSED");
     expect(completed.ended_on).toBeTruthy();
     const pickerPage = await pm.newPage();
     await pickerPage.goto("/acceptances");
@@ -146,24 +181,12 @@ test("paused final acceptance completes delivery while existing stages continue 
     await page.goto(`/projects/${id}/acceptances`);
     await expect(page.getByRole("button", { name: "新增验收批次", exact: true })).toHaveCount(0);
     const existing = page.getByRole("row", { name: /待补一期/ });
-    await existing.getByRole("button", { name: "编辑批次", exact: true }).click();
-    await dialog.getByPlaceholder("开始日期", { exact: true }).fill("2026-10-01");
-    await dialog.getByPlaceholder("开始日期", { exact: true }).press("Enter");
-    await dialog.getByPlaceholder("结束日期", { exact: true }).fill("2026-10-02");
-    await dialog.getByPlaceholder("结束日期", { exact: true }).press("Enter");
-    await dialog.getByLabel("验收数据量", { exact: true }).fill("补交100条");
-    await dialog.getByLabel("上传受控文件").first().setInputFiles({ name: "stage.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
-    await expect(dialog.getByRole("link", { name: "stage.png", exact: true })).toBeVisible();
-    const stageResponse = page.waitForResponse(response => response.url().endsWith(`/acceptances/${prior.acceptance_id}/submit`));
-    await dialog.getByRole("button", { name: "提交验收", exact: true }).click();
-    const stage = await (await stageResponse).json();
-    expect(stage.status).toBe("SUBMITTED");
+    await expect(existing.getByRole("button", { name: "编辑批次", exact: true })).toHaveCount(0);
     await reviewPage.goto(`/todos/${await acceptanceTask(pmo, stage.acceptance_id)}`);
     const stageReview = reviewPage.waitForResponse(response => /\/todos\/\d+\/review$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
     await reviewPage.getByRole("button", { name: "通过验收", exact: true }).click();
     expect((await stageReview).status()).toBe(200);
-    await expect(reviewPage.getByRole("button", { name: "通过验收", exact: true })).toHaveCount(0);
-    expect((await (await pm.request.get(`${base}projects/${id}`)).json()).status).toBe("DELIVERY_COMPLETED");
+    expect((await (await pm.request.get(`${base}projects/${id}`)).json()).status).toBe("CLOSED");
     const requests = await (await admin.request.get(`${base}billing-requests?project_id=${id}`)).json();
     const zero = requests.items.find((row: { acceptance_no: string }) => row.acceptance_no === submitted.acceptance_no);
     await page.goto("/acceptances");
@@ -177,12 +200,15 @@ test("paused final acceptance completes delivery while existing stages continue 
     await page.screenshot({ path: resolve(captures, "acceptance-detail.png"), fullPage: true });
     await acceptanceDetail.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(page.getByRole("tab", { name: "已通过", exact: true })).toHaveAttribute("aria-selected", "true");
+    expect(zero).toBeTruthy();
     const financePage = await admin.newPage();
-    await financePage.goto("/invoices");
-    if (process.env.PROJECT_E2E_MODE === "GRANULAR") await financePage.getByRole("tab", { name: "开票事项", exact: true }).click();
-    const invoiceRow = financePage.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
-    await invoiceRow.getByRole("button", { name: "查看详情", exact: true }).click();
+    await financePage.goto("/todos");
+    await financePage.getByRole("tab", { name: "项目事项", exact: true }).click();
+    const todo = financePage.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
+    await todo.getByRole("button", { name: "前往处理", exact: true }).click();
+    await expect(financePage).toHaveURL(new RegExp(`/invoices[?]billing_request_id=${zero.id}$`));
     await expect(financePage.getByRole("region", { name: "开票事项详情", exact: true })).toBeVisible();
+    await expect(financePage.getByText(submitted.acceptance_no, { exact: true })).toBeVisible();
     await expect(financePage.getByRole("button", { name: "标记已到账", exact: true })).toHaveCount(0);
     await financePage.screenshot({ path: resolve(captures, "billing-detail.png"), fullPage: true });
     await financePage.getByRole("button", { name: "确认无需开票", exact: true }).click();
@@ -191,5 +217,9 @@ test("paused final acceptance completes delivery while existing stages continue 
     await financePage.getByRole("dialog").getByRole("button", { name: /^确\s*定$/ }).click();
     expect((await zeroResponse).status()).toBe(200);
     await expect(financePage.getByText("无需开票", { exact: true })).toBeVisible();
-  } finally { await Promise.all([admin.close(), pmo.close(), pm.close()]); }
+    const workItems = await (await admin.request.get(`${base}project-work-items?limit=100`)).json();
+    const completedTodo = workItems.items.find((item: { target_url: string }) => item.target_url === `/invoices?billing_request_id=${zero.id}`);
+    expect(completedTodo?.status).toBe("DONE");
+    expect(completedTodo?.completed_at).toBeTruthy();
+  } finally { await Promise.all([admin.close(), pmo.close(), pm.close(), reviewer.close()]); }
 });

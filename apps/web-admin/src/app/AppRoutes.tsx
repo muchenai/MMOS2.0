@@ -8,6 +8,7 @@ import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
 import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
+import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -15,15 +16,14 @@ const SecurityEventsPage = lazy(() =>
   })),
 );
 const OutputAttendancePage = lazy(() => import("../features/output-attendance/OutputAttendancePage"));
+const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
-const WorkspacePage = lazy(() =>
-  import("../features/system-overview/WorkspacePage").then((module) => ({
-    default: module.WorkspacePage,
-  })),
-);
+const FinanceApprovalsPage = lazy(() => import("../features/finance-approvals/FinanceApprovalsPage"));
+const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
+const CompanyCalendarPage = lazy(() => import('../features/operations/CompanyCalendarPage').then(module => ({ default: module.CompanyCalendarPage })));
 
 interface AppRoutesProps {
   path: string;
@@ -42,8 +42,20 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
-  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
-  if (path === "/") return <WorkspacePage />;
+  if (/^\/finance\/approvals(?:\/|$)/.test(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
+  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canManageSigning={capabilities?.can_manage_project_signing === true} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
+  if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
+  if (path === '/company-calendar') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return <CompanyCalendarPage canManage={capabilities.operations?.['annotation.manage_operating_sources'] === true} />;
+  }
+  if (path === '/position-costs') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return capabilities.manage_position_costs === true ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <ProjectGroupSettings capabilities={capabilities} />;
@@ -68,7 +80,7 @@ export function AppRoutes({
   }
 
   const isBusinessRoute = /^\/finance\/customers(?:\/|$)/.test(path) ||
-    /^\/(projects|requirements|applications|trials|quotations|acceptances|invoices|receipts|customers|people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
+    /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|finance-groups|invoices|receipts|customers|people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,
     );
   if (isBusinessRoute) {

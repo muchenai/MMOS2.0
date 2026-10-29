@@ -57,7 +57,7 @@
 .review-workspace .ant-descriptions-bordered .ant-descriptions-view { border-radius: 4px; }
 .review-workspace .review-decision .ant-btn-dangerous:not(.ant-btn-primary) { border-color: var(--mmos-border); }
 @media (min-width: 1180px) and (min-height: 720px) {
-  .review-decision--compact { position: sticky; top: 20px; }
+  .review-decision--compact { position: sticky; top: calc(var(--mmos-header-height) + 20px); }
 }
 @media (max-width: 1179px) {
   .review-body { grid-template-columns: minmax(0, 1fr); }

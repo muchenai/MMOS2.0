@@ -84,18 +84,28 @@ jobs:
       - name: Verify Django and migrations
         working-directory: apps/erp-server
         run: |
+          uv run python ../../scripts/test-backend.py preflight
           uv run python manage.py check
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
           uv run pytest --junitxml=../../scratch/test-results/backend.xml --durations=25
 
       - name: Upload backend test timings
+        id: backend_timings
         if: always()
+        # Diagnostic uploads must not skip later verification when storage is full.
+        # The test step above remains a required, failing gate.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-timings
           path: scratch/test-results/backend.xml
           if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Warn when backend timings cannot be uploaded
+        if: ${{ always() && steps.backend_timings.outcome == 'failure' }}
+        run: echo "::warning::Backend test timings could not be uploaded. Check the upload step and Actions storage quota. Test results remain in the Verify Django and migrations log; required checks are unchanged."
 
       - name: Verify generated contracts
         run: |

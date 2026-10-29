@@ -18,8 +18,9 @@ import { QuotationSigningDetails } from "./QuotationSigningDetails";
 import { CommercialDetail } from "@mmos/ui";
 import { QuotationAmendmentRecords } from "./QuotationAmendmentReview";
 import { amendmentApi } from "./amendmentApi";
+import { QuotationPolicyNotice } from "../approval-routing/QuotationPolicyNotice";
 
-const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", AMEND: "报价修改生效" };
+const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", AMEND: "报价修改生效", SIGNING_CONFIRMED: "签单确认" };
 
 function QuotationEvents({ quote }: { quote: Quote }) {
   return <Table<Schema["QuotationEventOut"]> size="small" rowKey="id" dataSource={quote.events} pagination={false} scroll={{ x: 500 }} columns={[
@@ -29,7 +30,8 @@ function QuotationEvents({ quote }: { quote: Quote }) {
 
 export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
   return <div className="quotation-readonly">
-    {quote.source_type === "SUBPROJECT" && <Alert type="info" title="子项目报价已随立项审核确认" description={`来源立项申请 #${quote.source_application_id}；初始报价随立项确认，后续修改按报价修订流程处理，原立项记录保留。`} />}
+    <QuotationPolicyNotice policy={quote.quotation_policy} frozen />
+    {quote.source_type === "SUBPROJECT" && <Alert type="info" title={(quote.flow_revision ?? 1) >= 7 ? "报价关联子项目立项" : "初始报价已随子项目立项确认"} description={`来源立项申请 #${quote.source_application_id}；后续修改按报价修订流程处理，原立项记录保留。`} />}
     {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
       { key: "round", label: "报价轮次", children: `第 ${quote.round} 轮` },
       { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },

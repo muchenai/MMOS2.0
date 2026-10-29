@@ -4,10 +4,12 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from tests import test_granular_project_operations as granular_projects
+from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
 from modules.annotation.models import AcceptanceBillingRequest, Project
@@ -55,7 +57,7 @@ def authorize(ctx, mode, scope="all"):
     return grants
 
 
-def records(ctx, number, *, project=None):
+def records(ctx, number, *, project=None, zero=False):
     project = project or ctx.project
     today = timezone.localdate()
     batch = AcceptanceBatch.objects.create(
@@ -63,7 +65,7 @@ def records(ctx, number, *, project=None):
         sequence=number,
         title=f"Batch {number}",
         delivery_scope="scope",
-        amount="100.03",
+        amount="0.00" if zero else "100.03",
         workflow_version=2,
         status="ACCEPTED",
         recorded_by=ctx.actor,
@@ -79,11 +81,13 @@ def records(ctx, number, *, project=None):
         customer_name="Customer snapshot",
         pm_name="PM snapshot",
         acceptance_no=f"A{number}",
-        amount="100.03",
+        amount="0.00" if zero else "100.03",
         approved_at=timezone.now(),
         source_event=event,
         created_by=ctx.actor,
     )
+    if zero:
+        return request, None, None, None
     invoice = SettlementInvoice.objects.create(
         project=project,
         actor=ctx.actor,
@@ -121,15 +125,28 @@ def records(ctx, number, *, project=None):
     return request, invoice, receipt, allocation
 
 
+def attach_invoice_file(ctx, invoice, number):
+    from modules.integration.services import upload_file
+
+    invoice.invoice_file = upload_file(
+        ctx.actor, invoice.project_id, "INVOICE", SimpleUploadedFile(f"invoice-{number}.png", PNG)
+    )
+    invoice.save(update_fields=["invoice_file"])
+
+
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 @pytest.mark.parametrize("read", LISTS, ids=["billing", "invoices", "receipts"])
 @pytest.mark.parametrize("paid", [True, False], ids=["posted-payment", "reversed-allocation"])
-def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid):
+def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid, settings, tmp_path):
     # Per-row permission checks, ledger totals, or allocation reads regress this budget.
     authorize(ctx, mode)
     ctx.project.status = "OPERATING"
     ctx.project.save(update_fields=["status"])
     first_records = records(ctx, 1)
+    if read is ledger.settlement_invoices:
+        settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+        settings.MEDIA_ROOT = tmp_path
+        attach_invoice_file(ctx, first_records[1], 1)
     if not paid:
         ReceiptAllocation.objects.filter(pk=first_records[3].pk).update(status="REVERSED")
     with CaptureQueriesContext(connection) as queries:
@@ -138,6 +155,8 @@ def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid):
     assert first["count"] == 1
     for number in range(2, 6):
         new_records = records(ctx, number)
+        if read is ledger.settlement_invoices:
+            attach_invoice_file(ctx, new_records[1], number)
         if not paid:
             ReceiptAllocation.objects.filter(pk=new_records[3].pk).update(status="REVERSED")
     with CaptureQueriesContext(connection) as queries:
@@ -155,6 +174,8 @@ def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid):
         assert item["can_complete_zero"] is False
         assert result["summary"] == {"PENDING": 5, "ALL": 5}
     elif read is ledger.settlement_invoices:
+        assert item["invoice_file_name"] == "invoice-5.png"
+        assert item["invoice_file_id"] is not None
         assert item["amount"] == "20.01"
         assert item["can_reverse"] is (not paid)
         assert item["allocations"][0]["amount"] == "20.01"
@@ -184,6 +205,11 @@ def test_finance_lists_intersect_project_and_operation_scopes(ctx, read, scope, 
     assert result["count"] == 1
     assert result["items"][0]["project_id"] == (ctx.project.pk if expected == "GP" else other.pk)
     assert result["items"][0]["id"] in [row.pk for row in (own if expected == "GP" else theirs)[:3]]
+    if read is billing.billing_requests:
+        visible, hidden = (own[0], theirs[0]) if expected == "GP" else (theirs[0], own[0])
+        selected = read(ctx.actor, billing_request_id=visible.pk)["items"]
+        assert [item["id"] for item in selected] == [visible.pk]
+        assert read(ctx.actor, billing_request_id=hidden.pk)["items"] == []
 
 
 @pytest.mark.parametrize("read", LISTS, ids=["billing", "invoices", "receipts"])
@@ -208,8 +234,7 @@ def test_billing_hides_receipts_and_retains_zero_completion(ctx):
     grant_operation(ctx.person, "annotation.view_project", "all")
     grant_operation(ctx.person, "annotation.view_settlement_invoice", "all")
     create = grant_operation(ctx.person, "annotation.create_settlement_invoice", "all")
-    row, _, _, _ = records(ctx, 1)
-    AcceptanceBillingRequest.objects.filter(pk=row.pk).update(amount="0.00")
+    row, _, _, _ = records(ctx, 1, zero=True)
     item = billing.billing_requests(ctx.actor)["items"][0]
     assert item["receipt_status"] == "HIDDEN"
     assert item["can_complete_zero"] is True

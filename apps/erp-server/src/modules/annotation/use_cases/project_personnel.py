@@ -1,11 +1,11 @@
-"""Read-only current project roster; identities are never inferred from names."""
+"""Current responsibilities and observed participation, merged by person identity."""
 
 from django.db.models import Q
 from django.utils import timezone
 
 from modules.hr.models import Person
 
-from ..models import ProjectMember
+from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
 from .access import project_for_actor
 
@@ -34,7 +34,7 @@ def project_personnel(actor, project_id):
     }
     rows = {}
 
-    def add(key, employee_no, name, position, role):
+    def add(key, employee_no, name, position, role, source):
         if key not in rows:
             rows[key] = {
                 "key": key,
@@ -42,23 +42,31 @@ def project_personnel(actor, project_id):
                 "name": name,
                 "position": position,
                 "roles": [],
+                "sources": [],
+                "work_types": [],
+                "first_work_date": None,
+                "last_work_date": None,
             }
         label = ROLE_LABELS.get(role, role)
         if label and label not in rows[key]["roles"]:
             rows[key]["roles"].append(label)
+        if source not in rows[key]["sources"]:
+            rows[key]["sources"].append(source)
+        return rows[key]
 
-    def internal(person, role):
-        add(
+    def internal(person, role, source):
+        return add(
             f"person:{person.pk}",
             person.employee_no,
             person.name,
             person.position.position_name if person.position else "",
             role,
+            source,
         )
 
     for pk, role in owners:
         if pk in people:
-            internal(people[pk], role)
+            internal(people[pk], role, "职责配置")
     now = timezone.now()
     members = (
         ProjectMember.objects.filter(project=project, status="ACTIVE", joined_at__lte=now)
@@ -71,7 +79,7 @@ def project_personnel(actor, project_id):
         if secondment is not None and secondment.status != "APPROVED":
             continue
         if member.person_id:
-            internal(member.person, member.project_role)
+            internal(member.person, member.project_role, "项目成员")
         elif member.external_subject_id:
             add(
                 f"external:{member.external_subject_id}",
@@ -79,5 +87,20 @@ def project_personnel(actor, project_id):
                 member.external_subject.display_name,
                 "",
                 member.project_role,
+                "项目成员",
             )
+    participation = (
+        ProjectOutputParticipation.objects.filter(project=project)
+        .select_related("person__position")
+        .order_by("person_id", "pk")
+    )
+    for link in participation:
+        row = internal(link.person, "", "产出同步")
+        row["work_types"] = sorted(set(row["work_types"]) | set(link.work_types))
+        row["first_work_date"] = min(
+            row["first_work_date"] or link.first_work_date, link.first_work_date
+        )
+        row["last_work_date"] = max(
+            row["last_work_date"] or link.last_work_date, link.last_work_date
+        )
     return list(rows.values())

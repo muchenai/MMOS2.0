@@ -15,6 +15,19 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("places company calendar under organization using its existing independent permission", () => {
+  const items = buildNavigation({ capabilities: { ...base, operations: { "annotation.manage_operating_sources": true } }, canReadAudit: false });
+  expect(items.find(item => item.key === "organization-management")?.children).toContainEqual(expect.objectContaining({ key: "/company-calendar", label: "公司工作日历" }));
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, operations: {} }, canReadAudit: false }))).not.toContain("/company-calendar");
+});
+
+it('shows position costs under finance only with its explicit capability', () => {
+  const items = buildNavigation({ capabilities: { ...base, manage_position_costs: true }, canReadAudit: false });
+  expect(items.find(item => item.key === 'finance-management')?.children).toContainEqual(expect.objectContaining({ key: '/position-costs', label: '岗位成本' }));
+  expect(items.find(item => item.key === 'organization-management')?.children ?? []).not.toContainEqual(expect.objectContaining({ key: '/position-costs' }));
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, manage_position_costs: false }, canReadAudit: false }))).not.toContain('/position-costs');
+});
+
 it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit operation in %s", mode => {
   const caps = { ...base, permissions_mode: mode, operations: { "integration.configure_project_groups": true } };
   const items = buildNavigation({ capabilities: caps, canReadAudit: false });
@@ -52,6 +65,7 @@ describe("buildNavigation", () => {
     expect(serialized).not.toContain("已下架");
     expect(serialized).not.toContain("可承接需求");
     expect(serialized).not.toContain("客户管理");
+    expect(serialized).toContain("客户台账");
   });
 
   it("shows independent administrative capabilities", () => {

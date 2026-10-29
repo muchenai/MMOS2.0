@@ -7,9 +7,11 @@ from decimal import Decimal
 from io import BytesIO, StringIO
 from urllib.parse import parse_qs, urlsplit
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from ..attendance_headers import normalize_attendance_header
 from ..dto.project_tables import (
     ATTENDANCE_COLUMNS,
     ProjectTableDeletionEvidence,
@@ -36,6 +38,8 @@ def _sheets(client, document):
     result = client.get(f"sheets/v3/spreadsheets/{segment(document)}/sheets/query").get("sheets")
     if not isinstance(result, list):
         fail("upstream_invalid")
+    if all(isinstance(row.get("index"), int) for row in result):
+        result = sorted(result, key=lambda row: row["index"])
     return result
 
 
@@ -64,15 +68,21 @@ def _validate(client, locator):
         fail("view_not_found")
 
 
-def resolve_project_table_source(url):
+def parse_project_table_url(url):
+    """Local syntax validation shared by strict resolution and explicit discovery."""
     if not isinstance(url, str) or len(url) > 2048:
         fail("invalid_source_url")
-    parsed = urlsplit(url)
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        fail("invalid_source_url")
     if (
         parsed.scheme != "https"
         or parsed.username
         or parsed.password
-        or parsed.port
+        or port
+        or parsed.fragment
         or not parsed.hostname
         or not re.fullmatch(
             r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:feishu\.cn|larkoffice\.com|larksuite\.com)",
@@ -93,8 +103,11 @@ def resolve_project_table_source(url):
 
     kind, document = match.groups()
     sheet, table, view = param("sheet"), param("table"), param("view")
-    if kind == "sheets" and not sheet or kind == "base" and not view:
-        fail("source_selection_required")
+    return parsed, kind, document, sheet, table, view
+
+
+def resolve_project_table_source(url):
+    _, kind, document, sheet, table, view = parse_project_table_url(url)
     client = FeishuTableClient()
     if kind == "wiki":
         node = client.get("wiki/v2/spaces/get_node", {"token": document}).get("node", {})
@@ -102,12 +115,13 @@ def resolve_project_table_source(url):
         kind = {"sheet": "sheets", "bitable": "base"}.get(node.get("obj_type"))
     if kind == "sheets":
         if not sheet:
-            fail("source_selection_required")
+            sheets = _sheets(client, document)
+            if not sheets:
+                fail("sheet_not_found")
+            sheet = _id(sheets[0].get("sheet_id"))
         locator = ProjectTableLocator("SHEETS", document, sheet)
     elif kind == "base":
-        if not view:
-            fail("source_selection_required")
-        if not table:
+        if not table and view:
             matches = []
             for candidate in client.pages(_base_path(document)):
                 candidate_id = _id(candidate.get("table_id"))
@@ -117,11 +131,32 @@ def resolve_project_table_source(url):
             if len(matches) != 1:
                 fail("ambiguous_source")
             table = matches[0]
+        if not table:
+            tables = client.pages(_base_path(document))
+            if not tables:
+                fail("table_not_found")
+            table = _id(tables[0].get("table_id"))
+        if not view:
+            tables = client.pages(_base_path(document))
+            if sum(row.get("table_id") == table for row in tables) != 1:
+                fail("table_not_found")
+            views = client.pages(_base_path(document) + f"/{segment(table)}/views")
+            if not views:
+                fail("view_not_found")
+            view = _id(views[0].get("view_id"))
         locator = ProjectTableLocator("BASE", document, table, view)
     else:
         fail("unsupported_source")
     _validate(client, locator)
     return locator
+
+
+def project_table_source_reference(url):
+    """Local-only reference for maintenance reports; does not resolve Wiki nodes."""
+    _, kind, document, sheet, table, view = parse_project_table_url(url)
+    if not (sheet if kind == "sheets" else view if kind == "base" else sheet or view):
+        fail("source_selection_required")
+    return kind, document, sheet, table, view
 
 
 def _column(number):
@@ -148,6 +183,79 @@ def _validate_values(values):
             fail("upstream_invalid")
 
 
+def _sheet_cell(value, *, allow_selection=True):
+    # Single dropdown selections may be returned as a one-element string list.
+    # Do not concatenate multiple choices into an invented project/person name.
+    if (
+        allow_selection
+        and isinstance(value, list)
+        and len(value) == 1
+        and isinstance(value[0], str)
+    ):
+        return value[0]
+    # Sheets returns styled text segments even with UnformattedValue. Preserve
+    # raw numbers/dates; ToString would round numbers and hide the date year.
+    if (
+        isinstance(value, list)
+        and value
+        and all(
+            isinstance(part, dict)
+            and part.get("type") == "text"
+            and isinstance(part.get("text"), str)
+            for part in value
+        )
+    ):
+        return "".join(part["text"] for part in value)
+    if (
+        isinstance(value, dict)
+        and value.get("type") == "embed-image"
+        and isinstance(value.get("fileToken"), str)
+        and value["fileToken"]
+    ):
+        # Images are not numeric facts. A mapped numeric image must fail numeric
+        # validation rather than silently becoming an empty/zero value.
+        return "[图片附件]"
+    return value
+
+
+def _sheet_range(client, locator, span, render_option):
+    data = client.get(
+        f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
+        {"valueRenderOption": render_option},
+    )
+    value_range = data.get("valueRange")
+    if not isinstance(value_range, dict):
+        fail("upstream_invalid")
+    values = value_range.get("values")
+    if isinstance(values, list):
+        starts_with_header = bool(re.search(r"![A-Z]+1(?::|$)", span))
+        values = [
+            [
+                _sheet_cell(cell, allow_selection=not (starts_with_header and index == 0))
+                for cell in row
+            ]
+            if isinstance(row, (list, tuple))
+            else row
+            for index, row in enumerate(values)
+        ]
+    _validate_values(values)
+    value_range = {**value_range, "values": values}
+    return value_range
+
+
+def _formula_text(value):
+    return isinstance(value, str) and bool(
+        value.lstrip().startswith("=")
+        or re.match(
+            r"\s*(?:IF(?:S|ERROR|NA)?|INDEX|MATCH|[VH]LOOKUP|XLOOKUP|IMPORTRANGE|"
+            r"ARRAYFORMULA|SUM(?:IF|IFS|PRODUCT)?|COUNT(?:IF|IFS|A)?|AVERAGE|TEXT|"
+            r"DATE|YEAR|MONTH|DAY|FILTER|QUERY|UNIQUE|SORT|SEQUENCE|TRANSPOSE)\s*\(",
+            value,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _snapshot(values, scope, *, header_profile="OUTPUT"):
     if header_profile not in {"OUTPUT", "ATTENDANCE"}:
         fail("invalid_header_profile")
@@ -157,7 +265,7 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
     if header_profile == "ATTENDANCE":
         candidates = []
         for index, row in enumerate(values):
-            names = [value.strip() for value in row if isinstance(value, str) and value.strip()]
+            names = [normalize_attendance_header(value) for value in row]
             score = len(set(names).intersection(ATTENDANCE_COLUMNS))
             if score:
                 candidates.append((score, index))
@@ -169,9 +277,15 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
             fail("ambiguous_attendance_headers")
         header_index = best[0]
         values = values[header_index:]
-    positions = [
-        (i, str(v).strip()) for i, v in enumerate(values[0]) if v is not None and str(v).strip()
+    names = [
+        normalize_attendance_header(value)
+        if header_profile == "ATTENDANCE" and isinstance(value, str)
+        else str(value).strip()
+        if value is not None
+        else ""
+        for value in values[0]
     ]
+    positions = [(i, name) for i, name in enumerate(names) if name]
     headers = tuple(name for _, name in positions)
     if len(set(headers)) != len(headers):
         fail("invalid_headers")
@@ -182,7 +296,14 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
         mapped = {name: row[i] if i < len(row) else None for i, name in positions}
         if mapped.get("工号") is not None:
             mapped["工号"] = str(mapped["工号"])
-        rows.append(ProjectTableRow("", mapped))
+        # Keep full-row evidence before dropping unnamed or trailing cells.
+        # Otherwise a malformed business row can look like a standalone title.
+        populated_columns = tuple(
+            names[i] if i < len(names) and names[i] else f"__unnamed_column_{i + 1}"
+            for i, value in enumerate(row)
+            if value is not None and value != ""
+        )
+        rows.append(ProjectTableRow("", mapped, original_nonempty_columns=populated_columns))
     rows = tuple(rows)
     return ProjectTableSnapshot(headers, rows, True, scope, ())
 
@@ -226,21 +347,44 @@ def read_project_table_source(
         for start in range(1, end + 1, 1000):
             stop = min(start + 999, end)
             span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
-            data = client.get(
-                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(span)}",
-                {"valueRenderOption": "ToString"},
-            )
-            value_range = data.get("valueRange")
-            if not isinstance(value_range, dict):
+            # Cross-sheet and array formulas may expose only their cached
+            # top-left value. They can start below a static header, so every
+            # data range must be checked before granting deletion evidence.
+            probe = _sheet_range(client, locator, span, "Formula")
+            if len(probe["values"]) > stop - start + 1 or any(
+                len(row) > columns for row in probe["values"]
+            ):
                 fail("upstream_invalid")
-            block = value_range.get("values")
+            if any(
+                _formula_text(value)
+                and re.search(r"\b(?:IMPORTRANGE|ARRAYFORMULA)\s*\(", value, re.IGNORECASE)
+                for row in probe["values"]
+                for value in row
+            ):
+                if header_profile == "OUTPUT" and settings.FEISHU_CALCULATED_SHEET_READ_ENABLED:
+                    from .project_table_results import read_calculated_sheet
+
+                    try:
+                        return read_calculated_sheet(
+                            client, locator, metadata, schema_only=schema_only, scope=scope
+                        )
+                    except ProjectTableSourceError as exc:
+                        raise ProjectTableSourceError(str(exc), read_mode="CALCULATED") from None
+                fail("unsupported_source_formula")
+            revisions.append(probe.get("revision"))
+            ranges_verified = ranges_verified and probe.get("range") == span
+            value_range = _sheet_range(client, locator, span, "UnformattedValue")
+            block = value_range["values"]
             revisions.append(value_range.get("revision"))
             ranges_verified = ranges_verified and value_range.get("range") == span
-            _validate_values(block)
             if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
                 fail("upstream_invalid")
             values.extend(block)
         snapshot = _snapshot(values, scope, header_profile=header_profile)
+        if not snapshot.headers:
+            fail("invalid_headers")
+        if any(_formula_text(header) for header in snapshot.headers):
+            fail("source_formula_not_expanded")
         verified = False
         if (
             not schema_only
@@ -256,14 +400,12 @@ def read_project_table_source(
         ):
             # An after-read header and grid check bounds the whole-subtable evidence.
             tail_span = locator.table_id + "!A1:" + _column(columns) + "1"
-            tail = client.get(
-                f"sheets/v2/spreadsheets/{segment(locator.document_id)}/values/{segment(tail_span)}",
-                {"valueRenderOption": "ToString"},
-            ).get("valueRange", {})
+            tail = _sheet_range(client, locator, tail_span, "UnformattedValue")
             after = _validate(client, locator)
             verified = bool(
                 tail.get("revision") == revisions[0]
                 and tail.get("range") == tail_span
+                and tail["values"] == values[:1]
                 and after.get("grid_properties") == metadata.get("grid_properties")
             )
         return ProjectTableSnapshot(

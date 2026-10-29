@@ -106,6 +106,8 @@ def setup_project(admin):
         admin,
         BASE + "customers",
         {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_code": "CLIENT",
             "customer_name": "客户",
             "project_prefix": "AC",
@@ -256,6 +258,8 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     data = {
         "customer_code": "ZERO-CUSTOMER",
         "customer_name": "零号客户",
+        "customer_full_name": "零号客户有限公司",
+        "taxpayer_id": "SYNTH-ZERO",
         "project_prefix": "ZC",
         "status": "ACTIVE",
     }
@@ -263,7 +267,7 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     rejected = patch(
         admin,
         BASE + "customers/0",
-        {"customer_name": data["customer_name"], "status": data["status"]},
+        {"customer_name": data["customer_name"], "status": data["status"], "version": 1},
     )
 
     assert rejected.status_code == 404
@@ -275,7 +279,7 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     updated = patch(
         admin,
         BASE + f"customers/{customer_id}",
-        {"customer_name": "有效更新", "status": "ACTIVE"},
+        {"customer_name": "有效更新", "status": "ACTIVE", "version": created.json()["version"]},
     )
     assert updated.status_code == 200
     assert updated.json()["customer_name"] == "有效更新"
@@ -285,7 +289,15 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
 def test_customer_code_and_project_prefix_cannot_be_changed_after_creation(admin):
     from modules.annotation.models import Customer
 
-    created = post(admin, BASE + "customers", {"customer_name": "原客户"})
+    created = post(
+        admin,
+        BASE + "customers",
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "原客户",
+        },
+    )
     assert created.status_code == 200, created.content
     customer_id = created.json()["customer_id"]
     path = BASE + f"customers/{customer_id}"
@@ -294,11 +306,20 @@ def test_customer_code_and_project_prefix_cannot_be_changed_after_creation(admin
         rejected = patch(
             admin,
             path,
-            {"customer_name": "误改客户", "status": "INACTIVE", field: value},
+            {
+                "customer_name": "误改客户",
+                "status": "INACTIVE",
+                "version": created.json()["version"],
+                field: value,
+            },
         )
         assert rejected.status_code == 422, rejected.content
 
-    updated = patch(admin, path, {"customer_name": "新名称", "status": "INACTIVE"})
+    updated = patch(
+        admin,
+        path,
+        {"customer_name": "新名称", "status": "INACTIVE", "version": created.json()["version"]},
+    )
     assert updated.status_code == 200, updated.content
     customer = Customer.objects.get(pk=customer_id)
     assert customer.customer_code == created.json()["customer_code"]
@@ -317,12 +338,28 @@ def test_new_customer_allocates_code_and_prefix_without_manual_values(admin):
         customer_code="LEGACY", customer_name="占用前缀", project_prefix="C0001"
     )
 
-    first = post(admin, BASE + "customers", {"customer_name": "自动客户一"})
+    first = post(
+        admin,
+        BASE + "customers",
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "自动客户一",
+        },
+    )
     assert first.status_code == 200, first.content
     assert first.json()["customer_code"] == "KH000002"
     assert first.json()["project_prefix"] == "C0002"
 
-    second = post(admin, BASE + "customers", {"customer_name": "自动客户二"})
+    second = post(
+        admin,
+        BASE + "customers",
+        {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
+            "customer_name": "自动客户二",
+        },
+    )
     assert second.status_code == 200, second.content
     assert second.json()["customer_code"] == "KH000003"
     assert second.json()["project_prefix"] == "C0003"
@@ -553,6 +590,8 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
         admin,
         BASE + "customers",
         {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_code": "STAGED-STATES",
             "customer_name": "分阶段客户",
             "project_prefix": "SS",
@@ -772,6 +811,8 @@ def test_project_master_filter_options_only_include_visible_projects(admin, setu
         admin,
         BASE + "customers",
         {
+            "customer_full_name": "合成客户有限公司",
+            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "隔离客户",
             "project_prefix": "BC",
         },
@@ -1046,11 +1087,15 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
             "can_claim",
             "claim",
             "can_unpublish",
+            "can_relist",
+            "flow_revision",
             "unpublished_at",
             "unpublish_reason",
             "unpublish_source",
         }
     }
+    for field, value in (("flow_revision", 7), ("can_relist", True)):
+        assert patch(admin, path, {**update, field: value}).status_code == 422
     assert patch(admin, path, {**update, "name": "新名称", "headcount": 3}).status_code == 200
     assert patch(admin, path, update).status_code == 409
     assert (
@@ -1142,7 +1187,7 @@ def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
         patch(
             admin,
             BASE + f"customers/{customer.pk}",
-            {"customer_name": "客户新名称", "status": "ACTIVE"},
+            {"customer_name": "客户新名称", "status": "ACTIVE", "version": customer.version},
         ).status_code
         == 200
     )

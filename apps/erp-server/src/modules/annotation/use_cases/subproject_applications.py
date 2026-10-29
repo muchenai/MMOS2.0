@@ -11,6 +11,7 @@ from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.organization.services import lock_structure_mutation
 
+from ..flow_revision import new_flow_revision
 from ..models import ProjectInitiationRequest
 from ..subproject_queries import inheritance, parent_for_inheritance, subproject_creator
 from ..subproject_schemas import SubprojectDraftInput
@@ -28,14 +29,31 @@ from .subproject_fields import editable_snapshot
 @transaction.atomic
 def save_subproject_application(actor, data):
     lock_structure_mutation()
-    person = subproject_creator(actor)
     payload = validated(SubprojectDraftInput, data)
+    existing = ProjectInitiationRequest.objects.filter(
+        actor=actor, idempotency_key=payload["idempotency_key"]
+    ).first()
+    if payload["application_id"]:
+        existing = get_object_or_404(
+            ProjectInitiationRequest, pk=payload["application_id"], project_type="SUBPROJECT"
+        )
+    revision = existing.flow_revision if existing else new_flow_revision()
+    person = subproject_creator(actor, flow_revision=revision)
     pmo_allowed = pmo_initiation_allowed(actor)
     pmo_entry = payload["initiation_entry"] == "PMO" or pmo_allowed
+    if existing and revision >= 7:
+        saved_entry = existing.details.get("initiation_entry") or "PM"
+        if "initiation_entry" in data and payload["initiation_entry"] != saved_entry:
+            raise HttpError(409, "立项入口不可更改")
+        pmo_entry = saved_entry == "PMO"
     if pmo_entry:
         require_pmo_initiator(actor)
     elif payload.get("pm_id") not in {None, person.pk}:
         raise PermissionDenied
+    if revision >= 7 and not pmo_entry:
+        require_subproject_assignment_scope(actor, person.pk, quotation=False)
+    if revision >= 7 and not pmo_entry and payload.get("quotation") is not None:
+        raise PermissionDenied("最终报价由有权限的 PMO 确认")
     # exclude_unset preserves explicitly entered name/quote when parent changes.
     provided = set(data)
     canonical = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
@@ -65,8 +83,10 @@ def save_subproject_application(actor, data):
     if application:
         effective_entry = "PMO" if pmo_entry else "PM"
         saved_entry = application.details.get("initiation_entry") or "PM"
+        if saved_entry != "PMO" and revision < 7:
+            raise PermissionDenied("旧 PM 子项目草稿仅可查看或撤回，请由 PMO 新建申请")
         if saved_entry != effective_entry and not (
-            pmo_allowed and saved_entry == "PM" and effective_entry == "PMO"
+            revision < 7 and pmo_allowed and saved_entry == "PM" and effective_entry == "PMO"
         ):
             raise HttpError(409, "立项入口不可更改")
         entry = application.details["entry_source"]
@@ -83,7 +103,11 @@ def save_subproject_application(actor, data):
     if application:
         previous = application.details.get("draft_commands", {}).get(payload["idempotency_key"])
         if pmo_entry:
-            require_subproject_assignment_scope(actor, application.responsible_pm_id)
+            require_subproject_assignment_scope(
+                actor,
+                application.responsible_pm_id,
+                quotation=revision < 7 or application.quotation is not None,
+            )
         if previous:
             if previous != fingerprint:
                 raise HttpError(409, "幂等键已用于其他草稿内容")
@@ -106,10 +130,13 @@ def save_subproject_application(actor, data):
         else person
     )
     if pmo_entry:
-        require_subproject_assignment_scope(actor, assigned.pk)
+        require_subproject_assignment_scope(
+            actor, assigned.pk, quotation=revision < 7 or payload.get("quotation") is not None
+        )
     if application is None:
         application = ProjectInitiationRequest(
             project_type="SUBPROJECT",
+            flow_revision=revision,
             actor=actor,
             responsible_pm=assigned,
             status="EDITING",
@@ -186,6 +213,7 @@ def save_subproject_application(actor, data):
     application.inheritance_snapshot = preview
     application.details = {
         **application.details,
+        "quotation_policy_flow": revision < 7,
         "draft_commands": {
             **application.details.get("draft_commands", {}),
             payload["idempotency_key"]: fingerprint,

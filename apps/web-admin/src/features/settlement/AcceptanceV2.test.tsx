@@ -8,8 +8,14 @@ import type { Acceptance } from "./api";
 const { post, patch } = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { POST: post, PATCH: patch } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "一千条", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
+const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "1000", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
+
+it("explains immediate project closure for revision7 final approval", async () => {
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(await screen.findByText("最终验收通过后项目立即结束；其他原有申请和财务事项继续独立处理。")).toBeInTheDocument();
+});
 
 it.each([true, false])("V2 review exposes only the individual allowed decision (approve=%s)", async (approve) => {
   render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_edit: false, can_submit: false, can_review: true, can_approve: approve, can_return: !approve }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
@@ -83,11 +89,11 @@ it("edits the compact form without sending hidden historical fields", async () =
   expect(screen.getByLabelText("验收类型")).toBeInTheDocument();
   expect(screen.queryByLabelText("批次名称")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("交付范围")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "2000条" } });
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "2000" } });
   fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
   await waitFor(() => expect(patch).toHaveBeenCalled());
   const body = patch.mock.calls[0][1].body;
-  expect(body).toMatchObject({ quantity_description: "2000条", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07" });
+  expect(body).toMatchObject({ quantity_description: "2000", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07" });
   expect(body).not.toHaveProperty("title");
   expect(body).not.toHaveProperty("delivery_scope");
   expect(body).not.toHaveProperty("material_url");
@@ -115,7 +121,7 @@ it("requires a screenshot and period for V2 submission, while allowing zero amou
   expect(post).not.toHaveBeenCalled();
   await chooseStage();
   fillPeriod();
-  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "一千条" } });
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "1000" } });
   fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
   expect(await screen.findByText("请上传验收截图")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -131,7 +137,44 @@ it("creates a new batch after closing and reopening the new batch editor", async
   await chooseStage();
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0][1].body.idempotency_key).toEqual(expect.any(String));
+  expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
   expect(patch).not.toHaveBeenCalled();
+});
+
+it("retries an unknown creation response with the same intention and preserves input", async () => {
+  post.mockRejectedValueOnce(new Error("响应丢失")).mockResolvedValue(ok(batch));
+  const changed = vi.fn();
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={changed} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "100" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await screen.findByText("响应丢失");
+  expect(screen.getByLabelText("验收数据量")).toHaveValue("100");
+  expect(changed).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  const first = post.mock.calls[0][1].body;
+  const retry = post.mock.calls[1][1].body;
+  expect(first.idempotency_key).toEqual(expect.any(String));
+  expect(retry).toEqual(first);
+});
+
+it("uses a new creation intention after content changes following a failed response", async () => {
+  post.mockRejectedValueOnce(new Error("响应丢失")).mockResolvedValue(ok(batch));
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await screen.findByText("响应丢失");
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "200" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.quantity_description).toBe("200");
+  expect(post.mock.calls[1][1].body.idempotency_key).toEqual(expect.any(String));
+  expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
 });
 
 it("submits an existing V2 draft with version and does not require positive amount", async () => {
@@ -172,4 +215,33 @@ it("keeps save blocked until both concurrent uploads finish", async () => {
   expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
   await act(async () => finishDocument(ok({ file_id: 45, original_name: "acceptance.pdf", purpose: "ACCEPTANCE", size: 8, content_type: "application/pdf" })));
   await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
+});
+
+
+it.each(["-1", "0", "0.00", "-0.5", "100 条", "NaN", "1e3"])("rejects invalid acceptance quantity %s before saving", async (quantity) => {
+  render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: quantity } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText("验收数据量必须是大于 0 的数字")).toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+
+it.each(["0.5", ".5", "0.00000000000001"])("accepts positive decimal quantity %s without rounding", async (quantity) => {
+  render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: quantity } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ quantity_description: quantity }) })));
+});
+
+it("preserves legacy quantity text but requires correction before an edit can be saved", async () => {
+  render(<AppProviders><AcceptanceV2Editor batch={{ ...batch, quantity_description: "100 条" }} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  expect(screen.getByLabelText("验收数据量")).toHaveValue("100 条");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText("验收数据量必须是大于 0 的数字")).toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
 });

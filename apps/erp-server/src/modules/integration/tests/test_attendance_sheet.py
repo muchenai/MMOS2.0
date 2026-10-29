@@ -40,7 +40,16 @@ def template():
     ]
 
 
-def install_sheet(monkeypatch, values, *, count=None, columns=11, revision="802", mutate=None):
+def install_sheet(
+    monkeypatch,
+    values,
+    *,
+    count=None,
+    columns=11,
+    revision="802",
+    mutate=None,
+    render_options=("ToString",),
+):
     calls = []
     query_count = 0
 
@@ -57,7 +66,7 @@ def install_sheet(monkeypatch, values, *, count=None, columns=11, revision="802"
                 mutate("metadata", query_count, result)
             return result
         span = unquote(path.rsplit("/", 1)[1])
-        assert params == {"valueRenderOption": "ToString"}
+        assert params["valueRenderOption"] in render_options
         assert span.startswith("sheet!")
         calls.append(span)
         first, last = span.split("!")[1].split(":")
@@ -95,6 +104,54 @@ def test_fixed_template_normalizes_headers_preserves_values_and_actual_rows(monk
     assert len(result.content_digest) == 64
     with pytest.raises(TypeError):
         result.rows[0].values["成员"] = "changed"
+
+
+@pytest.mark.parametrize("schema_only", [False, True])
+@pytest.mark.parametrize("note_column", ["I", "K"])
+def test_single_project_reader_normalizes_template_headers(monkeypatch, schema_only, note_column):
+    values = template()
+    values[2] = [
+        "员工编号*",
+        "成员＊",
+        "员工类型\n（线上/线下）*",
+        "工资天数*",
+        "出勤总天数*",
+        "提成/绩效\n(特殊项目，非人事核算)",
+        "项目负责人*",
+        "项目编号*",
+        "所在项目*",
+        f"其他额外发放金额\n（如有，请在{note_column}列备注）",
+        "备注",
+    ]
+    values[3][0] = " SYN001 "
+    values[3][1] = "合成*人员\n甲"
+    install_sheet(monkeypatch, values, render_options=("Formula", "UnformattedValue"))
+    result = services.read_project_table_source(
+        ProjectTableLocator("SHEETS", "doc", "sheet"),
+        header_profile="ATTENDANCE",
+        schema_only=schema_only,
+    )
+    assert result.headers == (
+        "员工编号",
+        "成员",
+        "员工类型（线上/线下）",
+        "工资天数",
+        "出勤总天数",
+        "提成/绩效（特殊项目，非人事核算）",
+        "项目负责人",
+        "项目编号",
+        "所在项目",
+        "其他额外发放金额（如有，请在列备注）",
+        "备注",
+    )
+    if schema_only:
+        assert result.rows == ()
+    else:
+        assert result.rows[0].values["员工编号"] == " SYN001 "
+        assert result.rows[0].values["成员"] == "合成*人员\n甲"
+        assert result.rows[0].values["出勤总天数"] == "#DIV/0!"
+        assert result.rows[0].values["工资天数"] == ""
+        assert result.rows[0].values["提成/绩效（特殊项目，非人事核算）"] is None
 
 
 def test_old_snapshot_constructors_keep_evidence_defaults():
@@ -254,7 +311,11 @@ def test_digest_is_stable_and_changes_with_content_or_row_position(monkeypatch):
 
 def test_output_profile_stays_literal_and_does_not_require_attendance_evidence(monkeypatch):
     install_sheet(
-        monkeypatch, [["工号*", "日期\n"], ["SYN001", "2026-09-01"]], columns=2, revision=None
+        monkeypatch,
+        [["工号*", "日期\n"], ["SYN001", "2026-09-01"]],
+        columns=2,
+        revision=None,
+        render_options=("Formula", "UnformattedValue"),
     )
     result = services.read_project_table_source(ProjectTableLocator("SHEETS", "doc", "sheet"))
     assert result.headers == ("工号*", "日期")

@@ -14,6 +14,7 @@ from .attendance_queries import (
     monthly_attendance_rows,
 )
 from .attendance_roster import monthly_attendance_roster
+from .project_flow_preflight import project_flow_rev7_preflight
 from .subproject_queries import (
     subproject_field_options,
     subproject_inheritance,
@@ -72,6 +73,7 @@ from .use_cases.attendance_reviews import (
 from .use_cases.catalog import (
     available_requirements,
     customer_detail,
+    customer_summary,
     customers,
     delete_customer,
     options,
@@ -89,12 +91,48 @@ from .use_cases.execution_recruitment import (
     retry_execution_recruitment_request,
 )
 from .use_cases.file_access import project_file_access
+from .use_cases.historical_imports import (
+    historical_project_import_capabilities,
+    historical_project_import_confirm,
+    historical_project_import_preview,
+)
 from .use_cases.monthly_attendance import (
     enqueue_monthly_attendance,
     read_monthly_attendance,
     recover_monthly_attendance,
     submit_monthly_attendance,
 )
+from .use_cases.operations.access import capabilities as operating_capabilities
+from .use_cases.operations.cash_commands import (
+    cash_create_entry,
+    cash_update_entry,
+    cash_void_entry,
+)
+from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview
+from .use_cases.operations.report_queries import detail as operating_report_detail
+from .use_cases.operations.report_queries import financial_summary as operating_finance_summary
+from .use_cases.operations.report_queries import page as operating_report_page
+from .use_cases.operations.report_queries import projects as operating_projects
+from .use_cases.operations.source_maintenance import list_operating_sources
+from .use_cases.operations.source_maintenance import (
+    save_external_rate as save_operating_external_rate,
+)
+from .use_cases.operations.source_maintenance import save_month_days as save_operating_month_days
+from .use_cases.operations.sources import calculate_report as calculate_operating_report
+from .use_cases.operations.supervision import (
+    supervision_business_todos as operating_supervision_business_todos,
+)
+from .use_cases.operations.weekly_commands import audited_command as _audited_operating_command
+from .use_cases.operations.weekly_commands import comment as _comment_operating_report
+from .use_cases.operations.weekly_commands import create as _create_operating_report
+from .use_cases.operations.weekly_commands import record_failure as record_operating_report_failure
+from .use_cases.operations.weekly_commands import update as _update_operating_report
+from .use_cases.operations.work_items import (
+    operating_issue_count,
+    operating_issues,
+    schedule_operating_weekly_reminders,
+)
+from .use_cases.operations.work_items import supervision_managers as operating_supervision_managers
 from .use_cases.overview import project_overview, project_overview_summary
 from .use_cases.pmo_initiation import pmo_pm_options, pmo_requirement_options
 from .use_cases.preflight import permission_conversion_blockers, project_v1_preflight
@@ -104,6 +142,18 @@ from .use_cases.project_group_events import (
     project_group_approval_proof,
     project_group_undelivered_result,
     publish_project_group_approval,
+)
+from .use_cases.project_startup import (
+    evaluate_project_startup,
+    project_startup,
+    recover_project_flow_events,
+    retry_project_startup,
+    submit_project_startup_link,
+)
+from .use_cases.project_work_items import (
+    pending_startup_count,
+    project_work_items,
+    reconcile_startup_work_items,
 )
 from .use_cases.projects import (
     project_detail,
@@ -122,13 +172,19 @@ from .use_cases.quotation_queries import (
 )
 from .use_cases.quotation_reviews import quotation_review
 from .use_cases.quotations import quotation_create, quotation_submit, quotation_update
-from .use_cases.requirement_lifecycle import expire_requirements, unpublish_requirement
+from .use_cases.requirement_lifecycle import (
+    expire_requirements,
+    relist_requirement,
+    unpublish_requirement,
+)
 from .use_cases.settlement_options import settlement_allocation_options, settlement_invoice_options
 from .use_cases.settlements import (
     settlement_allocate_receipt,
     settlement_create_invoice,
     settlement_create_receipt,
+    settlement_invoice_detail,
     settlement_invoices,
+    settlement_receipt_detail,
     settlement_receipts,
     settlement_receivables,
     settlement_reverse_allocation,
@@ -157,6 +213,7 @@ from .use_cases.trial_recommendations import (
     create_recommendation_request,
 )
 from .use_cases.trial_recruitment import create_trial_recruitment_request
+from .use_cases.trial_revision7 import retry_trial_review_work, sync_trial_review_work
 from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
 from .use_cases.trials import (
     complete_trial_retrospective,
@@ -168,7 +225,64 @@ from .use_cases.trials import (
 )
 from .use_cases.workflow_summaries import application_summary, trial_summary
 
+
+def create_operating_report(actor, data):
+    return _audited_operating_command(
+        actor, data, command=_create_operating_report, operation="CREATE"
+    )
+
+
+def update_operating_report(actor, report_id, data):
+    return _audited_operating_command(
+        actor, data, command=_update_operating_report, operation="UPDATE", report_id=report_id
+    )
+
+
+def comment_operating_report(actor, report_id, data):
+    return _audited_operating_command(
+        actor, data, command=_comment_operating_report, operation="COMMENT", report_id=report_id
+    )
+
+
 __all__ = [
+    "record_operating_report_failure",
+    "operating_finance_summary",
+    "operating_issue_count",
+    "operating_issues",
+    "schedule_operating_weekly_reminders",
+    "operating_supervision_managers",
+    "operating_supervision_business_todos",
+    "cash_create_entry",
+    "cash_update_entry",
+    "cash_void_entry",
+    "cash_entries",
+    "cash_entry",
+    "cash_overview",
+    "list_operating_sources",
+    "save_operating_external_rate",
+    "save_operating_month_days",
+    "calculate_operating_report",
+    "operating_capabilities",
+    "operating_report_detail",
+    "operating_report_page",
+    "operating_projects",
+    "comment_operating_report",
+    "create_operating_report",
+    "update_operating_report",
+    "evaluate_project_startup",
+    "project_startup",
+    "recover_project_flow_events",
+    "retry_project_startup",
+    "submit_project_startup_link",
+    "project_work_items",
+    "pending_startup_count",
+    "reconcile_startup_work_items",
+    "retry_trial_review_work",
+    "sync_trial_review_work",
+    "relist_requirement",
+    "historical_project_import_capabilities",
+    "historical_project_import_confirm",
+    "historical_project_import_preview",
     "subproject_parent_options",
     "subproject_inheritance",
     "subproject_field_options",
@@ -192,9 +306,11 @@ __all__ = [
     "project_file_access",
     "project_settlement_summary",
     "project_delivery_action",
+    "settlement_invoice_detail",
     "settlement_invoices",
     "settlement_invoice_options",
     "settlement_allocation_options",
+    "settlement_receipt_detail",
     "settlement_receipts",
     "settlement_receivables",
     "settlement_create_invoice",
@@ -220,6 +336,7 @@ __all__ = [
     "direct_initiate_subproject_application",
     "customers",
     "customer_detail",
+    "customer_summary",
     "delete_customer",
     "options",
     "requirement_detail",
@@ -272,6 +389,7 @@ __all__ = [
     "execution_recruitment_demands",
     "retry_execution_recruitment_request",
     "project_v1_preflight",
+    "project_flow_rev7_preflight",
 ]
 
 
@@ -353,6 +471,12 @@ def project_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def reconcile_output_personnel(*, actor, project_id, apply=False):
+    from .use_cases.output_participation import reconcile_output_personnel as execute
+
+    return execute(actor=actor, project_id=project_id, apply=apply)
+
+
 def project_people_options(actor, project_id, **query):
     from .use_cases.project_people import project_people_options as execute
 
@@ -393,6 +517,18 @@ def save_output_source(actor, project_id, data):
     from .use_cases.output_sources import save_output_source as execute
 
     return execute(actor, project_id, data)
+
+
+def output_source_options(actor, project_id, url):
+    from .use_cases.output_sources import output_source_options as execute
+
+    return execute(actor, project_id, url)
+
+
+def reconcile_output_sources():
+    from .use_cases.output_reconciliation import reconcile_output_sources as execute
+
+    return execute()
 
 
 def output_sources(actor, **query):
@@ -602,6 +738,24 @@ def monthly_attendance_submissions(actor, query):
 
 
 __all__ += ["output_workspace", "preview_output_source", "monthly_attendance_submissions"]
+
+
+def confirm_quotation_signing(actor, quote_id, data):
+    from .use_cases.quotation_signing import confirm_quotation_signing as execute
+
+    return execute(actor, quote_id, data)
+
+
+__all__ += ["confirm_quotation_signing"]
+
+
+def create_group_invoice(actor, data):
+    from .use_cases.group_invoices import create_group_invoice as execute
+
+    return execute(actor, data)
+
+
+__all__ += ["create_group_invoice"]
 __all__ += [
     "create_attendance_batch",
     "read_attendance_batch",
@@ -612,4 +766,344 @@ __all__ += [
     "attendance_batch_rows",
     "enqueue_attendance_batch",
     "recover_attendance_batches",
+]
+
+
+def record_project_maintenance(actor, project_id, data):
+    from .use_cases.project_maintenance import record_project_maintenance as execute
+
+    return execute(actor, project_id, data)
+
+
+def process_project_maintenance_event(event_id):
+    from .use_cases.project_maintenance import process_project_maintenance_event as execute
+
+    return execute(event_id)
+
+
+def recover_project_maintenance_events():
+    from .use_cases.project_maintenance import recover_project_maintenance_events as execute
+
+    return execute()
+
+
+def get_project_output_activity(project_id, *, now=None):
+    from .use_cases.project_output_activity import get_project_output_activity as execute
+
+    return execute(project_id, now=now)
+
+
+def restore_project_from_output(project_id, *, now=None):
+    from .use_cases.project_output_activity import restore_project_from_output as execute
+
+    return execute(project_id, now=now)
+
+
+def schedule_project_monthly_maintenance(*, now=None):
+    from .use_cases.project_reminders import schedule_project_monthly_maintenance as execute
+
+    return execute(now=now)
+
+
+def schedule_project_inactivity_reminders(*, now=None):
+    from .use_cases.project_reminders import schedule_project_inactivity_reminders as execute
+
+    return execute(now=now)
+
+
+__all__ += [
+    "record_project_maintenance",
+    "process_project_maintenance_event",
+    "recover_project_maintenance_events",
+    "get_project_output_activity",
+    "restore_project_from_output",
+    "schedule_project_monthly_maintenance",
+    "schedule_project_inactivity_reminders",
+]
+
+
+def project_maintenance_history(actor, project_id):
+    from .use_cases.project_maintenance import project_maintenance_history as execute
+
+    return execute(actor, project_id)
+
+
+def retry_project_maintenance_event(actor, project_id, event_id):
+    from .use_cases.project_maintenance import retry_project_maintenance_event as execute
+
+    return execute(actor, project_id, event_id)
+
+
+__all__ += ["project_maintenance_history", "retry_project_maintenance_event"]
+
+
+def acceptance_group_candidates(actor, **kwargs):
+    from .use_cases.acceptance_groups import acceptance_group_candidates as execute
+
+    return execute(actor, **kwargs)
+
+
+def acceptance_group_detail(actor, group_id, **kwargs):
+    from .use_cases.acceptance_groups import acceptance_group_detail as execute
+
+    return execute(actor, group_id, **kwargs)
+
+
+def acceptance_groups(actor, **kwargs):
+    from .use_cases.acceptance_groups import acceptance_groups as execute
+
+    return execute(actor, **kwargs)
+
+
+def approve_acceptance_group(actor, data):
+    from .use_cases.acceptance_groups import approve_acceptance_group as execute
+
+    return execute(actor, data)
+
+
+def complete_zero_acceptance_group(actor, group_id, data):
+    from .use_cases.acceptance_group_handoff import complete_zero_acceptance_group as execute
+
+    return execute(actor, group_id, data)
+
+
+def process_group_handoff(group_id):
+    from .use_cases.acceptance_group_handoff import process_group_handoff as execute
+
+    return execute(group_id)
+
+
+def recover_acceptance_group_handoffs():
+    from .use_cases.acceptance_group_handoff import recover_acceptance_group_handoffs as execute
+
+    return execute()
+
+
+def retry_acceptance_group_handoff(actor, group_id, data):
+    from .use_cases.acceptance_group_handoff import retry_acceptance_group_handoff as execute
+
+    return execute(actor, group_id, data)
+
+
+__all__ += [
+    "acceptance_group_candidates",
+    "acceptance_group_detail",
+    "acceptance_groups",
+    "approve_acceptance_group",
+    "complete_zero_acceptance_group",
+    "process_group_handoff",
+    "recover_acceptance_group_handoffs",
+    "retry_acceptance_group_handoff",
+]
+
+
+def reconcile_final_acceptance_closure(actor, project_id, *, version):
+    from .use_cases.billing_closure import reconcile_final_acceptance_closure as execute
+
+    return execute(actor, project_id, version=version)
+
+
+__all__ += ["reconcile_final_acceptance_closure"]
+
+
+# Operating calculation facade: task and source modules call only this public boundary.
+def schedule_operating_report_recalculation(report_id):
+    from .use_cases.operations.recalculation import (
+        schedule_operating_report_recalculation as execute,
+    )
+
+    return execute(report_id)
+
+
+def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=None):
+    from .use_cases.operations.recalculation import invalidate_operating_sources as execute
+
+    return execute(project_id, date_from=date_from, date_to=date_to)
+
+
+def invalidate_operating_calendar(company_id, day):
+    from .use_cases.operations.recalculation import invalidate_operating_calendar as execute
+
+    return execute(company_id, day)
+
+
+def invalidate_operating_calendar_months(company_id, months):
+    from .use_cases.operations.recalculation import invalidate_operating_calendar_months as execute
+
+    return execute(company_id, months)
+
+
+def recalculate_operating_report(report_id, target_version):
+    from .use_cases.operations.recalculation import recalculate_operating_report as execute
+
+    return execute(report_id, target_version)
+
+
+def recover_operating_calculations():
+    from .use_cases.operations.recalculation import recover_operating_calculations as execute
+
+    return execute()
+
+
+def operating_report_computation(report):
+    from .use_cases.operations.recalculation import operating_report_computation as execute
+
+    return execute(report)
+
+
+def operating_summary(actor, **query):
+    from .use_cases.operations.dashboard import summary
+
+    return summary(actor, **query)
+
+
+def operating_trend(actor, **query):
+    from .use_cases.operations.dashboard import trend
+
+    return trend(actor, **query)
+
+
+def operating_comparison(actor, **query):
+    from .use_cases.operations.dashboard import comparison
+
+    return comparison(actor, **query)
+
+
+def operating_comparison_periods(actor, **query):
+    from .use_cases.operations.dashboard import comparison_periods
+
+    return comparison_periods(actor, **query)
+
+
+def operating_source_options(actor):
+    from .use_cases.operations.source_maintenance import operating_source_options as execute
+
+    return execute(actor)
+
+
+__all__ += [
+    "operating_summary",
+    "operating_trend",
+    "operating_comparison",
+    "operating_comparison_periods",
+    "operating_source_options",
+]
+
+
+def operating_unsubmitted(actor, **query):
+    from .use_cases.operations.unsubmitted import operating_unsubmitted as execute
+
+    return execute(actor, **query)
+
+
+def operating_week_preview(actor, project_id, week_start):
+    from .use_cases.operations.unsubmitted import operating_week_preview as execute
+
+    return execute(actor, project_id, week_start)
+
+
+__all__ += ["operating_unsubmitted", "operating_week_preview"]
+
+
+def source_operating_work_items(project_id=None):
+    from .use_cases.operations.work_items import source_operating_work_items as execute
+
+    return execute(project_id)
+
+
+__all__ += ["source_operating_work_items"]
+
+
+def project_cost_profit(actor, project_id, **query):
+    from .use_cases.operations.project_costs import project_cost_profit as execute
+
+    return execute(actor, project_id, **query)
+
+
+__all__ += ["project_cost_profit"]
+
+
+def submit_project_startup_documents(actor, project_id, data):
+    from .use_cases.project_startup_documents import submit_project_startup_documents as execute
+
+    return execute(actor, project_id, data)
+
+
+__all__ += ["submit_project_startup_documents"]
+
+
+def project_metrics(actor, project_id, **query):
+    from .use_cases.project_metrics import project_metrics as execute
+
+    return execute(actor, project_id, **query)
+
+
+def update_output_metric_basis(actor, project_id, data):
+    from .use_cases.output_metric_basis import update_output_metric_basis as execute
+
+    return execute(actor, project_id, data)
+
+
+def project_metric_data_issues(actor, project_id, **query):
+    from .use_cases.project_metrics import project_metric_data_issues as execute
+
+    return execute(actor, project_id, **query)
+
+
+def project_person_type_issues(actor, project_id, **query):
+    from .use_cases.project_metrics import project_person_type_issues as execute
+
+    return execute(actor, project_id, **query)
+
+
+def project_signing(actor, project_id):
+    from .use_cases.project_signing_management import project_signing as execute
+
+    return execute(actor, project_id)
+
+
+def update_project_signing(actor, project_id, data):
+    from .use_cases.project_signing_management import update_project_signing as execute
+
+    return execute(actor, project_id, data)
+
+
+def ensure_project_signing(project):
+    from .use_cases.project_signing_management import ensure_project_signing as execute
+
+    return execute(project)
+
+
+def sync_project_signing_work(project):
+    from .use_cases.project_signing_management import sync_project_signing_work as execute
+
+    return execute(project)
+
+
+def signing_todos(actor, **query):
+    from .use_cases.project_signing_management import signing_todos as execute
+
+    return execute(actor, **query)
+
+
+def signing_todo_count(actor):
+    from .use_cases.project_signing_management import signing_todo_count as execute
+
+    return execute(actor)
+
+
+def reconcile_project_signing(*, actor=None, apply=False, project_id=None):
+    from .use_cases.signing_reconciliation import reconcile_project_signing as execute
+
+    return execute(actor=actor, apply=apply, project_id=project_id)
+
+
+__all__ += [
+    "project_signing",
+    "update_project_signing",
+    "ensure_project_signing",
+    "sync_project_signing_work",
+    "signing_todos",
+    "signing_todo_count",
+    "reconcile_project_signing",
 ]

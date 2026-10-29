@@ -207,14 +207,26 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
     person = Person.objects.create(employee_no="REVIEW-PM", name="审核 PM")
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_code": "RC", "customer_name": "审核客户", "project_prefix": "RC"},
+        {
+            "customer_code": "RC",
+            "customer_name": "审核客户",
+            "customer_full_name": "审核客户有限公司",
+            "taxpayer_id": "TEST-RC",
+            "project_prefix": "RC",
+        },
         content_type="application/json",
     ).json()
     alternate_customer = None
     if change_customer:
         alternate_customer = pmo.post(
             "/api/v1/annotation-projects/customers",
-            {"customer_code": "AC", "customer_name": "申请客户", "project_prefix": "AC"},
+            {
+                "customer_code": "AC",
+                "customer_name": "申请客户",
+                "customer_full_name": "申请客户有限公司",
+                "taxpayer_id": "TEST-AC",
+                "project_prefix": "AC",
+            },
             content_type="application/json",
         ).json()
     requirement = pmo.post(

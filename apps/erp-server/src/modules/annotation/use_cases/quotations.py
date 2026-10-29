@@ -1,6 +1,8 @@
 import hashlib
 import json
 
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
@@ -8,7 +10,11 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
-from modules.approval.services import open_business_task
+from modules.approval.services import (
+    freeze_quotation_routing,
+    open_business_task,
+    quotation_policy_decision,
+)
 from modules.audit.services import record_business_operation
 from modules.integration.services import validate_file_reference
 from modules.organization.services import lock_structure_mutation
@@ -17,7 +23,6 @@ from ..models import (
     ProjectQuote,
     ProjectQuoteEvent,
     ProjectStatusHistory,
-    ProjectTrialResultRevision,
 )
 from ..quotation_schemas import (
     QuotationCreate,
@@ -106,6 +111,11 @@ def quote_snapshot(quote):
             )
         }
         | {"source": quote.details.get("source", {})}
+        | (
+            {"quotation_policy": quote.details["quotation_policy"]}
+            if quote.details.get("quotation_policy")
+            else {}
+        )
     )
 
 
@@ -150,7 +160,9 @@ def locked_quote(actor, quote_id, *, write=True):
     quote = get_object_or_404(
         ProjectQuote.objects.select_for_update(), pk=pointer.pk, project=project
     )
-    if project.project_type == "SUBPROJECT" or quote.source == "SUBPROJECT":
+    if project.flow_revision < 7 and (
+        project.project_type == "SUBPROJECT" or quote.source == "SUBPROJECT"
+    ):
         raise HttpError(409, "子项目报价只能通过子项目立项审核确认")
     return project, quote
 
@@ -172,9 +184,23 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
         actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
     )
     before = quote_snapshot(quote)
-    direct = can_submit_directly(actor, project)
-    if direct:
-        apply_signing(actor, project, quote, signing or {})
+    policy = (
+        {"direct": True}
+        if project.flow_revision >= 7
+        else quotation_policy_decision(
+            actor,
+            "ORDINARY_QUOTATION",
+            project.pm_id,
+            has_bypass=can_submit_directly(actor, project),
+            for_submission=True,
+        )
+    )
+    direct = policy["direct"]
+    if project.flow_revision < 7:
+        quote.details["quotation_policy"] = {
+            key: value for key, value in policy.items() if key != "candidates"
+        }
+    apply_signing(actor, project, quote, signing or {})
     quote.status = "SUCCEEDED" if direct else "SUBMITTED"
     quote.submitted_by = actor
     quote.submitted_at = timezone.now()
@@ -185,11 +211,15 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
     quote.save()
     record_quote_event(actor, quote, "SUBMIT", before=before)
     if direct:
-        reason = "PMO提交报价自动通过"
+        reason = (
+            "PMO确认最终报价"
+            if project.flow_revision >= 7
+            else "独立报价免审权限及报价策略允许直接生效"
+        )
         record_quote_event(actor, quote, "APPROVE", before=before, reason=reason)
         establish_quoted_project(actor, project, quote, reason)
     else:
-        open_business_task(
+        task = open_business_task(
             approval_type="PROJECT_QUOTATION",
             object_type="project_quote",
             object_id=quote.pk,
@@ -201,6 +231,7 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
                 "customer_name": project.customer.customer_name,
             },
         )
+        freeze_quotation_routing(task, policy)
         from .delivery import _transition
 
         _transition(actor, project, "QUOTING", "报价提交，等待PMO审核", {"quote_id": quote.pk})
@@ -208,10 +239,11 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
 
 @transaction.atomic
 def quotation_create(actor, data):
+    actor = fresh_quote_actor(actor)
     lock_structure_mutation()
     payload = validated(QuotationCreate, data)
     project = quotation_project(actor, payload["project_id"], write=True, lock=True)
-    if project.project_type == "SUBPROJECT":
+    if project.project_type == "SUBPROJECT" and project.flow_revision < 7:
         raise HttpError(409, "子项目报价只能通过子项目立项审核确认")
     lock_idempotency(actor, payload["idempotency_key"], "create")
     request_hash = quotation_fingerprint(payload)
@@ -270,12 +302,17 @@ def quotation_create(actor, data):
             if field not in data:
                 fields[field] = getattr(previous, field)
         validate_material(actor, project, fields)
+    from .quotation_completion import validate_draft_signing
+
+    validate_draft_signing(actor, project, payload)
     fields["pricing_method"] = fields["pricing_method"] or ""
     quote = ProjectQuote.objects.create(
         project=project,
-        trial_result_revision=ProjectTrialResultRevision.objects.get(
-            pk=source["trial_result_revision_id"]
-        ),
+        source=project.project_type,
+        source_application_id=source["initiation_id"]
+        if project.project_type == "SUBPROJECT"
+        else None,
+        trial_result_revision_id=source["trial_result_revision_id"],
         round=previous.round + 1 if previous else 1,
         previous_quote=previous,
         status="DRAFT",
@@ -298,6 +335,7 @@ def quotation_create(actor, data):
 
 @transaction.atomic
 def quotation_update(actor, quote_id, data):
+    actor = fresh_quote_actor(actor)
     lock_structure_mutation()
     payload = validated(QuotationUpdate, data)
     project, quote = locked_quote(actor, quote_id)
@@ -306,12 +344,20 @@ def quotation_update(actor, quote_id, data):
     if quote.status != "DRAFT":
         raise HttpError(409, "已提交报价不可修改，请退回后建立新一轮草稿")
     before = quote_snapshot(quote)
+    from .quotation_completion import SIGNING_FIELDS, validate_draft_signing
+
+    validate_draft_signing(actor, project, payload)
     # PATCH preserves omitted fields; explicit null clears nullable materials/pricing.
     for field in data:
-        if field != "version":
+        if field != "version" and field not in SIGNING_FIELDS:
             value = payload[field]
             setattr(
-                quote, field, value if field in {"unit_price", "profit_file_id"} else value or ""
+                quote,
+                field,
+                value
+                if field
+                in {"unit_price", "profit_file_id", "signing_file_id", "signing_confirmed_at"}
+                else value or "",
             )
     validate_material(
         actor, project, {"profit_file_id": quote.profit_file_id, "profit_url": quote.profit_url}
@@ -325,6 +371,7 @@ def quotation_update(actor, quote_id, data):
 
 @transaction.atomic
 def quotation_submit(actor, quote_id, data):
+    actor = fresh_quote_actor(actor)
     lock_structure_mutation()
     payload = validated(QuotationSubmit, data)
     project, quote = locked_quote(actor, quote_id)
@@ -350,3 +397,10 @@ def quotation_submit(actor, quote_id, data):
     quote.details["submit_response"] = result
     quote.save(update_fields=["details"])
     return result
+
+
+def fresh_quote_actor(actor):
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
+    return actor

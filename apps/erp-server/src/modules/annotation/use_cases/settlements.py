@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -15,7 +16,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import business_permissions_enabled
+from modules.iam.services import business_permissions_enabled, user_display_names
 from modules.organization.services import lock_structure_mutation
 
 from ..models.settlement import (
@@ -33,6 +34,8 @@ from ..settlement_schemas import (
     SettlementReverse,
 )
 from .access import check_url, project_for_actor, visible_projects
+from .billing_closure import financial_status_allowed, sync_project_billing_closure
+from .invoice_details import invoice_detail_lines, invoice_read_facts
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
@@ -63,7 +66,7 @@ def _project(actor, project_id, permission_code):
     lock_structure_mutation()
     project = project_for_actor(actor, project_id, lock=True)
     require_operation(actor, project, permission_code)
-    if project.status not in FINANCIAL_PROJECT_STATUSES:
+    if not financial_status_allowed(project):
         raise HttpError(409, "仅报价、已立项、执行、最终验收或结算中的项目可登记或更正财务记录")
     return project
 
@@ -74,6 +77,26 @@ def _version(row, version):
 
 
 def _audit(actor, row, action, reason=""):
+    if isinstance(row, SettlementInvoice) and row.group_id:
+        for project_id in sorted(
+            set(row.group.members.values_list("batch__project_id", flat=True))
+        ):
+            record_business_operation(
+                actor=actor,
+                action=action,
+                object_type="project",
+                object_id=project_id,
+                before={},
+                after={
+                    "record_id": row.pk,
+                    "record_type": type(row).__name__,
+                    "version": row.version,
+                    "status": row.status,
+                    "evidence": {"group_id": row.group_id},
+                },
+                reason=reason,
+            )
+        return
     record_business_operation(
         actor=actor,
         action=action,
@@ -127,41 +150,55 @@ def _document(row):
             "reason",
             "reversal_evidence_url",
         )
-    } | {"amount": str(row.amount), "currency": "CNY", "project_name": row.project.project_name}
+    } | {
+        "amount": str(row.amount),
+        "currency": "CNY",
+        "project_name": row.project.project_name
+        if row.project_id
+        else f"{row.group.customer.customer_name} · 验收组 #{row.group_id}",
+    }
 
 
 def _editable(actor, row, permission_code, *, authorization=None):
-    return row.project.status in FINANCIAL_PROJECT_STATUSES and operation_allowed(
+    return financial_status_allowed(row.project) and operation_allowed(
         actor, row.project, permission_code, authorization=authorization
     )
 
 
-def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None):
+def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names=None):
+    from .group_invoices import can_reverse_group_invoice
+
+    authorization = authorization or ProjectReadAuthorization(actor)
     if lines is None:
-        lines = list(row.allocations.select_related("batch", "receivable"))
+        lines = list(invoice_detail_lines().filter(invoice=row))
     if paid is None:
-        paid = ReceiptAllocation.objects.filter(
-            receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
-        ).exists()
+        paid = any(line.detail_received_amount > ZERO for line in lines)
     return _document(row) | {
+        "group_id": row.group_id,
         "invoice_no": row.invoice_no,
         "issued_on": row.issued_on,
+        "invoice_file_id": row.invoice_file_id,
+        "invoice_file_name": row.invoice_file.original_name if row.invoice_file_id else "",
+        "invoice_type": row.invoice_type,
+        "invoice_serial_number": row.invoice_serial_number,
+        "quantity": str(row.quantity) if row.quantity is not None else None,
+        "unit_price": str(row.unit_price) if row.unit_price is not None else None,
+        "unit_price_source": row.unit_price_source,
+        "is_tax_inclusive": row.is_tax_inclusive if row.is_tax_inclusive_verified else None,
+        "tax_rate": str(row.tax_rate) if row.tax_rate is not None else None,
+        "net_amount": str(row.net_amount) if row.net_amount is not None else None,
+        "tax_amount": str(row.tax_amount) if row.tax_amount is not None else None,
+        "confirmed_at": row.confirmed_at,
         "can_reverse": row.status == "ISSUED"
         and not paid
-        and _editable(
-            actor, row, "annotation.reverse_settlement_invoice", authorization=authorization
+        and (
+            can_reverse_group_invoice(actor, row, authorization=authorization)
+            if row.group_id
+            else _editable(
+                actor, row, "annotation.reverse_settlement_invoice", authorization=authorization
+            )
         ),
-        "allocations": [
-            {
-                "id": line.pk,
-                "batch_id": line.batch_id,
-                "batch_title": line.batch.title,
-                "amount": str(line.amount),
-                "due_date": line.receivable.due_date,
-                "receivable_id": line.receivable.pk,
-            }
-            for line in lines
-        ],
+        **invoice_read_facts(actor, row, lines, authorization, names=names),
     }
 
 
@@ -220,7 +257,7 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
 def _receivable_out(row):
     received = row.paid_amount if hasattr(row, "paid_amount") else _received(row)
     outstanding = row.amount - received
-    overdue = outstanding if row.due_date < timezone.localdate() else ZERO
+    overdue = outstanding if row.due_date and row.due_date < timezone.localdate() else ZERO
     return {
         "id": row.pk,
         "project_id": row.project_id,
@@ -248,16 +285,43 @@ def _list_rows(actor, model, search, project_id, permission_code, *, authorizati
         authorization=authorization,
     )
     # Scope intersection is intentional: finance privilege never widens project visibility.
-    rows = model.objects.filter(project_id__in=projects.values("pk")).select_related("project")
+    if model is SettlementInvoice:
+        from .group_invoices import group_invoice_rows
+
+        rows = (
+            group_invoice_rows(actor, authorization=authorization, permission_code=permission_code)
+            .select_related("project", "group__customer", "invoice_file")
+            .prefetch_related("group__members__batch__project")
+        )
+    else:
+        rows = model.objects.filter(project_id__in=projects.values("pk")).select_related("project")
     if project_id is not None:
         project = project_for_actor(actor, project_id, authorization=authorization)
         if not operation_allowed(actor, project, permission_code, authorization=authorization):
             raise PermissionDenied
-        rows = rows.filter(project_id=project_id)
+        if model is SettlementInvoice:
+            from ..models.acceptance_groups import AcceptanceApprovalMember
+
+            group_ids = AcceptanceApprovalMember.objects.filter(
+                batch__project_id=project_id
+            ).values("group_id")
+            rows = rows.filter(Q(project_id=project_id) | Q(group_id__in=group_ids))
+        else:
+            rows = rows.filter(project_id=project_id)
     if search.strip():
         query = Q(project__project_name__icontains=search.strip()) | Q(
             project__project_code__icontains=search.strip()
         )
+        if model is SettlementInvoice:
+            from ..models.acceptance_groups import AcceptanceApprovalMember
+
+            groups = AcceptanceApprovalMember.objects.filter(
+                Q(batch__project__project_name__icontains=search.strip())
+                | Q(batch__project__project_code__icontains=search.strip())
+            ).values("group_id")
+            query |= Q(group_id__in=groups) | Q(
+                group__customer__customer_name__icontains=search.strip()
+            )
         field = (
             "invoice_no"
             if model is SettlementInvoice
@@ -269,9 +333,7 @@ def _list_rows(actor, model, search, project_id, permission_code, *, authorizati
     return rows.order_by("-pk")
 
 
-def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
-    actor = _actor(actor)
-    authorization = ProjectReadAuthorization(actor)
+def _invoice_read_rows(actor, authorization, *, search="", project_id=None):
     rows = _list_rows(
         actor,
         SettlementInvoice,
@@ -285,15 +347,24 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
         status="POSTED",
         receipt__status="POSTED",
     )
-    rows = rows.annotate(has_posted_payment=Exists(paid)).prefetch_related(
+    return rows.annotate(has_posted_payment=Exists(paid)).prefetch_related(
         Prefetch(
             "allocations",
-            queryset=InvoiceAllocation.objects.select_related("batch", "receivable"),
+            queryset=invoice_detail_lines(),
             to_attr="list_allocations",
         )
     )
+
+
+def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
+    rows = _invoice_read_rows(actor, authorization, search=search, project_id=project_id)
+    count = rows.count()
+    page = list(rows[offset : offset + limit])
+    names = user_display_names(row.confirmed_by_id for row in page)
     return {
-        "count": rows.count(),
+        "count": count,
         "items": [
             _invoice_out(
                 actor,
@@ -301,24 +372,37 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
                 authorization=authorization,
                 lines=row.list_allocations,
                 paid=row.has_posted_payment,
+                names=names,
             )
-            for row in rows[offset : offset + limit]
+            for row in page
         ],
     }
 
 
-def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+def settlement_invoice_detail(actor, invoice_id):
+    """Deep links intersect the same project and invoice scopes as the ledger."""
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
-    rows = _list_rows(
+    row = get_object_or_404(_invoice_read_rows(actor, authorization), pk=invoice_id)
+    return _invoice_out(
+        actor,
+        row,
+        authorization=authorization,
+        lines=row.list_allocations,
+        paid=row.has_posted_payment,
+        names=user_display_names([row.confirmed_by_id]),
+    )
+
+
+def _receipt_read_rows(actor, authorization, *, search="", project_id=None):
+    return _list_rows(
         actor,
         SettlementReceipt,
         search,
         project_id,
         "annotation.view_settlement_receipt",
         authorization=authorization,
-    )
-    rows = rows.prefetch_related(
+    ).prefetch_related(
         "outgoing_adjustments",
         Prefetch(
             "allocations",
@@ -328,25 +412,40 @@ def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50
             to_attr="list_allocations",
         ),
     )
+
+
+def _receipt_read_out(actor, row, authorization):
+    return _receipt_out(
+        actor,
+        row,
+        authorization=authorization,
+        lines=row.list_allocations,
+        unallocated=row.amount
+        - sum((item.amount for item in row.outgoing_adjustments.all()), ZERO)
+        - sum((line.amount for line in row.list_allocations if line.status == "POSTED"), ZERO)
+        if row.status == "POSTED"
+        else ZERO,
+    )
+
+
+def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
+    rows = _receipt_read_rows(actor, authorization, search=search, project_id=project_id)
     return {
         "count": rows.count(),
         "items": [
-            _receipt_out(
-                actor,
-                row,
-                authorization=authorization,
-                lines=row.list_allocations,
-                unallocated=row.amount
-                - sum((item.amount for item in row.outgoing_adjustments.all()), ZERO)
-                - sum(
-                    (line.amount for line in row.list_allocations if line.status == "POSTED"), ZERO
-                )
-                if row.status == "POSTED"
-                else ZERO,
-            )
-            for row in rows[offset : offset + limit]
+            _receipt_read_out(actor, row, authorization) for row in rows[offset : offset + limit]
         ],
     }
+
+
+def settlement_receipt_detail(actor, receipt_id):
+    """Resolve one current receipt without introducing any cash-ledger side effect."""
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
+    row = get_object_or_404(_receipt_read_rows(actor, authorization), pk=receipt_id)
+    return _receipt_read_out(actor, row, authorization)
 
 
 def settlement_receivables(
@@ -419,10 +518,16 @@ def settlement_create_invoice(actor, data):
 
     actor = _actor(actor)
     data = validated(SettlementInvoiceCreate, data)
+    data["invoice_no"] = data["invoice_no"].strip()
+    if not data["invoice_no"] or not data["idempotency_key"].strip():
+        raise HttpError(422, "发票号码和请求标识不能为空")
     if data["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
     project = _project(actor, data["project_id"], "annotation.create_settlement_invoice")
-    check_url(data["evidence_url"])
+    if project.flow_revision >= 7:
+        raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
+    if data["evidence_url"]:
+        check_url(data["evidence_url"])
     replay = _replay(SettlementInvoice, actor, data)
     if replay:
         return _invoice_write_result(actor, replay)
@@ -433,37 +538,85 @@ def settlement_create_invoice(actor, data):
         raise HttpError(422, "发票分配合计必须等于票面金额")
     if SettlementInvoice.objects.filter(invoice_no=data["invoice_no"]).exists():
         raise HttpError(409, "发票号码已登记")
+    if project.customer.status != "ACTIVE":
+        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
+    from modules.integration.services import validate_file_reference
+
+    file = validate_file_reference(
+        actor, data["invoice_file_id"], project_id=project.pk, purpose="INVOICE", write=True
+    )
+    if SettlementInvoice.objects.filter(invoice_file=file, status="ISSUED").exists():
+        raise HttpError(409, "该发票文件已关联有效发票，请核对")
+    from ..invoice_money import invoice_detail_values
+
+    try:
+        details = invoice_detail_values(data)
+        terms = project.customer.payment_terms_days
+        due_date = data["issued_on"] + timedelta(days=terms) if terms is not None else None
+    except (ValueError, OverflowError) as exc:
+        raise HttpError(422, f"开票资料无效：{exc}") from None
+    locked_batches = {}
+    buyer_snapshots = {}
     for line in sorted(lines, key=lambda item: item["batch_id"]):
         batch = get_object_or_404(
             AcceptanceBatch.objects.select_for_update(), pk=line["batch_id"], project=project
         )
         allocated = _sum(InvoiceAllocation.objects.filter(batch=batch, invoice__status="ISSUED"))
-        if batch.status == "VOIDED" or allocated + line["amount"] > batch.amount:
-            raise HttpError(409, "批次已作废或开票累计超过批次金额")
+        request = getattr(batch, "billing_request", None)
+        target = (
+            request.current_target_amount
+            if request is not None and request.current_target_amount is not None
+            else batch.amount
+        )
+        if batch.status != "ACCEPTED" or allocated or line["amount"] != target:
+            raise HttpError(409, "验收未生效、已有发票或开票金额不等于当前应开票金额")
+        locked_batches[batch.pk] = batch
+        buyer = request if request is not None else project.customer
+        snapshot = {
+            key: getattr(buyer, key).strip()
+            for key in (
+                "customer_full_name",
+                "taxpayer_id",
+                "invoice_project_name",
+                "tax_classification_code",
+            )
+        }
+        if not snapshot["customer_full_name"] or not snapshot["taxpayer_id"]:
+            raise HttpError(422, "请补录客户购买方名称和税号后确认开票")
+        buyer_snapshots[batch.pk] = snapshot
     row = SettlementInvoice.objects.create(
         project=project,
         actor=actor,
         request_hash=_hash(data),
+        invoice_file=file,
+        confirmed_by=actor,
+        confirmed_at=timezone.now(),
+        **details,
         **{
             key: data[key]
             for key in ("invoice_no", "issued_on", "amount", "evidence_url", "idempotency_key")
         },
     )
     for line in lines:
+        batch = locked_batches[line["batch_id"]]
         allocation = InvoiceAllocation.objects.create(
-            invoice=row, batch_id=line["batch_id"], amount=line["amount"]
+            invoice=row,
+            batch=batch,
+            amount=line["amount"],
+            **buyer_snapshots[batch.pk],
         )
         SettlementReceivable.objects.create(
             project=project,
             batch_id=line["batch_id"],
             invoice_allocation=allocation,
             amount=line["amount"],
-            due_date=line["due_date"],
+            due_date=due_date,
         )
         from .acceptance_billing import sync_billing_completion
 
         sync_billing_completion(allocation.batch)
     _audit(actor, row, "settlement.invoice_created")
+    sync_project_billing_closure(actor, project.pk)
     return _invoice_write_result(actor, row)
 
 
@@ -565,6 +718,10 @@ def _reverse_document(actor, row, data):
 def settlement_reverse_invoice(actor, invoice_id, data):
     actor = _actor(actor)
     data = validated(SettlementReverse, data)
+    if SettlementInvoice.objects.filter(pk=invoice_id, group__isnull=False).exists():
+        from .group_invoices import reverse_group_invoice
+
+        return reverse_group_invoice(actor, invoice_id, data)
     reference = _write_reference(
         actor, SettlementInvoice, invoice_id, "annotation.view_settlement_invoice"
     )
@@ -580,6 +737,7 @@ def settlement_reverse_invoice(actor, invoice_id, data):
     for allocation in row.allocations.select_related("batch"):
         if allocation.batch.workflow_version == 2:
             sync_billing_completion(allocation.batch)
+    sync_project_billing_closure(actor, row.project_id)
     return _invoice_write_result(actor, row)
 
 
@@ -657,7 +815,7 @@ def settlement_batch_totals(project):
         totals["invoiced_amount"] += row.amount
         totals["received_amount"] += received
         totals["outstanding_amount"] += outstanding
-        if row.due_date < timezone.localdate():
+        if row.due_date and row.due_date < timezone.localdate():
             totals["overdue_amount"] += outstanding
     return result
 

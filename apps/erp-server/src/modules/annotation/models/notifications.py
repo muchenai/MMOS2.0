@@ -4,6 +4,7 @@ from django.db import models
 class ProjectNotification(models.Model):
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     event = models.CharField(max_length=32)
+    source_key = models.CharField(max_length=128, null=True, blank=True, unique=True)
     reason = models.CharField(max_length=2000, blank=True)
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -37,6 +38,10 @@ class ProjectOutputConfiguration(models.Model):
     project = models.OneToOneField("annotation.Project", on_delete=models.PROTECT)
     table_url = models.URLField(max_length=2000, blank=True)
     version = models.PositiveIntegerField(default=1)
+    quantity_basis = models.CharField(
+        max_length=16, choices=[("OUTPUT", "产出量"), ("EFFECTIVE", "有效产量")], default="OUTPUT"
+    )
+    metric_version = models.PositiveIntegerField(default=1)
     updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -59,6 +64,12 @@ class ProjectOutputConfiguration(models.Model):
 
     class Meta:
         db_table = "project_output_configuration"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity_basis__in=["OUTPUT", "EFFECTIVE"]),
+                name="output_metric_quantity_basis_valid",
+            )
+        ]
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"

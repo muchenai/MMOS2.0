@@ -10,6 +10,7 @@ import { AcceptanceTable } from "./AcceptancePage";
 import { FinanceEditor, ReverseButton } from "./FinanceEditor";
 import { ProjectFinance } from "./ProjectFinance";
 import { InvoiceLedger, ReceiptList } from "./FinanceLedgers";
+import { InvoiceRecordPage, ReceiptRecordPage } from "./FinancialRecordPage";
 import { SourceSelect } from "./SourceSelect";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import { ApiError, result as apiResult } from "../projects/api";
@@ -21,7 +22,7 @@ import { moneyRules } from "./validation";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch: Acceptance = {
+const batch: Acceptance = { flow_revision: 1,
   workflow_version: 1, recorded_by_name: "合成人员", evidence_file_name: "", acceptance_file_name: "",
   acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false,
   quantity_description: "", remarks: "", invoice_status: "HIDDEN", receipt_status: "HIDDEN",
@@ -38,7 +39,7 @@ const receipt: Receipt = {
   evidence_url: "", reason: "", reversal_evidence_url: "", reference: "R3", received_on: "2026-10-08",
   unallocated_amount: "100.00", can_allocate: false, can_reverse: false, allocations: [],
 };
-beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); post.mockResolvedValue(ok(batch)); });
+beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null, "", "/"); get.mockResolvedValue(ok({ count: 0, items: [] })); post.mockResolvedValue(ok(batch)); });
 
 it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation without loading a forbidden acceptance list", async (status) => {
   get.mockImplementation((path: string) => Promise.resolve(path.endsWith("{project_id}") ? ok({ ...projectFixture, commercial_workflow_version: 2, status, can_view_acceptance: false, can_create_acceptance: true }) : { error: { detail: "无权限" }, response: new Response(null, { status: 403 }) }));
@@ -52,6 +53,7 @@ it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation
 it("prefills current project execution plan without finance or quotation detail reads", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, commercial_workflow_version: 2, status: "ESTABLISHED", lifecycle_actions: ["UPDATE_PLAN"], execution_plan: "已有执行计划" }));
   render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: /生命周期与风险/ }));
   fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
   expect(screen.getByLabelText("执行计划")).toHaveValue("已有执行计划");
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
@@ -71,7 +73,13 @@ it.each([
 ])("uses the independent %s lifecycle capability and object action", async (action, code, label) => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, commercial_workflow_version: 2, status: action === "PAUSE" ? "OPERATING" : action === "RESUME" ? "PAUSED" : "ESTABLISHED", lifecycle_actions: [action] }));
   render(<AppProviders><ProjectDetail id={7} section="stages" stageKey="execution" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, [`annotation.${code}`]: true } }} /></AppProviders>);
-  expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+  if (action === "PAUSE" || action === "RESUME") {
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+    expect(await screen.findByRole("menuitem", { name: label })).toBeInTheDocument();
+  } else {
+    fireEvent.click(await screen.findByRole("tab", { name: /生命周期与风险/ }));
+    expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+  }
 });
 
 it("offers only internal return when approve is denied despite union can_review", async () => {
@@ -200,12 +208,12 @@ it("closes an open reversal when that record's permission is revoked", async () 
 });
 
 it("receipt allocation reversal is independent from receipt reversal and creation", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ ...receipt, allocations: [{ id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true }] }] }));
-  render(<ReceiptList canRecord={false} projectId={7} />);
-  await screen.findByText("R3");
-  expect(screen.queryByRole("button", { name: /^冲\s*销$/ })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Expand row" }));
-  fireEvent.click(await screen.findByRole("button", { name: /^冲\s*销$/ }));
+  get.mockResolvedValue(ok({ ...receipt, allocations: [{ id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true }] }));
+  render(<AppProviders><ReceiptRecordPage id={3} capabilities={{ ...EMPTY_CAPABILITIES, permissions_mode: "LEGACY" }} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByRole("button", { name: /^冲\s*销$/ });
+  expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /^冲\s*销$/ }));
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "重新分配" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reverse" } });
   fireEvent.click(screen.getByText("确认冲销"));
@@ -229,6 +237,7 @@ it("uses minimal allocation options without reading the receivable ledger", asyn
 it("starts lifecycle on a project with no edit or finance permission", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/personnel") ? [] : { ...projectFixture, project_id: 7, status: "ESTABLISHED", lifecycle_actions: ["START"] }));
   render(<AppProviders><ProjectDetail id={7} manageAll={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: /生命周期与风险/ }));
   expect(await screen.findByRole("button", { name: "开始执行" })).toBeInTheDocument();
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
 });
@@ -295,7 +304,16 @@ it("marks the finance parent denied before the permission notification timer run
   }
 });
 
-const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] };
+const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [], invoice_file_id: null, invoice_file_name: "", invoice_type: "", invoice_serial_number: "", unit_price_source: "", is_tax_inclusive: true, tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null, can_view_receipts: false, confirmed_by_name: "" };
+it("shows the confirmed invoice file and registered facts on its standalone detail page", async () => {
+  get.mockResolvedValue(ok({ ...invoice, status: "ISSUED", invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", is_tax_inclusive: null, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57" }));
+  render(<AppProviders><InvoiceRecordPage id={9} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("link", { name: "invoice.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/42/download");
+  expect(screen.getByText("专票")).toBeInTheDocument();
+  expect(screen.getByText("6.00%")).toBeInTheDocument();
+  expect(screen.getAllByText("待补充").length).toBeGreaterThan(0);
+});
+
 it("ignores a superseded invoice denial when its transport completes after abort", async () => {
   let rejectOld!: () => void;
   get.mockResolvedValue(ok({ count: 1, items: [{ ...invoice, invoice_no: "当前项目发票" }] }));
@@ -323,6 +341,8 @@ async function mountAuthorityRoute(path: string, operations: Record<string, bool
     if (endpoint.endsWith("{project_id}")) return ok({ ...projectFixture, project_id: 7, status: "OPERATING", can_view_acceptance: true, can_view_settlement_receipt: true });
     if (endpoint.endsWith("/acceptances")) return ok({ count: 1, items: [rows.batch ?? batch] });
     if (endpoint.endsWith("/invoices")) return ok({ count: 1, items: [invoice] });
+    if (endpoint.endsWith("/invoices/{invoice_id}")) return ok(invoice);
+    if (endpoint.endsWith("/receipts/{receipt_id}")) return rows.receipts ? rows.receipts() : ok(rows.receipt ?? receipt);
     if (endpoint.endsWith("/receipts")) return rows.receipts ? rows.receipts() : ok({ count: 1, items: [rows.receipt ?? receipt] });
     if (endpoint.endsWith("/allocation-options")) return ok({ count: 1, items: [{ id: 5, label: "发票5 · 首批", outstanding_amount: "10.00" }] });
     return ok({ count: 0, items: [] });
@@ -348,9 +368,14 @@ it.each([
   const retainedReceipt = { ...receipt, can_allocate: operation === "annotation.allocate_settlement_receipt", can_reverse: operation === "annotation.reverse_settlement_receipt", allocations: operation === "annotation.reverse_settlement_allocation" ? [allocation] : [] };
   const app = await mountAuthorityRoute(path, operations, { receipt: retainedReceipt });
   let ledger = within(app.table);
-  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(await ledger.findByRole("button", { name: /^(Expand row|展开行)$/ }));
+  if (operation === "annotation.reverse_settlement_allocation") {
+    fireEvent.click(await ledger.findByRole("button", { name: "查看详情" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/receipts/3"));
+    await screen.findByRole("button", { name: "返回收款列表" }, { timeout: 10000 });
+    ledger = within(document.body);
+  }
   fireEvent.click(await ledger.findByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button }));
-  const dialog = within(screen.getByRole("dialog"));
+  const dialog = within(screen.getByRole("button", { name: button === "冲销" ? "确认冲销" : /^保\s*存$/ }).closest('[role="dialog"]')!);
   if (button === "冲销") {
     fireEvent.change(dialog.getByLabelText("冲销原因"), { target: { value: "撤权测试" } });
     fireEvent.change(dialog.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
@@ -364,13 +389,16 @@ it.each([
   app.refresh({ ...operations, [operation]: false });
   await waitFor(() => expect(app.capabilityReads()).toBe(2));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  const currentHeader = await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : "流水号" });
-  ledger = within(currentHeader.closest("table")!);
-  if (operation === "annotation.reverse_settlement_allocation") fireEvent.click(ledger.getByRole("button", { name: /^(Expand row|展开行)$/ }));
+  if (operation === "annotation.reverse_settlement_allocation") {
+    await screen.findByRole("button", { name: "返回收款列表" });
+    await screen.findByText("INV5");
+  } else {
+    await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : "流水号" });
+  }
   expect(screen.queryByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button })).not.toBeInTheDocument();
   fireEvent.click(submit);
   expect(post).not.toHaveBeenCalled();
-  expect(window.location.pathname).toBe(path);
+  expect(window.location.pathname).toBe(operation === "annotation.reverse_settlement_allocation" ? "/receipts/3" : path);
 });
 
 it.each([
@@ -514,4 +542,27 @@ it("propagates invoice denial once before the global permission event", async ()
     expect(denied).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledTimes(1);
   } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
+});
+
+
+it("navigates to an invoice detail page from its named action without retaining a drawer", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [invoice] }));
+  const navigate = vi.fn();
+  render(<AppProviders><InvoiceLedger embedded canManage={false} projectId={7} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(navigate).toHaveBeenCalledOnce();
+  expect(navigate.mock.calls[0][0]).toMatch(/^\/invoices\/9(?:\?|$)/);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("navigates to receipt detail from its named action without creating financial records", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [receipt] }));
+  const navigate = vi.fn();
+  render(<AppProviders><ReceiptList canRecord={false} projectId={7} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(navigate).toHaveBeenCalledOnce();
+  expect(navigate.mock.calls[0][0]).toMatch(/^\/receipts\/3(?:\?|$)/);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });

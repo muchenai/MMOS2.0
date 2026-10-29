@@ -21,6 +21,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/acceptance-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Acceptance Group List */
+        get: operations["modules_annotation_acceptance_api_acceptance_group_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/acceptance-groups/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acceptance Group Approve */
+        post: operations["modules_annotation_acceptance_api_acceptance_group_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/acceptance-groups/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Acceptance Group Candidates */
+        get: operations["modules_annotation_acceptance_api_acceptance_group_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/acceptance-groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Acceptance Group Detail */
+        get: operations["modules_annotation_acceptance_api_acceptance_group_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/acceptance-groups/{group_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acceptance Group Retry */
+        post: operations["modules_annotation_acceptance_api_acceptance_group_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/acceptances": {
         parameters: {
             query?: never;
@@ -723,6 +808,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/cash-journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entries */
+        get: operations["modules_annotation_cash_api_entries"];
+        put?: never;
+        /** Create */
+        post: operations["modules_annotation_cash_api_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["modules_annotation_cash_api_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update */
+        patch: operations["modules_annotation_cash_api_update"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void */
+        post: operations["modules_annotation_cash_api_void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["modules_annotation_cash_api_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/customers": {
         parameters: {
             query?: never;
@@ -735,6 +890,26 @@ export interface paths {
         put?: never;
         /** Create Customer */
         post: operations["modules_annotation_api_create_customer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/customers/summary-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Customer Summary Fields
+         * @description PM/PMO read-only projection limited to code, name and full name.
+         */
+        get: operations["modules_annotation_api_customer_summary_fields"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -758,6 +933,399 @@ export interface paths {
         head?: never;
         /** Update Customer */
         patch: operations["modules_annotation_api_update_customer"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finance Group List */
+        get: operations["modules_annotation_acceptance_api_finance_group_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance-groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finance Group Detail */
+        get: operations["modules_annotation_acceptance_api_finance_group_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance-groups/{group_id}/complete-zero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finance Group Complete Zero */
+        post: operations["modules_annotation_acceptance_api_finance_group_complete_zero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/historical-project-import/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical Import Capabilities */
+        get: operations["modules_annotation_api_historical_import_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/historical-project-import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Historical Import Confirm */
+        post: operations["modules_annotation_api_historical_import_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/historical-project-import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Historical Import Preview */
+        post: operations["modules_annotation_api_historical_import_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operating-sources/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["modules_annotation_operating_sources_api_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operating-sources/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Sources */
+        get: operations["modules_annotation_operating_sources_api_operating_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operating-sources/{project_id}/monthly-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Days */
+        post: operations["modules_annotation_operating_sources_api_save_days"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operating-sources/{project_id}/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Rate */
+        post: operations["modules_annotation_operating_sources_api_save_rate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Capabilities */
+        get: operations["modules_annotation_operations_api_operating_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparison */
+        get: operations["modules_annotation_operating_dashboard_api_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/comparison-periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparison Periods */
+        get: operations["modules_annotation_operating_dashboard_api_comparison_periods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Issues */
+        get: operations["modules_annotation_operations_api_operating_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Managers */
+        get: operations["modules_annotation_operations_api_operating_managers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Projects */
+        get: operations["modules_annotation_operations_api_operating_projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/projects/{project_id}/weeks/{week_start}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["modules_annotation_operating_unsubmitted_api_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Reports */
+        get: operations["modules_annotation_operations_api_operating_reports"];
+        put?: never;
+        /** Create Operating Report */
+        post: operations["modules_annotation_operations_api_create_operating_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Report Detail */
+        get: operations["modules_annotation_operations_api_operating_report_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Operating Report */
+        patch: operations["modules_annotation_operations_api_update_operating_report"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/reports/{report_id}/comment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Comment Operating Report */
+        patch: operations["modules_annotation_operations_api_comment_operating_report"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["modules_annotation_operating_dashboard_api_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trend */
+        get: operations["modules_annotation_operating_dashboard_api_trend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/unsubmitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unsubmitted */
+        get: operations["modules_annotation_operating_unsubmitted_api_unsubmitted"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/annotation-projects/options/customers": {
@@ -998,6 +1566,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/project-signing-todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Signing Todos */
+        get: operations["modules_annotation_signing_api_project_signing_todos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/project-work-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Work Items */
+        get: operations["modules_annotation_startup_api_work_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects": {
         parameters: {
             query?: never;
@@ -1085,6 +1687,23 @@ export interface paths {
         patch: operations["modules_annotation_api_update_project"];
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/cost-profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Cost Profit */
+        get: operations["modules_annotation_project_cost_api_project_cost_profit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/delivery-action": {
         parameters: {
             query?: never;
@@ -1119,6 +1738,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["modules_annotation_maintenance_api_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/maintenance/{event_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["modules_annotation_maintenance_api_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Metrics */
+        get: operations["modules_annotation_output_api_project_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Metric Data Issues */
+        get: operations["modules_annotation_output_api_project_metric_data_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Person Type Issues */
+        get: operations["modules_annotation_output_api_project_person_type_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/output-config": {
         parameters: {
             query?: never;
@@ -1137,6 +1841,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/metric-basis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Output Metric Basis */
+        patch: operations["modules_annotation_output_api_update_output_metric_basis"];
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/output-config/preview": {
         parameters: {
             query?: never;
@@ -1148,6 +1869,23 @@ export interface paths {
         put?: never;
         /** Preview Output Config */
         post: operations["modules_annotation_output_api_preview_output_config"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/source-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Output Source Options */
+        post: operations["modules_annotation_output_api_output_source_options"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1445,6 +2183,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/signing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Signing */
+        get: operations["modules_annotation_signing_api_project_signing"];
+        /** Project Signing Update */
+        put: operations["modules_annotation_signing_api_project_signing_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/startup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Startup */
+        get: operations["modules_annotation_startup_api_startup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/startup/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Documents */
+        post: operations["modules_annotation_startup_api_submit_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/startup/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Link */
+        post: operations["modules_annotation_startup_api_submit_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/startup/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Startup */
+        post: operations["modules_annotation_startup_api_retry_startup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/trial": {
         parameters: {
             query?: never;
@@ -1617,6 +2441,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/quotations/{quote_id}/signing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Quotation Signing */
+        post: operations["modules_annotation_quotation_api_confirm_quotation_signing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/quotations/{quote_id}/submit": {
         parameters: {
             query?: never;
@@ -1698,6 +2539,23 @@ export interface paths {
         put?: never;
         /** Claim Requirement */
         post: operations["modules_annotation_api_claim_requirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/requirements/{requirement_id}/relist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Relist Requirement */
+        post: operations["modules_annotation_api_relist_requirement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1807,6 +2665,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/settlement/invoices/from-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Invoice */
+        post: operations["modules_annotation_settlement_api_create_group_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice Detail */
+        get: operations["modules_annotation_settlement_api_invoice_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse": {
         parameters: {
             query?: never;
@@ -1836,6 +2728,23 @@ export interface paths {
         put?: never;
         /** Create Receipt */
         post: operations["modules_annotation_settlement_api_create_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/receipts/{receipt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipt Detail */
+        get: operations["modules_annotation_settlement_api_receipt_detail"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2148,6 +3057,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/trials/{trial_id}/retrospective/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Trial Review Work */
+        post: operations["modules_annotation_api_retry_trial_review_work"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/trials/{trial_id}/retrospective/start": {
         parameters: {
             query?: never;
@@ -2176,6 +3102,23 @@ export interface paths {
         put?: never;
         /** Create Secondment Request */
         post: operations["modules_annotation_trial_resources_api_create_secondment_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/project-manager-todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Manager Todos */
+        get: operations["modules_approval_api_project_manager_todos"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2262,6 +3205,58 @@ export interface paths {
         put?: never;
         /** Preview Project Routing */
         post: operations["modules_approval_api_preview_project_routing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/quotation-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Policy List */
+        get: operations["modules_approval_api_quotation_policy_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/quotation-policies/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quotation Policy Detail */
+        get: operations["modules_approval_api_quotation_policy_detail"];
+        /** Save Quotation Policy */
+        put: operations["modules_approval_api_save_quotation_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/quotation-policies/{kind}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Quotation Policy */
+        post: operations["modules_approval_api_preview_quotation_policy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3458,6 +4453,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/finance-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Records */
+        get: operations["modules_integration_finance_approval_api_records"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/finance-approvals/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["modules_integration_finance_approval_api_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/finance-approvals/{record_id}/attachments/{attachment_index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attachment */
+        get: operations["modules_integration_finance_approval_api_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/finance-approvals/{record_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["modules_integration_finance_approval_api_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/project-groups/configurations": {
         parameters: {
             query?: never;
@@ -3519,6 +4582,76 @@ export interface paths {
         /** Project Group Result */
         get: operations["modules_integration_project_group_api_project_group_result"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/calendar-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar Days */
+        get: operations["modules_organization_calendar_api_calendar_days"];
+        /** Save Calendar Day */
+        put: operations["modules_organization_calendar_api_save_calendar_day"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/calendar-days/annual/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Holiday Calendar */
+        post: operations["modules_organization_calendar_api_apply_holiday_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/calendar-days/annual/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Holiday Calendar */
+        post: operations["modules_organization_calendar_api_preview_holiday_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/calendar-days/sync-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar Sync Policy */
+        get: operations["modules_organization_calendar_api_calendar_sync_policy"];
+        /** Save Calendar Sync Policy */
+        put: operations["modules_organization_calendar_api_save_calendar_sync_policy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3648,6 +4781,57 @@ export interface paths {
         patch: operations["modules_organization_api_update_position"];
         trace?: never;
     };
+    "/api/v1/payroll/position-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Position Costs */
+        get: operations["modules_payroll_api_position_costs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Position Cost Import */
+        post: operations["modules_payroll_api_position_cost_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Position Cost Create */
+        post: operations["modules_payroll_api_position_cost_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3691,6 +4875,8 @@ export interface components {
             delivery_scope?: string | null;
             /** Evidence File Id */
             evidence_file_id?: number | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /**
              * Is Final
              * @default false
@@ -3748,6 +4934,167 @@ export interface components {
              */
             recorded_by_name: string;
         };
+        /** AcceptanceGroupApprove */
+        AcceptanceGroupApprove: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["AcceptanceGroupItem"][];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** AcceptanceGroupAttemptOut */
+        AcceptanceGroupAttemptOut: {
+            /**
+             * Attempted At
+             * Format: date-time
+             */
+            attempted_at: string;
+            /** Error Code */
+            error_code: string;
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+        };
+        /** AcceptanceGroupItem */
+        AcceptanceGroupItem: {
+            /** Acceptance Id */
+            acceptance_id: number;
+            /** Version */
+            version: number;
+        };
+        /** AcceptanceGroupMemberOut */
+        AcceptanceGroupMemberOut: {
+            /** Acceptance File Id */
+            acceptance_file_id?: number | null;
+            /** Acceptance No */
+            acceptance_no: string;
+            /**
+             * Acceptance Url
+             * @default
+             */
+            acceptance_url: string;
+            /** Amount */
+            amount: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Current Target Amount */
+            current_target_amount?: string | null;
+            /** Customer Full Name */
+            customer_full_name?: string | null;
+            /** Customer Name */
+            customer_name: string;
+            /** Evidence File Id */
+            evidence_file_id: number | null;
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
+            /** Is Final */
+            is_final: boolean;
+            /**
+             * Material Url
+             * @default
+             */
+            material_url: string;
+            /** Mentor Pm Name */
+            mentor_pm_name?: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Pm Name
+             * @default
+             */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Quantity Description
+             * @default
+             */
+            quantity_description: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Source Event Id */
+            source_event_id: number;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
+        };
+        /** AcceptanceGroupOut */
+        AcceptanceGroupOut: {
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            /** Approved By Id */
+            approved_by_id: number;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Can Complete Zero
+             * @default false
+             */
+            can_complete_zero: boolean;
+            /**
+             * Can Create Invoice
+             * @default false
+             */
+            can_create_invoice: boolean;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Current Target Amount */
+            current_target_amount?: string | null;
+            /** Customer Id */
+            customer_id: number;
+            /** Customer Name */
+            customer_name: string;
+            /** Error Code */
+            error_code: string;
+            /** Finance Status */
+            finance_status?: string | null;
+            /** Handoff Status */
+            handoff_status: string;
+            /** History */
+            history: components["schemas"]["AcceptanceGroupAttemptOut"][];
+            /** Id */
+            id: number;
+            /** Members */
+            members: components["schemas"]["AcceptanceGroupMemberOut"][];
+            /** Total Amount */
+            total_amount: string;
+        };
+        /** AcceptanceGroupPage */
+        AcceptanceGroupPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AcceptanceGroupOut"][];
+        };
+        /** AcceptanceGroupRetry */
+        AcceptanceGroupRetry: {
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
         /** AcceptanceOut */
         AcceptanceOut: {
             /** Acceptance File Id */
@@ -3768,6 +5115,8 @@ export interface components {
             acceptance_url: string;
             /** Amount */
             amount: string;
+            /** Approval Group Id */
+            approval_group_id?: number | null;
             /** Approved At */
             approved_at?: string | null;
             /** Approved By Id */
@@ -3827,6 +5176,11 @@ export interface components {
             evidence_file_name: string;
             /** Evidence Url */
             evidence_url: string;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /**
              * Invoice Status
              * @default NOT_APPLICABLE
@@ -3978,6 +5332,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -3987,7 +5345,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -4158,6 +5516,10 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Reviews */
             reviews: {
                 [key: string]: unknown;
@@ -4167,7 +5529,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
@@ -4284,6 +5646,11 @@ export interface components {
              * @default false
              */
             can_view_project: boolean;
+            /**
+             * Can View Quotation
+             * @default true
+             */
+            can_view_quotation: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
             /** Candidates */
@@ -4320,6 +5687,11 @@ export interface components {
             quotation: {
                 [key: string]: unknown;
             } | null;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
             /** Responsible Pm Id */
@@ -4337,13 +5709,14 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
             };
             /** Status */
             status: string;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
             /**
@@ -5379,6 +6752,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -5388,7 +6765,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -5540,6 +6917,8 @@ export interface components {
             permission_codes?: string[];
             /** Person Id */
             person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
             /** Position Id */
             position_id?: number | null;
             /** Reason */
@@ -5548,6 +6927,10 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
             /**
              * Target Type
              * @default person
@@ -5767,6 +7150,8 @@ export interface components {
             permission_codes?: string[];
             /** Person Id */
             person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
             /** Position Id */
             position_id?: number | null;
             /** Reason */
@@ -5775,6 +7160,10 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
             /**
              * Target Type
              * @default person
@@ -5842,6 +7231,8 @@ export interface components {
             permission_codes?: string[];
             /** Person Id */
             person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
             /** Position Id */
             position_id?: number | null;
             /** Preview Token */
@@ -5852,6 +7243,10 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
             /**
              * Target Type
              * @default person
@@ -5946,6 +7341,8 @@ export interface components {
             acceptance_url: string;
             /** Amount */
             amount: string;
+            /** Approval Group Id */
+            approval_group_id?: number | null;
             /** Approved At */
             approved_at?: string | null;
             /** Approved By Id */
@@ -6005,6 +7402,11 @@ export interface components {
             evidence_file_name: string;
             /** Evidence Url */
             evidence_url: string;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Invoice Status */
             invoice_status: string;
             /** Invoiced Amount */
@@ -6104,16 +7506,30 @@ export interface components {
             created_at: string;
             /** Current Target Amount */
             current_target_amount?: string | null;
+            /**
+             * Customer Full Name
+             * @default
+             */
+            customer_full_name: string;
+            /** Customer Id */
+            customer_id: number;
             /** Customer Name */
             customer_name: string;
             /** Evidence File Id */
             evidence_file_id: number | null;
             /** Id */
             id: number;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
             /** Invoice Status */
             invoice_status: string;
             /** Is Final */
             is_final: boolean;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
             /** Period End */
             period_end: string | null;
             /** Period Start */
@@ -6130,6 +7546,16 @@ export interface components {
             receipt_status: string;
             /** Status */
             status: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /**
+             * Taxpayer Id
+             * @default
+             */
+            taxpayer_id: string;
         };
         /** BillingRequestPage */
         BillingRequestPage: {
@@ -6141,6 +7567,215 @@ export interface components {
             summary: {
                 [key: string]: number;
             };
+        };
+        /** CalendarAnnualApplyInput */
+        CalendarAnnualApplyInput: {
+            /** Company Id */
+            company_id: number;
+            /**
+             * Confirm History
+             * @default false
+             */
+            confirm_history: boolean;
+            /** Token */
+            token: string;
+        };
+        /** CalendarAnnualApplyOut */
+        CalendarAnnualApplyOut: {
+            /** Affected Months */
+            affected_months: string[];
+            /** Changed Count */
+            changed_count: number;
+            /** Digest */
+            digest: string;
+            /** Pending Count */
+            pending_count: number;
+        };
+        /** CalendarAnnualChange */
+        CalendarAnnualChange: {
+            /** Category */
+            category: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Financial */
+            financial: boolean;
+            /** Holiday Name */
+            holiday_name: string;
+            /** Is Working Day */
+            is_working_day: boolean;
+            /** Previous */
+            previous: boolean | null;
+            /** Previous Version */
+            previous_version: number | null;
+            /** Protected */
+            protected: boolean;
+        };
+        /** CalendarAnnualPreviewInput */
+        CalendarAnnualPreviewInput: {
+            /** Company Id */
+            company_id: number;
+            /** Year */
+            year: number;
+        };
+        /** CalendarAnnualPreviewOut */
+        CalendarAnnualPreviewOut: {
+            /** Affected Months */
+            affected_months: string[];
+            /** Changed Count */
+            changed_count: number;
+            /** Changes */
+            changes: components["schemas"]["CalendarAnnualChange"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Company Id */
+            company_id: number;
+            /** Digest */
+            digest: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Historical Effects */
+            historical_effects: boolean;
+            /** Manual Count */
+            manual_count: number;
+            /** Papers */
+            papers: string[];
+            /** Protected Count */
+            protected_count: number;
+            /** Source Url */
+            source_url: string;
+            /** Token */
+            token: string;
+            /** Year */
+            year: number;
+        };
+        /** CalendarDayInput */
+        CalendarDayInput: {
+            /** Company Id */
+            company_id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Is Working Day */
+            is_working_day: boolean;
+            /** Version */
+            version?: number | null;
+        };
+        /** CalendarDayOut */
+        CalendarDayOut: {
+            /** Category */
+            category: string;
+            /** Company Id */
+            company_id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Digest
+             * @default
+             */
+            digest: string;
+            /** Fetched At */
+            fetched_at?: string | null;
+            /** Holiday Name */
+            holiday_name: string;
+            /** Id */
+            id: number;
+            /** Is Working Day */
+            is_working_day: boolean;
+            /** Source */
+            source: string;
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /** Version */
+            version?: number | null;
+        };
+        /** CalendarDaysOut */
+        CalendarDaysOut: {
+            /** Items */
+            items: components["schemas"]["CalendarDayOut"][];
+            /** Missing Days */
+            missing_days: string[];
+        };
+        /** CalendarSyncPolicyInput */
+        CalendarSyncPolicyInput: {
+            /** Company Id */
+            company_id: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Version */
+            version: number;
+        };
+        /** CalendarSyncPolicyOut */
+        CalendarSyncPolicyOut: {
+            /** Company Id */
+            company_id: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Granted By Id */
+            granted_by_id: number | null;
+            /** Scheduler Enabled */
+            scheduler_enabled: boolean;
+            /** Version */
+            version: number;
+            /** Year Status */
+            year_status: {
+                [key: string]: components["schemas"]["CalendarSyncYearStatus"];
+            };
+        };
+        /** CalendarSyncYearStatus */
+        CalendarSyncYearStatus: {
+            /** Affected Months */
+            affected_months?: string[];
+            /** Attempts */
+            attempts: number;
+            /**
+             * Changed Count
+             * @default 0
+             */
+            changed_count: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Digest
+             * @default
+             */
+            digest: string;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
+            /**
+             * Pending Count
+             * @default 0
+             */
+            pending_count: number;
+            /** Status */
+            status: string;
         };
         /** CallbackUnavailable */
         CallbackUnavailable: {
@@ -6159,15 +7794,30 @@ export interface components {
             /** Can Edit Projects */
             can_edit_projects: boolean;
             /**
+             * Can Manage Project Signing
+             * @default false
+             */
+            can_manage_project_signing: boolean;
+            /**
              * Can Manage Settlement
              * @default false
              */
             can_manage_settlement: boolean;
             /**
+             * Can Pmo Ordinary Initiate
+             * @default false
+             */
+            can_pmo_ordinary_initiate: boolean;
+            /**
              * Can Record Receipt
              * @default false
              */
             can_record_receipt: boolean;
+            /**
+             * Can View Own Project Notifications
+             * @default false
+             */
+            can_view_own_project_notifications: boolean;
             /** Can View Projects */
             can_view_projects: boolean;
             /**
@@ -6175,6 +7825,11 @@ export interface components {
              * @default false
              */
             can_view_settlement: boolean;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Manage All Projects */
             manage_all_projects: boolean;
             /**
@@ -6203,6 +7858,11 @@ export interface components {
             manage_permission_management: boolean;
             /** Manage Person Links */
             manage_person_links: boolean;
+            /**
+             * Manage Position Costs
+             * @default false
+             */
+            manage_position_costs: boolean;
             /** Operations */
             operations?: {
                 [key: string]: boolean;
@@ -6220,6 +7880,265 @@ export interface components {
              * @default false
              */
             view_permission_management: boolean;
+        };
+        /** CashAllocationInput */
+        CashAllocationInput: {
+            /** Amount */
+            amount: number | string;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /** Id */
+            id?: string | null;
+            /**
+             * Object Key
+             * @default
+             */
+            object_key: string;
+        };
+        /** CashAllocationOut */
+        CashAllocationOut: {
+            /** Amount */
+            amount: string;
+            /** Category */
+            category: string;
+            /** Id */
+            id: string;
+            /** Object Key */
+            object_key: string;
+        };
+        /** CashCategory */
+        CashCategory: {
+            /** Amount */
+            amount: string;
+            /** Category */
+            category: string;
+        };
+        /** CashEntryCreate */
+        CashEntryCreate: {
+            /** Allocations */
+            allocations?: components["schemas"]["CashAllocationInput"][];
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * Expense
+             * @default 0.00
+             */
+            expense: number | string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Income
+             * @default 0.00
+             */
+            income: number | string;
+            /**
+             * Is Opening
+             * @default false
+             */
+            is_opening: boolean;
+            /**
+             * Payer
+             * @default
+             */
+            payer: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Summary */
+            summary: string;
+        };
+        /** CashEntryOut */
+        CashEntryOut: {
+            /** Allocation Status */
+            allocation_status: string;
+            /** Allocations */
+            allocations: components["schemas"]["CashAllocationOut"][];
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expense */
+            expense: string;
+            /** History */
+            history?: components["schemas"]["CashRevisionOut"][];
+            /** Id */
+            id: number;
+            /** Income */
+            income: string;
+            /** Is Opening */
+            is_opening: boolean;
+            /** Payer */
+            payer: string;
+            /** Remarks */
+            remarks: string;
+            /** Selected Category Amount */
+            selected_category_amount?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "VOIDED";
+            /** Summary */
+            summary: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** CashEntryPage */
+        CashEntryPage: {
+            /** Items */
+            items: components["schemas"]["CashEntryOut"][];
+            /** Total */
+            total: number;
+        };
+        /** CashEntryUpdate */
+        CashEntryUpdate: {
+            /** Allocations */
+            allocations?: components["schemas"]["CashAllocationInput"][] | null;
+            /** Business Date */
+            business_date?: string | null;
+            /** Expense */
+            expense?: number | string | null;
+            /** Income */
+            income?: number | string | null;
+            /** Is Opening */
+            is_opening?: boolean | null;
+            /** Payer */
+            payer?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** CashEntryVoid */
+        CashEntryVoid: {
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** CashExclusion */
+        CashExclusion: {
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+        };
+        /** CashOverviewOut */
+        CashOverviewOut: {
+            /** Composition */
+            composition: components["schemas"]["CashCategory"][];
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Count */
+            count: number;
+            /** Coverage */
+            coverage: string;
+            /** Exclusions */
+            exclusions: components["schemas"]["CashExclusion"][];
+            /** Expense */
+            expense: string;
+            /** Income */
+            income: string;
+            /** Net */
+            net: string;
+            /** Payers */
+            payers: components["schemas"]["CashPayer"][];
+            /** Source Note */
+            source_note: string;
+            /** Trend */
+            trend: components["schemas"]["CashTrendPoint"][];
+        };
+        /** CashPayer */
+        CashPayer: {
+            /** Amount */
+            amount: string;
+            /** Label */
+            label: string;
+            /** Payer */
+            payer: string;
+        };
+        /** CashRevisionOut */
+        CashRevisionOut: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reason */
+            reason: string;
+            snapshot: components["schemas"]["CashSnapshot"];
+            /** Version */
+            version: number;
+        };
+        /** CashSnapshot */
+        CashSnapshot: {
+            /** Allocations */
+            allocations: components["schemas"]["CashAllocationOut"][];
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Expense */
+            expense: string;
+            /** Id */
+            id: number;
+            /** Income */
+            income: string;
+            /** Is Opening */
+            is_opening: boolean;
+            /** Payer */
+            payer: string;
+            /** Remarks */
+            remarks: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "VOIDED";
+            /** Summary */
+            summary: string;
+            /** Version */
+            version: number;
+        };
+        /** CashTrendPoint */
+        CashTrendPoint: {
+            /** Expense */
+            expense: string;
+            /** Income */
+            income: string;
+            /** Net */
+            net: string;
+            /** Period */
+            period: string;
         };
         /** CompanyAssignmentHistoryEntry */
         CompanyAssignmentHistoryEntry: {
@@ -6408,12 +8327,16 @@ export interface components {
         };
         /** CustomerCreate */
         CustomerCreate: {
+            /** Contact Name */
+            contact_name?: string;
             /** Customer Code */
             customer_code?: string | null;
             /** Customer Full Name */
-            customer_full_name?: string;
+            customer_full_name: string;
             /** Customer Name */
             customer_name: string;
+            /** Invoice Project Name */
+            invoice_project_name?: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
             /** Project Prefix */
@@ -6429,8 +8352,10 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Tax Classification Code */
+            tax_classification_code?: string;
             /** Taxpayer Id */
-            taxpayer_id?: string;
+            taxpayer_id: string;
         };
         /** CustomerDeleteOut */
         CustomerDeleteOut: {
@@ -6441,10 +8366,14 @@ export interface components {
         };
         /** CustomerInput */
         CustomerInput: {
+            /** Contact Name */
+            contact_name?: string;
             /** Customer Full Name */
             customer_full_name?: string;
             /** Customer Name */
             customer_name: string;
+            /** Invoice Project Name */
+            invoice_project_name?: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
             /** Requires Quotation Signing */
@@ -6455,11 +8384,25 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Tax Classification Code */
+            tax_classification_code?: string;
             /** Taxpayer Id */
             taxpayer_id?: string;
+            /** Version */
+            version: number;
         };
         /** CustomerOut */
         CustomerOut: {
+            /**
+             * Contact Name
+             * @default
+             */
+            contact_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Customer Code */
             customer_code: string;
             /** Customer Full Name */
@@ -6468,6 +8411,11 @@ export interface components {
             customer_id: number;
             /** Customer Name */
             customer_name: string;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
             /** Payment Terms Days */
             payment_terms_days: number | null;
             /** Project Prefix */
@@ -6479,8 +8427,18 @@ export interface components {
             requires_quotation_signing: boolean;
             /** Status */
             status: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
             /** Taxpayer Id */
             taxpayer_id: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
         };
         /** CustomerPage */
         CustomerPage: {
@@ -6489,13 +8447,34 @@ export interface components {
             /** Items */
             items: components["schemas"]["CustomerOut"][];
         };
+        /**
+         * CustomerSummaryOut
+         * @description The only customer fields a PM or PMO may read.
+         */
+        CustomerSummaryOut: {
+            /** Customer Code */
+            customer_code: string;
+            /** Customer Full Name */
+            customer_full_name: string;
+            /** Customer Id */
+            customer_id: number;
+            /** Customer Name */
+            customer_name: string;
+        };
+        /** CustomerSummaryPage */
+        CustomerSummaryPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["CustomerSummaryOut"][];
+        };
         /** DeliveryAction */
         DeliveryAction: {
             /**
              * Action
              * @enum {string}
              */
-            action: "ESTABLISH" | "START" | "FINAL_REVIEW" | "REOPEN" | "SETTLE" | "CLOSE" | "PAUSE" | "RESUME" | "UPDATE_PLAN";
+            action: "ESTABLISH" | "START" | "FINAL_REVIEW" | "REOPEN" | "SETTLE" | "CLOSE" | "PAUSE" | "RESUME" | "UPDATE_PLAN" | "STAGE_DELIVER" | "FINAL_DELIVER" | "CONFIRM_OPERATING";
             /**
              * Archive Url
              * @default
@@ -6506,6 +8485,11 @@ export interface components {
              * @default
              */
             customer_confirmation_url: string;
+            /**
+             * Idempotency Key
+             * @default
+             */
+            idempotency_key: string;
             /**
              * Internal Approval Url
              * @default
@@ -6868,6 +8852,42 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ExternalRateInput */
+        ExternalRateInput: {
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Person Type */
+            person_type: string;
+            /** Pricing Method */
+            pricing_method: string;
+            /** Unit Rate */
+            unit_rate: string;
+            /** Version */
+            version?: number | null;
+        };
+        /** ExternalRateOut */
+        ExternalRateOut: {
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Id */
+            id: number;
+            /** Person Type */
+            person_type: string;
+            /** Pricing Method */
+            pricing_method: string;
+            /** Project Id */
+            project_id: number;
+            /** Unit Rate */
+            unit_rate: string;
+            /** Version */
+            version: number;
+        };
         /** FileOut */
         FileOut: {
             /** Content Type */
@@ -6880,6 +8900,257 @@ export interface components {
             purpose: string;
             /** Size */
             size: number;
+        };
+        /** FinanceApprovalAttachmentOut */
+        FinanceApprovalAttachmentOut: {
+            /** Download Path */
+            download_path?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Reason
+             * @default 来源附件尚未获取，保留引用供核对
+             */
+            reason: string;
+            /**
+             * Source Field Id
+             * @default
+             */
+            source_field_id: string;
+            /**
+             * Source Reference
+             * @default
+             */
+            source_reference: string;
+            /**
+             * Status
+             * @default UNAVAILABLE
+             */
+            status: string;
+        };
+        /** FinanceApprovalConnectionOut */
+        FinanceApprovalConnectionOut: {
+            /** Reason */
+            reason: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NOT_CONFIGURED" | "UNVERIFIED" | "READ_SUCCEEDED" | "READ_FAILED";
+        };
+        /** FinanceApprovalDetailOut */
+        FinanceApprovalDetailOut: {
+            /** Application */
+            application: {
+                [key: string]: unknown;
+            };
+            /**
+             * Approval Type
+             * @enum {string}
+             */
+            approval_type: "PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST";
+            /** Approved Amount */
+            approved_amount: string | null;
+            /** Attachments */
+            attachments: components["schemas"]["FinanceApprovalAttachmentOut"][];
+            /** Can Retry */
+            can_retry: boolean;
+            /** Conclusion */
+            conclusion: string;
+            /** Cost Status */
+            cost_status?: null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Invoice Confirmed */
+            invoice_confirmed: boolean;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Jobs */
+            jobs: components["schemas"]["FinanceApprovalReadJobOut"][];
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Match Reason */
+            match_reason: string;
+            /** Paid Amount */
+            paid_amount?: null;
+            /** Payment Status */
+            payment_status?: null;
+            /** Project Code */
+            project_code: string;
+            /** Project Match */
+            project_match: string;
+            /** Project Name */
+            project_name: string;
+            /** Read At */
+            read_at: string | null;
+            /** Read Status */
+            read_status: string;
+            /** Source Approval Code */
+            source_approval_code: string;
+            /** Source Bound */
+            source_bound: boolean;
+            /** Source Instance Code */
+            source_instance_code: string;
+            /** Unpaid Amount */
+            unpaid_amount?: null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** FinanceApprovalPage */
+        FinanceApprovalPage: {
+            connection: components["schemas"]["FinanceApprovalConnectionOut"];
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["FinanceApprovalRecordOut"][];
+            /** Summary */
+            summary: {
+                [key: string]: number;
+            };
+        };
+        /** FinanceApprovalQuery */
+        FinanceApprovalQuery: {
+            /** Approval Type */
+            approval_type?: ("PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST") | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Read Status */
+            read_status?: ("PENDING" | "READ" | "FAILED") | null;
+        };
+        /** FinanceApprovalReadJobOut */
+        FinanceApprovalReadJobOut: {
+            /** Attempt Count */
+            attempt_count: number;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /** Event Status */
+            event_status: string;
+            /** Generation */
+            generation: number;
+            /** Id */
+            id: number;
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Next Attempt At */
+            next_attempt_at: string | null;
+            /** Record Id */
+            record_id: number;
+            /** State */
+            state: string;
+            /** Trigger */
+            trigger: string;
+        };
+        /** FinanceApprovalRecordOut */
+        FinanceApprovalRecordOut: {
+            /**
+             * Approval Type
+             * @enum {string}
+             */
+            approval_type: "PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST";
+            /** Approved Amount */
+            approved_amount: string | null;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Conclusion */
+            conclusion: string;
+            /** Cost Status */
+            cost_status?: null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Invoice Confirmed */
+            invoice_confirmed: boolean;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Match Reason */
+            match_reason: string;
+            /** Paid Amount */
+            paid_amount?: null;
+            /** Payment Status */
+            payment_status?: null;
+            /** Project Code */
+            project_code: string;
+            /** Project Match */
+            project_match: string;
+            /** Project Name */
+            project_name: string;
+            /** Read At */
+            read_at: string | null;
+            /** Read Status */
+            read_status: string;
+            /** Source Approval Code */
+            source_approval_code: string;
+            /** Source Bound */
+            source_bound: boolean;
+            /** Source Instance Code */
+            source_instance_code: string;
+            /** Unpaid Amount */
+            unpaid_amount?: null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** FinanceApprovalRetryInput */
+        FinanceApprovalRetryInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Version */
+            version: number;
         };
         /** GroupConfigurationInput */
         GroupConfigurationInput: {
@@ -6942,10 +9213,107 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** HistoricalProjectImportCapabilities */
+        HistoricalProjectImportCapabilities: {
+            /** Allowed */
+            allowed: boolean;
+        };
+        /** HistoricalProjectImportConfirmInput */
+        HistoricalProjectImportConfirmInput: {
+            /** Confirmation Token */
+            confirmation_token: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** HistoricalProjectImportConfirmOut */
+        HistoricalProjectImportConfirmOut: {
+            /** Created Count */
+            created_count: number;
+            /** Items */
+            items: components["schemas"]["HistoricalProjectImportItem"][];
+            /** Replayed */
+            replayed: boolean;
+        };
+        /** HistoricalProjectImportItem */
+        HistoricalProjectImportItem: {
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Row Key */
+            row_key: string;
+        };
+        /** HistoricalProjectImportPreviewInput */
+        HistoricalProjectImportPreviewInput: {
+            /** Customer Id */
+            customer_id: number;
+            /** Rows */
+            rows: components["schemas"]["HistoricalProjectImportRow"][];
+        };
+        /** HistoricalProjectImportPreviewOut */
+        HistoricalProjectImportPreviewOut: {
+            /** Blocked Count */
+            blocked_count: number;
+            /** Confirmation Token */
+            confirmation_token: string | null;
+            /** Ready Count */
+            ready_count: number;
+            /** Rows */
+            rows: components["schemas"]["HistoricalProjectImportPreviewRow"][];
+            /** Selected Count */
+            selected_count: number;
+        };
+        /** HistoricalProjectImportPreviewRow */
+        HistoricalProjectImportPreviewRow: {
+            /** Hold Reason */
+            hold_reason: string;
+            /** Issues */
+            issues: string[];
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Label */
+            pm_label: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Row Key */
+            row_key: string;
+            /** Selected */
+            selected: boolean;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+        };
+        /** HistoricalProjectImportRow */
+        HistoricalProjectImportRow: {
+            /** Hold Reason */
+            hold_reason: string;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Row Key */
+            row_key: string;
+            /** Selected */
+            selected: boolean;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+        };
         /** InitiationApplicationOut */
         InitiationApplicationOut: {
             /** Approval Event Id */
             approval_event_id?: string | null;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
             /**
              * Can Approve
              * @default false
@@ -6968,6 +9336,11 @@ export interface components {
              */
             can_force_withdraw: boolean;
             /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /**
              * Can Return
              * @default false
              */
@@ -6976,8 +9349,15 @@ export interface components {
             can_review: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /**
+             * Can View Quotation
+             * @default true
+             */
+            can_view_quotation: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
             /** Confirmed Quote Id */
             confirmed_quote_id?: number | null;
             /**
@@ -6989,6 +9369,11 @@ export interface components {
             entry_parent_id: number | null;
             /** Entry Source */
             entry_source: ("CREATE" | "PROJECT_DETAIL") | null;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Id */
             id: number;
             /** Inheritance Snapshot */
@@ -7037,6 +9422,11 @@ export interface components {
             } | null;
             /** Quotation Customer Id */
             quotation_customer_id?: number | null;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Requirement Id */
             requirement_id: number | null;
             /**
@@ -7059,12 +9449,19 @@ export interface components {
             review_history: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Snapshot */
             snapshot: {
                 [key: string]: unknown;
             };
             /** Status */
             status: string;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Todo Id */
             todo_id: number | null;
             /**
@@ -7085,6 +9482,74 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["InitiationApplicationOut"][];
+        };
+        /** InvoiceWorkMemberOut */
+        InvoiceWorkMemberOut: {
+            /** Acceptance No */
+            acceptance_no: string;
+            /** Amount */
+            amount: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Billing Request Id */
+            billing_request_id: number;
+            /** Current Target Amount */
+            current_target_amount: string;
+            /**
+             * Customer Full Name
+             * @default
+             */
+            customer_full_name: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
+            /**
+             * Ocr Remark
+             * @default
+             */
+            ocr_remark: string;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Quantity */
+            quantity?: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /** Tax Rate */
+            tax_rate?: string | null;
+            /**
+             * Taxpayer Id
+             * @default
+             */
+            taxpayer_id: string;
+            /** Unit Price */
+            unit_price?: string | null;
         };
         /** ItemResolution */
         ItemResolution: {
@@ -7137,10 +9602,878 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** MetricDataIssue */
+        MetricDataIssue: {
+            /** Column */
+            column: string;
+            /** Employee No */
+            employee_no: string;
+            /** Job Id */
+            job_id: number | null;
+            /** Key */
+            key: string;
+            /** Person Name */
+            person_name: string;
+            /** Reason */
+            reason: string;
+            /** Source Value */
+            source_value: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** MetricDataIssuePage */
+        MetricDataIssuePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["MetricDataIssue"][];
+        };
+        /** MetricDataIssueSummary */
+        MetricDataIssueSummary: {
+            /** Column */
+            column: string;
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string;
+        };
+        /** MonthDaysInput */
+        MonthDaysInput: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Required Days */
+            required_days: string;
+            /** Version */
+            version?: number | null;
+        };
+        /** MonthDaysOut */
+        MonthDaysOut: {
+            /** Id */
+            id: number;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Project Id */
+            project_id: number;
+            /** Required Days */
+            required_days: string;
+            /** Version */
+            version: number;
+        };
         /** NoticeReadOut */
         NoticeReadOut: {
             /** Ok */
             ok: boolean;
+        };
+        /** OperatingAmountComparison */
+        OperatingAmountComparison: {
+            /** Change */
+            change?: string | null;
+            /**
+             * Color
+             * @default neutral
+             */
+            color: string;
+            /** Direction */
+            direction?: string | null;
+            /** Display Difference */
+            display_difference?: string | null;
+            /**
+             * Includes Unconfirmed
+             * @default false
+             */
+            includes_unconfirmed: boolean;
+            /** Label */
+            label: string;
+            /** Percent */
+            percent?: string | null;
+            /** Raw Difference */
+            raw_difference?: string | null;
+            /**
+             * Reasons
+             * @default []
+             */
+            reasons: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "missing" | "incomplete" | "calculating" | "failed" | "not_calculable" | "waiting" | "not_applicable";
+        };
+        /** OperatingApprovedQuote */
+        OperatingApprovedQuote: {
+            /** Id */
+            id: number;
+            /** Pricing Method */
+            pricing_method: string;
+            /** Unit Price */
+            unit_price: string | null;
+        };
+        /** OperatingAuditEvent */
+        OperatingAuditEvent: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: number;
+            /** Actor Name */
+            actor_name: string;
+            /** Changed Fields */
+            changed_fields: string[];
+            /** Comment Version */
+            comment_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+        };
+        /** OperatingCalculationDetail */
+        OperatingCalculationDetail: {
+            /**
+             * Cutoff
+             * Format: date
+             */
+            cutoff: string;
+            /** Issues */
+            issues: components["schemas"]["OperatingCalculationIssue"][];
+            /** Latest Sync Id */
+            latest_sync_id: number | null;
+            /** Latest Sync Status */
+            latest_sync_status: string | null;
+            /** Metrics */
+            metrics: components["schemas"]["OperatingCalculationMetric"][];
+            /** Position Attendance */
+            position_attendance?: components["schemas"]["OperatingPositionAttendance"][] | null;
+            /** Pricing Method */
+            pricing_method: string | null;
+            /** Rows */
+            rows: components["schemas"]["OperatingCalculationRow"][];
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+            /**
+             * Trial Only
+             * @default false
+             */
+            trial_only: boolean;
+        };
+        /** OperatingCalculationIssue */
+        OperatingCalculationIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Dates */
+            dates: string[];
+            /** Job Id */
+            job_id: number | null;
+            /** Message */
+            message: string;
+            /** Source Ids */
+            source_ids: number[];
+        };
+        /** OperatingCalculationMetric */
+        OperatingCalculationMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Key */
+            key: string;
+            /** Known Count */
+            known_count: number;
+            /** Label */
+            label: string;
+            /** Missing Count */
+            missing_count: number;
+            /** Subtotal */
+            subtotal: string | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingCalculationRow */
+        OperatingCalculationRow: {
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Cost */
+            cost: string | null;
+            /** Cost Effective Month */
+            cost_effective_month?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Effective Quantity */
+            effective_quantity: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Job Id */
+            job_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Settlement Hours */
+            settlement_hours: string | null;
+            /** Source Id */
+            source_id: number;
+            /** Source Kind */
+            source_kind: string;
+            /** Unit Price */
+            unit_price: string | null;
+            /** Value */
+            value: string | null;
+            /** Work Type */
+            work_type: string;
+        };
+        /** OperatingCapabilities */
+        OperatingCapabilities: {
+            /** Can Comment */
+            can_comment: boolean;
+            /** Can Manage Cash */
+            can_manage_cash: boolean;
+            /** Can Manage Sources */
+            can_manage_sources: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can Supervise */
+            can_supervise: boolean;
+            /** Can View */
+            can_view: boolean;
+            /** Can View Cash */
+            can_view_cash: boolean;
+            /**
+             * Current Week End
+             * Format: date
+             */
+            current_week_end: string;
+            /**
+             * Current Week Start
+             * Format: date
+             */
+            current_week_start: string;
+            /** Is Finance */
+            is_finance: boolean;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "none" | "self" | "all" | "all_except_self";
+        };
+        /** OperatingCommentUpdate */
+        OperatingCommentUpdate: {
+            /** Comment */
+            comment: string;
+            /** Version */
+            version: number;
+        };
+        /** OperatingComparisonItem */
+        OperatingComparisonItem: {
+            /** Cost */
+            cost: string | null;
+            /** Margin */
+            margin: string | null;
+            metrics: components["schemas"]["OperatingTotals"];
+            /** Profit */
+            profit: string | null;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingComparisonOut */
+        OperatingComparisonOut: {
+            /** Items */
+            items: components["schemas"]["OperatingComparisonItem"][];
+            /** Mode */
+            mode: string;
+            /** Project Ids */
+            project_ids: number[];
+        };
+        /** OperatingComparisonPeriods */
+        OperatingComparisonPeriods: {
+            /**
+             * Comparison Status
+             * @enum {string}
+             */
+            comparison_status: "ready" | "waiting" | "not_applicable";
+            current_range: components["schemas"]["OperatingDateRange"] | null;
+            /**
+             * Is Fallback
+             * @default false
+             */
+            is_fallback: boolean;
+            previous_range: components["schemas"]["OperatingDateRange"] | null;
+            query_range: components["schemas"]["OperatingDateRange"];
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Through Yesterday
+             * @default false
+             */
+            through_yesterday: boolean;
+        };
+        /** OperatingDateRange */
+        OperatingDateRange: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
+        /** OperatingDetailMetric */
+        OperatingDetailMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: string[];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "operating" | "staffing";
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingFinancialSummary */
+        OperatingFinancialSummary: {
+            /** Accepted Amount */
+            accepted_amount: string | null;
+            /** Available */
+            available: boolean;
+            /**
+             * Basis
+             * @constant
+             */
+            basis: "PROJECT_CUMULATIVE";
+            /** Invoice Status */
+            invoice_status: string | null;
+            /** Invoiced Amount */
+            invoiced_amount: string | null;
+            /** Outstanding Amount */
+            outstanding_amount: string | null;
+            /** Reason */
+            reason: string;
+            /** Receipt Status */
+            receipt_status: string | null;
+            /** Received Amount */
+            received_amount: string | null;
+            /** Unallocated Amount */
+            unallocated_amount: string | null;
+        };
+        /** OperatingIssue */
+        OperatingIssue: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** OperatingLookups */
+        OperatingLookups: {
+            /** First Submission Month */
+            first_submission_month?: string | null;
+            /** Main Project Id */
+            main_project_id?: number | null;
+            /** Main Project Name */
+            main_project_name?: string | null;
+            /** Mentor Pm Id */
+            mentor_pm_id?: number | null;
+            /** Mentor Pm Name */
+            mentor_pm_name?: string | null;
+            /** Pricing Method */
+            pricing_method?: string | null;
+            /** Unit Price */
+            unit_price?: string | null;
+        };
+        /** OperatingManager */
+        OperatingManager: {
+            /** Pm Id */
+            pm_id: number;
+            /** Pm Name */
+            pm_name: string;
+        };
+        /** OperatingManagerPage */
+        OperatingManagerPage: {
+            /** Items */
+            items: components["schemas"]["OperatingManager"][];
+        };
+        /** OperatingMetric */
+        OperatingMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Issues */
+            issues: string[];
+            /**
+             * Missing Project Count
+             * @default 0
+             */
+            missing_project_count: number;
+            /** Subtotal */
+            subtotal?: string | null;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingPeriodComparisonOut */
+        OperatingPeriodComparisonOut: {
+            current: components["schemas"]["OperatingTotals"] | null;
+            /** Metrics */
+            metrics: {
+                [key: string]: components["schemas"]["OperatingAmountComparison"];
+            };
+            periods: components["schemas"]["OperatingComparisonPeriods"];
+            previous: components["schemas"]["OperatingTotals"] | null;
+        };
+        /** OperatingPositionAttendance */
+        OperatingPositionAttendance: {
+            /** Attendance Days */
+            attendance_days: string | null;
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Known Count */
+            known_count: number;
+            /** Missing Count */
+            missing_count: number;
+            /** Person Count */
+            person_count: number;
+            /** Position Name */
+            position_name: string | null;
+        };
+        /** OperatingProject */
+        OperatingProject: {
+            /** Can Submit */
+            can_submit: boolean;
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Name */
+            pm_name: string;
+        };
+        /** OperatingProjectPage */
+        OperatingProjectPage: {
+            /** Items */
+            items: components["schemas"]["OperatingProject"][];
+            /** Total */
+            total: number;
+        };
+        /** OperatingReportCreate */
+        OperatingReportCreate: {
+            /**
+             * Checked Quantity
+             * @default
+             */
+            checked_quantity: string;
+            /** Deviation */
+            deviation: string;
+            /**
+             * Extra Cost
+             * @default 0
+             */
+            extra_cost: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Measures */
+            measures: string;
+            /** Plan Quantity */
+            plan_quantity?: string | null;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /**
+             * Staffing Plan
+             * @default
+             */
+            staffing_plan: string;
+            /**
+             * Subsidy
+             * @default 0
+             */
+            subsidy: string;
+        };
+        /** OperatingReportOut */
+        OperatingReportOut: {
+            /** Audit */
+            audit: components["schemas"]["OperatingAuditEvent"][];
+            /** Automatic Quantity */
+            automatic_quantity: string | null;
+            /** Baseline Version */
+            baseline_version: string;
+            /** Calculated Version */
+            calculated_version: number;
+            calculation_detail?: components["schemas"]["OperatingCalculationDetail"] | null;
+            /** Calculation Status */
+            calculation_status: string;
+            /** Can Comment */
+            can_comment: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Checked Quantity */
+            checked_quantity: string;
+            /** Comment Version */
+            comment_version: number;
+            /** Computed At */
+            computed_at: string | null;
+            /** Confirmation Status */
+            confirmation_status: string;
+            /** Deviation */
+            deviation: string;
+            /** Extra Cost */
+            extra_cost: string;
+            financial_summary: components["schemas"]["OperatingFinancialSummary"] | null;
+            /**
+             * First Submitted At
+             * Format: date-time
+             */
+            first_submitted_at: string;
+            /** Id */
+            id: number;
+            /** Input Version */
+            input_version: number;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            lookups: components["schemas"]["OperatingLookups"];
+            /** Measures */
+            measures: string;
+            /** Metrics */
+            metrics: components["schemas"]["OperatingDetailMetric"][];
+            /** Output Value */
+            output_value: string | null;
+            /** Plan Quantity */
+            plan_quantity: string | null;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Pmo Comment */
+            pmo_comment: string;
+            /** Profit */
+            profit: string | null;
+            /** Profit Margin */
+            profit_margin: string | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Quantity Unit */
+            quantity_unit?: string | null;
+            /** Reference Unit */
+            reference_unit?: string | null;
+            /** Remarks */
+            remarks: string;
+            /** Staffing Plan */
+            staffing_plan: string;
+            /** Subsidy */
+            subsidy: string;
+            /** Total Cost */
+            total_cost: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
+        /** OperatingReportPage */
+        OperatingReportPage: {
+            /** Items */
+            items: components["schemas"]["OperatingReportOut"][];
+            /** Total */
+            total: number;
+        };
+        /** OperatingReportUpdate */
+        OperatingReportUpdate: {
+            /** Checked Quantity */
+            checked_quantity?: string | null;
+            /** Deviation */
+            deviation?: string | null;
+            /** Extra Cost */
+            extra_cost?: string | null;
+            /** Measures */
+            measures?: string | null;
+            /** Plan Quantity */
+            plan_quantity?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Staffing Plan */
+            staffing_plan?: string | null;
+            /** Subsidy */
+            subsidy?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** OperatingSourceOption */
+        OperatingSourceOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+        };
+        /** OperatingSourceOptionsOut */
+        OperatingSourceOptionsOut: {
+            /** Companies */
+            companies: components["schemas"]["OperatingSourceOption"][];
+            /** Person Types */
+            person_types: string[];
+            /** Pricing Methods */
+            pricing_methods: string[];
+            /** Projects */
+            projects: components["schemas"]["OperatingSourceOption"][];
+        };
+        /** OperatingSourcesOut */
+        OperatingSourcesOut: {
+            approved_quote: components["schemas"]["OperatingApprovedQuote"] | null;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Logical Source Id */
+            logical_source_id: string | null;
+            /** Monthly Days */
+            monthly_days: components["schemas"]["MonthDaysOut"][];
+            /** Person Types */
+            person_types: string[];
+            /** Present Columns */
+            present_columns: string[];
+            /** Pricing Methods */
+            pricing_methods: string[];
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
+            /** Rates */
+            rates: components["schemas"]["ExternalRateOut"][];
+            /** Source Version */
+            source_version: number | null;
+        };
+        /** OperatingSummaryOut */
+        OperatingSummaryOut: {
+            /** Computed At */
+            computed_at: string | null;
+            /**
+             * Incomplete Project Count
+             * @default 0
+             */
+            incomplete_project_count: number;
+            /** Issues */
+            issues: string[];
+            period: components["schemas"]["OperatingDateRange"];
+            /** Project Count */
+            project_count: number;
+            /** Quick */
+            quick: {
+                [key: string]: components["schemas"]["OperatingTotals"];
+            };
+            totals: components["schemas"]["OperatingTotals"];
+        };
+        /** OperatingTotals */
+        OperatingTotals: {
+            cost: components["schemas"]["OperatingMetric"];
+            margin: components["schemas"]["OperatingMetric"];
+            profit: components["schemas"]["OperatingMetric"];
+            value: components["schemas"]["OperatingMetric"];
+        };
+        /** OperatingTrendOut */
+        OperatingTrendOut: {
+            /** Points */
+            points: components["schemas"]["OperatingTrendPoint"][];
+            /** Project Ids */
+            project_ids: number[];
+        };
+        /** OperatingTrendPoint */
+        OperatingTrendPoint: {
+            /** Complete */
+            complete: boolean;
+            /** Cost */
+            cost: string | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            metrics: components["schemas"]["OperatingTotals"];
+            /** Profit */
+            profit: string | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingUnsubmittedOut */
+        OperatingUnsubmittedOut: {
+            /** Automatic Quantity */
+            automatic_quantity: string | null;
+            /** Baseline Version */
+            baseline_version: string;
+            calculation_detail?: components["schemas"]["OperatingCalculationDetail"] | null;
+            /**
+             * Calculation Status
+             * @constant
+             */
+            calculation_status: "PREVIEW";
+            /** Can Create */
+            can_create: boolean;
+            /** Computed At */
+            computed_at: string | null;
+            /**
+             * Confirmation Status
+             * @constant
+             */
+            confirmation_status: "UNSUBMITTED";
+            /** First Submitted At */
+            first_submitted_at?: null;
+            /** Id */
+            id?: null;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            lookups: components["schemas"]["OperatingLookups"];
+            /** Metrics */
+            metrics: components["schemas"]["OperatingDetailMetric"][];
+            /** Output Value */
+            output_value: string | null;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Profit */
+            profit: string | null;
+            /** Profit Margin */
+            profit_margin: string | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Quantity Unit */
+            quantity_unit: string | null;
+            /** Reference Unit */
+            reference_unit: string | null;
+            /** Total Cost */
+            total_cost: string | null;
+            /** Warnings */
+            warnings: components["schemas"]["OperatingIssue"][];
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
+        /** OperatingUnsubmittedPage */
+        OperatingUnsubmittedPage: {
+            /** Items */
+            items: components["schemas"]["OperatingUnsubmittedOut"][];
+            /** Total */
+            total: number;
+        };
+        /** OperatingWorkItemOut */
+        OperatingWorkItemOut: {
+            /** Can Create */
+            can_create: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Kind */
+            kind: string;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Report Id */
+            report_id: number | null;
+            /** Target Url */
+            target_url: string;
+            /** Title */
+            title: string;
+            /** Week Start */
+            week_start: string | null;
+        };
+        /** OperatingWorkItemPage */
+        OperatingWorkItemPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["OperatingWorkItemOut"][];
         };
         /** OperationEntry */
         OperationEntry: {
@@ -7289,6 +10622,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -7298,7 +10635,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -7365,14 +10702,35 @@ export interface components {
             kind: "FEISHU" | "FILE";
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Metric Version
+             * @default 0
+             */
+            metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
             /** Present Columns */
             present_columns: string[];
             /** Project Id */
             project_id: number;
+            /**
+             * Quantity Basis
+             * @default OUTPUT
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
             /** Resource Kind */
             resource_kind: string;
+            /**
+             * Schema Error Code
+             * @default
+             */
+            schema_error_code: string;
+            /**
+             * Schema Status
+             * @default NOT_READ
+             */
+            schema_status: string;
             /** Sheet Name */
             sheet_name: string;
             /**
@@ -7500,6 +10858,8 @@ export interface components {
             /** Errors */
             errors: components["schemas"]["OutputErrorOut"][];
             job: components["schemas"]["OutputJobOut"];
+            /** Schema Attempts */
+            schema_attempts?: components["schemas"]["OutputSchemaAttempt"][];
         };
         /** OutputJobOut */
         OutputJobOut: {
@@ -7597,10 +10957,26 @@ export interface components {
             mapped_columns: string[];
             /** Missing Columns */
             missing_columns: string[];
+            /**
+             * Read Mode
+             * @default STANDARD
+             * @enum {string}
+             */
+            read_mode: "STANDARD" | "CALCULATED";
             /** Suggested Mapping */
             suggested_mapping: {
                 [key: string]: string;
             };
+        };
+        /** OutputMetricBasisInput */
+        OutputMetricBasisInput: {
+            /**
+             * Quantity Basis
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Version */
+            version: number;
         };
         /** OutputNoticeOut */
         OutputNoticeOut: {
@@ -7684,6 +11060,72 @@ export interface components {
             /** Items */
             items: components["schemas"]["OutputProjectOption"][];
         };
+        /** OutputSchemaAttempt */
+        OutputSchemaAttempt: {
+            /** Actual Columns */
+            actual_columns: string[] | null;
+            /** Attempt */
+            attempt: number;
+            /** Error Code */
+            error_code: string;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
+            /** Mapped Columns */
+            mapped_columns: string[] | null;
+            /** Missing Columns */
+            missing_columns: string[] | null;
+            /**
+             * Read Mode
+             * @default STANDARD
+             * @enum {string}
+             */
+            read_mode: "STANDARD" | "CALCULATED";
+            /**
+             * Source Revision
+             * @default
+             */
+            source_revision: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READING" | "VALIDATED" | "FAILED";
+        };
+        /** OutputSourceOption */
+        OutputSourceOption: {
+            /** Canonical Url */
+            canonical_url: string;
+            /** Document Id */
+            document_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Resource Kind
+             * @enum {string}
+             */
+            resource_kind: "SHEETS" | "BASE";
+            /** Table Id */
+            table_id: string;
+            /** View Id */
+            view_id: string;
+        };
+        /** OutputSourceOptions */
+        OutputSourceOptions: {
+            /** Options */
+            options: components["schemas"]["OutputSourceOption"][];
+        };
+        /** OutputSourceOptionsInput */
+        OutputSourceOptionsInput: {
+            /** Url */
+            url: string;
+        };
         /** OutputSourceOut */
         OutputSourceOut: {
             /** Can Edit */
@@ -7707,6 +11149,11 @@ export interface components {
             kind: "FEISHU" | "FILE";
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Metric Version
+             * @default 0
+             */
+            metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
             /** Pa Name */
@@ -7721,8 +11168,24 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /**
+             * Quantity Basis
+             * @default OUTPUT
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
             /** Resource Kind */
             resource_kind: string;
+            /**
+             * Schema Error Code
+             * @default
+             */
+            schema_error_code: string;
+            /**
+             * Schema Status
+             * @default NOT_READ
+             */
+            schema_status: string;
             /** Sheet Name */
             sheet_name: string;
             /**
@@ -8498,6 +11961,107 @@ export interface components {
             /** Items */
             items: components["schemas"]["PmoRequirementOption"][];
         };
+        /** PositionCostCreate */
+        PositionCostCreate: {
+            /** Daily Cost */
+            daily_cost: string | null;
+            /** Effective Month */
+            effective_month: string;
+            /** Position Name */
+            position_name: string;
+        };
+        /** PositionCostImport */
+        PositionCostImport: {
+            /**
+             * Apply
+             * @default false
+             */
+            apply: boolean;
+            /** Content */
+            content: string;
+            /** Preview Digest */
+            preview_digest?: string | null;
+        };
+        /** PositionCostImportOut */
+        PositionCostImportOut: {
+            /** Created Count */
+            created_count: number;
+            /** Digest */
+            digest: string;
+            /** Missing Count */
+            missing_count: number;
+            /** Preview */
+            preview: boolean;
+            /** Total Count */
+            total_count: number;
+            /** Unchanged Count */
+            unchanged_count: number;
+        };
+        /** PositionCostPage */
+        PositionCostPage: {
+            /** Items */
+            items: components["schemas"]["PositionCostRow"][];
+            /** Limit */
+            limit: number;
+            /** Mode */
+            mode: string;
+            /** Month */
+            month: string | null;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PositionCostQuery */
+        PositionCostQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Mode
+             * @default current
+             * @enum {string}
+             */
+            mode: "current" | "history";
+            /** Month */
+            month?: string | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Position Name */
+            position_name?: string | null;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** PositionCostRow */
+        PositionCostRow: {
+            /** Daily Cost */
+            daily_cost: string | null;
+            /** Effective Month */
+            effective_month: string;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Hourly Cost Display */
+            hourly_cost_display: string | null;
+            /** Id */
+            id: number;
+            /** Position Name */
+            position_name: string;
+            /** Source Reference */
+            source_reference: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "missing";
+        };
         /** PositionInput */
         PositionInput: {
             /** Company Id */
@@ -8584,6 +12148,118 @@ export interface components {
          * @enum {string}
          */
         PricingMethod: "包时" | "包天" | "包月" | "计件";
+        /** ProjectAttendanceMetrics */
+        ProjectAttendanceMetrics: {
+            /** Latest Effective At */
+            latest_effective_at: string | null;
+            /** People Count */
+            people_count: number;
+            /** Row Count */
+            row_count: number;
+            total_days: components["schemas"]["ProjectMetricValue"];
+        };
+        /** ProjectCostIssue */
+        ProjectCostIssue: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** ProjectCostLine */
+        ProjectCostLine: {
+            /** Amount */
+            amount: string | null;
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Cost Month */
+            cost_month: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** External Rate */
+            external_rate: string | null;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Id */
+            id: number;
+            /** Issues */
+            issues: string[];
+            /** Job Id */
+            job_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string | null;
+            /** Report Id */
+            report_id: number | null;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Version */
+            source_version: number;
+            /** Trial Cost */
+            trial_cost: string | null;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** ProjectCostMetric */
+        ProjectCostMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Issues */
+            issues: string[];
+            /** Value */
+            value: string | null;
+        };
+        /** ProjectCostProfitOut */
+        ProjectCostProfitOut: {
+            /** Can View Details */
+            can_view_details: boolean;
+            /** Components */
+            components: {
+                [key: string]: components["schemas"]["ProjectCostMetric"];
+            };
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
+            /** Issues */
+            issues: components["schemas"]["ProjectCostIssue"][];
+            /** Limit */
+            limit: number;
+            /** Missing Week Count */
+            missing_week_count: number;
+            /** Offset */
+            offset: number;
+            /** Project Id */
+            project_id: number;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["ProjectCostLine"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "all" | "custom";
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["ProjectCostMetric"];
+            };
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Ended On */
@@ -8657,10 +12333,126 @@ export interface components {
         /** ProjectHistory */
         ProjectHistory: {
             application: components["schemas"]["ApplicationOut"] | null;
+            /** Historical Import Metadata */
+            historical_import_metadata?: {
+                [key: string]: unknown;
+            };
             /** Operations */
             operations: components["schemas"]["OperationEntry"][];
+            /**
+             * Project Origin
+             * @default NATIVE
+             * @enum {string}
+             */
+            project_origin: "NATIVE" | "HISTORICAL_IMPORT";
             /** Statuses */
             statuses: components["schemas"]["StatusEntry"][];
+        };
+        /** ProjectMaintenanceEventOut */
+        ProjectMaintenanceEventOut: {
+            /** Actor Name */
+            actor_name: string;
+            /** Attempts */
+            attempts: number;
+            /** Can Retry */
+            can_retry: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+        };
+        /** ProjectMaintenanceHistory */
+        ProjectMaintenanceHistory: {
+            /** Items */
+            items: components["schemas"]["ProjectMaintenanceEventOut"][];
+        };
+        /** ProjectManagerTodoOut */
+        ProjectManagerTodoOut: {
+            /**
+             * Can Review
+             * @constant
+             */
+            can_review: false;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Owner Basis
+             * @enum {string}
+             */
+            owner_basis: "REVIEWER" | "ORIGINAL_CREATOR" | "ASSIGNEE";
+            /** Pm Id */
+            pm_id: number;
+            /** Pm Name */
+            pm_name: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "APPROVAL" | "APPLICATION" | "WORK_ITEM";
+            /** Status */
+            status: string;
+            /** Task Id */
+            task_id: number | null;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** ProjectManagerTodoPage */
+        ProjectManagerTodoPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectManagerTodoOut"][];
+        };
+        /** ProjectMetricValue */
+        ProjectMetricValue: {
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /** Reason */
+            reason: string;
+            /** Value */
+            value: string | null;
+        };
+        /** ProjectMetricsOut */
+        ProjectMetricsOut: {
+            attendance: components["schemas"]["ProjectAttendanceMetrics"] | null;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Month */
+            month: string;
+            output: components["schemas"]["ProjectOutputMetrics"] | null;
+            /** Project Id */
+            project_id: number;
         };
         /** ProjectNoticeList */
         ProjectNoticeList: {
@@ -8790,6 +12582,17 @@ export interface components {
              * @default
              */
             execution_plan: string;
+            /** First Started At */
+            first_started_at?: string | null;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
+            /** Historical Import Metadata */
+            historical_import_metadata?: {
+                [key: string]: unknown;
+            };
             /**
              * Invoice Status
              * @default HIDDEN
@@ -8840,6 +12643,12 @@ export interface components {
             /** Project Name */
             project_name: string;
             /**
+             * Project Origin
+             * @default NATIVE
+             * @enum {string}
+             */
+            project_origin: "NATIVE" | "HISTORICAL_IMPORT";
+            /**
              * Project Tag
              * @default
              */
@@ -8860,6 +12669,7 @@ export interface components {
             qa_lead_name: string;
             /** Qa Lead People */
             qa_lead_people?: components["schemas"]["ProjectRolePerson"][];
+            quotation_summary?: components["schemas"]["ProjectQuotationSummary"] | null;
             /**
              * Receipt Status
              * @default HIDDEN
@@ -8893,6 +12703,66 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+        };
+        /** ProjectOutputMetrics */
+        ProjectOutputMetrics: {
+            /** Active Job */
+            active_job: boolean;
+            /** Basis */
+            basis: string;
+            /** Can Sync */
+            can_sync: boolean;
+            /** Confirmation Statuses */
+            confirmation_statuses: string[];
+            /** Coverage From */
+            coverage_from: string | null;
+            /** Coverage To */
+            coverage_to: string | null;
+            /**
+             * Data Issue Count
+             * @default 0
+             */
+            data_issue_count: number;
+            /** Data Issue Summary */
+            data_issue_summary?: components["schemas"]["MetricDataIssueSummary"][];
+            /** Detail Count */
+            detail_count: number;
+            /** Error Count */
+            error_count: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Last Sync At */
+            last_sync_at: string | null;
+            /** Last Sync Status */
+            last_sync_status: string;
+            /** Logical Source Id */
+            logical_source_id: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: components["schemas"]["ProjectMetricValue"];
+            };
+            /**
+             * Quantity Basis
+             * @default OUTPUT
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Source Status */
+            source_status: string;
+            /** Summary Count */
+            summary_count: number;
+            /**
+             * Unknown Type People
+             * @default 0
+             */
+            unknown_type_people: number;
+            /**
+             * Unknown Type Rows
+             * @default 0
+             */
+            unknown_type_rows: number;
+            /** Warnings */
+            warnings: string[];
         };
         /** ProjectOverviewEntry */
         ProjectOverviewEntry: {
@@ -8955,18 +12825,71 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectOut"][];
         };
+        /** ProjectPersonTypeIssue */
+        ProjectPersonTypeIssue: {
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Master Person Type */
+            master_person_type: string;
+            /** Person Name */
+            person_name: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Source External Type
+             * @default
+             */
+            source_external_type: string;
+            /** Source Person Type */
+            source_person_type: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+            /** Work Type */
+            work_type: string;
+        };
+        /** ProjectPersonTypeIssuePage */
+        ProjectPersonTypeIssuePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectPersonTypeIssue"][];
+        };
         /** ProjectPersonnelOut */
         ProjectPersonnelOut: {
             /** Employee No */
             employee_no: string;
+            /** First Work Date */
+            first_work_date?: string | null;
             /** Key */
             key: string;
+            /** Last Work Date */
+            last_work_date?: string | null;
             /** Name */
             name: string;
             /** Position */
             position: string;
             /** Roles */
             roles: string[];
+            /** Sources */
+            sources?: string[];
+            /** Work Types */
+            work_types?: string[];
+        };
+        /** ProjectQuotationSummary */
+        ProjectQuotationSummary: {
+            /** Has Newer Quote */
+            has_newer_quote: boolean;
+            /** Latest Quote Status */
+            latest_quote_status: string | null;
+            /** Quote Id */
+            quote_id: number | null;
+            /** Quote Round */
+            quote_round: number | null;
         };
         /** ProjectRolePerson */
         ProjectRolePerson: {
@@ -9035,12 +12958,138 @@ export interface components {
             /** Unallocated Amount */
             unallocated_amount?: string | null;
         };
+        /** ProjectSigningHistoryOut */
+        ProjectSigningHistoryOut: {
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name: string;
+            after: components["schemas"]["ProjectSigningSnapshot"];
+            before: components["schemas"]["ProjectSigningSnapshot"] | null;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Source Quote Id */
+            source_quote_id: number | null;
+            /** Version */
+            version: number;
+        };
+        /** ProjectSigningOut */
+        ProjectSigningOut: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can View Quotation */
+            can_view_quotation: boolean;
+            /** History */
+            history: components["schemas"]["ProjectSigningHistoryOut"][];
+            /** Project Id */
+            project_id: number;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Required */
+            required: boolean;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /**
+             * Signing File Content Type
+             * @default
+             */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /**
+             * Signing File Name
+             * @default
+             */
+            signing_file_name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFIRMED" | "PENDING" | "NOT_REQUIRED" | "HISTORICAL";
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version */
+            version: number;
+        };
+        /** ProjectSigningSnapshot */
+        ProjectSigningSnapshot: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Required */
+            required: boolean;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /**
+             * Signing File Content Type
+             * @default
+             */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /**
+             * Signing File Name
+             * @default
+             */
+            signing_file_name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFIRMED" | "PENDING" | "NOT_REQUIRED" | "HISTORICAL";
+            /** Version */
+            version: number;
+        };
         /** ProjectSigningSummary */
         ProjectSigningSummary: {
             /** Aidp Project Id */
             aidp_project_id: string;
             /** Aidp Subproject Id */
             aidp_subproject_id: string;
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
+            /**
+             * Can View Quotation
+             * @default false
+             */
+            can_view_quotation: boolean;
             /** Has Newer Quote */
             has_newer_quote: boolean;
             /** Latest Quote Status */
@@ -9049,6 +13098,11 @@ export interface components {
             quote_id: number | null;
             /** Quote Round */
             quote_round: number | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
             /** Signing Confirmation Result */
             signing_confirmation_result: string;
             /** Signing Confirmed At */
@@ -9064,6 +13118,79 @@ export interface components {
              * @enum {string}
              */
             state: "CONFIRMED" | "PENDING" | "HISTORICAL" | "NOT_REQUIRED";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** ProjectSigningTodoOut */
+        ProjectSigningTodoOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Id */
+            id: number;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "DONE" | "CANCELLED";
+            /** Target Url */
+            target_url: string;
+        };
+        /** ProjectSigningTodoPage */
+        ProjectSigningTodoPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectSigningTodoOut"][];
+        };
+        /** ProjectSigningUpdate */
+        ProjectSigningUpdate: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /**
+             * Signing Confirmed At
+             * Format: date-time
+             */
+            signing_confirmed_at: string;
+            /** Signing File Id */
+            signing_file_id: number;
+            /** Version */
+            version: number;
         };
         /** ProjectStageHistory */
         ProjectStageHistory: {
@@ -9074,11 +13201,64 @@ export interface components {
             /** To Status */
             to_status: string;
         };
+        /** ProjectStartupOut */
+        ProjectStartupOut: {
+            /**
+             * Can Manage Output
+             * @default false
+             */
+            can_manage_output: boolean;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /**
+             * Can Submit Management
+             * @default false
+             */
+            can_submit_management: boolean;
+            /**
+             * Can View Output
+             * @default false
+             */
+            can_view_output: boolean;
+            /** First Started At */
+            first_started_at: string | null;
+            /** Flow Revision */
+            flow_revision: number;
+            /**
+             * Latest Attendance Url
+             * @default
+             */
+            latest_attendance_url: string;
+            /** Links */
+            links: {
+                [key: string]: components["schemas"]["StartupLinkOut"];
+            };
+            /**
+             * Management Document Url
+             * @default
+             */
+            management_document_url: string;
+            /** Missing Conditions */
+            missing_conditions: string[];
+            /** Progression Status */
+            progression_status: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Status */
+            project_status: string;
+            /** Project Version */
+            project_version: number;
+        };
         /**
          * ProjectStatus
          * @enum {string}
          */
-        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
+        ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
         /** ProjectUpdate */
         ProjectUpdate: {
             /** Business Type */
@@ -9115,6 +13295,70 @@ export interface components {
             terminal?: string | null;
             /** Version */
             version: number;
+        };
+        /** ProjectWorkItemOut */
+        ProjectWorkItemOut: {
+            /**
+             * Acceptance Task
+             * @default false
+             */
+            acceptance_task: boolean;
+            /**
+             * Audience
+             * @default PM
+             */
+            audience: string;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current Target Total Amount */
+            current_target_total_amount?: string | null;
+            /** Customer Id */
+            customer_id?: number | null;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /**
+             * Member Count
+             * @default 0
+             */
+            member_count: number;
+            /**
+             * Members
+             * @default []
+             */
+            members: components["schemas"]["InvoiceWorkMemberOut"][];
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Status */
+            status: string;
+            /** Target Url */
+            target_url: string;
+            /** Title */
+            title: string;
+            /** Total Amount */
+            total_amount?: string | null;
+        };
+        /** ProjectWorkItemPage */
+        ProjectWorkItemPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectWorkItemOut"][];
         };
         /** QuotationAdjustmentOut */
         QuotationAdjustmentOut: {
@@ -9259,6 +13503,7 @@ export interface components {
              * @default false
              */
             can_withdraw: boolean;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
         };
         /** QuotationAmendmentContext */
         QuotationAmendmentContext: {
@@ -9295,6 +13540,7 @@ export interface components {
             id: number;
             /** Project Id */
             project_id: number;
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
             /** Reason */
@@ -9458,6 +13704,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -9467,7 +13717,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -9498,6 +13748,11 @@ export interface components {
              * @default false
              */
             can_apply_amendment: boolean;
+            /**
+             * Can Confirm Signing
+             * @default false
+             */
+            can_confirm_signing: boolean;
             /** Can Create */
             can_create: boolean;
             /** Can Edit */
@@ -9518,6 +13773,7 @@ export interface components {
              * @default false
              */
             can_submit_directly: boolean;
+            submission_policy?: components["schemas"]["QuotationDecisionOut"] | null;
         };
         /** QuotationContext */
         QuotationContext: {
@@ -9528,6 +13784,11 @@ export interface components {
             commercial_workflow_version: number;
             /** Eligible */
             eligible: boolean;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** History */
             history: components["schemas"]["QuotationHistoryOut"][];
             latest_quote: components["schemas"]["QuotationOut"] | null;
@@ -9566,7 +13827,7 @@ export interface components {
              */
             project_plan: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -9583,6 +13844,28 @@ export interface components {
             theoretical_output: string;
             /** Unit Price */
             unit_price?: number | string | null;
+        };
+        /** QuotationDecisionOut */
+        QuotationDecisionOut: {
+            /**
+             * Blocked Reason
+             * @default
+             */
+            blocked_reason: string;
+            /** Direct */
+            direct: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Policy Version Id */
+            policy_version_id: number | null;
         };
         /** QuotationEventOut */
         QuotationEventOut: {
@@ -9695,6 +13978,11 @@ export interface components {
             capabilities: components["schemas"]["QuotationCapabilities"];
             /** Customer Name */
             customer_name: string;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Pm Name */
             pm_name: string;
             /** Pricing Method */
@@ -9755,6 +14043,11 @@ export interface components {
             customer_name: string;
             /** Events */
             events: components["schemas"]["QuotationEventOut"][];
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** History */
             history: components["schemas"]["QuotationHistoryOut"][];
             /** Pm Name */
@@ -9782,6 +14075,7 @@ export interface components {
              * @enum {string}
              */
             project_type: "ORDINARY" | "SUBPROJECT";
+            quotation_policy?: components["schemas"]["QuotationDecisionOut"] | null;
             /** Quote Id */
             quote_id: number;
             /**
@@ -9856,6 +14150,91 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** QuotationPolicyHistory */
+        QuotationPolicyHistory: {
+            /** Actor Id */
+            actor_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationPolicyInput */
+        QuotationPolicyInput: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Person Ids */
+            person_ids?: number[];
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** QuotationPolicyOut */
+        QuotationPolicyOut: {
+            /** Candidates */
+            candidates: components["schemas"]["RoutingCandidate"][];
+            /** Configured */
+            configured: boolean;
+            /** Department Labels */
+            department_labels: components["schemas"]["RoutingOption"][];
+            /** Departments */
+            departments: components["schemas"]["RoutingDepartment"][];
+            /** History */
+            history: components["schemas"]["QuotationPolicyHistory"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Person Ids */
+            person_ids: number[];
+            /** Version */
+            version: number;
+        };
+        /** QuotationPolicyPage */
+        QuotationPolicyPage: {
+            /** Items */
+            items: components["schemas"]["QuotationPolicyOut"][];
+        };
+        /** QuotationPolicySave */
+        QuotationPolicySave: {
+            /** Departments */
+            departments?: components["schemas"]["RoutingDepartment"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "REQUIRED" | "AUTHORIZED_BYPASS";
+            /** Person Ids */
+            person_ids?: number[];
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
         /** QuotationReview */
         QuotationReview: {
             /** Aidp Project Id */
@@ -9873,7 +14252,24 @@ export interface components {
              */
             reason: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /** Version */
+            version: number;
+        };
+        /** QuotationSigningConfirm */
+        QuotationSigningConfirm: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -9935,7 +14331,7 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -9989,6 +14385,10 @@ export interface components {
             /** Project Id */
             project_id?: number | null;
             quotation: components["schemas"]["QuotationOut"];
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -9998,7 +14398,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -10021,6 +14421,10 @@ export interface components {
         };
         /** QuotationUpdate */
         QuotationUpdate: {
+            /** Aidp Project Id */
+            aidp_project_id?: string | null;
+            /** Aidp Subproject Id */
+            aidp_subproject_id?: string | null;
             pricing_method?: components["schemas"]["PricingMethod"] | null;
             /** Profit File Id */
             profit_file_id?: number | null;
@@ -10028,6 +14432,12 @@ export interface components {
             profit_url?: string | null;
             /** Project Plan */
             project_plan?: string | null;
+            /** Signing Confirmation Result */
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /** Signing File Id */
+            signing_file_id?: number | null;
             /** Theoretical Output */
             theoretical_output?: string | null;
             /** Unit Price */
@@ -10275,6 +14685,11 @@ export interface components {
              */
             can_edit: boolean;
             /**
+             * Can Relist
+             * @default false
+             */
+            can_relist: boolean;
+            /**
              * Can Submit
              * @default false
              */
@@ -10311,6 +14726,11 @@ export interface components {
             expected_city: string;
             /** Expires At */
             expires_at?: string | null;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Headcount */
             headcount?: number | null;
             /** Id */
@@ -10399,7 +14819,10 @@ export interface components {
         };
         /** RequirementUnpublish */
         RequirementUnpublish: {
-            /** Reason */
+            /**
+             * Reason
+             * @default
+             */
             reason: string;
             /** Version */
             version: number;
@@ -10510,12 +14933,16 @@ export interface components {
             can_reassign: boolean;
             /** Candidates */
             candidates?: components["schemas"]["RoutingCandidate"][];
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /**
              * Routing Mode
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
         };
         /** RoutingCandidate */
         RoutingCandidate: {
@@ -10701,12 +15128,26 @@ export interface components {
             id: number;
             /** Initiator Id */
             initiator_id: number;
+            /** Object Id */
+            object_id?: number | null;
+            /**
+             * Object Type
+             * @default project_initiation_request
+             * @enum {string}
+             */
+            object_type: "project_initiation_request" | "project_quote" | "quotation_amendment";
+            /** Owner Person Id */
+            owner_person_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /**
              * Routing Mode
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Title */
             title: string;
         };
@@ -10839,18 +15280,95 @@ export interface components {
             /** Items */
             items: components["schemas"]["SettlementAllocationOption"][];
         };
+        /** SettlementGroupInvoiceCreate */
+        SettlementGroupInvoiceCreate: {
+            /** Allocations */
+            allocations: components["schemas"]["SettlementGroupInvoiceLine"][];
+            /** Amount */
+            amount: number | string;
+            /**
+             * Evidence Url
+             * @default
+             */
+            evidence_url: string;
+            /** Group Id */
+            group_id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Invoice File Id */
+            invoice_file_id: number;
+            /** Invoice No */
+            invoice_no: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Tax Rate */
+            tax_rate?: number | string | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
+        };
+        /** SettlementGroupInvoiceLine */
+        SettlementGroupInvoiceLine: {
+            /** Amount */
+            amount: number | string;
+            /** Batch Id */
+            batch_id: number;
+            /** Customer Full Name */
+            customer_full_name?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
+        };
         /** SettlementInvoiceCreate */
         SettlementInvoiceCreate: {
             /** Allocations */
             allocations: components["schemas"]["SettlementInvoiceLine"][];
             /** Amount */
             amount: number | string;
-            /** Evidence Url */
+            /**
+             * Evidence Url
+             * @default
+             */
             evidence_url: string;
             /** Idempotency Key */
             idempotency_key: string;
+            /** Invoice File Id */
+            invoice_file_id: number;
             /** Invoice No */
             invoice_no: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
             /**
              * Issued On
              * Format: date
@@ -10858,6 +15376,12 @@ export interface components {
             issued_on: string;
             /** Project Id */
             project_id: number;
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Tax Rate */
+            tax_rate?: number | string | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
         };
         /** SettlementInvoiceLine */
         SettlementInvoiceLine: {
@@ -10865,29 +15389,112 @@ export interface components {
             amount: number | string;
             /** Batch Id */
             batch_id: number;
-            /**
-             * Due Date
-             * Format: date
-             */
-            due_date: string;
+            /** Due Date */
+            due_date?: string | null;
         };
         /** SettlementInvoiceLineOut */
         SettlementInvoiceLineOut: {
+            /** Acceptance File Id */
+            acceptance_file_id?: number | null;
+            /**
+             * Acceptance No
+             * @default
+             */
+            acceptance_no: string;
+            /**
+             * Acceptance Url
+             * @default
+             */
+            acceptance_url: string;
             /** Amount */
             amount: string;
+            /** Approved At */
+            approved_at?: string | null;
             /** Batch Id */
             batch_id: number;
             /** Batch Title */
             batch_title: string;
             /**
-             * Due Date
-             * Format: date
+             * Customer Full Name
+             * @default
              */
-            due_date: string;
+            customer_full_name: string;
+            /** Due Date */
+            due_date: string | null;
+            /** Evidence File Id */
+            evidence_file_id?: number | null;
             /** Id */
             id: number;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
+            /** Is Final */
+            is_final?: boolean | null;
+            /**
+             * Mentor Pm Name
+             * @default
+             */
+            mentor_pm_name: string;
+            /**
+             * Ocr Remark
+             * @default
+             */
+            ocr_remark: string;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
+            /**
+             * Parent Project Name
+             * @default
+             */
+            parent_project_name: string;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /**
+             * Pm Name
+             * @default
+             */
+            pm_name: string;
+            /**
+             * Previous Pm Name
+             * @default
+             */
+            previous_pm_name: string;
+            /**
+             * Project Code
+             * @default
+             */
+            project_code: string;
+            /** Project Ended On */
+            project_ended_on?: string | null;
+            /** Project Id */
+            project_id?: number | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Started On */
+            project_started_on?: string | null;
+            /**
+             * Quantity Description
+             * @default
+             */
+            quantity_description: string;
             /** Receivable Id */
-            receivable_id: number;
+            receivable_id: number | null;
+            /** Received Amount */
+            received_amount?: string | null;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /**
+             * Taxpayer Id
+             * @default
+             */
+            taxpayer_id: string;
         };
         /** SettlementInvoiceOption */
         SettlementInvoiceOption: {
@@ -10916,31 +15523,85 @@ export interface components {
             /** Can Reverse */
             can_reverse: boolean;
             /**
+             * Can View Receipts
+             * @default false
+             */
+            can_view_receipts: boolean;
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /**
+             * Confirmed By Name
+             * @default
+             */
+            confirmed_by_name: string;
+            /**
              * Currency
              * @constant
              */
             currency: "CNY";
             /** Evidence Url */
             evidence_url: string;
+            /** Group Id */
+            group_id?: number | null;
             /** Id */
             id: number;
+            /** Invoice File Id */
+            invoice_file_id?: number | null;
+            /**
+             * Invoice File Name
+             * @default
+             */
+            invoice_file_name: string;
             /** Invoice No */
             invoice_no: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
             /**
              * Issued On
              * Format: date
              */
             issued_on: string;
+            /** Net Amount */
+            net_amount?: string | null;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
             /** Project Id */
-            project_id: number;
+            project_id: number | null;
             /** Project Name */
             project_name: string;
+            /** Quantity */
+            quantity?: string | null;
             /** Reason */
             reason: string;
+            /** Receipt Status */
+            receipt_status?: string | null;
+            /** Received Amount */
+            received_amount?: string | null;
             /** Reversal Evidence Url */
             reversal_evidence_url: string;
             /** Status */
             status: string;
+            /** Tax Amount */
+            tax_amount?: string | null;
+            /** Tax Rate */
+            tax_rate?: string | null;
+            /** Unit Price */
+            unit_price?: string | null;
+            /**
+             * Unit Price Source
+             * @default
+             */
+            unit_price_source: string;
             /** Version */
             version: number;
         };
@@ -11067,11 +15728,8 @@ export interface components {
              * @constant
              */
             currency: "CNY";
-            /**
-             * Due Date
-             * Format: date
-             */
-            due_date: string;
+            /** Due Date */
+            due_date: string | null;
             /** Id */
             id: number;
             /** Invoice Id */
@@ -11106,6 +15764,59 @@ export interface components {
             reason: string;
             /** Version */
             version: number;
+        };
+        /** StartupDocumentsInput */
+        StartupDocumentsInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Management Url */
+            management_url?: string | null;
+            output?: components["schemas"]["OutputConfigurationInput"] | null;
+            /** Version */
+            version: number;
+        };
+        /** StartupLinkInput */
+        StartupLinkInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "MANAGEMENT" | "OUTPUT";
+            /** Url */
+            url: string;
+            /** Version */
+            version: number;
+        };
+        /** StartupLinkOut */
+        StartupLinkOut: {
+            /**
+             * File Name
+             * @default
+             */
+            file_name: string;
+            /**
+             * Source Kind
+             * @default
+             */
+            source_kind: string;
+            /**
+             * Source Version
+             * @default 0
+             */
+            source_version: number;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Submitted By Id */
+            submitted_by_id: number;
+            /** Url */
+            url: string;
+            /**
+             * Validated
+             * @default false
+             */
+            validated: boolean;
         };
         /** StatusEntry */
         StatusEntry: {
@@ -11183,6 +15894,11 @@ export interface components {
         SubprojectInheritanceOut: {
             /** Default Pm Id */
             default_pm_id?: number | null;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Inheritance Token */
             inheritance_token: string;
             /** Parent Id */
@@ -11474,6 +16190,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Review History */
@@ -11485,7 +16205,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Submitted Snapshot */
@@ -11542,6 +16262,10 @@ export interface components {
             output_request_id?: number | null;
             /** Project Id */
             project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
             /** Quote Id */
             quote_id?: number | null;
             /** Round */
@@ -11551,7 +16275,7 @@ export interface components {
              * @default LEGACY
              * @enum {string}
              */
-            routing_mode: "LEGACY" | "CONFIGURED";
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
             /** Status */
             status: string;
             /** Title */
@@ -11589,7 +16313,7 @@ export interface components {
              */
             reason: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -11622,6 +16346,8 @@ export interface components {
              * @default
              */
             failure_reason: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /**
              * Improvement Actions
              * @default
@@ -11639,6 +16365,8 @@ export interface components {
             material_url: string;
             /** Reason */
             reason: string;
+            /** Responsibility */
+            responsibility?: string | null;
             /**
              * Result
              * @enum {string}
@@ -11665,6 +16393,11 @@ export interface components {
             can_record_result: boolean;
             /** Failure Reason */
             failure_reason: string;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Material Url */
             material_url: string;
             /** Project Code */
@@ -11675,6 +16408,11 @@ export interface components {
             project_name: string;
             /** Project Status */
             project_status: string;
+            /**
+             * Responsibility
+             * @default
+             */
+            responsibility: string;
             /** Result */
             result: string;
             /** Retrospective Content */
@@ -11729,12 +16467,22 @@ export interface components {
              * @default false
              */
             can_request_secondment: boolean;
+            /**
+             * Can Retry Work
+             * @default false
+             */
+            can_retry_work: boolean;
             /** Can Start Retrospective */
             can_start_retrospective: boolean;
             /** Failure Reason */
             failure_reason: string;
             /** First Result At */
             first_result_at: string | null;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
             /** Improvement Actions */
             improvement_actions: string;
             /** Lessons Learned */
@@ -11745,6 +16493,11 @@ export interface components {
             project_id: number;
             /** Project Status */
             project_status: string;
+            /**
+             * Responsibility
+             * @default
+             */
+            responsibility: string;
             /** Result */
             result: string;
             /** Retrospective Completed At */
@@ -11761,6 +16514,11 @@ export interface components {
             trial_id: number;
             /** Version */
             version: number;
+            /**
+             * Work Update Status
+             * @default COMPLETE
+             */
+            work_update_status: string;
         };
         /** TrialPage */
         TrialPage: {
@@ -11819,6 +16577,8 @@ export interface components {
              * @default
              */
             failure_reason: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /**
              * Improvement Actions
              * @default
@@ -11834,6 +16594,8 @@ export interface components {
              * @default
              */
             material_url: string;
+            /** Responsibility */
+            responsibility?: string | null;
             /**
              * Result
              * @enum {string}
@@ -11873,6 +16635,11 @@ export interface components {
              * @default 姓名未维护
              */
             recorded_by_name: string;
+            /**
+             * Responsibility
+             * @default
+             */
+            responsibility: string;
             /** Result */
             result: string;
             /** Revision */
@@ -11881,14 +16648,15 @@ export interface components {
         /** TrialRetrospectiveComplete */
         TrialRetrospectiveComplete: {
             /** Failure Reason */
-            failure_reason: string;
-            /**
-             * Material Url
-             * @default
-             */
-            material_url: string;
+            failure_reason?: string | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Material Url */
+            material_url?: string | null;
+            /** Responsibility */
+            responsibility?: string | null;
             /** Retrospective Content */
-            retrospective_content: string;
+            retrospective_content?: string | null;
             /** Version */
             version: number;
         };
@@ -11990,6 +16758,353 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiRootSchema"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_group_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                project_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_group_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceGroupApprove"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_group_candidates: {
+        parameters: {
+            query?: {
+                customer_id?: number | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptancePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_group_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_group_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceGroupRetry"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -15008,6 +20123,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: number | null;
+                billing_request_id?: number | null;
                 offset?: number;
                 limit?: number;
                 search?: string;
@@ -15211,6 +20327,428 @@ export interface operations {
             };
         };
     };
+    modules_annotation_cash_api_entries: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                payer?: string | null;
+                direction?: "all" | "income" | "expense" | "net";
+                category?: string | null;
+                effective_only?: boolean;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashEntryUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashEntryVoid"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_overview: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                payer?: string | null;
+                grain?: "day" | "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_customers: {
         parameters: {
             query?: {
@@ -15300,6 +20838,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_customer_summary_fields: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSummaryPage"];
                 };
             };
             /** @description Unauthorized */
@@ -15505,6 +21112,1740 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_finance_group_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                project_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_finance_group_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_finance_group_complete_zero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceZeroComplete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceGroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_historical_import_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalProjectImportCapabilities"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_historical_import_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalProjectImportConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalProjectImportConfirmOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_historical_import_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalProjectImportPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalProjectImportPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_sources_api_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingSourceOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_sources_api_operating_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingSourcesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_sources_api_save_days: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonthDaysInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthDaysOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_sources_api_save_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalRateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalRateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_operating_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingCapabilities"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_dashboard_api_comparison: {
+        parameters: {
+            query?: {
+                kind?: string;
+                selected_date?: string | null;
+                custom_end?: string | null;
+                project_ids?: string | null;
+                pm_id?: number | null;
+                mode?: string;
+                selected_project_ids?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingComparisonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_dashboard_api_comparison_periods: {
+        parameters: {
+            query?: {
+                kind?: string;
+                selected_date?: string | null;
+                custom_end?: string | null;
+                project_ids?: string | null;
+                pm_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingPeriodComparisonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_operating_issues: {
+        parameters: {
+            query?: {
+                pm_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingWorkItemPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_operating_managers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingManagerPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_operating_projects: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingProjectPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_unsubmitted_api_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                week_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingUnsubmittedOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_operating_reports: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                pm_id?: number | null;
+                start?: string | null;
+                end?: string | null;
+                search?: string;
+                calculation_status?: ("PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED") | null;
+                has_issues?: boolean;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingReportPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_create_operating_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatingReportCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingReportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_operating_report_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingReportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_update_operating_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatingReportUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingReportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operations_api_comment_operating_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatingCommentUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingReportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_dashboard_api_summary: {
+        parameters: {
+            query?: {
+                kind?: string;
+                selected_date?: string | null;
+                custom_end?: string | null;
+                project_ids?: string | null;
+                pm_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_dashboard_api_trend: {
+        parameters: {
+            query?: {
+                kind?: string;
+                selected_date?: string | null;
+                custom_end?: string | null;
+                project_ids?: string | null;
+                pm_id?: number | null;
+                granularity?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingTrendOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_unsubmitted_api_unsubmitted: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                pm_id?: number | null;
+                start?: string | null;
+                end?: string | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingUnsubmittedPage"];
                 };
             };
             /** @description Unauthorized */
@@ -16519,6 +23860,144 @@ export interface operations {
             };
         };
     };
+    modules_annotation_signing_api_project_signing_todos: {
+        parameters: {
+            query?: {
+                status?: "OPEN" | "DONE" | "CANCELLED";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSigningTodoPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_startup_api_work_items: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                pending_startup?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectWorkItemPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_projects: {
         parameters: {
             query?: {
@@ -17019,6 +24498,78 @@ export interface operations {
             };
         };
     };
+    modules_annotation_project_cost_api_project_cost_profit: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCostProfitOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_delivery_api_delivery_action: {
         parameters: {
             query?: never;
@@ -17108,6 +24659,355 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_maintenance_api_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMaintenanceHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_maintenance_api_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMaintenanceHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_project_metrics: {
+        parameters: {
+            query?: {
+                month?: string;
+                confirmation_status?: string;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMetricsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_project_metric_data_issues: {
+        parameters: {
+            query?: {
+                month?: string;
+                confirmation_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricDataIssuePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_project_person_type_issues: {
+        parameters: {
+            query?: {
+                month?: string;
+                confirmation_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPersonTypeIssuePage"];
                 };
             };
             /** @description Unauthorized */
@@ -17295,6 +25195,77 @@ export interface operations {
             };
         };
     };
+    modules_annotation_output_api_update_output_metric_basis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputMetricBasisInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputConfigurationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_output_api_preview_output_config: {
         parameters: {
             query?: never;
@@ -17317,6 +25288,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputMappingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_output_source_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputSourceOptionsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputSourceOptions"];
                 };
             };
             /** @description Unauthorized */
@@ -18697,6 +26739,420 @@ export interface operations {
             };
         };
     };
+    modules_annotation_signing_api_project_signing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSigningOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_signing_api_project_signing_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectSigningUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSigningOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_startup_api_startup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectStartupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_startup_api_submit_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartupDocumentsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectStartupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_startup_api_submit_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartupLinkInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectStartupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_startup_api_retry_startup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectStartupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_trial_detail: {
         parameters: {
             query?: never;
@@ -19534,6 +27990,77 @@ export interface operations {
             };
         };
     };
+    modules_annotation_quotation_api_confirm_quotation_signing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationSigningConfirm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_quotation_api_quotation_submit: {
         parameters: {
             query?: never;
@@ -19973,6 +28500,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitiationApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_relist_requirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementOut"];
                 };
             };
             /** @description Unauthorized */
@@ -20514,6 +29112,142 @@ export interface operations {
             };
         };
     };
+    modules_annotation_settlement_api_create_group_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementGroupInvoiceCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_invoice_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_settlement_api_reverse_invoice: {
         parameters: {
             query?: never;
@@ -20667,6 +29401,73 @@ export interface operations {
                 "application/json": components["schemas"]["SettlementReceiptCreate"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementReceiptOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_receipt_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -21986,6 +30787,73 @@ export interface operations {
             };
         };
     };
+    modules_annotation_api_retry_trial_review_work: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_start_trial_retrospective: {
         parameters: {
             query?: never;
@@ -22079,6 +30947,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecondmentRequestOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_project_manager_todos: {
+        parameters: {
+            query?: {
+                pm_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectManagerTodoPage"];
                 };
             };
             /** @description Unauthorized */
@@ -22481,6 +31418,280 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RoutingPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_quotation_policy_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationPolicyPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_quotation_policy_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_save_quotation_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationPolicySave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotationPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_preview_quotation_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationPolicyInput"];
             };
         };
         responses: {
@@ -27382,6 +36593,284 @@ export interface operations {
             };
         };
     };
+    modules_integration_finance_approval_api_records: {
+        parameters: {
+            query?: {
+                approval_type?: ("PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST") | null;
+                q?: string;
+                read_status?: ("PENDING" | "READ" | "FAILED") | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+                attachment_index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceApprovalRetryInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalReadJobOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_integration_project_group_api_project_group_configurations: {
         parameters: {
             query?: never;
@@ -27605,6 +37094,418 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectGroupResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_calendar_days: {
+        parameters: {
+            query: {
+                company_id: number;
+                date_from: string;
+                date_to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarDaysOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_save_calendar_day: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarDayInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarDayOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_apply_holiday_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarAnnualApplyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAnnualApplyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_preview_holiday_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarAnnualPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAnnualPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_calendar_sync_policy: {
+        parameters: {
+            query: {
+                company_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSyncPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_calendar_api_save_calendar_sync_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSyncPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSyncPolicyOut"];
                 };
             };
             /** @description Unauthorized */
@@ -28288,6 +38189,216 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_costs: {
+        parameters: {
+            query?: {
+                mode?: "current" | "history";
+                month?: string | null;
+                search?: string;
+                position_name?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionCostImport"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionCostCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostRow"];
                 };
             };
             /** @description Unauthorized */

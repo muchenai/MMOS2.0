@@ -1,0 +1,5 @@
+state/
+native-state-backup/
+celerybeat-schedule*
+*.env
+*.local.ps1

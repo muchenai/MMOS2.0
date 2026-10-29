@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -289,18 +290,25 @@ def output_backfill_task_scope(actor, *, review=False, authorization=None):
             and snapshot["scopes"].get("annotation.manage_all_projects") == "all"
         ):
             scope = "all"
+        scopes = [scope]
         jobs = jobs.exclude(actor=actor)
     else:
-        scope, person = output_scope(actor, authorization=snapshot)
+        # An initiator may read their own sanitized receipt through either grant;
+        # this does not authorize output facts or the job's raw row errors.
+        scopes = [
+            output_scope(actor, sync=sync, authorization=snapshot)[0] for sync in (False, True)
+        ]
         jobs = jobs.filter(actor=actor)
     own = operator_filter(person, "project__")
-    if scope == "self":
-        jobs = jobs.filter(own)
-    elif scope == "all_except_self":
-        jobs = jobs.exclude(own)
-    elif scope != "all":
-        jobs = jobs.none()
-    return jobs.values("pk")
+    visible = Q(pk__in=[])
+    for scope in scopes:
+        if scope == "all":
+            visible |= Q(pk__isnull=False)
+        elif scope == "self":
+            visible |= own
+        elif scope == "all_except_self":
+            visible |= ~own
+    return jobs.filter(visible).values("pk")
 
 
 def output_backfill_request_detail(actor, request_id):

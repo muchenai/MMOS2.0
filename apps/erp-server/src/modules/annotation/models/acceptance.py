@@ -83,6 +83,8 @@ class AcceptanceBatch(models.Model):
         related_name="updated_acceptances",
     )
     billing_error_code = models.CharField(max_length=64, blank=True)
+    creation_key = models.CharField(max_length=64, blank=True, default="")
+    creation_hash = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         db_table = "acceptance_batch"
@@ -99,6 +101,11 @@ class AcceptanceBatch(models.Model):
             ("view_acceptance_history", "查看验收历史"),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["recorded_by", "creation_key"],
+                condition=~models.Q(creation_key=""),
+                name="acceptance_actor_creation_key_uq",
+            ),
             models.UniqueConstraint(
                 fields=["project", "sequence"], name="acceptance_project_sequence_uq"
             ),

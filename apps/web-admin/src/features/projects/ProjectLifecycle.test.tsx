@@ -8,7 +8,7 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const ok = (data: unknown) => ({ data, response: new Response() });
 const summary = { project_version: 9, lifecycle_actions: ["ESTABLISH", "FINAL_REVIEW", "CLOSE"] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(summary)); post.mockResolvedValue(ok(summary)); });
-function mount(actions: Parameters<typeof ProjectLifecycle>[0]["actions"] = ["ESTABLISH", "FINAL_REVIEW", "CLOSE"]) { const changed = vi.fn(); const denied = vi.fn(); render(<AppProviders><ProjectLifecycle projectId={12} projectVersion={9} actions={actions} onChanged={changed} onDenied={denied} /></AppProviders>); return { changed, denied }; }
+function mount(actions: Parameters<typeof ProjectLifecycle>[0]["actions"] = ["ESTABLISH", "FINAL_REVIEW", "CLOSE"]) { const changed = vi.fn(); const denied = vi.fn(); render(<AppProviders><ProjectLifecycle projectId={12} projectVersion={9} flowRevision={7} actions={actions} onChanged={changed} onDenied={denied} /></AppProviders>); return { changed, denied }; }
 it("does not expose legacy establish or client quotation confirmation", async () => {
   mount(); await screen.findByText("发起最终验收");
   expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
@@ -37,12 +37,24 @@ it("filters backend actions to the active stage without granting missing actions
   expect(screen.queryByRole("button", { name: "登记报价确认" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
 });
-it.each(["PAUSE", "RESUME"])("executes %s directly with the current version and no reason form", async (action) => {
-  get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: [action] }));
-  const { changed } = mount([action as "PAUSE" | "RESUME"]); fireEvent.click(await screen.findByRole("button", { name: action === "PAUSE" ? "项目暂停" : "项目恢复" }));
+it("requires a nonblank pause reason before sending a command", async () => {
+  const { changed } = mount(["PAUSE"]);
+  fireEvent.click(await screen.findByRole("button", { name: "项目暂停" }));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "   " } });
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  await screen.findByText("请填写暂停原因");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "等待客户确认" } });
+  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-  expect(post.mock.calls[0][1].body).toMatchObject({ action, version: 9, reason: "" });
-  expect(screen.queryByLabelText("操作说明")).not.toBeInTheDocument();
+  expect(post.mock.calls[0][1].body).toMatchObject({ action: "PAUSE", version: 9, reason: "等待客户确认", idempotency_key: expect.any(String) });
+});
+it("resumes directly with the current version", async () => {
+  const { changed } = mount(["RESUME"]);
+  fireEvent.click(await screen.findByRole("button", { name: "项目恢复" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ action: "RESUME", version: 9 });
 });
 it("offers resume and pre-execution plan editing only when the server allows them", async () => {
   get.mockResolvedValue(ok({ project_version: 9, lifecycle_actions: ["RESUME", "UPDATE_PLAN"] }));
@@ -76,4 +88,19 @@ it("closes an open confirmation after the server action is revoked", async () =>
   await finishModalClose(dialog);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
+});
+
+it.each([['STAGE_DELIVER', '阶段交付'], ['FINAL_DELIVER', '最终交付'], ['CONFIRM_OPERATING', '确认仍进行中']] as const)("submits %s without inventing delivery evidence requirements", async (action, label) => {
+  const { changed } = mount([action]);
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ action, version: 9, idempotency_key: expect.any(String) });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("retains revision1 direct pause compatibility", async () => {
+  render(<AppProviders><ProjectLifecycle projectId={12} projectVersion={9} flowRevision={1} actions={["PAUSE"]} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "项目暂停" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(screen.queryByLabelText("暂停原因")).not.toBeInTheDocument();
 });

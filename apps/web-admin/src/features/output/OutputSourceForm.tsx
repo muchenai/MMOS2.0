@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import {
   Alert,
   Button,
@@ -15,6 +15,20 @@ import type { Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ApiError } from "../projects/api";
 import { outputApi, sourceStatus, type OutputConfig } from "./api";
+import { outputError } from "./presentation";
+import "./output-source-form.css";
+import { OutputMetricBasis } from "./OutputMetricBasis";
+export type OutputSourceDraft = { getDraft: () => Promise<Schema["OutputConfigurationInput"] | null>; refreshVersion: () => Promise<void> };
+function sourceFingerprint(values: { kind?: unknown; table_url?: unknown; file_id?: unknown; sheet_name?: unknown }, mapping: Record<string, string>, selected?: string) {
+  const kind = values.kind === "FILE" ? "FILE" : "FEISHU";
+  return JSON.stringify({
+    kind,
+    table_url: kind === "FEISHU" ? String(selected || values.table_url || "").trim() : "",
+    file_id: kind === "FILE" ? Number(values.file_id) || null : null,
+    sheet_name: kind === "FILE" ? String(values.sheet_name || "").trim() : "",
+    mapping: Object.entries(mapping).sort(([left], [right]) => left.localeCompare(right)),
+  });
+}
 export function OutputSourceSummary({ config }: { config: OutputConfig }) {
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
@@ -22,6 +36,7 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
         size="small"
         column={1}
         items={[
+          { key: "quantity-basis", label: "产量统计口径", children: config.quantity_basis === "EFFECTIVE" ? "有效产量" : "产出量" },
           {
             key: "status",
             label: "来源状态",
@@ -52,7 +67,7 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
           },
           {
             key: "validation",
-            label: "最近校验",
+            label: "保存时校验",
             children: config.validated_at
               ? new Date(config.validated_at).toLocaleString()
               : "尚未校验",
@@ -77,6 +92,8 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
           },
         ]}
       />
+      {config.schema_status === "FAILED" && <Alert type="error" showIcon title="最近采集的字段校验失败，历史产出已保留" description={outputError(config.schema_error_code)} />}
+      <div>每次采集读取最新表头；上方列名记录保存来源时的校验结果。</div>
       {Boolean(config.missing_columns?.length) && (
         <Alert
           type="warning"
@@ -92,13 +109,22 @@ export function OutputSourceForm({
   config,
   onSaved,
   onDenied,
+  onPendingChange,
+  draftRef,
+  onDirtyChange,
+  disabled = false,
 }: {
   config: OutputConfig;
   onSaved: () => void;
   onDenied: (error: Error) => void;
+  onPendingChange?: (pending: boolean) => void;
+  draftRef?: Ref<OutputSourceDraft>;
+  onDirtyChange?: (dirty: boolean) => void;
+  disabled?: boolean;
 }) {
   const [form] = Form.useForm();
   const kind = Form.useWatch("kind", form);
+  const watchedValues = Form.useWatch([], form);
   const [preview, setPreview] = useState<Schema["OutputMappingPreview"]>();
   const [mapping, setMapping] = useState<Record<string, string>>(
     config.field_mapping || {},
@@ -106,14 +132,24 @@ export function OutputSourceForm({
   const [version, setVersion] = useState(config.version);
   const [confirmed, setConfirmed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [showMatched, setShowMatched] = useState(false);
+  const [showColumnDetails, setShowColumnDetails] = useState(false);
   const [error, setError] = useState<Error>();
   const [filename, setFilename] = useState(config.file_name);
+  const [options, setOptions] = useState<Schema["OutputSourceOption"][]>([]);
+  const [selected, setSelected] = useState<string>();
+  const dirty = Boolean(watchedValues && sourceFingerprint(watchedValues, mapping, selected) !== sourceFingerprint(config, config.field_mapping || {}));
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  const [resolving, setResolving] = useState(false);
+  useEffect(() => { onPendingChange?.(pending || resolving); }, [pending, resolving, onPendingChange]);
+  const generation = useRef(0);
   const lock = useRef(false),
     active = useRef(true);
   useEffect(() => {
     active.current = true;
     const clear = () => {
       active.current = false;
+      generation.current += 1;
       form.resetFields();
       setPreview(undefined);
       setMapping({});
@@ -165,28 +201,73 @@ export function OutputSourceForm({
   };
   const payload = (
     values: Record<string, string | number>,
+    resolvedUrl?: string,
   ): Schema["OutputConfigurationInput"] => ({
     version,
     kind: values.kind === "FILE" ? "FILE" : "FEISHU",
     mapping_confirmed: confirmed,
-    table_url: values.kind === "FEISHU" ? String(values.table_url || "") : "",
+    table_url: values.kind === "FEISHU" ? String(resolvedUrl || selected || values.table_url || "").trim() : "",
     file_id: values.kind === "FILE" ? Number(values.file_id) || null : null,
-    sheet_name: values.kind === "FILE" ? String(values.sheet_name || "") : "",
+    sheet_name: values.kind === "FILE" ? String(values.sheet_name || "").trim() : "",
     ...(Object.keys(mapping).length
       ? { field_mapping: mapping, mapping_confirmed: confirmed }
       : {}),
   });
+  const resolveSelection = async (values: Record<string, string | number>) => {
+    if (values.kind !== "FEISHU") return undefined;
+    if (selected) return selected;
+    const source = String(values.table_url).trim();
+    const url = new URL(source);
+    if (url.searchParams.get("sheet") || url.searchParams.get("view")) return source;
+    const requestGeneration = generation.current;
+    const next = await outputApi.sourceOptions(config.project_id, source);
+    if (!active.current || generation.current !== requestGeneration)
+      throw new Error("来源已变更，请重新操作");
+    const first = next.options[0];
+    if (!first) throw new Error("未找到可选择的子表或视图");
+    setOptions(next.options);
+    setSelected(first.canonical_url);
+    return first.canonical_url;
+  };
+  const discover = async () => {
+    if (resolving || lock.current || !active.current || !config.can_edit) return;
+    const requestGeneration = generation.current;
+    setResolving(true);
+    setError(undefined);
+    try {
+      const values = await form.validateFields(["table_url"]);
+      const next = await outputApi.sourceOptions(config.project_id, String(values.table_url));
+      if (active.current && generation.current === requestGeneration) {
+        setOptions(next.options);
+        const selection = next.options.some(option => option.canonical_url === selected)
+          ? selected : next.options[0]?.canonical_url;
+        setSelected(selection);
+        if (selection !== selected) {
+          setPreview(undefined);
+          setMapping({});
+          setConfirmed(false);
+        }
+        if (!next.options.length) setError(new Error("未找到可选择的子表或视图"));
+      }
+    } catch (cause) {
+      if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause)) fail(cause);
+    } finally {
+      if (active.current) setResolving(false);
+    }
+  };
   const inspect = async () => {
-    if (lock.current || !active.current || !config.can_edit) return;
+    if (resolving || lock.current || !active.current || !config.can_edit) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
+    const requestGeneration = generation.current;
     try {
       const values = await form.validateFields();
+      const resolvedUrl = await resolveSelection(values);
       if (values.kind === "FILE" && !values.file_id)
         throw new Error("请选择 CSV 或 XLSX 文件");
-      const next = await outputApi.preview(config.project_id, payload(values));
-      if (active.current) setPreview(next);
+      const next = await outputApi.preview(config.project_id, payload(values, resolvedUrl));
+      if (active.current && generation.current === requestGeneration) setPreview(next);
     } catch (cause) {
       if (!(cause && typeof cause === "object" && "errorFields" in cause))
         fail(cause);
@@ -196,17 +277,19 @@ export function OutputSourceForm({
     }
   };
   const save = async () => {
-    if (lock.current || !config.can_edit || !active.current) return;
+    if (resolving || lock.current || !config.can_edit || !active.current) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
     try {
       const values = await form.validateFields();
+      const resolvedUrl = await resolveSelection(values);
       if (values.kind === "FILE" && !values.file_id)
         throw new Error("请选择 CSV 或 XLSX 文件");
       if (Object.keys(mapping).length && !confirmed)
         throw new Error("请确认使用以上字段映射");
-      await outputApi.save(config.project_id, payload(values));
+      if (!active.current) return;
+      await outputApi.save(config.project_id, payload(values, resolvedUrl));
       if (active.current) onSaved();
     } catch (cause) {
       if (!(cause && typeof cause === "object" && "errorFields" in cause))
@@ -216,7 +299,7 @@ export function OutputSourceForm({
       if (active.current) setPending(false);
     }
   };
-  const refreshVersion = async () => {
+  const refreshVersion = async (propagate = false) => {
     if (lock.current || !active.current) return;
     lock.current = true;
     setPending(true);
@@ -227,14 +310,14 @@ export function OutputSourceForm({
       );
       if (!active.current) return;
       if (!next.can_edit) {
-        fail(new ApiError(403, "当前项目已无来源维护权限"));
-        return;
+        throw new ApiError(403, "当前项目已无来源维护权限");
       }
       setVersion(next.version);
       setConfirmed(false);
       setError(undefined);
     } catch (cause) {
       fail(cause);
+      if (propagate) throw cause;
     } finally {
       lock.current = false;
       if (active.current) setPending(false);
@@ -262,13 +345,53 @@ export function OutputSourceForm({
       if (active.current) setPending(false);
     }
   };
+  useImperativeHandle(draftRef, () => ({
+    refreshVersion: () => refreshVersion(true),
+    getDraft: async () => {
+      if (!config.can_edit || sourceFingerprint(form.getFieldsValue(), mapping, selected) === sourceFingerprint(config, config.field_mapping || {})) return null;
+      if (!active.current || lock.current || resolving) throw new Error("请等待产出来源处理完成");
+      try {
+        const values = await form.validateFields();
+        const resolvedUrl = await resolveSelection(values);
+        if (values.kind === "FILE" && !values.file_id) throw new Error("请选择 CSV 或 XLSX 文件");
+        if (Object.keys(mapping).length && !confirmed) throw new Error("请确认使用以上字段映射");
+        if (!active.current) throw new Error("权限或来源已变更，请重新打开后操作");
+        return payload(values, resolvedUrl);
+      } catch (cause) {
+        if (!(cause && typeof cause === "object" && "errorFields" in cause)) fail(cause);
+        throw cause;
+      }
+    },
+  }));
+  const matchedColumns =
+    preview?.canonical_columns.filter((target) =>
+      preview.actual_columns.includes(mapping[target] || target),
+    ) || [];
+  const usedColumns = new Set(
+    matchedColumns.map((target) => mapping[target] || target),
+  );
+  const skippedColumns =
+    preview?.actual_columns.filter((column) => !usedColumns.has(column)) || [];
+  const suggestedMapping = Object.fromEntries(
+    Object.entries(preview?.suggested_mapping || {}).filter(
+      ([target, source]) => !mapping[target] && !usedColumns.has(source),
+    ),
+  );
+  const normalColumns = matchedColumns.filter(target => !mapping[target] || confirmed);
+  const pendingColumns = preview?.canonical_columns.filter(target => !normalColumns.includes(target) && (mapping[target] || preview.suggested_mapping[target])) || [];
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
+    <>
+    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
     <Form
       form={form}
+      className="output-source-form"
       layout="vertical"
-      disabled={pending}
+      disabled={pending || disabled}
       onValuesChange={() => {
+        generation.current += 1;
+        setOptions([]);
+        setSelected(undefined);
         setPreview(undefined);
         setMapping({});
         setConfirmed(false);
@@ -289,6 +412,7 @@ export function OutputSourceForm({
         />
       </Form.Item>
       {kind !== "FILE" ? (
+        <>
         <Form.Item
           name="table_url"
           label="飞书产出表格链接"
@@ -306,22 +430,19 @@ export function OutputSourceForm({
                 }
                 if (url.protocol !== "https:")
                   throw new Error("请输入完整 HTTPS 链接");
-                if (
-                  url.pathname.includes("/sheets/") &&
-                  !url.searchParams.get("sheet")
-                )
-                  throw new Error("电子表格链接必须包含 sheet 参数");
-                if (
-                  url.pathname.includes("/base/") &&
-                  !url.searchParams.get("view")
-                )
-                  throw new Error("多维表格链接必须包含 view 参数");
               },
             },
           ]}
         >
-          <Input placeholder="包含子表或视图的飞书表格 / Wiki 链接" />
+          <Input autoFocus placeholder="飞书电子表格、多维表格或 Wiki 链接" />
         </Form.Item>
+        <Button loading={resolving} onClick={() => void discover()} style={{ marginBottom: 12 }}>读取子表或视图</Button>
+        {options.length > 0 && <Form.Item label="选择子表或视图">
+          <Select aria-label="选择子表或视图" value={selected} placeholder="默认选择第一项，可切换"
+            options={options.map(option => ({ label: option.label, value: option.canonical_url }))}
+            onChange={value => { generation.current += 1; setSelected(value); setPreview(undefined); setMapping({}); setConfirmed(false); setError(undefined); }} />
+        </Form.Item>}
+        </>
       ) : (
         <>
           <Form.Item name="file_id" hidden>
@@ -333,7 +454,7 @@ export function OutputSourceForm({
             aria-label="上传产出文件"
             type="file"
             accept=".csv,.xlsx"
-            disabled={pending}
+            disabled={pending || disabled}
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void upload(file);
@@ -359,7 +480,7 @@ export function OutputSourceForm({
         title={
           kind === "FILE"
             ? "文件是本次上传快照；本地文件修改后需重新上传。保存只更新绑定，不立即同步。"
-            : "链接须明确子表或视图。保存只更新绑定，不立即同步。"
+            : "链接无需包含 sheet、table 或 view 参数，缺省使用第一个子表或视图，可读取并切换。保存后固定所选表，表格排序变化不会改变绑定；保存不立即同步数据。"
         }
         style={{ marginBottom: 12 }}
       />
@@ -367,8 +488,20 @@ export function OutputSourceForm({
         预览字段
       </Button>
       {preview && (
-        <div style={{ marginTop: 12 }}>
+        <div className="output-source-preview">
+          <Alert showIcon type="info"
+            title={preview.read_mode === "CALCULATED" ? "公式引用表 · 读取当前子表计算结果" : "字段预览"}
+            description={preview.read_mode === "CALCULATED"
+              ? "字段预览不代表全表校验通过；同步会重新读取并核对完整结果，失败时保留历史记录，不自动删除缺失记录。"
+              : "字段预览仅检查表头，不代表全表校验通过；同步会重新读取全表，后续行中的引用公式可能触发计算结果读取。"}
+            style={{ marginBottom: 12 }} />
+          <div className="output-source-preview-summary">
+            <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {preview.canonical_columns.length - normalColumns.length - pendingColumns.length}</Tag><Tag>未使用 {skippedColumns.length}</Tag></div>
+            <Button type="link" onClick={() => setShowColumnDetails(value => !value)}>{showColumnDetails ? "收起列名详情" : "查看列名详情"}</Button>
+          {showColumnDetails && <div>
           <p>实际列：{preview.actual_columns.join("、") || "—"}</p>
+          <p>已匹配列：{matchedColumns.join("、") || "—"}</p>
+          <p>跳过列：{skippedColumns.join("、") || "—"}</p>
           <p>
             缺失列：
             {preview.canonical_columns
@@ -379,23 +512,49 @@ export function OutputSourceForm({
               .join("、") || "—"}
             ；缺失字段保持为空。
           </p>
-          <div
-            style={{ maxHeight: 360, overflowY: "auto", overflowX: "hidden" }}
-          >
-            {preview.canonical_columns.map((target) => (
-              <div className="oa-mapping" key={target}>
-                <span>
+          </div>}
+          </div>
+          {Object.keys(suggestedMapping).length > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              title="发现可对应的字段名称"
+              description="请核对以下建议。采用后仍需确认并保存；未选择的列将跳过，不会自动识别或计为 0。"
+              action={
+                <Button
+                  disabled={pending || disabled}
+                  onClick={() => {
+                    setMapping((current) => ({
+                      ...current,
+                      ...suggestedMapping,
+                    }));
+                    setConfirmed(false);
+                  }}
+                >
+                  采用建议映射
+                </Button>
+              }
+              style={{ marginBottom: 12 }}
+            />
+          )}
+          <div className="output-source-mapping-scroll">
+          <table className="output-source-mapping" aria-label="字段预览与映射">
+            <thead><tr><th>系统字段</th><th>来源列</th><th>状态</th></tr></thead>
+            <tbody>{[...preview.canonical_columns.filter(target => !normalColumns.includes(target)), ...(showMatched ? normalColumns : [])].map((target) => (
+              <tr key={target}>
+                <th scope="row">
                   {target}
                   {preview.suggested_mapping[target] && (
                     <small style={{ display: "block" }}>
                       建议：{preview.suggested_mapping[target]}
                     </small>
                   )}
-                </span>
+                </th>
+                <td>
                 <Select
                   aria-label={`字段映射：${target}`}
                   allowClear
-                  disabled={preview.actual_columns.includes(target)}
+                  disabled={disabled || pending || preview.actual_columns.includes(target)}
                   value={mapping[target]}
                   placeholder={
                     preview.actual_columns.includes(target)
@@ -407,9 +566,11 @@ export function OutputSourceForm({
                     .map((column) => ({
                       value: column,
                       label: column,
-                      disabled: Object.entries(mapping).some(
-                        ([key, value]) => key !== target && value === column,
-                      ),
+                      disabled:
+                        preview.canonical_columns.includes(column) ||
+                        Object.entries(mapping).some(
+                          ([key, value]) => key !== target && value === column,
+                        ),
                     }))}
                   onChange={(value) => {
                     setMapping((current) => {
@@ -421,9 +582,13 @@ export function OutputSourceForm({
                     setConfirmed(false);
                   }}
                 />
-              </div>
-            ))}
+                </td>
+                <td><Tag color={normalColumns.includes(target) ? "success" : pendingColumns.includes(target) ? "processing" : "warning"}>{normalColumns.includes(target) ? "已匹配" : pendingColumns.includes(target) ? "待确认映射" : "缺失"}</Tag></td>
+              </tr>
+            ))}</tbody>
+          </table>
           </div>
+          {normalColumns.length > 0 && <Button type="link" onClick={() => setShowMatched(value => !value)}>{showMatched ? "收起" : "展开"}已匹配字段（{normalColumns.length}）</Button>}
         </div>
       )}
       {Object.keys(mapping).length > 0 && (
@@ -449,7 +614,7 @@ export function OutputSourceForm({
           }
         />
       )}
-      <Space style={{ marginTop: 16 }}>
+      {!draftRef && <Space style={{ marginTop: 16 }}>
         <Button type="primary" loading={pending} onClick={() => void save()}>
           保存产出配置
         </Button>
@@ -465,7 +630,8 @@ export function OutputSourceForm({
             </Button>
           </Popconfirm>
         )}
-      </Space>
+      </Space>}
     </Form>
+    </>
   );
 }

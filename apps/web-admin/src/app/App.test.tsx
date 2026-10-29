@@ -70,7 +70,10 @@ describe("App", () => {
     renderApp();
 
     await screen.findByRole("button", { name: "测试员工的个人菜单" });
-    expect(document.querySelector(".erp-brand")?.textContent).toBe("MMOS");
+    const brand = document.querySelector(".erp-brand")!;
+    expect(brand.querySelector("img")).toHaveAttribute("src", "/brand/mmos-2.0-logo.svg");
+    expect(brand.querySelector("img")).toHaveAttribute("alt", "MMOS");
+    expect(brand.textContent).toBe("");
   });
 
   it.each(["hover", "click"])("opens the personal menu with %s and navigates to both pages", async (trigger) => {
@@ -309,7 +312,7 @@ it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens custom
     expect(window.location.hash).toBe("#list");
   }
   expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("财务");
-  expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(true);
+  await waitFor(() => expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(true));
 });
 
 it("denies the finance customer route without customer permission", async () => {
@@ -337,4 +340,31 @@ it("opens a customer detail deep link and returns through the finance breadcrumb
   expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("客户详情");
   fireEvent.click(within(document.querySelector(".erp-breadcrumbs") as HTMLElement).getByRole("link", { name: "客户管理" }));
   await waitFor(() => expect(window.location.pathname).toBe("/finance/customers"));
+});
+
+it("navigates from an actual finance todo click to its billing request", async () => {
+  window.history.replaceState(null, "", "/todos");
+  const row = {
+    id: 9, project_id: 12, project_code: "P12", project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE",
+    title: "验收开票 · 2610000001", status: "OPEN", created_at: "2026-10-23T10:00:00Z",
+    completed_at: null, target_url: "/invoices?billing_request_id=7", acceptance_task: true,
+    total_amount: "0.00", member_count: 1, members: [],
+  };
+  const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === "/api/v1/iam/session" ? authorized
+      : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true } }
+      : path.endsWith("/project-work-items") ? { count: 1, items: [row] }
+      : path.endsWith("/billing-requests") ? { count: 1, items: [request] }
+      : { count: 0, items: [] },
+    response: new Response(null, { status: 200 }),
+  }));
+  renderApp();
+  fireEvent.click(await screen.findByRole("tab", { name: "项目事项" }));
+  const todo = await screen.findByRole("row", { name: /验收开票/ });
+  fireEvent.click(within(todo).getByRole("button", { name: "前往处理" }));
+  expect(await screen.findByRole("region", { name: "开票事项详情" }, { timeout: 10000 })).toBeInTheDocument();
+  expect(screen.getByText("2610000001")).toBeInTheDocument();
+  expect(window.location.pathname + window.location.search).toBe("/invoices?billing_request_id=7");
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: expect.objectContaining({ billing_request_id: 7 }) } }));
 });

@@ -424,6 +424,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   });
   post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
   mount();
+  fireEvent.click(await screen.findByRole("tab", { name: /生命周期与风险/ }));
   fireEvent.click(await findPageButton("开始执行"));
   fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "客户确认完毕" } });
   fireEvent.click(screen.getByRole("button", { name: "确 定" }));
@@ -433,7 +434,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   expect(screen.queryByText("开始执行")).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: {
     action: "START", version: 7, reason: "客户确认完毕", internal_approval_url: "", customer_confirmation_url: "",
-    archive_url: "", scope_complete: false, project_plan: "",
+    archive_url: "", scope_complete: false, project_plan: "", idempotency_key: "",
   } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
@@ -446,7 +447,8 @@ it("overview loads stage history but defers settlement data until its section is
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "阶段资料" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "状态记录" }));
+  fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "状态记录" }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("/history"))).toBe(true));
   expect(window.location.pathname).toBe("/projects/1/history");
   expect(await screen.findByText("创建申请快照")).toBeInTheDocument();

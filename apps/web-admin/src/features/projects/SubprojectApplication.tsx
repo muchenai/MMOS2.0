@@ -14,6 +14,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import "./application-detail.css";
+import { QuotationPolicyNotice } from "../approval-routing/QuotationPolicyNotice";
 
 type Application = Schema["InitiationApplicationOut"];
 type Preview = Schema["SubprojectInheritanceOut"];
@@ -23,17 +24,17 @@ const projectNameMaxLength = 200;
 function savedPreview(application?: Application): Preview | undefined {
   if (!application?.parent_id || application.parent_version == null) return;
   const saved = application.inheritance_snapshot;
-  return { parent_id: application.parent_id, parent_version: application.parent_version, inheritance_token: String(saved.inheritance_token ?? ""), snapshot: (saved.snapshot ?? {}) as Record<string, unknown> };
+  return { flow_revision: application.flow_revision, parent_id: application.parent_id, parent_version: application.parent_version, inheritance_token: String(saved.inheritance_token ?? ""), snapshot: (saved.snapshot ?? {}) as Record<string, unknown> };
 }
 
-export function SubprojectCreate({ parentId, navigate, pmo = false }: { parentId?: number; navigate: (path: string) => void; pmo?: boolean }) {
+export function SubprojectCreate({ parentId, navigate }: { parentId?: number; navigate: (path: string) => void; pmo?: boolean }) {
   const authority = useResource(useCallback((signal: AbortSignal) => api.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   if (!authority.data) return <ResourceState error={authority.error} reload={authority.reload} />;
-  if (!authority.data.operations?.["annotation.create_subproject"] || (pmo && !authority.data.operations?.["annotation.assign_application_pm"])) return <Alert type="error" title="当前无权发起子项目立项" />;
-  return <SubprojectApplication parentId={parentId} navigate={navigate} deny={authority.deny} pmo={authority.data.operations?.["annotation.assign_application_pm"] === true} />;
+  if (!authority.data.operations?.["annotation.create_subproject"] || ((authority.data.flow_revision ?? 1) < 7 && !authority.data.operations?.["annotation.assign_application_pm"])) return <Alert type="error" title="当前无权发起子项目立项" />;
+  return <SubprojectApplication parentId={parentId} navigate={navigate} deny={authority.deny} flowRevision={authority.data.flow_revision} pmo={authority.data.operations?.["annotation.assign_application_pm"] === true} />;
 }
 
-export function SubprojectApplication({ application, parentId, navigate, reload, deny, pmo = false }: { application?: Application; parentId?: number; navigate: (path: string) => void; reload?: () => void; deny: (error: Error) => void; pmo?: boolean }) {
+export function SubprojectApplication({ application, parentId, navigate, reload, deny, pmo = false, flowRevision = 1 }: { application?: Application; parentId?: number; navigate: (path: string) => void; reload?: () => void; deny: (error: Error) => void; pmo?: boolean; flowRevision?: number }) {
   const [current, setCurrent] = useState(application);
   const [parent, setParent] = useState(application?.parent_id ?? parentId);
   const [preview, setPreview] = useState<Preview | undefined>(() => savedPreview(application));
@@ -53,6 +54,10 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const fixed = application?.entry_source === "PROJECT_DETAIL" || parentId !== undefined;
   const editable = current ? current.can_edit : true;
+  const canViewQuotation = current?.can_view_quotation !== false;
+  const direct = current ? current.can_direct_initiate : false;
+  const revision7 = (current?.flow_revision ?? flowRevision) >= 7;
+  const actionLabel = revision7 ? (current?.initiation_entry === "PMO" || (!current && pmo) ? "确认立项" : "发起立项申请") : !current && pmo ? "提交立项及报价" : current?.submission_policy || current?.initiation_entry === "PMO" || current?.can_assign_pm || direct ? direct ? "确认立项并生效报价" : "提交立项及报价审核" : "发起立项申请";
   const pmoEntry = current ? current.initiation_entry === "PMO" || current.can_assign_pm || current.can_direct_initiate || current.can_convert_to_direct : pmo;
   const canAssignPm = editable && (current ? current.can_assign_pm : pmo);
   const parentState = useResource(useCallback((signal: AbortSignal) => parent && editable ? api.subprojectInheritance(parent, signal) : Promise.resolve(undefined), [parent, editable]), { refreshOnPermissionsChanged: true });
@@ -75,13 +80,13 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     form.setFieldsValue({
       ...applicationBusinessValues(displayed.snapshot),
       ...(canAssignPm ? { pm_id: displayed.default_pm_id ?? undefined } : {}),
-      ...(!hasQuote && displayed.quotation ? { pricing_method: displayed.quotation.pricing_method ?? undefined, unit_price: displayed.quotation.unit_price == null ? "" : String(displayed.quotation.unit_price) } : {}),
+      ...(!hasQuote && (!revision7 || pmoEntry) && displayed.quotation ? { pricing_method: displayed.quotation.pricing_method ?? undefined, unit_price: displayed.quotation.unit_price == null ? "" : String(displayed.quotation.unit_price) } : {}),
       quote_confirmed: false,
     });
     setCustomerChanged(hasQuote && existing.customer_id !== displayed.snapshot.customer_id);
     setFieldSnapshot(displayed.snapshot);
     hydratedParent.current = displayed.parent_id;
-  }, [displayed, form, canAssignPm]);
+  }, [displayed, form, canAssignPm, revision7, pmoEntry]);
   const changeParent = (value: number | undefined) => {
     setParent(value); setPreview(undefined); hydratedParent.current = undefined;
     if (!value) form.setFieldsValue(applicationBusinessValues({}));
@@ -100,7 +105,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     const projectFields: Schema["SubprojectProjectFields"] = { ...Object.fromEntries(applicationBusinessNames
       .filter(name => !roleNames.includes(name))
       .map(name => [name, fields[name] ?? null])), ...applicationRoleChanges(fields, fieldSnapshot, name => form.isFieldTouched(name)) };
-    const payload = { initiation_entry: pmoEntry ? "PMO" as const : "PM" as const, ...(canAssignPm ? { pm_id: fields.pm_id } : {}), application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, project_fields: projectFields, quotation_customer_id: !needsQuoteConfirmation || fields.quote_confirmed ? fields.customer_id ?? null : null, quotation: { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
+    const payload = { initiation_entry: pmoEntry ? "PMO" as const : "PM" as const, ...(canAssignPm ? { pm_id: fields.pm_id } : {}), application_id: current?.id, version: current?.version ?? 0, parent_id: parent, parent_version: displayed.parent_version, inheritance_token: displayed.inheritance_token, entry_source: current?.entry_source ?? (fixed ? "PROJECT_DETAIL" : "CREATE"), entry_parent_id: current?.entry_parent_id ?? (fixed ? parentId : null), project_name: fields.project_name?.trim() || null, project_fields: projectFields, quotation_customer_id: !needsQuoteConfirmation || fields.quote_confirmed ? fields.customer_id ?? null : null, quotation: revision7 && (!pmoEntry || !fields.pricing_method && !fields.unit_price?.trim()) ? null : { currency: "CNY" as const, pricing_method: fields.pricing_method ?? null, unit_price: fields.unit_price?.trim() || null } };
     const content = JSON.stringify({ ...payload, application_id: undefined, version: undefined });
     if (lastSaved.current?.content === content) return lastSaved.current.application;
     const saved = await api.saveSubproject({ ...payload, idempotency_key: keyFor("save", payload) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
@@ -117,12 +122,14 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
       await mutation.run(async () => {
         const saved = editable ? await save() : current!;
         if (!active.current) throw new Error("权限已变更，请重新加载申请");
-        if (pmoEntry ? !saved.can_direct_initiate : !saved.can_submit)
+        if (!saved.can_direct_initiate && !saved.can_submit)
           throw new Error("资料已保存，但申请尚未提交。请检查资料完整性及当前提交权限后重试。");
         const payload = { version: saved.version };
-        const action = pmoEntry ? api.directInitiateSubproject : api.submitSubproject;
-        const result = await action(saved.id, { ...payload, idempotency_key: keyFor(pmoEntry ? "direct" : "submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
-        if (pmoEntry ? result.status !== "APPROVED" || !result.project_id : result.status !== "SUBMITTED")
+        const savedDirect = saved.can_direct_initiate;
+        const action = savedDirect ? api.directInitiateSubproject : api.submitSubproject;
+        const result = await action(saved.id, { ...payload, idempotency_key: keyFor(savedDirect ? "direct" : "submit", { id: saved.id, ...payload }) }).catch(error => { if (error instanceof ApiError && error.status === 409) parentState.reload(); throw error; });
+        const approved = result.status === "APPROVED" && Boolean(result.project_id);
+        if (savedDirect ? !approved : result.status !== "SUBMITTED" && !approved)
           throw new Error("未取得立项操作成功结果，请重试或查看申请状态。");
         return result;
       }, changed);
@@ -137,15 +144,16 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     ...(current?.review_history ?? []).map(row => ({ ...row, action: row.decision === "APPROVED" ? "审核通过" : "已退回", time: row.decided_at, actor: row.reviewer_name })),
     ...(current?.withdrawal_history ?? []).map(row => ({ ...row, action: "已撤回", time: row.at, actor: current?.snapshot.pm_name })),
   ];
-  return <ObjectDetailPage title="子项目立项" description={current ? `申请 #${current.id} · ${pmoEntry ? "PMO直接立项（含报价）" : "单次 PMO 立项审核（含报价）"}` : "选择主项目，填写新的子项目名称与报价"} actions={<Space wrap>
+  return <ObjectDetailPage title="子项目立项" description={revision7 ? (pmoEntry ? "指定项目 PM 后确认立项；最终报价可稍后补充" : "提交子项目立项申请，由独立审核人审批，最终报价由 PMO 后续确认") : current ? `申请 #${current.id} · 立项及初始报价` : "由 PMO 选择主项目、指定项目 PM，并填写子项目资料与初始报价"} actions={<Space wrap>
     <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
-    {(editable || (pmoEntry ? current?.can_direct_initiate : current?.can_submit)) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void submit()}>{pmoEntry ? "确认立项及报价" : "发起立项申请"}</Button>}
+    {(editable || current?.can_direct_initiate || current?.can_submit) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void submit()}>{actionLabel}</Button>}
     {current?.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消原审核待办，按当前负责 PM、资料与报价直接创建子项目。" okText="确认转换" cancelText="取消" onConfirm={() => { const payload = { version: current.version }; return mutation.run(() => api.directInitiateSubproject(current.id, { ...payload, idempotency_key: keyFor("direct", { id: current.id, ...payload }) }), changed); }}><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
     {current?.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => { setReason(""); setWithdrawOpen(true); }}>撤回申请</Button>}
     {current?.todo_id && <Button onClick={() => navigate(`/todos/${current.todo_id}`)}>查看审核待办</Button>}
     {current?.project_id && <Button type="primary" onClick={() => navigate(`/projects/${current.project_id}`)}>查看项目</Button>}
   </Space>}>
     {current && <Descriptions size="small" items={[{ key: "status", label: "申请状态", children: <EnumTag domain="application" value={current.status} /> }, { key: "type", label: "立项类型", children: "子项目立项" }]} />}
+    <QuotationPolicyNotice policy={current?.quotation_policy ?? current?.submission_policy} frozen={Boolean(current?.quotation_policy)} />
     {mutation.error && <Alert type="error" showIcon title={pmoEntry ? "立项操作未完成" : "申请操作未完成"} description={mutation.error.message} />}
     {parentState.error && <Alert type="error" showIcon title={parentState.error.message} action={<Button onClick={parentState.reload}>重试加载主项目</Button>} />}
     {stale && <Alert type="warning" showIcon title="主项目资料已变更，请确认后刷新继承资料，再保存或提交。" action={<Button disabled={mutation.pending || !editable} onClick={() => setPreview(parentState.data)}>刷新继承资料</Button>} />}
@@ -164,14 +172,19 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
         {canAssignPm ? <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(current?.snapshot.pm_name ?? fieldSnapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item> : <Form.Item label="子项目 PM"><Input aria-label="子项目 PM" readOnly disabled value={String(current?.snapshot.pm_name ?? "当前发起人（本人）")} /></Form.Item>}
         <ApplicationBusinessFields snapshot={fieldSnapshot} editable={editable} pending={mutation.pending} loadPeople={loadPeople} loadCustomers={loadCustomers} required={!current || current.requires_business_fields} tagMaxLength={1000} />
       </div>
+      {(!revision7 || pmoEntry) && <>
       <Typography.Title level={4}>子项目报价</Typography.Title>
+      {!canViewQuotation ? <Alert type="info" title="当前无权查看此申请的报价" /> : <>
       <Typography.Paragraph type="secondary">仅在有权读取主项目有效报价时预填；此处确认的是子项目独立报价，不复制主项目票款记录。</Typography.Paragraph>
       <div className="subproject-fields-grid">
-        <Form.Item name="pricing_method" label="计价方式" rules={[{ required: true, message: "请选择计价方式" }]}><Select allowClear options={pricing.map(value => ({ value, label: value }))} /></Form.Item>
-        <Form.Item name="unit_price" label="单价（CNY）" rules={[{ validator: (_, value: string | undefined) => value && /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写正数单价，最多 12 位整数、6 位小数")) }]}><Input inputMode="decimal" placeholder="填写新的子项目报价" /></Form.Item>
+        <Form.Item name="pricing_method" label="计价方式" dependencies={["unit_price"]} rules={[{ validator: (_, value) => value || revision7 && !form.getFieldValue("unit_price") ? Promise.resolve() : Promise.reject(new Error("请选择计价方式")) }]}><Select allowClear options={pricing.map(value => ({ value, label: value }))} /></Form.Item>
+        <Form.Item name="unit_price" label="单价（CNY）" dependencies={["pricing_method"]} rules={[{ validator: (_, value: string | undefined) => revision7 && !value?.trim() && !form.getFieldValue("pricing_method") || value && /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写正数单价，最多 12 位整数、6 位小数")) }]}><Input inputMode="decimal" placeholder="填写新的子项目报价" /></Form.Item>
       </div>
-      {needsQuoteConfirmation && editable && <Form.Item name="quote_confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error("请确认子项目报价适用于当前客户")) }]}><Checkbox>已确认此报价适用于当前选择的客户</Checkbox></Form.Item>}
-      <Typography.Paragraph type="secondary">填写完整后一次提交，系统自动保存资料并发起立项，无需单独保存草稿。{pmoEntry ? "PMO 确认后直接立项并确认初始报价。" : "提交后资料锁定，由 PMO 一次审核立项及报价。"}</Typography.Paragraph>
+      {needsQuoteConfirmation && editable && <Form.Item name="quote_confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value || revision7 && !form.getFieldValue("pricing_method") && !form.getFieldValue("unit_price") ? Promise.resolve() : Promise.reject(new Error("请确认子项目报价适用于当前客户")) }]}><Checkbox>已确认此报价适用于当前选择的客户</Checkbox></Form.Item>}
+      </>}
+      </>}
+      {current?.quotation_policy && current.submission_policy?.blocked_reason && current.submission_policy.blocked_reason !== current.quotation_policy.blocked_reason && <Alert type="warning" title={current.submission_policy.blocked_reason} />}
+      <Typography.Paragraph type="secondary">填写完整后一次提交，系统自动保存资料。{revision7 ? (pmoEntry ? "无报价时项目待报价；填写初始报价并确认后项目待启动。签单由 PMO 在立项后独立维护。" : "审批通过后项目待报价，最终报价由 PMO 确认。") : direct ? "确认后同时创建子项目并生效初始报价。" : "保存后由当前规则及独立免审权限决定直接生效或进入审核；需审核时只生成立项及报价待办，通过后同时创建项目与报价。"}</Typography.Paragraph>
     </Form>
     {displayed && <Collapse ghost items={[{ key: "parent-reference", label: "主项目原始资料（仅供对照）", children: <SubprojectInheritance snapshot={displayed.snapshot} pmo={pmoEntry} /> }]} />}
     <Modal title="更换主项目？" open={pendingParent !== undefined} okText="确认更换" cancelText="保留当前主项目" onCancel={() => setPendingParent(undefined)} onOk={() => { changeParent(pendingParent ?? undefined); setPendingParent(undefined); }}><Typography.Paragraph>基础信息和人员分工将按新主项目重新预填；子项目名称和已填写报价保留。客户变化后需要重新确认报价。</Typography.Paragraph></Modal>

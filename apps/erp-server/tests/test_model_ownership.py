@@ -105,9 +105,24 @@ V1_ADDITIONS = {
         "handled_at",
         "routing_version",
         "assignment_version",
+        "quotation_policy_version",
     },
-    "Customer": {"project_prefix", "requires_quotation_signing"},
+    "Customer": {
+        "project_prefix",
+        "requires_quotation_signing",
+        "customer_full_name",
+        "taxpayer_id",
+        "payment_terms_days",
+        "contact_name",
+        "invoice_project_name",
+        "tax_classification_code",
+        "version",
+    },
     "Project": {
+        "flow_revision",
+        "first_started_at",
+        "project_origin",
+        "historical_import_metadata",
         "project_type",
         "terminal",
         "customer_manager",
@@ -130,6 +145,7 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectRequirement": {
+        "flow_revision",
         "expires_at",
         "unpublished_at",
         "unpublish_source",
@@ -161,6 +177,7 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectInitiationRequest": {
+        "flow_revision",
         "project_type",
         "parent",
         "parent_version",
@@ -176,6 +193,7 @@ V1_ADDITIONS = {
         "snapshot",
     },
     "ProjectTrial": {
+        "responsibility",
         "project",
         "result",
         "started_at",
@@ -357,6 +375,51 @@ def test_approval_task_routing_fields_match_additive_migration_contract():
     assert actual_state == expected_state
 
 
+@pytest.mark.parametrize(
+    ("model_name", "migration_name", "field_names"),
+    [
+        (
+            "Customer",
+            "0070_customer_financial_details",
+            {"customer_full_name", "taxpayer_id", "payment_terms_days"},
+        ),
+        (
+            "Project",
+            "0073_revision7_startup_foundation",
+            {"flow_revision", "first_started_at"},
+        ),
+        ("ProjectRequirement", "0073_revision7_startup_foundation", {"flow_revision"}),
+        ("ProjectInitiationRequest", "0073_revision7_startup_foundation", {"flow_revision"}),
+        ("ProjectTrial", "0074_revision7_trial_responsibility", {"responsibility"}),
+        ("ProjectTrialResultRevision", "0074_revision7_trial_responsibility", {"responsibility"}),
+    ],
+)
+def test_approved_customer_and_revision7_fields_match_additive_contract(
+    model_name, migration_name, field_names
+):
+    from importlib import import_module
+
+    from django.db import migrations
+
+    model = apps.get_model("annotation", model_name)
+    migration = import_module(f"modules.annotation.migrations.{migration_name}").Migration
+    declared = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == model_name.lower()
+    }
+    assert declared.keys() == field_names
+    runtime = ModelState.from_model(model).fields
+    assert (
+        MigrationWriter.serialize({name: runtime[name] for name in field_names})[0]
+        == (MigrationWriter.serialize(declared)[0])
+    )
+    if "flow_revision" in field_names:
+        assert model().flow_revision == 1  # Existing records never opt into revision7 implicitly.
+    if "first_started_at" in field_names:
+        assert model().first_started_at is None
+
+
 def test_trial_result_revision_has_structured_ownership_contract():
     model = apps.get_model("annotation", "ProjectTrialResultRevision")
     assert model._meta.db_table == "project_trial_result_revision"
@@ -373,6 +436,39 @@ def test_trial_result_revision_has_structured_ownership_contract():
         "recorded_by",
         "recorded_at",
     } <= {field.name for field in model._meta.fields}
+
+
+def test_quotation_policy_version_is_an_independent_additive_task_reference():
+    from importlib import import_module
+
+    from django.db import migrations, models
+
+    model = apps.get_model("approval", "ApprovalTask")
+    field = model._meta.get_field("quotation_policy_version")
+    assert isinstance(field, models.ForeignKey)
+    assert field.null and field.blank
+    assert field.remote_field.model._meta.label_lower == "approval.quotationapprovalpolicyversion"
+    assert field.remote_field.on_delete is models.PROTECT
+    assert model().quotation_policy_version_id is None
+    assert model().routing_version_id is None
+    migration = import_module(
+        "modules.approval.migrations.0006_quotationapprovalpolicy_and_more"
+    ).Migration
+    additions = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == "approvaltask"
+    }
+    assert additions.keys() == {"quotation_policy_version"}
+    runtime = ModelState.from_model(model).fields
+    assert (
+        MigrationWriter.serialize({name: runtime[name] for name in additions})[0]
+        == (MigrationWriter.serialize(additions)[0])
+    )
+    assert not any(
+        isinstance(operation, migrations.DeleteModel | migrations.RemoveField)
+        for operation in migration.operations
+    )
 
 
 def test_historical_migrations_are_unchanged():

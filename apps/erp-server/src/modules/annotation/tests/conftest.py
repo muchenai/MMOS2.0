@@ -39,7 +39,7 @@ def output_fixture(db, monkeypatch, settings):
         domain.integration,
         "read_project_table_source",
         lambda locator, **kw: SimpleNamespace(
-            headers=("工号", "日期", "姓名", "产出量"),
+            headers=("工号", "日期", "姓名", "产出量", "项目名称"),
             missing_columns=("有效产出量",),
             complete=True,
             errors=(),
@@ -98,6 +98,7 @@ def sync_fixture(output_fixture, monkeypatch):
     f.row = lambda **extra: ProjectTableRow(
         "",
         {
+            "项目名称": f.project.project_name,
             "工号": f.person.employee_no,
             "姓名": f.person.name,
             "人员类型": "内部",

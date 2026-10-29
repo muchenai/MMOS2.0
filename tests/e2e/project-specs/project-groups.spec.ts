@@ -67,6 +67,7 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
   const actor = await session(browser, 'pm1');
   const child = await session(browser, 'subproject_pm');
   const reviewer = await session(browser, 'pmo');
+  const childReviewer = await session(browser, 'quotation_reviewer');
   const admin = await session(browser, 'permission_admin');
   const outsider = await session(browser, 'outsider');
   try {
@@ -79,10 +80,12 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     await page.goto('/project-group-settings');
     await expect(page.getByRole('heading', { name: '项目配置', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '自动建群设置', exact: true })).toBeVisible();
-    await page.getByRole('combobox', { name: 'CEO', exact: true }).click();
+    await page.getByRole('combobox', { name: '额外加入的人员', exact: true }).click();
     await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: '合成管理员' }).click();
-    await page.getByRole('combobox', { name: 'PMO 部门', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('combobox', { name: '额外加入的部门', exact: true }).click();
     await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: '合成PMO经营治理办公室' }).click();
+    await page.keyboard.press('Escape');
     await page.getByRole('switch', { name: '启用自动建群' }).click();
     const saved = page.waitForResponse(response => response.request().method() === 'PUT' && response.url().includes('/project-groups/configurations/'));
     await page.getByRole('button', { name: '保存配置', exact: true }).click();
@@ -93,7 +96,7 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     await page.screenshot({ path: info.outputPath('group-settings-desktop.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await expect(page.getByRole('combobox', { name: 'CEO', exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: '额外加入的人员', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('group-settings-mobile.png'), fullPage: true });
     const start = protocol().creates.length;
     const submitted = await ordinary(actor, 'success');
@@ -106,7 +109,7 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     expect(result.state).toBe('SUCCEEDED');
     expect(protocol().creates).toHaveLength(start + 1);
     const created = protocol().creates[start];
-    expect(created.user_id_list.sort()).toEqual([identities.pm1.person_id, identities.output_pa.person_id, identities.subproject_pm.person_id, fixture.ceo_person_id, identities.pmo.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
+    expect(created.user_id_list.sort()).toEqual([identities.pm1.person_id, identities.output_pa.person_id, identities.subproject_pm.person_id, fixture.ceo_person_id, identities.pmo.person_id, identities.quotation_reviewer.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
     expect(created.name).toBe(`合成旧流程客户 · 合成建群验收项目-success · ${approved.project_code}`);
     expect(created.uuid).toBe(result.request_id);
     expect(protocol().reads.some(path => path.endsWith('/is_in_chat'))).toBe(true);
@@ -123,14 +126,27 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     await resultPage.screenshot({ path: info.outputPath('group-result-mobile.png'), fullPage: true });
     await configure(settings);
     const parent = identities.subproject_parents.other;
-    const inherited = await (await child.request.get(`${base}subprojects/parents/${parent.id}/inheritance`)).json();
-    let childApp = await write(child, `${base}subprojects/applications`, { parent_id: parent.id, parent_version: inherited.parent_version, inheritance_token: inherited.inheritance_token, version: 0, project_name: '合成建群运行子项目', quotation: { pricing_method: '计件', unit_price: '1.250000' }, idempotency_key: randomUUID() }) as Application;
-    childApp = await write(child, `${base}subprojects/applications/${childApp.id}/submit`, { version: childApp.version, idempotency_key: randomUUID() });
+    expect((await child.request.get(`${base}subprojects/parent-options`)).status()).toBe(403);
+    for (const code of ['assign_application_pm', 'create_subproject', 'view_application', 'edit_application', 'submit_application']) {
+      const change = { kind: 'exception', person_id: identities.pmo.person_id, effect: 'allow', reason: '合成PMO子项目立项明确授权', scopes: [{ permission_code: `annotation.${code}`, scope: 'all' }] };
+      const preview = await write(admin, '/api/v1/iam/authorization/preview', change);
+      await write(admin, '/api/v1/iam/authorization/save', { ...change, preview_token: preview.preview_token });
+    }
+    const restriction = { kind: 'exception', person_id: identities.pmo.person_id, effect: 'deny', reason: '合成子项目审核与独立免审分离', scopes: [{ permission_code: 'annotation.bypass_quotation_review', scope: 'all' }] };
+    const restrictionPreview = await write(admin, '/api/v1/iam/authorization/preview', restriction);
+    const restrictionSaved = await write(admin, '/api/v1/iam/authorization/save', { ...restriction, preview_token: restrictionPreview.preview_token });
+    const inherited = await (await reviewer.request.get(`${base}subprojects/parents/${parent.id}/inheritance`)).json();
+    let childApp = await write(reviewer, `${base}subprojects/applications`, { initiation_entry: 'PMO', pm_id: identities.subproject_pm.person_id, parent_id: parent.id, parent_version: inherited.parent_version, inheritance_token: inherited.inheritance_token, version: 0, project_name: '合成建群运行子项目', quotation: { pricing_method: '计件', unit_price: '1.250000' }, idempotency_key: randomUUID() }) as Application;
+    childApp = await write(reviewer, `${base}subprojects/applications/${childApp.id}/submit`, { version: childApp.version, idempotency_key: randomUUID() });
     expect(protocol().creates).toHaveLength(start + 1);
     expect((await mutate(child, `${base}subprojects/applications/${childApp.id}/review`, { version: childApp.version, decision: 'APPROVE', idempotency_key: randomUUID() })).status()).toBe(403);
-    const childApproved = await approve(reviewPage, childApp);
+    const childReviewPage = await childReviewer.newPage();
+    const childApproved = await approve(childReviewPage, childApp);
+    const release = { ...restriction, id: restrictionSaved.id, is_active: false, reason: '结束合成子项目审核限制' };
+    const releasePreview = await write(admin, '/api/v1/iam/authorization/preview', release);
+    await write(admin, '/api/v1/iam/authorization/save', { ...release, preview_token: releasePreview.preview_token });
     expect(protocol().creates).toHaveLength(start + 2);
-    expect(protocol().creates[start + 1].user_id_list.sort()).toEqual([identities.subproject_pm.person_id, identities.output_pa.person_id, fixture.ceo_person_id, identities.pmo.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
+    expect(protocol().creates[start + 1].user_id_list.sort()).toEqual([identities.subproject_pm.person_id, identities.output_pa.person_id, fixture.ceo_person_id, identities.pmo.person_id, identities.quotation_reviewer.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
     expect((await (await child.request.get(`${base}projects/${childApproved.project_id}`)).json()).status).toBe('OPERATING');
     const childPage = await child.newPage(); await showResult(childPage, childApproved.project_id!, '建群成功');
     await childPage.reload(); await childPage.getByRole('tab', { name: '关联记录与配置', exact: true }).click();
@@ -163,7 +179,7 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     direct = await write(reviewer, `${base}applications/${direct.id}/direct-initiate`, { version: direct.version });
     expect((await (await reviewer.request.get(`${groups}/projects/${direct.project_id}`)).json()).state).toBeNull();
     expect(protocol().creates).toHaveLength(count);
-  } finally { await Promise.all([settings, actor, child, reviewer, outsider, admin].map(context => context.close())); }
+  } finally { await Promise.all([settings, actor, child, reviewer, childReviewer, outsider, admin].map(context => context.close())); }
 });
 
 test('real revoked configuration permission clears a mounted page and rejects late options', async ({ browser }) => {
@@ -171,7 +187,7 @@ test('real revoked configuration permission clears a mounted page and rejects la
   const admin = await session(browser, 'permission_admin');
   try {
     const page = await actor.newPage(); await page.goto('/project-group-settings');
-    await expect(page.getByRole('combobox', { name: 'CEO', exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: '额外加入的人员', exact: true })).toBeVisible();
     let release!: () => void;
     let captured!: () => void;
     const waiting = new Promise<void>(resolve => { captured = resolve; });
@@ -179,7 +195,7 @@ test('real revoked configuration permission clears a mounted page and rejects la
       const response = await route.fetch(); // Real authorized backend response, delayed delivery only.
       captured(); await new Promise<void>(resolve => { release = resolve; }); await route.fulfill({ response });
     });
-    await page.getByRole('combobox', { name: 'CEO', exact: true }).fill('late'); await waiting;
+    await page.getByRole('combobox', { name: '额外加入的人员', exact: true }).fill('late'); await waiting;
     const change = { kind: 'exception', id: identities.group_revoked.group_scope_id, person_id: identities.group_revoked.person_id, effect: 'allow', is_active: false, reason: '隔离撤销建群配置授权', scopes: [{ permission_code: 'integration.configure_project_groups', scope: 'all' }] };
     const preview = await write(admin, '/api/v1/iam/authorization/preview', change);
     await write(admin, '/api/v1/iam/authorization/save', { ...change, preview_token: preview.preview_token });
@@ -187,7 +203,7 @@ test('real revoked configuration permission clears a mounted page and rejects la
     await page.evaluate(() => window.dispatchEvent(new Event('erp:permissions-changed')));
     await expect(page.getByRole('button', { name: '保存配置', exact: true })).toHaveCount(0);
     release();
-    await expect(page.getByRole('combobox', { name: 'CEO', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: '额外加入的人员', exact: true })).toHaveCount(0);
     await page.reload(); await expect(page.getByRole('button', { name: '保存配置', exact: true })).toHaveCount(0);
   } finally { await actor.close(); await admin.close(); }
 });

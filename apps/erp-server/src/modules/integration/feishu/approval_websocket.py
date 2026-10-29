@@ -85,8 +85,9 @@ class ApprovalWebsocketReceiver:
 
 
 class _SdkOnlyDispatcher:
-    def __init__(self, dispatcher):
+    def __init__(self, dispatcher, *, parser=None):
         self._dispatcher = dispatcher
+        self._parser = parser
 
     @sensitive_variables()
     def _do_without_validation(self, body):
@@ -98,12 +99,15 @@ class _SdkOnlyDispatcher:
             return result
         # Validate original bytes before the SDK JSON decoder can discard duplicate
         # object keys. This is SDK protocol glue, never a public HTTP receive route.
-        parse_approval_notification(
-            body,
-            app_id=approval_app().app_id,
-            allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
-            now=time.time(),
-        )
+        if self._parser is None:
+            parse_approval_notification(
+                body,
+                app_id=approval_app().app_id,
+                allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
+                now=time.time(),
+            )
+        else:
+            self._parser(body)
         token = _channel_body.set(body)
         try:
             return self._dispatcher._do_without_validation(body)
@@ -115,7 +119,7 @@ class _SdkOnlyDispatcher:
             _channel_body.reset(token)
 
 
-def build_dispatcher(receiver):
+def build_dispatcher(receiver, *, parser=None):
     import lark_oapi as lark
 
     dispatcher = (
@@ -123,7 +127,7 @@ def build_dispatcher(receiver):
         .register_p1_customized_event("approval_instance", receiver.handle_sdk_event)
         .build()
     )
-    return _SdkOnlyDispatcher(dispatcher)
+    return _SdkOnlyDispatcher(dispatcher, parser=parser)
 
 
 def create_approval_client(receiver):
@@ -196,7 +200,17 @@ def run_approval_listener():
     """Dedicated management-process lifecycle; never starts from AppConfig/runserver."""
     from modules.integration.services import check_approval_observation_config
 
-    check_approval_observation_config()
+    return _run_listener(
+        preflight=check_approval_observation_config,
+        receiver_factory=ApprovalWebsocketReceiver,
+        client_factory=create_approval_client,
+    )
+
+
+@sensitive_variables()
+def _run_listener(*, preflight, receiver_factory, client_factory):
+    """Share only SDK lifecycle; each domain supplies its own identity boundary."""
+    preflight()
     if threading.current_thread() is not threading.main_thread():
         raise VerificationError("approval_listener_main_thread_required")
     try:
@@ -220,9 +234,9 @@ def run_approval_listener():
 
     signal.signal(signal.SIGTERM, terminate)
     client = None
-    with safe_sdk_logging(), ApprovalWebsocketReceiver() as receiver:
+    with safe_sdk_logging(), receiver_factory() as receiver:
         try:
-            client = create_approval_client(receiver)
+            client = client_factory(receiver)
             client.on_reconnecting = lambda: logger.warning("feishu_ws_reconnecting")
             client.on_reconnected = lambda: logger.info("feishu_ws_reconnected")
             logger.info("feishu_ws_starting receive_only")

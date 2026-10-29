@@ -19,14 +19,16 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
 const caps: Capabilities = {
-  can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
+  can_manage_project_signing: false, can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
   permissions_mode: "GRANULAR", operations: {}, person_id: 1,
-  can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
+  can_pmo_ordinary_initiate: false, can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
   manage_all_projects: false, manage_customers: false, manage_people: false, manage_person_links: false,
-  manage_organization: false, manage_assignments: false, manage_directory_sync: false,
+  manage_organization: false, manage_assignments: false, manage_directory_sync: false, manage_position_costs: false,
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  flow_revision: 1,
+  project_origin: "NATIVE",
   project_group_state: null, project_group_chat_id: "",
   project_type: "ORDINARY", non_applicable_stages: [],
   terminal: "", customer_manager: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
@@ -80,7 +82,7 @@ it('allows a configure-only operator to open the HR execution page by direct URL
   expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);
 });
 it("renders allowed history without an application snapshot", () => {
-  mount(<ProjectHistory history={{ application: null, statuses: [], operations: [] }} />);
+  mount(<ProjectHistory history={{ project_origin: "NATIVE", application: null, statuses: [], operations: [] }} />);
   expect(screen.getByText("状态流转")).toBeInTheDocument();
   expect(screen.queryByText("创建申请快照")).not.toBeInTheDocument();
 });

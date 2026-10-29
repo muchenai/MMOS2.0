@@ -6,6 +6,10 @@
 
 项目管理 V1 已提供人员/客户维护、飞书通讯录批量关联技术账号与人员、需求登记、PMO 创建项目、普通 PM 有限编辑、改派、受限作废和历史查询。组织与任职维护第一版提供部门树、部门内职位、当前主任职及飞书首次导入预览；操作见[组织与任职维护手册](docs/runbooks/organization-assignment-v1.md)。项目 PM/PMO 数据范围已提供；完整组织数据范围、薪资权限和人事生命周期尚未完成。初始化角色、人员绑定、编号与升级限制见[项目 V1 操作手册](docs/runbooks/project-management-v1.md)。
 
+项目签单已拆为 PMO 独立维护：立项后可提前填写或后补，不阻塞报价与启动。入口、权限和历史迁移核对见[项目签单操作手册](docs/runbooks/project-signing-pmo.md)。该功能的开发验证不代表已部署当前运行服务。
+
+财务审批提供四类只读归集与受控附件下载；首次初始化、共享配置、独立财务监听和测试交接见[财务审批接入手册](docs/runbooks/finance-approval-readiness.md)。自动化通过不代表真实飞书订阅和审批链路已验收。
+
 以下是模块规划范围，不能据此认定全部业务已实现：
 
 - 人事管理：员工档案、入职、转正、调岗、调部门、离职、状态与历史变更。
@@ -20,13 +24,15 @@
 
 | 层级 | 选型 |
 | --- | --- |
-| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6 |
+| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6、Apache ECharts 6.0.0（经营/现金图表） |
 | ERP 后端 | Python 3.13、Django 5.2.17、Django Ninja 1.7、Django ORM |
 | 数据与异步 | PostgreSQL 18、Redis 8、Celery 5.6 |
 | 登录 | Django Session、HttpOnly Cookie、CSRF、飞书 OAuth/SSO |
 | 文件 | 火山引擎 TOS，通过 Django Storage 访问 |
 | 部署 | Gunicorn、Nginx、Docker Compose、单服务器 |
 | 测试 | Pytest、pytest-django、Ruff、Vitest、Testing Library、Playwright |
+
+经营工作台新增周经营记录、独立财务日记账、来源维护和版本化重算，入口沿用 `/`；本轮已完成定向和隔离联调，**尚未部署共享业务环境**。权限与资料准备、验收和回退见[经营工作台运行手册](docs/runbooks/operating-workbench.md)，图表依赖与边界见[ECharts 决策记录](docs/adr/operating-workbench-charts.md)。此前岗位成本子项的本地部署不代表工作台整体上线；现有历史基线失败和未完成的完整 CI 必须单独报告。
 
 ## 工程结构
 
@@ -131,6 +137,10 @@ pnpm test:e2e:sync
 [前端测试与性能说明](docs/runbooks/frontend-testing.md)。
 后端可用 `pnpm test:gate` 规划文件级均衡分片并检查固定版本；工具不执行分片，
 历史耗时仅作估算，详见[后端测试耗时规划](docs/runbooks/test-gate.md)。
+`pnpm test:backend` 使用专用临时 PostgreSQL/Redis 服务执行完整后端回归，默认两个隔离分片；
+`pnpm verify:backend` 和 CI 串行入口也增加相同环境预检。并行入口支持 `--jobs 1..4`、精确 `--file` 专项和
+`--junit-history` 历史耗时均衡；专项结果不会标记为全量通过。需先启动 Docker 并准备
+`postgres:18-alpine`、`redis:8-alpine` 镜像，工具不会启动引擎、拉取镜像或使用业务库。
 pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚本；首次使用需联网。
 
 ## 工程边界

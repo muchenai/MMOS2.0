@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 import { projectStageItems } from "./projectStages";
 
+it("does not treat imported operating status as historical approval evidence", () => {
+  const items = projectStageItems({ project_id: 9, status: "OPERATING", project_origin: "HISTORICAL_IMPORT" });
+  for (const key of ["initiation", "trial", "quotation"]) {
+    expect(items.find(item => item.key === key)).toMatchObject({ tone: "pending", stateLabel: "历史资料未提供" });
+  }
+  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "active", stateLabel: "进行中" });
+});
+
 it("marks child trial inapplicable and embedded quote confirmed without fake historical trial evidence", () => {
   const stages = projectStageItems({ project_id: 12, status: "OPERATING", project_type: "SUBPROJECT", non_applicable_stages: ["TRIAL", "REQUIREMENT", "QUOTATION_REVIEW"] });
   expect(stages.find(stage => stage.key === "trial")).toMatchObject({ stateLabel: "不适用", href: "/projects/12" });
@@ -32,6 +40,35 @@ it("does not claim earlier phases are complete just because a project is closed"
   expect(items.find((item) => item.key === "acceptance")?.tone).toBe("pending");
 });
 
+it.each(["DELIVERY_COMPLETED", "SETTLING"])("marks settlement complete when %s transitions to normal project closure", (from_status) => {
+  const items = projectStageItems({ project_id: 8, status: "CLOSED" }, [
+    { history_id: 1, from_status, to_status: "CLOSED" },
+  ]);
+  expect(items.find(item => item.key === "settlement")).toMatchObject({ tone: "complete", stateLabel: "已完成" });
+  expect(items.find(item => item.key === "closure")).toMatchObject({ tone: "complete", stateLabel: "项目结束" });
+  expect(items.find(item => item.key === "trial")?.tone).toBe("pending");
+});
+
+it("clears previous settlement and closure after an invoice reversal returns the project to delivery completed", () => {
+  const items = projectStageItems({ project_id: 8, status: "DELIVERY_COMPLETED" }, [
+    { history_id: 2, from_status: "CLOSED", to_status: "DELIVERY_COMPLETED" },
+    { history_id: 1, from_status: "DELIVERY_COMPLETED", to_status: "CLOSED" },
+  ]);
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "settlement")?.tone).toBe("pending");
+  expect(items.find(item => item.key === "closure")?.tone).toBe("pending");
+});
+
+it("restores completed settlement when billing closes the project again after a reversal", () => {
+  const items = projectStageItems({ project_id: 8, status: "CLOSED" }, [
+    { history_id: 1, from_status: "DELIVERY_COMPLETED", to_status: "CLOSED" },
+    { history_id: 2, from_status: "CLOSED", to_status: "DELIVERY_COMPLETED" },
+    { history_id: 3, from_status: "DELIVERY_COMPLETED", to_status: "CLOSED" },
+  ]);
+  expect(items.find(item => item.key === "settlement")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "closure")?.tone).toBe("complete");
+});
+
 it("distinguishes failed trial retrospective from a successfully completed trial", () => {
   const failed = projectStageItems({ project_id: 8, can_view_trial: true, status: "RETROSPECTIVE" });
   expect(failed.find((item) => item.key === "trial")).toMatchObject({ tone: "error", href: "/trials/8", stateLabel: "试标失败，复盘中" });
@@ -59,4 +96,18 @@ it("links new waiting-quote projects to quotations and keeps successful trial ev
 it("keeps the trial link inside project records when trial access is absent", () => {
   const trial = projectStageItems({ project_id: 8, status: "TRIAL", can_view_trial: false }).find((item) => item.key === "trial");
   expect(trial?.href).toBe("/projects/8/stages/trial");
+});
+
+
+it("shows waiting startup after quotation without inventing acceptance", () => {
+  const items = projectStageItems({ project_id: 8, status: "WAITING_START" });
+  expect(items.find(item => item.key === "quotation")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "paused", stateLabel: "待启动" });
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
+});
+
+it.each(["STAGE_DELIVERED", "FINAL_DELIVERED"] as const)("shows %s as delivered rather than accepted", status => {
+  const items = projectStageItems({ project_id: 8, status });
+  expect(items.find(item => item.key === "execution")?.tone).toBe("complete");
+  expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
 });

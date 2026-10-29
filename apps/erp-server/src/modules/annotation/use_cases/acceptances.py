@@ -10,6 +10,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
+    active_person_id,
     attach_user_names,
     business_permissions_enabled,
     user_display_names,
@@ -93,6 +94,14 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
     authorization = projection.authorization if projection else None
 
     def allowed(code):
+        if batch.project.flow_revision >= 7 and code in {
+            "annotation.edit_acceptance",
+            "annotation.submit_acceptance",
+            "annotation.withdraw_acceptance",
+        }:
+            person_id = authorization.person_id if authorization else active_person_id(actor)
+            if person_id != batch.project.pm_id:
+                return False
         return operation_allowed(actor, batch.project, code, authorization=authorization)
 
     revisions = list(batch.events.all())
@@ -131,6 +140,14 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             "PAUSED",
             "DELIVERY_COMPLETED",
         }
+        if batch.project.flow_revision >= 7:
+            from .acceptance_eligibility import REV7_CREATION_STATES
+
+            editable = batch.project.status in REV7_CREATION_STATES or (
+                batch.project.status == "CLOSED" and batch.submission_number > 0
+            )
+        if batch.project.status == "CLOSED":
+            editable = batch.submission_number > 0
         approve = editable and allowed("annotation.approve_acceptance")
         returnable = editable and allowed("annotation.return_acceptance")
         history = not created and allowed("annotation.view_acceptance_history")
@@ -140,14 +157,17 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             if projection
             else batch_finance_status(batch, request)
         )
-        granular = authorization.granular if authorization else business_permissions_enabled()
-        can_read_invoice = not granular or allowed("annotation.view_settlement_invoice")
-        can_read_receipt = not granular or allowed("annotation.view_settlement_receipt")
+        can_read_invoice = allowed("annotation.view_settlement_invoice")
+        can_read_receipt = allowed("annotation.view_settlement_receipt")
         if not can_read_invoice:
             invoice_status = "HIDDEN"
         if not can_read_receipt:
             receipt_status = "HIDDEN"
         return _snapshot(batch) | {
+            "flow_revision": batch.project.flow_revision,
+            "approval_group_id": getattr(
+                getattr(batch, "approval_group_member", None), "group_id", None
+            ),
             "acceptance_id": batch.pk,
             "project_id": batch.project_id,
             "project_code": batch.project.project_code,
@@ -185,7 +205,11 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             and batch.submitted_by_id == actor.pk,
             "can_retry_billing": editable
             and allowed("annotation.retry_acceptance_billing")
-            and batch.status == S.PROCESSING,
+            and (
+                batch.status == S.PROCESSING
+                or batch.status == S.ACCEPTED
+                and bool(batch.billing_error_code)
+            ),
             "workflow_version": 2,
             "acceptance_no": batch.acceptance_no,
             "period_start": batch.period_start,
@@ -392,6 +416,7 @@ def acceptance_create(actor, data):
         return acceptance_create_v2(actor, {"project_id": project.pk, **data})
     for key in (
         "workflow_version",
+        "idempotency_key",
         "period_start",
         "period_end",
         "quantity_description",
@@ -441,22 +466,36 @@ def acceptance_update(actor, acceptance_id, data):
         data.pop("material_url")
     data = validated(AcceptanceInput, data)
     data["version"] = version
-    if data["amount"] <= 0:
-        raise HttpError(422, "验收金额必须大于零")
     batch = _locked(actor, acceptance_id, data.pop("version"), operation="edit_acceptance")
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可修改")
     if batch.project.status == ProjectStatus.ACCEPTING and data["is_final"] != batch.is_final:
         raise HttpError(409, "最终验收期间不可变更最终批次标记，请先退回执行")
     check_url(data["material_url"])
-    if data["amount"] < _invoiced(batch):
-        raise HttpError(409, "验收金额不能低于已开票分摊金额")
+    _validate_edit_amount(batch, data["amount"], _invoiced(batch))
     before = _snapshot(batch)
     for key, value in data.items():
         setattr(batch, key, value)
     if not _operable(batch):
         raise HttpError(409, "当前项目状态不允许普通验收批次")
     return _save(actor, batch, "UPDATE", before)
+
+
+def _validate_edit_amount(batch, amount, invoiced):
+    from ..models import QuotationAdjustment
+
+    open_adjustment = QuotationAdjustment.objects.filter(batch=batch, status="OPEN").exists()
+    changed = amount != batch.amount
+    if changed and open_adjustment:
+        raise HttpError(409, "存在未完成的报价差额，请通过报价修订修改验收金额")
+    if (
+        batch.workflow_version == 1
+        and amount <= 0
+        and not (open_adjustment and batch.quotation_amended and not changed)
+    ):
+        raise HttpError(422, "验收金额必须大于零")
+    if amount < invoiced and (changed or not open_adjustment):
+        raise HttpError(409, "验收金额不能低于已开票分摊金额")
 
 
 @transaction.atomic

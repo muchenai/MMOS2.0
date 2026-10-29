@@ -13,6 +13,8 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList } from "./TodoList";
 import "./todos.css";
+import { OperatingTodoPanels } from "./OperatingTodoPanels";
+
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -109,7 +111,8 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   const task = state.data;
   if ('attendance_request' in task) return <AttendanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
-  if ("amendment" in task) return <ReviewWorkspace title={task.title} description="报价修改审核 · 通过后生效，原签单记录保留" actions={<Space wrap><Button onClick={() => navigate('/todos')}>返回待办中心</Button><Button onClick={() => navigate(`/quotations/${task.amendment.project_id}`)}>查看当前报价</Button></Space>} status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} stickyDecision decisionLayout={task.can_review ? "sidebar" : "summary"} historyExpanded={!task.can_review} history={<p>{task.amendment.review_reason || "暂无审核意见"}</p>} decision={<AmendmentDecision key={task.amendment.version} amendment={task.amendment} canReview={task.can_review} submitReview={body => todoApi.reviewAmendment(id, body)} onChanged={state.reload} onDenied={state.deny} />}><Alert type="info" showIcon title={task.amendment.status === "SUBMITTED" ? "待审核申请尚未改变当前有效报价。" : `此修改${amendmentStatus[task.amendment.status] ?? "已处理"}，原签单审核记录另行保留。`} /><ReviewFacts title="修改原因" fields={[{ key: "reason", label: "原因", value: task.amendment.reason, wide: true }]} /><AmendmentComparison before={task.amendment.before} after={task.amendment.after} history={task.amendment.history} /></ReviewWorkspace>;
+  if ("amendment" in task) return <ReviewWorkspace title={task.title} description="报价修改审核 · 通过后生效，原签单记录保留" actions={<Space wrap><Button onClick={() => navigate('/todos')}>返回待办中心</Button><Button onClick={() => navigate(`/quotations/${task.amendment.project_id}`)}>查看当前报价</Button></Space>} status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} stickyDecision decisionLayout={task.can_review ? "sidebar" : "summary"} historyExpanded={!task.can_review} history={<p>{task.amendment.review_reason || "暂无审核意见"}</p>} decision={<AmendmentDecision key={task.amendment.version} amendment={task.amendment} canReview={task.can_review} submitReview={body => todoApi.reviewAmendment(id, body)} onChanged={state.reload} onDenied={state.deny} />}><RoutingAssignment assignment={task} taskId={id} onSaved={state.reload} onDenied={state.deny} /><Alert type="info" showIcon title={task.amendment.status === "SUBMITTED" ? "待审核申请尚未改变当前有效报价。" : `此修改${amendmentStatus[task.amendment.status] ?? "已处理"}，原签单审核记录另行保留。`} /><ReviewFacts title="修改原因" fields={[{ key: "reason", label: "原因", value: task.amendment.reason, wide: true }]} /><AmendmentComparison before={task.amendment.before} after={task.amendment.after} history={task.amendment.history} /></ReviewWorkspace>;
+
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   const quotationTask = isQuotation(task);
   const child = !quotationTask && task.application?.project_type === "SUBPROJECT" ? task.application : undefined;
@@ -133,12 +136,13 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
       () => { refreshTodos(); if (revision === authorityRevision.current) state.reload(); },
     );
   };
-  return <ReviewWorkspace className={quotationTask ? "quotation-todo-workspace" : ""} title={task.title} description={`${childSnapshot ? "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
+  return <ReviewWorkspace className={quotationTask ? "quotation-todo-workspace" : ""} title={task.title} description={`${childSnapshot ? Number(task.submitted_snapshot.flow_revision ?? 1) >= 7 ? "子项目立项审核" : "子项目立项审核（含报价）" : quotationTask ? "报价审核" : "立项审核"} · 第 ${task.round} 次提交`}
     actions={<Space wrap><Button onClick={() => navigate("/todos")}>返回待办中心</Button>{quotationTask && task.project_id && <Button onClick={() => navigate(`/quotations/${task.project_id}`)}>查看项目报价</Button>}{child?.can_view_project && child.project_id && <Button onClick={() => navigate(`/projects/${child.project_id}`)}>查看项目</Button>}</Space>}
     status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)}
     stickyDecision={!quotationTask || !task.quotation.requires_signing_confirmation}
     decisionLayout={!task.can_review ? "summary" : quotationTask && task.quotation.requires_signing_confirmation ? "inline" : "sidebar"}
     historyExpanded={!task.can_review}
+
     history={<>{quotationTask && <QuotationSigningDetails quote={task.quotation} />}{records.length ? <Table rowKey={(row) => `${row.round}-${row.decided_at}`} size="small" dataSource={records} pagination={false} scroll={{ x: 520 }} columns={[
       { title: "时间", dataIndex: "decided_at", render: date, width: 150 },
       { title: "操作", dataIndex: "decision", width: 90, render: (value: string) => <EnumTag domain="todo" value={value} /> },
@@ -160,14 +164,16 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
         </> : <ReadonlyDecision />}
     </>}>
     {task.can_review && task.status === "PENDING" && records.at(-1)?.decision === "RETURNED" && <Alert type="warning" showIcon title="最近一次退回意见" description={String(records.at(-1)?.reason || "未填写原因")} />}
-    {!quotationTask && <RoutingAssignment assignment={task} taskId={id} onSaved={state.reload} onDenied={state.deny} />}
-    {childSnapshot && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "name", label: "子项目名称", children: String(task.submitted_snapshot.project_name ?? "—") }, { key: "pm", label: "子项目 PM", children: String(task.submitted_snapshot.pm_name ?? "—") }, { key: "method", label: "计价方式", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.pricing_method ?? "—") }, { key: "price", label: "单价（CNY）", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.unit_price ?? "—") }]} /><SubprojectInheritance snapshot={{ ...task.submitted_snapshot, pm_name: undefined }} /><Typography.Paragraph type="secondary">由具备当前权限和数据范围的候选审核人处理，发起人不能自审。</Typography.Paragraph></>}
+    <RoutingAssignment assignment={task} taskId={id} onSaved={state.reload} onDenied={state.deny} />
+    {childSnapshot && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "name", label: "子项目名称", children: String(task.submitted_snapshot.project_name ?? "—") }, { key: "pm", label: "子项目 PM", children: String(task.submitted_snapshot.pm_name ?? "—") }, ...(Number(task.submitted_snapshot.flow_revision ?? 1) >= 7 ? [] : [{ key: "method", label: "计价方式", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.pricing_method ?? "—") }, { key: "price", label: "单价（CNY）", children: String((task.submitted_snapshot.quotation as Record<string, unknown> | undefined)?.unit_price ?? "—") }])]} /><SubprojectInheritance compact snapshot={{ ...task.submitted_snapshot, pm_name: undefined }} /><Typography.Paragraph type="secondary">由具备当前权限和数据范围的候选审核人处理，发起人不能自审。</Typography.Paragraph></>}
+
     {!childSnapshot && <SubmissionDetails snapshot={task.submitted_snapshot} quotation={quotationTask} />}
   </ReviewWorkspace>;
 }
 
-export default function TodoPage({ path, navigate, canViewOutputTasks = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean }) {
-  if (path === "/todos") return <TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} />;
+export default function TodoPage({ path, navigate, canViewOutputTasks = false, canManageSigning = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean; canManageSigning?: boolean }) {
+  if (path === "/todos") return <OperatingTodoPanels navigate={navigate}><TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} /></OperatingTodoPanels>;
+
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;
 }

@@ -178,7 +178,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
                 actor, permission_codes=("annotation.create_subproject",)
             )["scopes"].get("annotation.create_subproject")
         operations["annotation.create_subproject"] = (
-            bool(person_id) and own and creation_scope in {"self", "all"}
+            bool(person_id) and own and creation_scope in {"self", "all", "all_except_self"}
         )
         from .settlement_access import operation_capability_scopes
 
@@ -209,6 +209,11 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             for required in codes:
                 allowed &= scope_owners[scopes[required]]
             operations[code] = bool(allowed) and (code != "annotation.review_quotation" or manager)
+        finance_view = actor.is_active and actor.has_perm("integration.view_finance_approval")
+        operations["integration.view_finance_approval"] = finance_view
+        operations["integration.read_finance_approval"] = finance_view and actor.has_perm(
+            "integration.read_finance_approval"
+        )
         for code in ("iam.manage_person_links", "iam.view_permission_management"):
             operations[code] = actor.is_active and actor.has_perm(code)
         operations["audit.view_auditevent"] = actor.is_active and actor.has_perm(
@@ -315,7 +320,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
     )
     operations["annotation.create_subproject"] &= (
         bool(person_id)
-        and scopes["annotation.create_subproject"] in {"self", "all"}
+        and scopes["annotation.create_subproject"] in {"self", "all", "all_except_self"}
         and scopes["annotation.view_application"] in {"self", "all"}
         and scopes["annotation.edit_application"] in {"self", "all"}
     )
@@ -323,6 +328,9 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
 
 def capabilities(actor):
+    from modules.payroll.services import can_manage_position_costs
+
+    from ..flow_revision import new_flow_revision
     from .pmo_initiation import pmo_initiation_allowed
     from .project_read_authorization import ProjectReadAuthorization
 
@@ -350,6 +358,7 @@ def capabilities(actor):
     view_projects = scopes["annotation.view_project"] != "none"
     view_settlement = scopes["annotation.view_settlement"] != "none" and view_projects
     result = {
+        "manage_position_costs": can_manage_position_costs(actor),
         "can_view_settlement": not granular and view_settlement,
         "can_manage_settlement": scopes["annotation.manage_settlement"] != "none"
         and view_settlement,
@@ -372,9 +381,29 @@ def capabilities(actor):
         "manage_permission_management": actor.is_active and actor.is_superuser,
         "person_id": person_id,
     }
+    result["flow_revision"] = new_flow_revision()
+    result["can_view_own_project_notifications"] = bool(
+        result["person_id"]
+        and scopes["annotation.view_project"] in {"all", "self"}
+        and Project.objects.filter(
+            flow_revision__gte=7, pm_id=result["person_id"], is_legacy=False
+        ).exists()
+    )
     result["permissions_mode"] = "GRANULAR" if granular else "LEGACY"
     result["operations"] = operation_capabilities(
         actor, authorization=authorization, person_id=person_id
+    )
+    from .project_signing_management import can_manage_project_signing, signing_scope_owners
+
+    signing_auth = ProjectReadAuthorization(
+        actor, snapshot={**authorization, "granular": granular, "person_id": person_id}
+    )
+    result["can_manage_project_signing"] = can_manage_project_signing(
+        actor, authorization=signing_auth
+    )
+    result["operations"]["annotation.manage_project_signing"] = result["can_manage_project_signing"]
+    result["operations"]["annotation.view_project_signing"] = bool(
+        signing_scope_owners(actor, authorization=signing_auth)
     )
     result["operations"]["annotation.assign_application_pm"] = pmo_initiation_allowed(
         actor,
@@ -382,6 +411,19 @@ def capabilities(actor):
             actor, snapshot={**authorization, "granular": granular, "person_id": person_id}
         ),
     )
+    result["can_pmo_ordinary_initiate"] = (
+        new_flow_revision() < 7 and result["operations"]["annotation.assign_application_pm"]
+    )
+    if new_flow_revision() < 7:
+        result["operations"]["annotation.create_subproject"] &= (
+            result["operations"]["annotation.assign_application_pm"]
+            and scopes.get("annotation.view_quotation", "none") != "none"
+            and scopes.get("annotation.change_quotation", "none") != "none"
+        )
+    elif not result["operations"]["annotation.assign_application_pm"]:
+        result["operations"]["annotation.create_subproject"] &= scopes.get(
+            "annotation.create_subproject"
+        ) in {"self", "all"}
     if granular:
         result["manage_customers"] = result["operations"]["annotation.manage_customers"]
         result["manage_person_links"] = result["operations"]["iam.manage_person_links"]
@@ -396,6 +438,7 @@ def capabilities(actor):
         result["can_direct_create_project"] = result["operations"][
             "annotation.direct_create_project"
         ]
+    result["can_direct_create_project"] &= new_flow_revision() < 7
     return result
 
 
@@ -513,12 +556,14 @@ def project_snapshot(project):
     return result
 
 
-def project_result(actor, project, *, authorization=None, signing_summaries=None):
+def project_result(
+    actor, project, *, authorization=None, signing_summaries=None, quotation_summaries=None
+):
     from functools import partial
 
     from .delivery import execution_plan, lifecycle_actions, project_progress
     from .project_read_authorization import ProjectReadAuthorization
-    from .project_signing import project_signing_summaries
+    from .project_signing import project_quotation_summaries, project_signing_summaries
     from .settlement_access import operation_allowed as check_operation
 
     # This is a response projection; default write callers need a fresh post-mutation read.
@@ -529,21 +574,26 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
     granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
+    if quotation_summaries is None:
+        quotation_summaries = project_quotation_summaries(
+            actor, [project], authorization=authorization
+        )
     if signing_summaries is None:
-        signing_summaries = project_signing_summaries(actor, [project], authorization=authorization)
+        signing_summaries = project_signing_summaries(
+            actor, [project], authorization=authorization, quotation_summaries=quotation_summaries
+        )
     result["signing_summary"] = signing_summaries[project.pk]
+    result["quotation_summary"] = quotation_summaries[project.pk]
     progress = project_progress(actor, project, authorization=authorization)
     if progress["overdue_amount"] is not None:
         progress["overdue_amount"] = str(progress["overdue_amount"])
     result.update(progress)
     result["lifecycle_actions"] = lifecycle_actions(actor, project, authorization=authorization)
     result["execution_plan"] = execution_plan(project)
-    result["can_create_acceptance"] = operation_allowed(
-        actor, project, "annotation.create_acceptance"
-    ) and (
-        project.status == "OPERATING"
-        or project.commercial_workflow_version == 2
-        and project.status == "PAUSED"
+    from .acceptance_eligibility import can_create_acceptance
+
+    result["can_create_acceptance"] = can_create_acceptance(
+        actor, project, authorization=authorization
     )
     for op in ("request_execution_recruitment", "retry_execution_recruitment"):
         result["can_" + op] = project.status == "OPERATING" and operation_allowed(
@@ -564,12 +614,16 @@ def project_result(actor, project, *, authorization=None, signing_summaries=None
         actor, "annotation.change_project", owner_person_id=project.pm_id
     )
     result.update(
+        project_origin=project.project_origin,
+        historical_import_metadata=project.historical_import_metadata,
         commercial_workflow_version=project.commercial_workflow_version,
+        flow_revision=project.flow_revision,
+        first_started_at=project.first_started_at,
         can_view_finance=permitted(
             actor, "annotation.view_settlement", owner_person_id=project.pm_id
         ),
         project_id=project.pk,
-        requirement_name="" if project.project_type == "SUBPROJECT" else project.requirement.name,
+        requirement_name=project.requirement.name if project.requirement_id else "",
         requirement_code=project.requirement.requirement_code if project.requirement_id else None,
         non_applicable_stages=["REQUIREMENT", "TRIAL", "QUOTATION_REVIEW"]
         if project.project_type == "SUBPROJECT"

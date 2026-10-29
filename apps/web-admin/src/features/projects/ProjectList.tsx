@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
-import { Button, Checkbox, Input, Modal, Select, Table, Typography, type TableProps } from "antd";
+import { Button, Checkbox, Input, Modal, Select, Space, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
 import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
@@ -19,8 +19,9 @@ const projectPhases: Partial<Record<Project["status"], string>> = {
   WAITING_TRIAL: "试标准备阶段", TRIAL: "试标阶段", TRIAL_SUCCEEDED: "试标阶段",
   TRIAL_FAILED: "试标阶段", RETROSPECTIVE: "复盘阶段", QUOTING: "报价阶段",
   WAITING_QUOTE: "报价阶段",
+  WAITING_START: "执行阶段", STAGE_DELIVERED: "执行阶段", FINAL_DELIVERED: "执行阶段",
   ESTABLISHED: "立项阶段", OPERATING: "执行阶段", PAUSED: "执行暂停", DELIVERY_COMPLETED: "交付完成", ACCEPTING: "验收阶段",
-  SETTLING: "结算阶段", CLOSED: "已结项", ENDED: "已结束",
+  SETTLING: "结算阶段", CLOSED: "项目结束", ENDED: "试标结束",
   VOIDED: "已作废", CANCELLED: "已取消",
 };
 
@@ -64,6 +65,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const [visibleKeys, setVisibleKeys] = useState<ProjectColumnKey[]>(() => readProjectColumns(userId));
   const [draftKeys, setDraftKeys] = useState<ProjectColumnKey[]>(visibleKeys);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const importCapability = useResource(api.historicalImportCapabilities, { refreshOnPermissionsChanged: true });
 
   const updateFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -132,8 +134,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   return <div className="project-master-page"><EntityListPage
     variant="commercial"
     title={quoting ? "报价管理" : "项目主库"}
-    description={quoting ? "查看已通过试标、进入报价阶段的项目。" : "查看权限范围内的项目；每个项目保留独立编号与历史。"}
-    actions={manageAll && !quoting && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
+    description={quoting ? "查看已通过试标、进入报价阶段的项目。" : undefined}
+    actions={!quoting && <Space wrap>{importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}{manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}</Space>}
   >
     <FilterPanel>
       <Input.Search

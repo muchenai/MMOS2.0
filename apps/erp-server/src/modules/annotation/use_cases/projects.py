@@ -13,7 +13,13 @@ from modules.iam.services import (
 from modules.integration.services import project_group_summaries
 from modules.organization.services import lock_structure_mutation
 
-from ..models import AcceptanceBatch, AcceptanceBillingRequest, ProjectQuote, ProjectStatusHistory
+from ..models import (
+    AcceptanceBatch,
+    AcceptanceBillingRequest,
+    ProjectInitiationRequest,
+    ProjectQuote,
+    ProjectStatusHistory,
+)
 from ..project_roles import assignment_people, snapshot_projection, write_assignments
 from ..project_status import ProjectStatus
 from ..schemas import ProjectUpdate, ReassignInput, VoidInput
@@ -38,7 +44,7 @@ from .overview import PROJECT_STAGES
 from .preflight import downstream_blockers, preload_void_blockers
 from .project_names import project_name_write, validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
-from .project_signing import project_signing_summaries
+from .project_signing import project_quotation_summaries, project_signing_summaries
 from .settlement_access import operation_allowed
 from .status import transition_project_status
 
@@ -74,8 +80,22 @@ def projects(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
         )
-    if invoice_status or receipt_status or overdue_only:
+    if invoice_status:
+        rows = rows.filter(
+            read_project_filter(
+                actor, "annotation.view_settlement_invoice", authorization=authorization
+            )
+        )
+    if receipt_status:
+        rows = rows.filter(
+            read_project_filter(
+                actor, "annotation.view_settlement_receipt", authorization=authorization
+            )
+        )
+    if overdue_only:
         rows = rows.filter(finance_project_filter(actor, authorization=authorization))
+        for code in ("annotation.view_settlement_receipt", "annotation.view_settlement_receivable"):
+            rows = rows.filter(read_project_filter(actor, code, authorization=authorization))
     from django.db.models import F
 
     if invoice_status == "UNINVOICED":
@@ -140,7 +160,10 @@ def projects(
         ),
     )
     page = list(rows.order_by("-project_id")[offset : offset + limit])
-    signing_summaries = project_signing_summaries(actor, page, authorization=authorization)
+    quotation_summaries = project_quotation_summaries(actor, page, authorization=authorization)
+    signing_summaries = project_signing_summaries(
+        actor, page, authorization=authorization, quotation_summaries=quotation_summaries
+    )
     group_summaries = project_group_summaries([project.pk for project in page])
     if authorization.granular:
         preload_void_blockers(
@@ -169,7 +192,11 @@ def projects(
         "items": [
             {
                 **project_result(
-                    actor, p, authorization=authorization, signing_summaries=signing_summaries
+                    actor,
+                    p,
+                    authorization=authorization,
+                    signing_summaries=signing_summaries,
+                    quotation_summaries=quotation_summaries,
                 ),
                 "stage_history": histories[p.pk],
                 **group_summaries.get(
@@ -247,12 +274,11 @@ def _protected_history(actor, project, operations, statuses, *, authorization=No
             and row.after["record_id"] > 0
         ]
         project_field = "receipt__project_id" if kind == "ReceiptAllocation" else "project_id"
+        owned = Q(**{project_field: project.pk})
+        if kind == "SettlementInvoice":
+            owned |= Q(group__members__batch__project_id=project.pk)
         identities[kind] = (
-            set(
-                model.objects.filter(pk__in=ids, **{project_field: project.pk}).values_list(
-                    "pk", flat=True
-                )
-            )
+            set(model.objects.filter(owned, pk__in=ids).values_list("pk", flat=True))
             if reads[kind]
             else set()
         )
@@ -309,8 +335,11 @@ def project_history(actor, project_id):
     project = project_for_actor(actor, project_id, authorization=authorization)
     if not project_operation(actor, project, "view_project_history", authorization=authorization):
         raise PermissionDenied
-    application = project.initiation
-    snapshot = snapshot_projection(application.snapshot)
+    try:
+        application = project.initiation
+    except ProjectInitiationRequest.DoesNotExist:
+        application = None
+    snapshot = snapshot_projection(application.snapshot) if application else {}
     operations = list(
         business_operations_for_object(actor=actor, object_type="project", object_id=project.pk)
     )
@@ -319,9 +348,11 @@ def project_history(actor, project_id):
         operations = _protected_history(
             actor, project, operations, statuses, authorization=authorization
         )
-    reviews = [dict(row) for row in application.details.get("review_history", [])]
+    reviews = (
+        [dict(row) for row in application.details.get("review_history", [])] if application else []
+    )
     names = user_display_names(
-        [application.actor_id]
+        ([application.actor_id] if application else [])
         + [row.actor_id for row in operations]
         + [row.changed_by_id for row in statuses]
         + [row.get("reviewer_id") for row in reviews]
@@ -346,28 +377,38 @@ def project_history(actor, project_id):
         for operation in operations:
             operation.before = {k: v for k, v in operation.before.items() if k != "parent_id"}
             operation.after = {k: v for k, v in operation.after.items() if k != "parent_id"}
-    application_result = {
-        "id": application.pk,
-        "actor_id": application.actor_id,
-        "actor_name": names.get(application.actor_id, "姓名未维护")
-        if application.actor_id is not None
-        else "系统/未认证",
-        "created_at": application.created_at,
-        "source": "ERP_WEB",
-        "status": application.status,
-        "version": application.version,
-        "snapshot": snapshot,
-        "reviews": reviews,
-    }
-    if authorization.granular and (
-        not application.responsible_pm_id
-        or (application.project_type == "ORDINARY" and not application.requirement_id)
-        or not authorization.has_permission(
-            actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
+    application_result = (
+        {
+            "id": application.pk,
+            "actor_id": application.actor_id,
+            "actor_name": names.get(application.actor_id, "姓名未维护")
+            if application.actor_id is not None
+            else "系统/未认证",
+            "created_at": application.created_at,
+            "source": "ERP_WEB",
+            "status": application.status,
+            "version": application.version,
+            "snapshot": snapshot,
+            "reviews": reviews,
+        }
+        if application
+        else None
+    )
+    if (
+        application
+        and authorization.granular
+        and (
+            not application.responsible_pm_id
+            or (application.project_type == "ORDINARY" and not application.requirement_id)
+            or not authorization.has_permission(
+                actor, "annotation.view_application", owner_person_id=application.responsible_pm_id
+            )
         )
     ):
         application_result = None
     return {
+        "project_origin": project.project_origin,
+        "historical_import_metadata": project.historical_import_metadata,
         "application": application_result,
         "statuses": statuses,
         "operations": operations,
@@ -447,6 +488,10 @@ def reassign_project(actor, project_id, data):
     project.pm = pm
     project.version += 1
     project.save()
+    if project.flow_revision == 7 and project.status == "WAITING_START":
+        from .project_work_items import ensure_startup_work_items
+
+        ensure_startup_work_items(project)
     record_business_operation(
         actor=actor,
         action="project.reassigned",

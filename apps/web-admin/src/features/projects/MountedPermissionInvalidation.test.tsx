@@ -87,13 +87,16 @@ it.each([
   ["/trials", "annotation.view_trial", { count: 1, items: [{ ...trialFixture, project_name: "敏感试标行", project_id: 12 }] }, "敏感试标行"],
   ["/todos", "", { count: 1, items: [task] }, "审核申请"],
 ] as const)("clears mounted list rows on permission invalidation at %s", async (path, view, data, privateText) => {
-  get.mockResolvedValue(ok(data));
+  const startup = { id: 91, project_code: "TEST-91", project_name: "敏感启动项目", title: "待补充产出表", status: "PENDING", created_at: task.created_at, completed_at: null, target_url: "/projects/91/startup/OUTPUT" };
+  get.mockImplementation(async (url: string) => ok(url.endsWith("/project-work-items") ? { count: 1, items: [startup] } : data));
   render(path === "/todos" ? <AppProviders><TodoPage path={path} navigate={vi.fn()} /></AppProviders> : page(path, { [view]: true }));
   expect(await screen.findByText(privateText)).toBeInTheDocument();
+  if (path === "/todos") expect(await screen.findByText(startup.project_name)).toBeInTheDocument();
   get.mockResolvedValue(forbidden());
   changed();
-  await screen.findByText(/已清除页面资料/);
+  await waitFor(() => expect(screen.getAllByText(/已清除页面资料/)).toHaveLength(path === "/todos" ? 2 : 1));
   expect(screen.queryByText(privateText)).not.toBeInTheDocument();
+  expect(screen.queryByText(startup.project_name)).not.toBeInTheDocument();
 });
 
 it.each([

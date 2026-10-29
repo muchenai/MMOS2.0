@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { AcceptanceHistory } from "./AcceptanceHistory";
+import { AppProviders } from "../../app/AppProviders";
 
 it("retains repeated submissions with their actual operators and review reasons", () => {
   render(<AcceptanceHistory revisions={[
@@ -17,18 +18,18 @@ it("retains repeated submissions with their actual operators and review reasons"
 
 it("does not invent a system operator when a historical name is missing", () => {
   render(<AcceptanceHistory revisions={[{ id: 1, action: "SUBMIT", reason: "", recorded_by_id: 8, recorded_by_name: "", recorded_at: "2026-10-26T08:00:00Z", before: {}, after: {} }]} />);
-  expect(screen.getByText("姓名未维护")).toBeVisible();
+  expect(screen.getByText("未知")).toBeVisible();
   expect(screen.queryByText("系统")).not.toBeInTheDocument();
 });
 
-it("distinguishes automatic handoff from the person who triggered it", () => {
+it("preserves the recorded handoff operator without inventing a system identity", () => {
   render(<AcceptanceHistory revisions={[{ id: 1, action: "HANDOFF", reason: "", recorded_by_id: 8, recorded_by_name: "王五", recorded_at: "2026-10-26T08:00:00Z", before: {}, after: {} }]} />);
-  expect(screen.getByText("系统")).toBeVisible();
+  expect(screen.queryByText("系统")).not.toBeInTheDocument();
   expect(screen.getByText("王五")).toBeVisible();
-  expect(screen.getByText(/触发人/)).toBeVisible();
+  expect(screen.getByText("财务交接完成")).toBeVisible();
 });
 
 it("shows an empty state without fabricating workflow steps", () => {
-  render(<AcceptanceHistory revisions={[]} />);
-  expect(screen.getByText("暂无验收流程记录")).toBeVisible();
+  render(<AppProviders><AcceptanceHistory revisions={[]} /></AppProviders>);
+  expect(screen.getByText("暂无数据", { selector: ".ant-empty-description" })).toBeVisible();
 });

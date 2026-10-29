@@ -15,6 +15,12 @@ class AcceptanceBillingRequest(models.Model):
     project_code = models.CharField(max_length=64)
     project_name = models.CharField(max_length=200)
     customer_name = models.CharField(max_length=200)
+    # Billing identity captured from the customer when the request is handed to finance.
+    # Editing the customer afterwards must not rewrite an already issued invoice.
+    customer_full_name = models.CharField(max_length=200, blank=True, default="")
+    taxpayer_id = models.CharField(max_length=64, blank=True, default="")
+    invoice_project_name = models.CharField(max_length=200, blank=True, default="")
+    tax_classification_code = models.CharField(max_length=64, blank=True, default="")
     pm_name = models.CharField(max_length=200)
     acceptance_no = models.CharField(max_length=10)
     amount = models.DecimalField(max_digits=18, decimal_places=2)

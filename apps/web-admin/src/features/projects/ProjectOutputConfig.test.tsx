@@ -12,7 +12,7 @@ beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(config)); put.mo
 
 it("saves the project-specific source with its version without presenting collection as connected", async () => {
   render(<AppProviders><ProjectOutputConfig projectId={12} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "配置来源" }));
+  fireEvent.click(await screen.findByRole("button", { name: "配置产出表" }));
   fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" } });
   expect(screen.queryByText("飞书多维表格采集尚未接入")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
@@ -25,13 +25,13 @@ it("renders a disabled source and no save action for read-only users", async () 
   get.mockResolvedValue(ok({ ...config, can_edit: false }));
   render(<AppProviders><ProjectOutputConfig projectId={12} /></AppProviders>);
   expect(await screen.findByText("来源状态")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "配置来源" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "配置产出表" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "保存产出配置" })).not.toBeInTheDocument();
 });
 
 it("keeps object-only revocation after a second refresh supersedes an in-flight output load", async () => {
   render(<AppProviders><ProjectOutputConfig projectId={12} /></AppProviders>);
-  await screen.findByRole("button", { name: "配置来源" });
+  await screen.findByRole("button", { name: "配置产出表" });
   let resolveOld!: (value: ReturnType<typeof ok>) => void;
   get.mockImplementationOnce(() => new Promise<ReturnType<typeof ok>>((resolve) => { resolveOld = resolve; }));
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
@@ -41,7 +41,7 @@ it("keeps object-only revocation after a second refresh supersedes an in-flight 
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   await act(async () => resolveOld(ok(config)));
   expect(await screen.findByText("来源状态")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "配置来源" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "配置产出表" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "保存产出配置" })).not.toBeInTheDocument();
   expect(put).not.toHaveBeenCalled();
 });

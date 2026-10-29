@@ -30,6 +30,9 @@ class AuthorizationChange(StrictSchema):
     department_id: PositiveId | None = None
     position_id: PositiveId | None = None
     person_id: PositiveId | None = None
+    person_ids: list[PositiveId] = Field(default_factory=list, max_length=100)
+    sync_existing_bindings: bool = Field(default_factory=bool)
+    sync_scopes: list[AuthorizationScopeInput] = Field(default_factory=list)
     include_descendants: bool = False
     scopes: list[AuthorizationScopeInput] = Field(default_factory=list)
     effect: Literal["allow", "deny"] = "allow"

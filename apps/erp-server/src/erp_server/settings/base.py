@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -13,10 +14,22 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
 
+def env_object(name: str) -> dict:
+    try:
+        value = json.loads(os.getenv(name, "{}"))
+    except (ValueError, RecursionError):
+        raise ImproperlyConfigured(f"{name}_invalid") from None
+    if not isinstance(value, dict):
+        raise ImproperlyConfigured(f"{name}_invalid")
+    return value
+
+
 BASE_DIR = Path(__file__).resolve().parents[3]
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
 DEBUG = env_bool("DJANGO_DEBUG")
+# Opt-in: CLI-compatible computed sheet results have no published stable OpenAPI contract.
+FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED")
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
@@ -160,6 +173,7 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 15 * 60
 CELERY_TIMEZONE = "Asia/Shanghai"
 CELERY_ENABLE_UTC = True
+HOLIDAY_CALENDAR_REFRESH_ENABLED = env_bool("HOLIDAY_CALENDAR_REFRESH_ENABLED", False)
 TRIAL_RECOMMENDATION_TTL_SECONDS = int(os.getenv("TRIAL_RECOMMENDATION_TTL_SECONDS", "900"))
 TRIAL_RESOURCE_DISPATCH_STALE_SECONDS = int(
     os.getenv("TRIAL_RESOURCE_DISPATCH_STALE_SECONDS", "300")
@@ -168,6 +182,14 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "refresh-company-holiday-calendar": {
+        "task": "modules.organization.tasks.schedule_holiday_calendar_refresh_task",
+        "schedule": crontab(hour=6, minute=10),
+    },
+    "recover-project-flow-events": {
+        "task": "modules.annotation.tasks.recover_project_flow_events_task",
+        "schedule": 60.0,
+    },
     "output-sync-daily": {
         "task": "modules.annotation.tasks.schedule_output_sync_task",
         "schedule": crontab(hour=0, minute=0),
@@ -227,6 +249,11 @@ FEISHU_PROJECT_APP_ID = os.getenv("FEISHU_PROJECT_APP_ID", "")
 FEISHU_PROJECT_APP_SECRET = os.getenv("FEISHU_PROJECT_APP_SECRET", "")
 FEISHU_FINANCE_APP_ID = os.getenv("FEISHU_FINANCE_APP_ID", "")
 FEISHU_FINANCE_APP_SECRET = os.getenv("FEISHU_FINANCE_APP_SECRET", "")
+# Finance source access is separate from login and HR. No unreviewed workflow defaults.
+FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED = env_bool("FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED")
+FEISHU_FINANCE_APPROVAL_TENANT_KEY = os.getenv("FEISHU_FINANCE_APPROVAL_TENANT_KEY", "")
+FEISHU_FINANCE_APPROVAL_DEFINITIONS = env_object("FEISHU_FINANCE_APPROVAL_DEFINITIONS")
+FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS = env_object("FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS")
 FEISHU_HR_APP_ID = os.getenv("FEISHU_HR_APP_ID", "")
 FEISHU_HR_APP_SECRET = os.getenv("FEISHU_HR_APP_SECRET", "")
 FEISHU_APPROVAL_APP_PROFILE = os.getenv("FEISHU_APPROVAL_APP_PROFILE", "legacy")
@@ -267,5 +294,46 @@ LOGGING = {
 FEISHU_PROJECT_GROUPS_ENABLED = env_bool("FEISHU_PROJECT_GROUPS_ENABLED")
 CELERY_BEAT_SCHEDULE["recover-project-groups"] = {
     "task": "modules.integration.tasks.recover_project_groups_task",
+    "schedule": 60.0,
+}
+
+# Persisted on new applications/requirements; existing records retain their revision.
+PROJECT_FLOW_REVISION = 7
+
+
+CELERY_BEAT_SCHEDULE.update(
+    {
+        "operating-friday-reminders": {
+            "task": "modules.annotation.tasks.schedule_operating_weekly_reminders_task",
+            "schedule": crontab(hour=10, minute=0, day_of_week=5),
+        },
+        "project-monthly-maintenance": {
+            "task": "modules.annotation.tasks.schedule_project_monthly_maintenance_task",
+            "schedule": crontab(hour=10, minute=0, day_of_week=5, day_of_month="8-14"),
+        },
+        "project-output-inactivity": {
+            "task": "modules.annotation.tasks.schedule_project_inactivity_reminders_task",
+            "schedule": crontab(hour=10, minute=0),
+        },
+        "recover-project-maintenance-events": {
+            "task": "modules.annotation.tasks.recover_project_maintenance_events_task",
+            "schedule": 60.0,
+        },
+    }
+)
+
+CELERY_BEAT_SCHEDULE["recover-acceptance-group-handoffs"] = {
+    "task": "modules.annotation.tasks.recover_acceptance_group_handoffs_task",
+    "schedule": 60.0,
+}
+
+CELERY_BEAT_SCHEDULE["recover-operating-calculations"] = {
+    "task": "modules.annotation.tasks.recover_operating_calculations_task",
+    "schedule": 60.0,
+}
+
+# Recover only durable, explicitly authorized finance read jobs; no source scan or payment action.
+CELERY_BEAT_SCHEDULE["recover-finance-approval-reads"] = {
+    "task": "modules.integration.tasks.recover_finance_approval_reads_task",
     "schedule": 60.0,
 }

@@ -15,6 +15,32 @@ def test_output_source_public_service_exists():
     assert callable(getattr(services, "save_output_source", None))
 
 
+def test_default_binding_persists_selection_across_reordering(output_fixture, monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.project_tables import resolve_project_table_source
+
+    f = output_fixture
+    sheets = [{"sheet_id": "s1", "index": 0}, {"sheet_id": "s2", "index": 1}]
+    monkeypatch.setattr(FeishuTableClient, "get", lambda *a, **kw: {"sheets": sheets})
+    monkeypatch.setattr(
+        domain.integration, "resolve_project_table_source", resolve_project_table_source
+    )
+    saved = services.save_output_source(
+        f.actor,
+        f.project.pk,
+        {"version": 0, "table_url": "https://tenant.feishu.cn/sheets/book"},
+    )
+    assert saved["table_url"] == "https://tenant.feishu.cn/sheets/book?sheet=s1"
+    old_identity = saved["logical_source_id"]
+    sheets[:] = [{"sheet_id": "s2", "index": 0}, {"sheet_id": "s1", "index": 1}]
+    saved = services.save_output_source(
+        f.actor,
+        f.project.pk,
+        {"version": 1, "table_url": saved["table_url"]},
+    )
+    assert saved["table_id"] == "s1" and saved["logical_source_id"] == old_identity
+
+
 def test_output_source_contract_supports_file_and_validation_state():
     from modules.annotation.output_schemas import OutputConfigurationInput, OutputConfigurationOut
 
@@ -353,7 +379,10 @@ def test_controlled_file_configuration_tracks_file_version(output_fixture, monke
         domain.integration,
         "inspect_project_output_file",
         lambda *args, **kwargs: SimpleNamespace(
-            headers=("姓名",), missing_columns=("有效产出量",), complete=True, errors=()
+            headers=("工号", "日期", "姓名", "项目名称"),
+            missing_columns=("有效产出量",),
+            complete=True,
+            errors=(),
         ),
     )
     result = domain.save_output_source(
@@ -438,3 +467,33 @@ def test_stale_request_superadmin_revoked_during_validation_preserves_source(
     assert not row.validation_token and row.validation_expires_at is None
     assert ProjectOutputConfigurationEvent.objects.count() == 1
     assert admin.is_superuser and admin.is_active
+
+
+def test_configured_output_updates_startup_evidence(output_fixture):
+    from modules.annotation.models.project_flow import ProjectStartupLink
+
+    f = output_fixture
+    f.project.flow_revision = 7
+    f.project.status = "WAITING_START"
+    f.project.save(update_fields=["flow_revision", "status"])
+    result = f.configure()
+    link = ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT")
+    assert link.url == result["table_url"]
+    assert link.submitted_by_id == f.actor.pk
+
+
+def test_invalid_replacement_keeps_startup_evidence(output_fixture, monkeypatch):
+    from modules.annotation.models.project_flow import ProjectStartupLink
+
+    f = output_fixture
+    f.project.flow_revision = 7
+    f.project.save(update_fields=["flow_revision"])
+    good = f.configure()
+    monkeypatch.setattr(
+        domain.integration,
+        "resolve_project_table_source",
+        lambda url: (_ for _ in ()).throw(ValueError()),
+    )
+    with pytest.raises(HttpError):
+        f.configure(version=1)
+    assert ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT").url == good["table_url"]

@@ -26,6 +26,10 @@ async function choose(page: Page, label: string, text: string) {
     .filter({ hasText: text })
     .click();
 }
+async function openHistory(page: Page) {
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "状态记录", exact: true }).click();
+}
 
 async function readAfter(page: Page, label: string, path: string | RegExp, action: () => Promise<unknown>, status = 200) {
   const started = Date.now();
@@ -73,6 +77,8 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     await admin.page
       .getByLabel("客户名称", { exact: true })
       .fill("合成验收客户");
+    await admin.page.getByLabel("客户全名", { exact: true }).fill("合成验收客户有限公司");
+    await admin.page.getByLabel("纳税人识别号", { exact: true }).fill("SYNTHETIC-WORKFLOW");
     await readAfter(admin.page, "saved-customer-list", `${base}customers`,
       () => admin.page.getByRole("button", { name: "保存客户", exact: true }).click());
     await expect(
@@ -210,7 +216,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
         () => pmo.page.getByRole("button", { name: "创建项目", exact: true }).click());
       await expect(pmo.page).toHaveURL(/\/projects\/\d+$/);
       await expect(
-        pmo.page.getByRole("button", { name: "状态记录", exact: true }),
+        pmo.page.getByRole("button", { name: "更多操作", exact: true }),
       ).toBeVisible();
       const id = Number(new URL(pmo.page.url()).pathname.split("/").pop());
       const response = await pmo.context.request.get(`${base}projects/${id}`);
@@ -423,7 +429,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
       0,
     );
     await readAfter(pmo.page, "reassignment-history", `${base}projects/${child.id}/history`,
-      () => pmo.page.getByRole("button", { name: "状态记录" }).click());
+      () => openHistory(pmo.page));
     await expect(
       pmo.page.getByText("合成轮岗验收", { exact: true }).first(),
     ).toBeVisible();
@@ -436,7 +442,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     }
     // History navigation remounts ProjectDetail; its initial object read denies first.
     await readAfter(pm1.page, "former-pm-object-denied", `${base}projects/${child.id}`,
-      () => pm1.page.getByRole("button", { name: "状态记录", exact: true }).click(), 404);
+      () => openHistory(pm1.page), 404);
     await expect(pm1.page.getByText(/当前无权访问或记录不存在/)).toBeVisible();
     await expect(
       pm1.page.getByText("合成试标准备完成", { exact: true }),
@@ -504,7 +510,7 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     // A real session loss during a loaded business page clears business UI on 401.
     await pm2.context.clearCookies();
     await readAfter(pm2.page, "lost-session-object", `${base}projects/${child.id}`,
-      () => pm2.page.getByRole("button", { name: "状态记录", exact: true }).click(), 401);
+      () => openHistory(pm2.page), 401);
     await expect(
       pm2.page.getByRole("button", { name: "使用飞书登录", exact: true }),
     ).toBeVisible();
@@ -577,6 +583,8 @@ test("PM starts an editing application from a separate available requirement", a
     await admin.page.goto("/customers");
     await admin.page.getByRole("button", { name: "新建客户", exact: true }).click();
     await admin.page.getByLabel("客户名称", { exact: true }).fill("合成申请客户");
+    await admin.page.getByLabel("客户全名", { exact: true }).fill("合成申请客户有限公司");
+    await admin.page.getByLabel("纳税人识别号", { exact: true }).fill("SYNTHETIC-APPLICATION");
     await admin.page.getByRole("button", { name: "保存客户", exact: true }).click();
     await expect(admin.page.getByRole("cell", { name: "合成申请客户", exact: true })).toBeVisible();
 

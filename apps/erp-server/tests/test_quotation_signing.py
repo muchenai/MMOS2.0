@@ -7,7 +7,7 @@ from django.db import DatabaseError
 from tests.test_controlled_files import PNG
 from tests.test_quotations import BASE, create, post, setup_quote
 
-from modules.annotation.models import Project, ProjectQuote, ProjectQuoteEvent
+from modules.annotation.models import Project, ProjectQuote, ProjectQuoteEvent, ProjectSigning
 from modules.approval.models import ApprovalAction, ApprovalTask
 from modules.integration.models import FileObject
 
@@ -39,9 +39,14 @@ def local_files(settings, tmp_path):
 
 def signing_quote():
     pmo, pm, project, _, payload = setup_quote()
+    row = create(pm, payload)
     project.customer.requires_quotation_signing = True
     project.customer.save(update_fields=["requires_quotation_signing"])
-    return pmo, pm, project, create(pm, payload)
+    # This helper models a project whose frozen requirement was already enabled.
+    ProjectSigning.objects.update_or_create(
+        project=project, defaults={"required": True, "state": "PENDING"}
+    )
+    return pmo, pm, project, pm.get(f"{BASE}/{row['quote_id']}").json()
 
 
 def upload_signing(client, project_id):
@@ -62,7 +67,6 @@ def approval(row, **extra):
 @pytest.mark.parametrize(
     "extra",
     [
-        {},
         {"signing_confirmation_result": "NOT_CONFIRMED"},
         {"signing_confirmation_result": "CONFIRMED"},
         {
@@ -71,10 +75,15 @@ def approval(row, **extra):
         },
     ],
 )
-def test_signing_policy_rejects_incomplete_approval_without_side_effects(extra):
+@pytest.mark.parametrize("decision", ["APPROVE", "RETURN"])
+def test_quotation_review_rejects_signing_writes_without_side_effects(extra, decision):
     pmo, _, project, row = signing_quote()
     events = ProjectQuoteEvent.objects.count()
-    response = post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row, **extra))
+    response = post(
+        pmo,
+        f"{BASE}/{row['quote_id']}/review",
+        approval(row, **extra, decision=decision, reason="复核资料"),
+    )
     assert response.status_code == 422, response.content
     project.refresh_from_db()
     assert project.status == "QUOTING"
@@ -95,24 +104,34 @@ def complete_payload(pmo, project, row):
     )
 
 
-def test_real_upload_approval_and_frozen_audit_keep_optional_ids_empty():
+def test_real_project_signing_upload_keeps_quote_history_and_optional_ids_empty():
     pmo, pm, project, row = signing_quote()
-    assert row["requires_signing_confirmation"] is True
+    assert row["requires_signing_confirmation"] is False
     data = complete_payload(pmo, project, row)
-    response = post(pmo, f"{BASE}/{row['quote_id']}/review", data)
+    response = pmo.put(
+        f"/api/v1/annotation-projects/projects/{project.pk}/signing",
+        {
+            "version": 1,
+            "idempotency_key": "confirm-signing",
+            "signing_confirmed_at": data["signing_confirmed_at"],
+            "signing_file_id": data["signing_file_id"],
+        },
+        content_type="application/json",
+    )
     assert response.status_code == 200, response.content
     result = response.json()
-    assert result["signing_confirmation_result"] == "CONFIRMED"
+    assert result["state"] == "CONFIRMED"
     assert result["aidp_project_id"] == ""
     assert result["aidp_subproject_id"] == ""
     assert result["signing_file_id"] == data["signing_file_id"]
     assert result["signing_file_name"] == "signing.png"
+    assert post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row)).status_code == 200
     event = ProjectQuoteEvent.objects.get(quote_id=row["quote_id"], action="APPROVE")
-    assert event.after["signing_required_at_review"] is True
-    assert event.after["signing_file_id"] == data["signing_file_id"]
+    assert event.after["signing_file_id"] is None
     project.customer.requires_quotation_signing = False
     project.customer.save(update_fields=["requires_quotation_signing"])
-    assert pm.get(f"{BASE}/{row['quote_id']}").json()["requires_signing_confirmation"] is True
+    assert pm.get(f"/api/v1/annotation-projects/projects/{project.pk}/signing").json()["required"]
+    assert pm.get(f"{BASE}/{row['quote_id']}").json()["signing_file_id"] is None
     preview = pm.get(f"/api/v1/integrations/files/{data['signing_file_id']}/preview")
     assert preview.status_code == 200
     assert b"".join(preview.streaming_content) == PNG
@@ -120,10 +139,12 @@ def test_real_upload_approval_and_frozen_audit_keep_optional_ids_empty():
     assert preview["X-Content-Type-Options"] == "nosniff"
 
 
-def test_return_does_not_require_signing_and_todo_cannot_bypass_policy():
+def test_return_does_not_require_signing_and_todo_cannot_write_signing():
     pmo, _, _, row = signing_quote()
     task = ApprovalTask.objects.get(instance__approval_type="PROJECT_QUOTATION")
-    response = post(pmo, f"/api/v1/approvals/todos/{task.pk}/review", approval(row))
+    response = post(
+        pmo, f"/api/v1/approvals/todos/{task.pk}/review", approval(row, aidp_project_id="bypass")
+    )
     assert response.status_code == 422, response.content
     response = post(
         pmo,
@@ -134,23 +155,29 @@ def test_return_does_not_require_signing_and_todo_cannot_bypass_policy():
     assert response.json()["signing_file_id"] is None
 
 
-def test_todo_accepts_complete_signing_payload_and_aidp_ids():
+def test_todo_approves_quote_with_pending_signing():
     pmo, _, project, row = signing_quote()
-    data = complete_payload(pmo, project, row)
-    data.update(aidp_project_id="AIDP-001", aidp_subproject_id="AIDP-SUB-001")
     task = ApprovalTask.objects.get(instance__approval_type="PROJECT_QUOTATION")
-    response = post(pmo, f"/api/v1/approvals/todos/{task.pk}/review", data)
+    response = post(pmo, f"/api/v1/approvals/todos/{task.pk}/review", approval(row))
     assert response.status_code == 200, response.content
-    assert response.json()["aidp_project_id"] == "AIDP-001"
+    assert response.json()["status"] == "SUCCEEDED"
+    assert response.json()["aidp_project_id"] == ""
+    assert project.signing.state == "PENDING"
 
 
 @pytest.mark.parametrize(
     "invalid",
-    ["wrong_project", "wrong_purpose", "not_ready", "missing_object", "unconfirmed", "naive_time"],
+    ["wrong_project", "wrong_purpose", "not_ready", "missing_object", "missing_time", "naive_time"],
 )
-def test_invalid_signing_material_cannot_approve(invalid):
+def test_invalid_signing_material_cannot_confirm_project(invalid):
     pmo, _, project, row = signing_quote()
     data = complete_payload(pmo, project, row)
+    data = {
+        "version": 1,
+        "idempotency_key": "invalid-signing",
+        "signing_confirmed_at": data["signing_confirmed_at"],
+        "signing_file_id": data["signing_file_id"],
+    }
     file = FileObject.objects.get(pk=data["signing_file_id"])
     if invalid == "wrong_project":
         other = Project.objects.get(pk=project.pk)
@@ -165,20 +192,26 @@ def test_invalid_signing_material_cannot_approve(invalid):
         file.status = "ACTIVE"
     elif invalid == "missing_object":
         default_storage.delete(file.storage_key)
-    elif invalid == "unconfirmed":
-        data["signing_confirmation_result"] = "NOT_CONFIRMED"
+    elif invalid == "missing_time":
+        data["signing_confirmed_at"] = None
     else:
         data["signing_confirmed_at"] = "2026-10-14T09:00:00"
     file.save()
-    response = post(pmo, f"{BASE}/{row['quote_id']}/review", data)
+    response = pmo.put(
+        f"/api/v1/annotation-projects/projects/{project.pk}/signing",
+        data,
+        content_type="application/json",
+    )
     assert response.status_code in {422, 404}, response.content
     assert ProjectQuote.objects.get(pk=row["quote_id"]).status == "SUBMITTED"
+    assert project.signing.state == "PENDING"
+    assert not project.signing.revisions.exists()
 
 
 def test_pm_cannot_upload_signing_or_review_and_failed_transaction_leaves_no_review_data():
     pmo, pm, project, row = signing_quote()
     assert upload_signing(pm, project.pk).status_code == 403
-    data = complete_payload(pmo, project, row)
+    data = approval(row)
     assert post(pm, f"{BASE}/{row['quote_id']}/review", data).status_code == 403
     with (
         patch(
@@ -201,21 +234,35 @@ def test_customer_admin_policy_is_explicit_preserved_on_rename_and_not_inferred_
     assert (
         pm.patch(
             url,
-            {"customer_name": "绕过", "requires_quotation_signing": False},
+            {
+                "customer_name": "绕过",
+                "requires_quotation_signing": False,
+                "version": project.customer.version,
+            },
             content_type="application/json",
         ).status_code
         == 403
     )
-    updated = pmo.patch(url, {"customer_name": "重命名客户"}, content_type="application/json")
+    updated = pmo.patch(
+        url,
+        {"customer_name": "重命名客户", "version": project.customer.version},
+        content_type="application/json",
+    )
     assert updated.status_code == 200, updated.content
     assert updated.json()["requires_quotation_signing"] is True
-    assert post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row)).status_code == 422
+    assert project.signing.required is True
     disabled = pmo.patch(
         url,
-        {"customer_name": "字节", "requires_quotation_signing": False},
+        {
+            "customer_name": "字节",
+            "requires_quotation_signing": False,
+            "version": updated.json()["version"],
+        },
         content_type="application/json",
     )
     assert disabled.status_code == 200, disabled.content
+    project.signing.refresh_from_db()
+    assert project.signing.required is True
     assert post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row)).status_code == 200
 
 
@@ -223,6 +270,8 @@ def test_policy_enabled_later_does_not_relabel_or_modify_approved_history():
     pmo, pm, project, _, payload = setup_quote()
     row = create(pm, payload)
     assert post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row)).status_code == 200
+    # Simulate a historical review that explicitly froze the old no-signing policy.
+    ProjectQuote.objects.filter(pk=row["quote_id"]).update(signing_required_at_review=False)
     project.customer.requires_quotation_signing = True
     project.customer.save(update_fields=["requires_quotation_signing"])
     detail = pm.get(f"{BASE}/{row['quote_id']}").json()
@@ -237,7 +286,7 @@ def test_stale_version_does_not_persist_signing_and_cross_scope_cannot_download(
     pmo, _, project, row = signing_quote()
     data = complete_payload(pmo, project, row)
     response = post(
-        pmo, f"{BASE}/{row['quote_id']}/review", {**data, "version": row["version"] + 1}
+        pmo, f"{BASE}/{row['quote_id']}/review", approval(row, version=row["version"] + 1)
     )
     assert response.status_code == 409, response.content
     assert ProjectQuote.objects.get(pk=row["quote_id"]).signing_file_id is None
@@ -250,7 +299,7 @@ def test_stale_version_does_not_persist_signing_and_cross_scope_cannot_download(
         ).status_code in {403, 404}
 
 
-def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self_review(settings):
+def test_granular_quote_reviewer_cannot_upload_signing_without_independent_authority(settings):
     from django.utils import timezone
 
     from granular_helpers import grant_operation
@@ -263,7 +312,7 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     ctx.project.commercial_workflow_version = 2
     ctx.project.status = "WAITING_QUOTE"
     ctx.project.save()
-    ctx.project.customer.requires_quotation_signing = True
+    ctx.project.customer.requires_quotation_signing = False
     ctx.project.customer.save()
     trial = ProjectTrial.objects.create(project=ctx.project, status="SUCCEEDED", result="SUCCESS")
     ProjectTrialResultRevision.objects.create(
@@ -271,6 +320,8 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
     )
     for code in ("view_quotation", "change_quotation"):
         grant_operation(ctx.person, "annotation." + code)
+    for code in ("view_project", "view_quotation", "review_quotation"):
+        grant_operation(ctx.other_person, "annotation." + code)
     row = annotation.quotation_create(
         ctx.actor,
         dict(
@@ -281,6 +332,8 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
             idempotency_key="signing-granular",
         ),
     )
+    ctx.project.customer.requires_quotation_signing = True
+    ctx.project.customer.save()
     from django.core.exceptions import PermissionDenied
 
     grant_operation(ctx.person, "annotation.review_quotation")
@@ -288,20 +341,79 @@ def test_granular_reviewer_uploads_without_quote_edit_permission_and_cannot_self
         integration.upload_file(
             ctx.actor, ctx.project.pk, "SIGNING", SimpleUploadedFile("self.png", PNG)
         )
-    for code in ("view_project", "view_quotation", "review_quotation"):
-        grant_operation(ctx.other_person, "annotation." + code)
-    file = integration.upload_file(
-        ctx.other, ctx.project.pk, "SIGNING", SimpleUploadedFile("proof.png", PNG)
-    )
+    with pytest.raises(PermissionDenied):
+        integration.upload_file(
+            ctx.other, ctx.project.pk, "SIGNING", SimpleUploadedFile("proof.png", PNG)
+        )
     result = annotation.quotation_review(
         ctx.other,
         row["quote_id"],
-        approval(
-            row,
-            signing_confirmation_result="CONFIRMED",
-            signing_confirmed_at="2026-10-14T10:00:00+08:00",
-            signing_file_id=file.pk,
-        ),
+        approval(row),
     )
     assert result["status"] == "SUCCEEDED"
     assert not result["capabilities"]["can_edit"]
+
+
+def test_pm_draft_submit_and_review_tolerate_empty_legacy_signing_fields():
+    pmo, pm, project, _, payload = setup_quote()
+    project.customer.requires_quotation_signing = True
+    project.customer.save()
+    ProjectSigning.objects.filter(project=project).update(required=True, state="PENDING")
+    assert upload_signing(pm, project.pk).status_code == 403
+    draft = create(pm, {**payload, "submit": False, "signing_file_id": None})
+    assert draft["signing_file_id"] is None
+    assert draft["status"] == "DRAFT"
+    response = post(
+        pm,
+        f"{BASE}/{draft['quote_id']}/submit",
+        {
+            "version": draft["version"],
+            "idempotency_key": "unsigned-submit",
+            "signing_confirmation_result": "",
+            "signing_confirmed_at": None,
+        },
+    )
+    assert response.status_code == 200, response.content
+    row = response.json()
+    assert row["status"] == "SUBMITTED"
+    reviewed = post(pmo, f"{BASE}/{row['quote_id']}/review", approval(row))
+    assert reviewed.status_code == 200, reviewed.content
+    assert reviewed.json()["signing_file_id"] is None
+    assert project.signing.state == "PENDING"
+
+
+def test_empty_legacy_fields_do_not_erase_historical_quote_material_during_review():
+    from datetime import datetime
+
+    pmo, _, project, row = signing_quote()
+    data = complete_payload(pmo, project, row)
+    ProjectQuote.objects.filter(pk=row["quote_id"]).update(
+        signing_required_at_review=True,
+        signing_confirmation_result="CONFIRMED",
+        signing_confirmed_at=datetime.fromisoformat(data["signing_confirmed_at"]),
+        signing_file_id=data["signing_file_id"],
+        aidp_project_id="HISTORICAL-AIDP",
+    )
+    response = post(
+        pmo,
+        f"{BASE}/{row['quote_id']}/review",
+        approval(
+            row,
+            aidp_project_id="",
+            aidp_subproject_id="",
+            signing_confirmation_result="",
+            signing_confirmed_at=None,
+            signing_file_id=None,
+        ),
+    )
+    assert response.status_code == 200, response.content
+    result = response.json()
+    assert result["status"] == "SUCCEEDED"
+    assert result["signing_required_at_review"] is True
+    assert result["signing_confirmation_result"] == "CONFIRMED"
+    assert result["signing_file_id"] == data["signing_file_id"]
+    assert result["aidp_project_id"] == "HISTORICAL-AIDP"
+    assert result["requires_signing_confirmation"] is False
+    assert result["capabilities"]["can_confirm_signing"] is False
+    event = ProjectQuoteEvent.objects.get(quote_id=row["quote_id"], action="APPROVE")
+    assert event.after["signing_file_id"] == data["signing_file_id"]

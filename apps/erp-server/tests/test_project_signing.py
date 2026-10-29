@@ -1,4 +1,6 @@
-"""Project reads must expose one approved signing snapshot, never draft material."""
+"""Project reads expose the independent signing snapshot within current scope."""
+
+from datetime import datetime
 
 import pytest
 from django.db import connection
@@ -8,7 +10,7 @@ from tests import test_quotation_signing as signing
 from tests.test_quotations import BASE, create, post, review, setup_quote
 
 from granular_helpers import grant_operation
-from modules.annotation.models import Project, ProjectQuote
+from modules.annotation.models import Project, ProjectQuote, ProjectSigning
 from modules.annotation.services import project_detail, projects, reassign_project
 from modules.iam.models import User
 
@@ -21,10 +23,22 @@ PROJECTS = "/api/v1/annotation-projects/projects"
 def approved_signing():
     pmo, pm, project, quote = signing.signing_quote()
     payload = signing.complete_payload(pmo, project, quote)
-    payload.update(aidp_project_id="AIDP-001", aidp_subproject_id="AIDP-SUB-001")
-    response = post(pmo, f"{BASE}/{quote['quote_id']}/review", payload)
+    response = post(pmo, f"{BASE}/{quote['quote_id']}/review", signing.approval(quote))
     assert response.status_code == 200, response.content
-    return pm, project, response.json()
+    # Represent a migrated historical approval without reopening the retired write API.
+    values = {
+        "aidp_project_id": "AIDP-001",
+        "aidp_subproject_id": "AIDP-SUB-001",
+        "signing_confirmed_at": datetime.fromisoformat(payload["signing_confirmed_at"]),
+        "signing_file_id": payload["signing_file_id"],
+    }
+    ProjectQuote.objects.filter(pk=quote["quote_id"]).update(
+        **values, signing_required_at_review=True, signing_confirmation_result="CONFIRMED"
+    )
+    ProjectSigning.objects.filter(project=project).update(
+        **values, required=True, state="CONFIRMED", source_quote_id=quote["quote_id"]
+    )
+    return pm, project, pm.get(f"{BASE}/{quote['quote_id']}").json()
 
 
 def test_project_list_and_detail_expose_the_same_approved_five_fields():
@@ -33,7 +47,11 @@ def test_project_list_and_detail_expose_the_same_approved_five_fields():
     page = pm.get(PROJECTS).json()["items"][0]["signing_summary"]
     assert page == detail
     assert detail == {
+        "required": True,
         "state": "CONFIRMED",
+        "version": 1,
+        "can_manage": False,
+        "can_view_quotation": True,
         "quote_id": quote["quote_id"],
         "quote_round": 1,
         "latest_quote_status": "SUCCEEDED",
@@ -49,7 +67,7 @@ def test_project_list_and_detail_expose_the_same_approved_five_fields():
     assert "storage_key" not in str(detail)
 
 
-def test_new_draft_keeps_previous_approved_signing_until_new_approval():
+def test_new_quote_draft_and_approval_do_not_replace_project_signing():
     pm, project, quote = approved_signing()
     newer = ProjectQuote.objects.get(pk=quote["quote_id"])
     newer.pk = None
@@ -71,9 +89,29 @@ def test_new_draft_keeps_previous_approved_signing_until_new_approval():
     newer.save()
     updated = pm.get(f"{PROJECTS}/{project.pk}").json()["signing_summary"]
     assert updated["quote_id"] == newer.pk
-    assert updated["state"] == "NOT_REQUIRED"
-    assert updated["signing_file_id"] is None
-    assert updated["aidp_project_id"] == ""
+    assert updated["state"] == "CONFIRMED"
+    assert updated["signing_file_id"] == quote["signing_file_id"]
+    assert updated["aidp_project_id"] == "AIDP-001"
+    assert updated["latest_quote_status"] == "SUCCEEDED"
+
+
+@pytest.mark.parametrize("with_draft", [False, True])
+def test_independent_signing_exposes_latest_successful_quote_for_price_correction(with_draft):
+    pmo, pm, project, _, payload = setup_quote()
+    quote = create(pmo, payload)
+    assert project.signing.source_quote_id is None
+    if with_draft:
+        newer = ProjectQuote.objects.get(pk=quote["quote_id"])
+        newer.pk = None
+        newer.round = 2
+        newer.status = "DRAFT"
+        newer.idempotency_key = "correction-draft"
+        newer.save()
+    result = pm.get(f"{PROJECTS}/{project.pk}").json()["signing_summary"]
+    assert result["quote_id"] == quote["quote_id"]
+    assert result["quote_round"] == 1
+    assert result["has_newer_quote"] is with_draft
+    assert result["latest_quote_status"] == ("DRAFT" if with_draft else "SUCCEEDED")
 
 
 @pytest.mark.parametrize("snapshot,state", [(None, "HISTORICAL"), (False, "NOT_REQUIRED")])
@@ -82,6 +120,9 @@ def test_project_distinguishes_historical_missing_data_from_no_signing_required(
     quote = create(pm, payload)
     assert review(pmo, quote).status_code == 200
     ProjectQuote.objects.filter(pk=quote["quote_id"]).update(signing_required_at_review=snapshot)
+    ProjectSigning.objects.filter(project=project).update(
+        state=state, required=snapshot is not False, source_quote_id=quote["quote_id"]
+    )
     project.customer.requires_quotation_signing = True
     project.customer.save()
     result = pm.get(f"{PROJECTS}/{project.pk}").json()["signing_summary"]
@@ -100,11 +141,12 @@ def test_project_without_approved_quote_only_exposes_pending_not_draft_fields():
     assert result["aidp_project_id"] == ""
 
 
-def test_signing_visibility_intersects_quote_scope_and_revokes_on_next_read(ctx):
+def test_signing_visibility_is_independent_of_quote_scope_and_revokes_on_next_read(ctx):
     grant_operation(ctx.person, "annotation.view_project", "all")
-    assert project_detail(ctx.actor, ctx.project.pk)["signing_summary"] is None
-    quote_read = grant_operation(ctx.person, "annotation.view_quotation", "self")
     assert project_detail(ctx.actor, ctx.project.pk)["signing_summary"]["state"] == "NOT_REQUIRED"
+    assert (
+        project_detail(ctx.actor, ctx.project.pk)["signing_summary"]["can_view_quotation"] is False
+    )
     other = Project.objects.create(
         project_code="SIGNING-OTHER",
         project_name="Other",
@@ -115,7 +157,11 @@ def test_signing_visibility_intersects_quote_scope_and_revokes_on_next_read(ctx)
         status="OPERATING",
     )
     assert project_detail(ctx.actor, other.pk)["signing_summary"] is None
-    quote_read.delete()
+    signing_read = grant_operation(ctx.person, "annotation.view_project_signing", "all")
+    assert project_detail(ctx.actor, other.pk)["signing_summary"] is not None
+    signing_read.delete()
+    assert project_detail(ctx.actor, other.pk)["signing_summary"] is None
+    grant_operation(ctx.person, "annotation.view_project_signing", "self", effect="deny")
     assert project_detail(ctx.actor, ctx.project.pk)["signing_summary"] is None
     assert all(row["signing_summary"] is None for row in projects(ctx.actor)["items"])
 
@@ -153,6 +199,9 @@ def test_signing_list_uses_bounded_queries_with_complete_approved_material():
         copy.signing_file_id = None
         copy.signing_required_at_review = None
         copy.save()
+        ProjectSigning.objects.create(
+            project=clone, required=True, state="HISTORICAL", source_quote=copy
+        )
     with CaptureQueriesContext(connection) as captured:
         result = projects(actor, limit=20)
     assert result["count"] == 5

@@ -44,6 +44,9 @@ class ApprovalInstance(models.Model):
 
 
 class ApprovalTask(models.Model):
+    quotation_policy_version = models.ForeignKey(
+        "QuotationApprovalPolicyVersion", null=True, blank=True, on_delete=models.PROTECT
+    )
     routing_version = models.ForeignKey(
         "ProjectApprovalPolicyVersion", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -183,3 +186,62 @@ class ProjectTaskAssignment(models.Model):
 
     def __str__(self):
         return f"{self.task_id}:{self.version}"
+
+
+class QuotationApprovalPolicy(models.Model):
+    class Kind(models.TextChoices):
+        ORDINARY_QUOTATION = "ORDINARY_QUOTATION", "普通项目首次报价"
+        SUBPROJECT_INITIAL = "SUBPROJECT_INITIAL", "子项目立项及初始报价"
+        QUOTATION_AMENDMENT = "QUOTATION_AMENDMENT", "已生效报价修改"
+
+    class Mode(models.TextChoices):
+        REQUIRED = "REQUIRED", "必须审批"
+        AUTHORIZED_BYPASS = "AUTHORIZED_BYPASS", "按免审权限处理"
+
+    kind = models.CharField(max_length=32, choices=Kind.choices, unique=True)
+    mode = models.CharField(max_length=32, choices=Mode.choices, default=Mode.AUTHORIZED_BYPASS)
+    version = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    kind__in=["ORDINARY_QUOTATION", "SUBPROJECT_INITIAL", "QUOTATION_AMENDMENT"]
+                ),
+                name="quotation_policy_fixed_kind",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(mode__in=["REQUIRED", "AUTHORIZED_BYPASS"]),
+                name="quotation_policy_fixed_mode",
+            ),
+        ]
+
+    def __str__(self):
+        return self.kind
+
+
+class QuotationApprovalPolicyVersion(models.Model):
+    policy = models.ForeignKey(
+        QuotationApprovalPolicy, on_delete=models.PROTECT, related_name="versions"
+    )
+    version = models.PositiveIntegerField()
+    mode = models.CharField(max_length=32, choices=QuotationApprovalPolicy.Mode.choices)
+    sources = models.JSONField(default=dict)
+    preview = models.JSONField(default=list)
+    reason = models.CharField(max_length=1000)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["policy", "version"], name="quotation_policy_version_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(mode__in=["REQUIRED", "AUTHORIZED_BYPASS"]),
+                name="quotation_policy_version_mode",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.policy_id}:{self.version}"

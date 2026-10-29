@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Collapse, Segmented, Table, Tag } from "antd";
+import { Alert, Collapse, Segmented, Table, Tag } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { routingApi } from "./api";
 import { RoutingEditor } from "./RoutingEditor";
 import { CandidateTable } from "./CandidateTable";
+import "./approval-routing-settings.css";
 
 export function ApprovalRoutingSettings() {
   const state = useResource(routingApi.policies, { refreshOnPermissionsChanged: true });
@@ -14,22 +15,28 @@ export function ApprovalRoutingSettings() {
   const policy = state.data.items.find(row => row.project_type === selected);
 
   return (
-    <section className="settings-panel" aria-label="审批配置">
-      <h2>审批配置</h2>
-      <p className="group-note">按项目类型设置审批人员与部门，发布后对新提交生效。</p>
-      <Segmented
-        aria-label="项目类型"
-        value={selected}
-        onChange={setSelected}
-        options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
-      />
+    <section className="settings-panel routing-settings" aria-label="审批配置">
+      <header className="routing-settings-heading">
+        <h2>审批配置</h2>
+        <p className="group-note">设置立项申请的审批人员，预览确认后发布。</p>
+      </header>
+      <div className="routing-settings-toolbar">
+        <Segmented
+          aria-label="项目类型"
+          value={selected}
+          onChange={setSelected}
+          options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
+        />
+        {policy && <div className="routing-policy-status" aria-label="已发布配置状态">
+          <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}</Tag>
+          <span className="group-note">配置版本 {policy.version}</span>
+        </div>}
+      </div>
+      {selected === "SUBPROJECT" && <Alert className="routing-legacy-notice" type="info" showIcon title="旧子项目立项配置仅供历史待办使用" description="新子项目的立项及初始报价统一使用“报价审批”中的复合策略，请在那里配置新提交的审批人员。" />}
       {policy && (
         <>
-          <div className="routing-policy-status">
-            <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}
-            </Tag><span className="group-note">配置版本 {policy.version}</span>
-          </div>
           <RoutingEditor
+            layout="settings"
             key={`${selected}:${policy.version}`}
             initial={{
               version: policy.version,

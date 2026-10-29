@@ -155,6 +155,8 @@ def seed(fixtures):
     roles = {
         "admin": ("合成管理员", "ERP Project Administrator"),
         "pmo": ("合成PMO", "ERP Project PMO"),
+        "quotation_reviewer": ("合成独立报价PMO", "ERP Project PMO"),
+        "historical_quote_pm": ("合成历史报价例外PM", "ERP Project PM"),
         "pm1": ("合成PM一", "ERP Project PM"),
         "pm2": ("合成PM二", "ERP Project PM"),
         "subproject_pm": ("合成子项目PM", "ERP Project PM"),
@@ -193,6 +195,13 @@ def seed(fixtures):
         )
         if group:
             grant.user.groups.add(Group.objects.get(name=group))
+        if role == "historical_quote_pm":
+            # Named historical exception only. Default PM actors remain read-only.
+            grant.user.user_permissions.add(
+                Permission.objects.get(
+                    content_type__app_label="annotation", codename="change_quotation"
+                )
+            )
         for app, codename in {
             "assignment_only": [("hr", "manage_assignment")],
             "organization_only": [("organization", "manage_structure")],
@@ -214,7 +223,7 @@ def seed(fixtures):
             open_id=f"synthetic-open-{role}",
             employee_no=number,
         )
-        person = ready_person(number, name, pmo=role == "pmo")
+        person = ready_person(number, name, pmo=role in {"pmo", "quotation_reviewer"})
         link_person(administrator, user_id=grant.user.pk, person_id=person.pk)
         # Model an existing historical role, not a person's permission snapshot.
         # The ordinary GRANULAR UI recipient has no overlapping converted source.
@@ -297,6 +306,8 @@ def seed(fixtures):
     legacy_customer = Customer.objects.create(
         customer_code="SYNTH-V1",
         customer_name="合成旧流程客户",
+        customer_full_name="合成旧流程客户有限公司",
+        taxpayer_id="SYNTHETIC-V1-TAX",
         project_prefix="SYNTHV1",
     )
     legacy_requirement = ProjectRequirement.objects.create(
@@ -531,6 +542,8 @@ def seed(fixtures):
 
 
 def require_local_environment():
+    if os.environ.get("PROJECT_E2E_FLOW_REVISION", "1") not in {"1", "7"}:
+        raise SystemExit("PROJECT_E2E_FLOW_REVISION must be 1 or 7")
     if os.environ.get("E2E_BASE_URL"):
         raise SystemExit(
             "Project E2E is local-only; unset E2E_BASE_URL. Use test:e2e for deployed smoke."
@@ -614,6 +627,13 @@ def main(mode, arguments, *, partition=None):
                 ),
             }
         )
+        if any(
+            Path(argument.replace("\\", "/")).name == "finance-approvals.spec.ts"
+            for argument in arguments
+        ):
+            os.environ["PROJECT_E2E_FINANCE_APPROVALS"] = "1"
+        else:
+            os.environ.pop("PROJECT_E2E_FINANCE_APPROVALS", None)
         os.environ.pop("NO_COLOR", None)
         write_private_json(directory / "attendance-clock.json", {})
         sys.path[:0] = os.environ["PYTHONPATH"].split(os.pathsep)
@@ -635,7 +655,7 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 118
+        assert len(BUSINESS_CATALOG) == 129
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
@@ -649,6 +669,10 @@ def main(mode, arguments, *, partition=None):
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "integration.view_finance_approval",
+            "integration.read_finance_approval",
+            "annotation.view_project_signing",
+            "annotation.manage_project_signing",
             "approval.configure_project_approval",
             "approval.reassign_project_approval",
             "annotation.bypass_quotation_review",
@@ -676,6 +700,13 @@ def main(mode, arguments, *, partition=None):
             "integration.retry_sync",
             "integration.view_approval_events",
             "iam.provision_directory_accounts",
+            "annotation.view_operating_reports",
+            "annotation.submit_operating_reports",
+            "annotation.comment_operating_reports",
+            "annotation.view_operating_finance",
+            "annotation.manage_operating_sources",
+            "annotation.view_cash_journal",
+            "annotation.manage_cash_journal",
         }
         assert set(coverage["implemented_operations"]) | set(
             coverage["manual_only_operations"]
@@ -703,7 +734,8 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 118 (27 manual-only, 2 pending), "
+            f"Fresh migrated origin: default LEGACY, exact catalog {len(BUSINESS_CATALOG)} "
+            f"({len(coverage['manual_only_operations'])} manual-only, {len(pending)} pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -711,19 +743,27 @@ def main(mode, arguments, *, partition=None):
         call_command("makemigrations", check=True, dry_run=True, verbosity=1)
         call_command("initialize_project_roles", verbosity=0)
         sys.stdout.flush()
-        seed(fixtures)
-        from attendance_fixture import seed as seed_attendance
+        from django.test import override_settings
 
-        seed_attendance(fixtures, write_private_json)
-        from subproject_fixture import seed as seed_subprojects
+        # Historical fixtures preserve their original contract in both runtime modes.
+        with override_settings(PROJECT_FLOW_REVISION=1):
+            seed(fixtures)
+            from attendance_fixture import seed as seed_attendance
 
-        seed_subprojects(fixtures)
-        from group_fixture import seed as seed_groups
+            seed_attendance(fixtures, write_private_json)
+            from subproject_fixture import seed as seed_subprojects
 
-        seed_groups(fixtures, write_private_json)
-        from routing_fixture import seed as seed_routing
+            seed_subprojects(fixtures)
+            from group_fixture import seed as seed_groups
 
-        seed_routing(fixtures)
+            seed_groups(fixtures, write_private_json)
+            from routing_fixture import seed as seed_routing
+
+            seed_routing(fixtures)
+            if os.environ.get("PROJECT_E2E_FINANCE_APPROVALS") == "1":
+                from finance_approval_fixture import seed as seed_finance_approvals
+
+                seed_finance_approvals(fixtures)
         connections.close_all()
         command = [
             pnpm,
@@ -814,6 +854,27 @@ def main(mode, arguments, *, partition=None):
 
 def browser_partitions(mode, arguments):
     """Exact selectors avoid extra work; broader selectors split conservatively."""
+    if os.environ.get("PROJECT_E2E_FLOW_REVISION", "1") == "7":
+        return (None,)
+    files = {Path(argument.replace("\\", "/")).name for argument in arguments}
+    policy = "pmo-quotation-policy.spec.ts"
+    if not arguments or partition_needs_collection(arguments):
+        return ("quotation-policy", *_compatibility_partitions(mode, arguments))
+    if policy in files:
+        remaining = [
+            argument for argument in arguments if Path(argument.replace("\\", "/")).name != policy
+        ]
+        if not remaining:
+            return ("quotation-policy",)
+        partitions = _compatibility_partitions(mode, remaining)
+        return (
+            "quotation-policy",
+            *("remaining" if item is None else item for item in partitions),
+        )
+    return _compatibility_partitions(mode, arguments)
+
+
+def _compatibility_partitions(mode, arguments):
     if mode == "GRANULAR":
         # Published singleton routing policies must not reach compatibility specs.
         if not arguments or partition_needs_collection(arguments):
@@ -865,7 +926,10 @@ def run_mode(mode, arguments):
     require_local_environment()
     partition = os.environ.get("PROJECT_E2E_BROWSER_PARTITION")
     if partition:
-        permitted = {"LEGACY": {"workflow", "remaining"}, "GRANULAR": {"routing", "remaining"}}
+        permitted = {
+            "LEGACY": {"quotation-policy", "workflow", "remaining"},
+            "GRANULAR": {"quotation-policy", "routing", "remaining"},
+        }
         if partition not in permitted.get(mode, set()):
             raise SystemExit("Invalid private browser partition")
         # main still performs every ownership/database/fixture/runtime guard.

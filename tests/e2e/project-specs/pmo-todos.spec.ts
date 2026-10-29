@@ -25,7 +25,7 @@ test("application candidates use one real API table and replace a claimed requir
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: "申请单表合成客户" });
+    const customer = await write(admin, `${base}customers`, { customer_name: "申请单表合成客户", customer_full_name: "申请单表合成客户有限公司", taxpayer_id: "SYNTHETIC-PMO-APPLICATION" });
     async function prepare(name: string) {
       const requirement = await write(pmo, `${base}requirements`, {
         name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件",
@@ -79,7 +79,7 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: "待办合成客户" });
+    const customer = await write(admin, `${base}customers`, { customer_name: "待办合成客户", customer_full_name: "待办合成客户有限公司", taxpayer_id: "SYNTHETIC-PMO-TODO" });
     async function application(context: BrowserContext, title: string) {
       const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
       const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });

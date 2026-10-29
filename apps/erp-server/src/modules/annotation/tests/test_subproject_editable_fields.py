@@ -163,7 +163,8 @@ def test_quote_defaults_require_existing_parent_and_quote_visibility(case):
         submitted_by=f.pm.user,
         submitted_at=timezone.now(),
     )
-    assert services.subproject_inheritance(f.pm.user, f.parent.pk)["quotation"] is None
+    with pytest.raises(PermissionDenied):
+        services.subproject_inheritance(f.pm.user, f.parent.pk)
     pmo_tests.grant(f.pmo.user, f.pmo.person, "view_quotation")
     allowed = services.subproject_inheritance(f.pmo.user, f.parent.pk)
     assert allowed["quotation"] == {

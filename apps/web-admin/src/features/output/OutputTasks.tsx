@@ -211,6 +211,17 @@ export function OutputJobDetail({
           title="请检查来源授权与字段后，在项目产出页重新发起同步。"
         />
       )}
+      {state.data.schema_attempts?.map(attempt => (
+        <Alert key={attempt.attempt} style={{ marginTop: 12 }} showIcon
+          type={attempt.status === "FAILED" ? "error" : attempt.status === "VALIDATED" ? "success" : "info"}
+          title={`第 ${attempt.attempt} 次字段校验${attempt.status === "FAILED" ? "失败，历史产出保留" : attempt.status === "VALIDATED" ? "通过" : "读取中"}`}
+          description={<>
+            {attempt.read_mode === "CALCULATED" && <p>读取方式：当前子表计算结果 · 版本 {attempt.source_revision || "未知"} · 不自动删除缺失记录</p>}
+            <p>实际表头：{attempt.actual_columns?.join("、") || "尚未读取到有效表头"}</p>
+            <p>保存的映射：{Object.entries(attempt.field_mapping).map(([target, source]) => `${target} ← ${source}`).join("；") || "使用标准原名列"}</p>
+            {Boolean(attempt.missing_columns?.length) && <p>本次缺失列：{attempt.missing_columns?.join("、")}</p>}
+          </>} />
+      ))}
       <Typography.Title level={5}>异常记录</Typography.Title>
       <Table
         rowKey="id"

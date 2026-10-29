@@ -7,6 +7,7 @@ from erp_server.business import validated
 from modules.approval.services import (
     current_business_task,
     finish_business_task,
+    quotation_task_review_allowed,
     record_business_review,
 )
 from modules.audit.services import record_business_operation
@@ -50,10 +51,18 @@ def quotation_review(actor, quote_id, data, *, task_id=None):
     task = current_business_task(approval_type="PROJECT_QUOTATION", object_id=quote.pk, lock=True)
     if not task or task.status != "PENDING" or (task_id is not None and task.pk != task_id):
         raise HttpError(409, "审批待办已更新")
+    if (
+        task.round != quote.round
+        or task.instance.object_type != "project_quote"
+        or task.round != task.instance.current_round
+    ):
+        raise HttpError(409, "审批对象或轮次不匹配")
+    if not quotation_task_review_allowed(
+        actor, task, owner_person_id=project.pm_id, decision=payload["decision"]
+    ):
+        raise PermissionDenied
     before = quote_snapshot(quote)
-    signing_fields = []
-    if payload["decision"] == "APPROVE":
-        signing_fields = apply_signing(actor, project, quote, payload)
+    signing_fields = apply_signing(actor, project, quote, payload)
     quote.status = "SUCCEEDED" if payload["decision"] == "APPROVE" else "RETURNED"
     quote.version += 1
     quote.updated_by = actor

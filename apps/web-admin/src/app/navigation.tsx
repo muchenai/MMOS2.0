@@ -1,10 +1,11 @@
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
-import { canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
+import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
+import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { approvalSections } from '../features/hr/approvalSections';
 
 export interface NavigationContext {
@@ -50,8 +51,11 @@ export function buildNavigation({
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
+  if (canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批" });
   if (capabilities.manage_customers) {
     financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
+  } else if (canViewCustomerSummary(capabilities)) {
+    projectItems.push({ key: "/customers", label: "客户台账" });
   }
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
@@ -59,6 +63,8 @@ export function buildNavigation({
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
+  if (capabilities.operations?.["annotation.manage_operating_sources"] === true) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
+  if (capabilities.manage_position_costs === true) financeItems.push({ key: '/position-costs', label: '岗位成本' });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
 
   if (canReadAudit) {
@@ -74,11 +80,11 @@ export function buildNavigation({
     ...(projectItems.length
       ? [{ key: "project-center", label: "项目中心", children: projectItems }]
       : []),
-    ...(financeItems.length
-      ? [{ key: "finance-management", label: "财务", children: financeItems }]
-      : []),
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
+      : []),
+    ...(financeItems.length
+      ? [{ key: "finance-management", label: "财务", children: financeItems }]
       : []),
     ...(organizationItems.length
       ? [{ key: "organization-management", label: "组织管理", children: organizationItems }]
@@ -103,8 +109,10 @@ const navigationIcons = {
   "/acceptances": CheckSquareOutlined,
   "/project-group-settings": SettingOutlined,
   "/finance/customers": BankOutlined,
+  "/finance/approvals": AuditOutlined,
   "/people": TeamOutlined,
   "/organization": ApartmentOutlined,
+  "/position-costs": WalletOutlined,
   "/directory-sync": SyncOutlined,
   "/audit": AuditOutlined,
   "/permissions": SafetyOutlined,

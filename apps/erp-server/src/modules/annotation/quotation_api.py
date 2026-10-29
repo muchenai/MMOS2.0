@@ -9,6 +9,7 @@ from .quotation_schemas import (
     QuotationOut,
     QuotationPage,
     QuotationReview,
+    QuotationSigningConfirm,
     QuotationStageFilter,
     QuotationSubmit,
     QuotationUpdate,
@@ -57,3 +58,8 @@ def quotation_submit(request, quote_id: PositiveId, payload: QuotationSubmit):
 @router.post("quotations/{quote_id}/review", response={200: QuotationOut, **ERRORS})
 def quotation_review(request, quote_id: PositiveId, payload: QuotationReview):
     return services.quotation_review(request.auth, quote_id, payload.model_dump())
+
+
+@router.post("quotations/{quote_id}/signing", response={200: QuotationOut, **ERRORS})
+def confirm_quotation_signing(request, quote_id: PositiveId, payload: QuotationSigningConfirm):
+    return services.confirm_quotation_signing(request.auth, quote_id, payload.model_dump())

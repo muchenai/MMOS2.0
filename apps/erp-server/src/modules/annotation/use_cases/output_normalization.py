@@ -14,6 +14,8 @@ from modules.hr.models import Person
 from modules.integration import services as integration
 
 from ..models import Project
+from ..project_names import NAME_WHITESPACE
+from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
     "出勤工时": "attendance_hours",
@@ -30,6 +32,34 @@ NUMBERS = {
 
 class RowError(ValueError):
     pass
+
+
+def project_name_value(value):
+    """Use a single displayed selection, never an option ID or a fuzzy label."""
+    if isinstance(value, (list, tuple)) and len(value) == 1 and isinstance(value[0], str):
+        value = value[0]
+    if isinstance(value, (list, tuple)) and all(
+        isinstance(part, Mapping)
+        and part.get("type", "text") == "text"
+        and isinstance(part.get("text"), str)
+        for part in value
+    ):
+        value = "".join(part["text"] for part in value)
+    if value is None or isinstance(value, str) and not value.strip(NAME_WHITESPACE):
+        raise RowError("missing_project_name")
+    if not isinstance(value, str):
+        raise RowError("invalid_project_name")
+    return value.strip(NAME_WHITESPACE)
+
+
+def project_name_identity(value):
+    return value.strip(NAME_WHITESPACE).lower()
+
+
+def project_row_matches(project, row):
+    return project_name_identity(project_name_value(row.values.get("项目名称"))) == (
+        project_name_identity(project.project_name)
+    )
 
 
 def json_value(value):
@@ -55,6 +85,28 @@ def text(value):
     if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
         return str(value)
     raise RowError("invalid_text")
+
+
+def work_type_text(value):
+    if isinstance(value, (list, tuple)) and len(value) == 1 and isinstance(value[0], str):
+        value = value[0]
+    return text(value)
+
+
+def trial_row_matches(project, row):
+    return not is_trial_project(project) or is_trial_work(
+        work_type_text(row.values.get("工作类型"))
+    )
+
+
+def has_project_rows(project, snapshot):
+    for row in snapshot.rows:
+        try:
+            if project_row_matches(project, row):
+                return True
+        except RowError:
+            continue
+    return False
 
 
 def digest(value):
@@ -107,7 +159,38 @@ def work_date(value, *, source_kind):
         raise RowError("invalid_date") from None
 
 
+def is_non_data_output_note(values, *, source_kind="SHEETS"):
+    """Recognize an isolated text heading, never a malformed business record.
+
+    Sheets often place task-section titles under the date column. No other
+    populated cell may be discarded, including unknown columns or numeric zero.
+    This is exclusion evidence only, not proof for deleting historical facts.
+    """
+    if source_kind not in {"SHEETS", "FILE"} or not isinstance(values, Mapping):
+        return False
+    populated = {
+        key: value
+        for key, value in values.items()
+        if value is not None and not (isinstance(value, str) and not value.strip())
+    }
+    if set(populated) != {"日期"}:
+        return False
+    value = populated["日期"]
+    if not isinstance(value, str):
+        return False
+    value = value.strip()
+    if value.startswith(("=", "#", "+", "-", "@")) or not any(c.isalpha() for c in value):
+        return False
+    try:
+        work_date(value, source_kind=source_kind)
+    except RowError:
+        return True
+    return False
+
+
 def normalize_identity(project, row, *, source_kind, old=None):
+    if not project_row_matches(project, row):
+        raise RowError("project_name_mismatch")
     raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
     merged = {**(old.raw_fields if old else {}), **raw}
     canonical = {k: v for k, v in merged.items() if k in integration.OUTPUT_COLUMNS}
@@ -149,7 +232,7 @@ def normalize_identity(project, row, *, source_kind, old=None):
         key = digest(["external", name])
     else:
         raise RowError("unidentified_person")
-    work = text(canonical.get("工作类型"))
+    work = work_type_text(canonical.get("工作类型"))
     subproject = text(canonical.get("子项目标识"))
     if subproject:
         children = list(
@@ -201,11 +284,15 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
             raise RowError("text_too_long")
     normalized = {}
     for column, value in canonical.items():
-        if column == "日期":
+        if column == "项目名称":
+            normalized[column] = project_name_value(value)
+        elif column == "工作类型":
+            normalized[column] = fields["work_type"]
+        elif column == "日期":
             normalized[column] = fields["work_date"].isoformat()
         elif column == "子项目标识":
             normalized[column] = fields["subproject_identifier"]
-        elif column in NUMBERS:
+        elif column in NUMBERS or column == "质检通过量":
             if value is None or value == "":
                 number = None
             else:
@@ -219,7 +306,8 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
                         raise InvalidOperation
                 except (InvalidOperation, ValueError):
                     raise RowError("invalid_number") from None
-            fields[NUMBERS[column]] = number
+            if column in NUMBERS:
+                fields[NUMBERS[column]] = number
             normalized[column] = str(number) if number is not None else None
         elif column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
             normalized[column] = value
@@ -244,6 +332,16 @@ def prepare(project, snapshot, kind, existing):
     counts, keys = {}, {}
     for index, row in enumerate(snapshot.rows):
         try:
+            if set(row.original_nonempty_columns or ()) == {"日期"} and is_non_data_output_note(
+                row.values, source_kind=kind
+            ):
+                continue
+            # Shared sheets may contain other projects, including invalid people,
+            # dates or duplicate keys. Those rows are outside this sync's scope.
+            if not project_row_matches(project, row):
+                continue
+            if not trial_row_matches(project, row):
+                continue
             if kind == "BASE" and not row.record_key:
                 raise RowError("missing_record_key")
             old = existing.get(row.record_key) if kind == "BASE" else None
