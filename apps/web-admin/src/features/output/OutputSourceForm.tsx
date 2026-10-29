@@ -467,6 +467,12 @@ export function OutputSourceForm({
       </Button>
       {preview && (
         <div className="output-source-preview">
+          <Alert showIcon type="info"
+            title={preview.read_mode === "CALCULATED" ? "公式引用表 · 读取当前子表计算结果" : "字段预览"}
+            description={preview.read_mode === "CALCULATED"
+              ? "字段预览不代表全表校验通过；同步会重新读取并核对完整结果，失败时保留历史记录，不自动删除缺失记录。"
+              : "字段预览仅检查表头，不代表全表校验通过；同步会重新读取全表，后续行中的引用公式可能触发计算结果读取。"}
+            style={{ marginBottom: 12 }} />
           <div className="output-source-preview-summary">
             <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {preview.canonical_columns.length - normalColumns.length - pendingColumns.length}</Tag><Tag>未使用 {skippedColumns.length}</Tag></div>
             <Button type="link" onClick={() => setShowColumnDetails(value => !value)}>{showColumnDetails ? "收起列名详情" : "查看列名详情"}</Button>

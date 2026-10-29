@@ -26,7 +26,7 @@ from .output_source_validation import validate_output_snapshot
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
 MAX_ATTEMPTS = 4
-RETRYABLE_ERRORS = frozenset({"feishu_unavailable", "sync_failed"})
+RETRYABLE_ERRORS = frozenset({"feishu_unavailable", "sync_failed", "calculated_source_changed"})
 SAFE_SOURCE_ERRORS = frozenset(
     {
         "permission_denied",
@@ -51,6 +51,8 @@ SAFE_SOURCE_ERRORS = frozenset(
         "project_name_changed",
         "unsupported_source_formula",
         "source_formula_not_expanded",
+        "calculated_source_incomplete",
+        "calculated_source_changed",
     }
 )
 
@@ -234,7 +236,13 @@ def execute_output_sync(job_id):
         job.save()
     try:
         snapshot = read_source(job)
-        if not record_schema(job, token, actual_columns=list(snapshot.headers)):
+        if not record_schema(
+            job,
+            token,
+            actual_columns=list(snapshot.headers),
+            read_mode=snapshot.read_mode,
+            source_revision=snapshot.revision,
+        ):
             return result(ProjectOutputSyncJob.objects.get(pk=job_id))
         if not snapshot.complete or snapshot.errors or snapshot.scope not in {"SOURCE", "FILE"}:
             return fail(job_id, token, "incomplete_source", expected_version=job.version)
@@ -427,6 +435,8 @@ def execute_output_sync(job_id):
         return fail(job_id, token, "permission_denied", expected_version=job.version)
     except integration.ProjectTableSourceError as error:
         code = str(error)
+        if error.read_mode:
+            record_schema(job, token, read_mode=error.read_mode)
         return fail(
             job_id,
             token,

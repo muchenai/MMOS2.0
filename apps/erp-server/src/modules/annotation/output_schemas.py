@@ -177,6 +177,8 @@ class OutputErrorOut(Schema):
 
 
 class OutputSchemaAttempt(Schema):
+    read_mode: Literal["STANDARD", "CALCULATED"] = "STANDARD"
+    source_revision: str = ""
     attempt: int
     started_at: datetime
     status: Literal["READING", "VALIDATED", "FAILED"]
@@ -247,6 +249,7 @@ class OutputSummaryOut(Schema):
 
 
 class OutputMappingPreview(Schema):
+    read_mode: Literal["STANDARD", "CALCULATED"] = "STANDARD"
     actual_columns: list[str]
     canonical_columns: list[str]
     mapped_columns: list[str]

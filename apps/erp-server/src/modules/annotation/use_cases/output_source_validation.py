@@ -23,9 +23,11 @@ SOURCE_ERROR_MESSAGES = {
     ),
     "project_name_changed": "同步期间项目名称已变更，请重新同步；原有数据已保留",
     "unsupported_source_formula": (
-        "飞书接口无法展开此跨表引用或数组公式，请改用原始源表的链接（含 sheet 参数）"
+        "此表包含跨表引用或数组公式，计算结果兼容读取未启用，请联系管理员；历史数据已保留"
     ),
     "source_formula_not_expanded": "来源公式未返回有效计算结果，已停止同步并保留历史数据",
+    "calculated_source_incomplete": "公式计算结果未完整返回，已停止同步并保留历史数据",
+    "calculated_source_changed": "读取期间公式计算结果发生变化，请稍后重试；历史数据已保留",
 }
 
 FORMULA_ERRORS = frozenset(

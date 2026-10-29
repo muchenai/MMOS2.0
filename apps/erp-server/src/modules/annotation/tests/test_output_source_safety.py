@@ -78,6 +78,72 @@ def test_summary_only_source_can_be_configured(output_fixture, monkeypatch):
     assert f.configure()["status"] == "CONFIGURED"
 
 
+def test_computed_preview_exposes_read_mode(output_fixture, monkeypatch):
+    f = output_fixture
+    monkeypatch.setattr(
+        integration,
+        "read_project_table_source",
+        lambda *a, **kw: SimpleNamespace(
+            headers=("工号", "日期", "项目名称"),
+            complete=True,
+            errors=(),
+            read_mode="CALCULATED",
+        ),
+    )
+    preview = services.preview_output_source(
+        f.actor,
+        f.project.pk,
+        dict(version=0, table_url="https://tenant.feishu.cn/sheets/doc?sheet=s"),
+    )
+    assert preview["read_mode"] == "CALCULATED"
+
+
+def test_computed_sync_updates_values_but_preserves_missing_history(sync_fixture, monkeypatch):
+    f = sync_fixture
+    f.sync([f.row(), f.row(**{"日期": "2026-10-11"})])
+    snapshot = integration.ProjectTableSnapshot(
+        headers=tuple(f.row().values),
+        rows=(f.row(**{"产出量": "12", "日期": "2026/10/10"}),),
+        complete=True,
+        scope="SOURCE",
+        errors=(),
+        read_mode="CALCULATED",
+        revision="157",
+        content_digest="a" * 64,
+    )
+    monkeypatch.setattr(integration, "read_project_table_source", lambda *a, **kw: snapshot)
+    job = f.job()
+    services.execute_output_sync(job.pk)
+    job.refresh_from_db()
+    assert job.status == "SUCCEEDED"
+    assert job.deleted_count == 0
+    assert models.ProjectOutputFact.objects.count() == 2
+    assert models.ProjectOutputFact.objects.get(work_date="2026-10-10").output_quantity == 12
+    assert not models.ProjectOutputDeletionLog.objects.exists()
+    assert job.schema_attempts[-1]["read_mode"] == "CALCULATED"
+    assert job.schema_attempts[-1]["source_revision"] == "157"
+
+
+@pytest.mark.parametrize("code", ["calculated_source_incomplete", "calculated_source_changed"])
+def test_computed_read_failure_does_not_publish_partial_values(sync_fixture, monkeypatch, code):
+    f = sync_fixture
+    f.sync([f.row()])
+    before = models.ProjectOutputRevision.objects.count()
+
+    def fail(*a, **kw):
+        raise integration.ProjectTableSourceError(code, read_mode="CALCULATED")
+
+    monkeypatch.setattr(integration, "read_project_table_source", fail)
+    job = f.job()
+    services.execute_output_sync(job.pk)
+    job.refresh_from_db()
+    assert job.error_code == code
+    assert job.schema_attempts[-1]["read_mode"] == "CALCULATED"
+    assert job.status == ("QUEUED" if code == "calculated_source_changed" else "FAILED")
+    assert models.ProjectOutputFact.objects.get().output_quantity == 10
+    assert models.ProjectOutputRevision.objects.count() == before
+
+
 @pytest.mark.parametrize(
     "fields",
     [
@@ -106,6 +172,31 @@ def test_formula_in_unmatched_field_is_ignored(sync_fixture):
     fact = models.ProjectOutputFact.objects.get()
     assert "备注" not in fact.raw_fields
     assert fact.output_quantity == Decimal("10")
+
+
+@pytest.mark.parametrize("mapped", [True, False])
+def test_calculated_error_values_follow_existing_field_mapping_rules(
+    sync_fixture, monkeypatch, mapped
+):
+    f = sync_fixture
+    f.sync([f.row()])
+    column = "产出量" if mapped else "人员所属"
+    row = f.row(**{column: "#N/A"})
+    snapshot = integration.ProjectTableSnapshot(
+        tuple(row.values),
+        (row,),
+        True,
+        "SOURCE",
+        (),
+        read_mode="CALCULATED",
+    )
+    monkeypatch.setattr(integration, "read_project_table_source", lambda *a, **kw: snapshot)
+    job = f.job()
+    services.execute_output_sync(job.pk)
+    job.refresh_from_db()
+    assert job.status == ("FAILED" if mapped else "SUCCEEDED")
+    assert models.ProjectOutputFact.objects.get().output_quantity == 10
+    assert job.deleted_count == 0
 
 
 @pytest.mark.parametrize("action", ["preview", "save"])

@@ -72,6 +72,17 @@ it("requires a stable Base view before saving and retains values after failure",
 });
 
 beforeEach(() => vi.clearAllMocks());
+it("explains computed preview scope and history protection", async () => {
+  preview.mockResolvedValue({
+    read_mode: "CALCULATED", actual_columns: ["工号", "日期", "项目名称"],
+    canonical_columns: ["工号", "日期", "项目名称"], mapped_columns: ["工号", "日期", "项目名称"],
+    missing_columns: [], field_mapping: {}, suggested_mapping: {},
+  });
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  expect(await screen.findByText("公式引用表 · 读取当前子表计算结果")).toBeInTheDocument();
+  expect(screen.getByText(/字段预览不代表全表校验通过/)).toBeInTheDocument();
+});
 it("returns no output draft after a source edit is restored", async () => {
   const draft = createRef<OutputSourceDraft>();
   const dirty = vi.fn();

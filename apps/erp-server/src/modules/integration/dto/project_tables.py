@@ -38,6 +38,10 @@ OUTPUT_COLUMNS = tuple(
 class ProjectTableSourceError(ValueError):
     """Safe error code only; never expose upstream bodies or credentials."""
 
+    def __init__(self, code, *, read_mode=None):
+        super().__init__(code)
+        self.read_mode = read_mode
+
 
 @dataclass(frozen=True)
 class ProjectTableLocator:
@@ -89,6 +93,7 @@ class ProjectTableSnapshot:
     deletion_verified: bool = False
     revision: str = ""
     content_digest: str = ""
+    read_mode: str = "STANDARD"
 
     @property
     def missing_columns(self):
