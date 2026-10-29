@@ -72,6 +72,10 @@ services:
       FEISHU_PROJECT_APP_SECRET: ${FEISHU_PROJECT_APP_SECRET:-}
       FEISHU_FINANCE_APP_ID: ${FEISHU_FINANCE_APP_ID:-}
       FEISHU_FINANCE_APP_SECRET: ${FEISHU_FINANCE_APP_SECRET:-}
+      FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED: ${FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED:-false}
+      FEISHU_FINANCE_APPROVAL_TENANT_KEY: ${FEISHU_FINANCE_APPROVAL_TENANT_KEY:-}
+      FEISHU_FINANCE_APPROVAL_DEFINITIONS: ${FEISHU_FINANCE_APPROVAL_DEFINITIONS:-{}}
+      FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS: ${FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS:-{}}
       FEISHU_HR_APP_ID: ${FEISHU_HR_APP_ID:-}
       FEISHU_HR_APP_SECRET: ${FEISHU_HR_APP_SECRET:-}
       FEISHU_APPROVAL_APP_PROFILE: ${FEISHU_APPROVAL_APP_PROFILE:-legacy}
@@ -117,6 +121,28 @@ services:
     command: ["python", "manage.py", "listen_feishu_approvals"]
     depends_on:
       postgres:
+        condition: service_healthy
+    stop_grace_period: 15s
+    restart: "on-failure:3"
+
+  # Finance uses its own bot/channel and reuses the existing worker and Beat.
+  # Enable explicitly only after configuration and the read-only preflight pass.
+  feishu-finance-approval-listener:
+    image: enterprise-erp-server:local
+    user: "65534:65534"
+    profiles: ["finance-events"]
+    environment:
+      <<: *erp-environment
+      FEISHU_APPROVAL_WEBSOCKET_ENABLED: "false"
+      FEISHU_APPROVAL_PROCESSING_ENABLED: "false"
+      FEISHU_APPROVAL_EXECUTION_ENABLED: "false"
+    command: ["python", "manage.py", "listen_feishu_finance_approvals"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      erp-server:
         condition: service_healthy
     stop_grace_period: 15s
     restart: "on-failure:3"

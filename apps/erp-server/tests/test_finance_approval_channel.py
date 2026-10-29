@@ -290,7 +290,7 @@ def test_finance_listener_restores_sdk_loop_and_signal_without_connection(monkey
 def test_finance_command_disabled_fails_before_database_or_network(settings):
     settings.FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED = False
     with pytest.raises(CommandError, match="finance_approval_observation_not_configured"):
-        call_command("listen_feishu_finance_approvals", check=True)
+        call_command("listen_feishu_finance_approvals")
 
 
 def test_finance_command_check_never_starts_listener(monkeypatch):
@@ -303,6 +303,11 @@ def test_finance_command_check_never_starts_listener(monkeypatch):
         command,
         "check_finance_approval_observation_config",
         check_finance_approval_observation_config,
+    )
+    monkeypatch.setattr(
+        command,
+        "check_finance_approval_readiness",
+        lambda: {"definitions": 1, "config_id": 7, "listener_enabled": True},
     )
     listener = Mock()
     monkeypatch.setattr(
