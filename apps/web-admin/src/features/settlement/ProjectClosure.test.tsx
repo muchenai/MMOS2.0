@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -5,9 +6,10 @@ import { fillDateInput } from "../../test/dateInput";
 import { projectFixture } from "../../test/fixtures";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import { EMPTY_CAPABILITIES } from "../projects/permissions";
-import type { Project, Schema } from "../projects/api";
+import type { Capabilities, Project, Schema } from "../projects/api";
 import type { Invoice } from "./api";
 import { ProjectFinance } from "./ProjectFinance";
+import { InvoiceRecordPage } from "./FinancialRecordPage";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -42,12 +44,11 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
       ...projectFixture, project_id: 7, status, commercial_workflow_version: 2,
       can_view_settlement_invoice: true, can_view_settlement_receipt: true,
       can_create_acceptance: false,
-      signing_summary: withAdjustment ? {
-        state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
-        aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "", signing_confirmed_at: null,
-        signing_file_id: null, signing_file_name: "", signing_file_content_type: "",
+      quotation_summary: withAdjustment ? {
+        quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
       } : null,
     });
+    if (path.endsWith("/invoices/{invoice_id}")) return ok(invoice);
     if (path.endsWith("/invoices")) return ok({ count: 1, items: [invoice] });
     if (path.endsWith("/receipts")) return ok({ count: 0, items: [] });
     if (path.endsWith("/invoice-options")) return ok({ count: 1, items: [{ id: 8, sequence: 1, title: "最终批次", available_amount: "10.00" }] });
@@ -62,7 +63,7 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
     else if (path.endsWith("/complete-zero") || path.endsWith("/invoices") || path.endsWith("/resolve")) status = "CLOSED";
     return ok({});
   });
-  render(<AppProviders><ProjectDetail id={7} section="finance" manageAll={false} navigate={vi.fn()} capabilities={{
+  const capabilities: Capabilities = {
     ...EMPTY_CAPABILITIES, operations: {
       "annotation.view_project": true, "annotation.create_acceptance": true,
       "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true,
@@ -70,7 +71,16 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
       "annotation.create_settlement_receipt": true,
       "annotation.view_quotation": withAdjustment,
     },
-  }} /></AppProviders>);
+  };
+  window.history.replaceState({}, "", "/projects/7/finance");
+  function Harness() {
+    const [path, setPath] = useState("/projects/7/finance");
+    const navigate = (next: string) => { window.history.replaceState({}, "", next); setPath(next); };
+    return path.startsWith("/invoices/")
+      ? <InvoiceRecordPage id={9} capabilities={capabilities} navigate={navigate} />
+      : <ProjectDetail id={7} section="finance" manageAll={false} navigate={navigate} capabilities={capabilities} />;
+  }
+  render(<AppProviders><Harness /></AppProviders>);
 }
 
 it("refreshes the project end state after explicit zero-amount billing completion", async () => {
@@ -85,10 +95,14 @@ it("refreshes the project end state after explicit zero-amount billing completio
 
 it("refreshes the closed project to delivery completed after invoice reversal", async () => {
   mount("CLOSED");
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(await screen.findByRole("heading", { name: "发票详情 · I9" })).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: /^冲\s*销$/ }));
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "发票错误" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByRole("button", { name: "确认冲销" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/reverse"), expect.objectContaining({ body: expect.objectContaining({ reason: "发票错误" }) })));
+  fireEvent.click(screen.getByRole("button", { name: "返回项目财务" }));
   expect(await screen.findByText("业务交付完成")).toBeVisible();
   expect(screen.queryByText("项目结束")).not.toBeInTheDocument();
 });

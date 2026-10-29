@@ -234,18 +234,30 @@ def test_customer_admin_policy_is_explicit_preserved_on_rename_and_not_inferred_
     assert (
         pm.patch(
             url,
-            {"customer_name": "绕过", "requires_quotation_signing": False},
+            {
+                "customer_name": "绕过",
+                "requires_quotation_signing": False,
+                "version": project.customer.version,
+            },
             content_type="application/json",
         ).status_code
         == 403
     )
-    updated = pmo.patch(url, {"customer_name": "重命名客户"}, content_type="application/json")
+    updated = pmo.patch(
+        url,
+        {"customer_name": "重命名客户", "version": project.customer.version},
+        content_type="application/json",
+    )
     assert updated.status_code == 200, updated.content
     assert updated.json()["requires_quotation_signing"] is True
     assert project.signing.required is True
     disabled = pmo.patch(
         url,
-        {"customer_name": "字节", "requires_quotation_signing": False},
+        {
+            "customer_name": "字节",
+            "requires_quotation_signing": False,
+            "version": updated.json()["version"],
+        },
         content_type="application/json",
     )
     assert disabled.status_code == 200, disabled.content
