@@ -22,6 +22,30 @@ beforeEach(() => {
   get.mockResolvedValue(ok(base));
   post.mockResolvedValue(ok({ preview_token: "token", affected_count: 0, revision: 1, changes: [], notice: "拟生效" }));
 });
+it("selects multiple people for one preview and save", async () => {
+  const people = [{ id: 1, name: "批量甲", status: "ACTIVE" }, { id: 2, name: "批量乙", status: "ACTIVE" }];
+  get.mockResolvedValue(ok(people));
+  render(<AppProviders><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "批量", target_type: "person", role_id: 1, scopes: [] }} data={{ ...base, people }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const input = screen.getByRole("combobox", { name: "授权人员" });
+  fireEvent.mouseDown(input);
+  fireEvent.click(await screen.findByText("批量甲", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("批量乙", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ person_ids: [1, 2] }) })));
+});
+
+it("requires ranges for new role permissions before syncing existing grants", async () => {
+  const role = { id: 3, name: "原角色", description: "", is_active: true, permission_codes: [catalog[0].code], version: 1 };
+  render(<AppProviders><PermissionEditor initial={{ kind: "role", ...role, reason: "加权限", effect: "allow", include_descendants: false, target_type: "person" }} data={{ ...base, roles: [role], catalog }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" })).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "编辑本人项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  expect(screen.getByText("请为每项新增权限选择同步数据范围。")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ sync_existing_bindings: false, sync_scopes: [] }) })));
+});
 it("saves an edited role with its preview token and only writable fields", async () => {
   get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "旧角色", description: "说明", is_active: true, permission_codes: [], version: 8 }] }));
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);

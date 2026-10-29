@@ -90,7 +90,7 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
       { key: "catalog", label: "权限目录", children: <>
-        <Alert type="info" showIcon title="先配置角色权限，再分配角色与数据范围" description="已接入表示业务会使用此配置校验；拟生效配置仅保留授权意图，不能据此认定已有实际业务权限。角色新增权限不会自动为既有授权增加数据范围。" style={{ marginBottom: 16 }} />
+        <Alert type="info" showIcon title="先配置角色权限，再分配角色与数据范围" description="人员授权支持一次多选。编辑角色时，可勾选“同步新增权限到已有授权”并设置新增权限的数据范围。拟生效配置仅保留授权意图，是否实际生效以业务接入状态为准。" style={{ marginBottom: 16 }} />
         <PermissionCatalog permissions={data.catalog} />
       </> },
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },

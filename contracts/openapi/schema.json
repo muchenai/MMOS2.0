@@ -6013,6 +6013,15 @@
             ],
             "title": "Person Id"
           },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Person Ids",
+            "type": "array"
+          },
           "position_id": {
             "anyOf": [
               {
@@ -6048,6 +6057,17 @@
               "$ref": "#/components/schemas/AuthorizationScopeInput"
             },
             "title": "Scopes",
+            "type": "array"
+          },
+          "sync_existing_bindings": {
+            "title": "Sync Existing Bindings",
+            "type": "boolean"
+          },
+          "sync_scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationScopeInput"
+            },
+            "title": "Sync Scopes",
             "type": "array"
           },
           "target_type": {
@@ -6624,6 +6644,15 @@
             ],
             "title": "Person Id"
           },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Person Ids",
+            "type": "array"
+          },
           "position_id": {
             "anyOf": [
               {
@@ -6658,6 +6687,17 @@
               "$ref": "#/components/schemas/AuthorizationScopeInput"
             },
             "title": "Scopes",
+            "type": "array"
+          },
+          "sync_existing_bindings": {
+            "title": "Sync Existing Bindings",
+            "type": "boolean"
+          },
+          "sync_scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationScopeInput"
+            },
+            "title": "Sync Scopes",
             "type": "array"
           },
           "target_type": {
@@ -6831,6 +6871,15 @@
             ],
             "title": "Person Id"
           },
+          "person_ids": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Person Ids",
+            "type": "array"
+          },
           "position_id": {
             "anyOf": [
               {
@@ -6870,6 +6919,17 @@
               "$ref": "#/components/schemas/AuthorizationScopeInput"
             },
             "title": "Scopes",
+            "type": "array"
+          },
+          "sync_existing_bindings": {
+            "title": "Sync Existing Bindings",
+            "type": "boolean"
+          },
+          "sync_scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationScopeInput"
+            },
+            "title": "Sync Scopes",
             "type": "array"
           },
           "target_type": {

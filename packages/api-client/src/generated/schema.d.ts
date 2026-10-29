@@ -6866,6 +6866,8 @@ export interface components {
             permission_codes?: string[];
             /** Person Id */
             person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
             /** Position Id */
             position_id?: number | null;
             /** Reason */
@@ -6874,6 +6876,10 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
             /**
              * Target Type
              * @default person
@@ -7093,6 +7099,8 @@ export interface components {
             permission_codes?: string[];
             /** Person Id */
             person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
             /** Position Id */
             position_id?: number | null;
             /** Reason */
@@ -7101,6 +7109,10 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
             /**
              * Target Type
              * @default person
@@ -7168,6 +7180,8 @@ export interface components {
             permission_codes?: string[];
             /** Person Id */
             person_id?: number | null;
+            /** Person Ids */
+            person_ids?: number[];
             /** Position Id */
             position_id?: number | null;
             /** Preview Token */
@@ -7178,6 +7192,10 @@ export interface components {
             role_id?: number | null;
             /** Scopes */
             scopes?: components["schemas"]["AuthorizationScopeInput"][];
+            /** Sync Existing Bindings */
+            sync_existing_bindings?: boolean;
+            /** Sync Scopes */
+            sync_scopes?: components["schemas"]["AuthorizationScopeInput"][];
             /**
              * Target Type
              * @default person

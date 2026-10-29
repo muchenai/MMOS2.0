@@ -34,6 +34,11 @@ from ..models import (
     UserPersonLink,
 )
 from ..permission_catalog import BUSINESS_CATALOG, CATALOG, LEGACY_CATALOG, catalog_items
+from .authorization_expansion import (
+    propagate_role_permissions,
+    referenced_people,
+    validate_expansion,
+)
 from .display_names import attach_user_names, user_display_names
 
 NOTICE = (
@@ -554,6 +559,7 @@ def authorization_explain(actor, person_id):
 
 def validate_change(data):
     data = validated(AuthorizationChange, data)
+    validate_expansion(data, validate_scopes)
     from ..permission_catalog import PERMISSION_CATALOG
     from .business_authorization import business_permissions_enabled
 
@@ -608,7 +614,11 @@ def validate_change(data):
         if data["kind"] == "binding":
             role = get_object_or_404(RoleProfile, pk=data["role_id"])
             allowed = {code(p) for p in role.permissions.all()}
-            shape = tuple(bool(data[k]) for k in ["department_id", "position_id", "person_id"])
+            shape = (
+                bool(data["department_id"]),
+                bool(data["position_id"]),
+                bool(data["person_id"] or data["person_ids"]),
+            )
             expected = {
                 "department": (True, False, False),
                 "position": (False, True, False),
@@ -640,23 +650,27 @@ def validate_change(data):
                 or position.status != "ACTIVE"
             ):
                 raise HttpError(422, "部门和职位必须属于同一启用公司")
-        if len({s["permission_code"] for s in data["scopes"]}) != len(data["scopes"]):
-            raise HttpError(422, "操作重复")
-        for s in data["scopes"]:
-            permission(s["permission_code"])
-            if s["scope"] not in CATALOG[s["permission_code"]][1]:
-                raise HttpError(422, "当前业务操作不支持该数据范围")
-            for ids, model, expected_scope in [
-                (s["department_ids"], Organization, "departments"),
-                (s["person_ids"], Person, "people"),
-            ]:
-                if (
-                    bool(ids) != (s["scope"] == expected_scope)
-                    or len(set(ids)) != len(ids)
-                    or model.objects.filter(pk__in=ids).count() != len(ids)
-                ):
-                    raise HttpError(422, "范围目标不合法")
+        validate_scopes(data["scopes"])
     return data
+
+
+def validate_scopes(scopes):
+    if len({s["permission_code"] for s in scopes}) != len(scopes):
+        raise HttpError(422, "操作重复")
+    for s in scopes:
+        permission(s["permission_code"])
+        if s["scope"] not in CATALOG[s["permission_code"]][1]:
+            raise HttpError(422, "当前业务操作不支持该数据范围")
+        for ids, model, expected_scope in [
+            (s["department_ids"], Organization, "departments"),
+            (s["person_ids"], Person, "people"),
+        ]:
+            if (
+                bool(ids) != (s["scope"] == expected_scope)
+                or len(set(ids)) != len(ids)
+                or model.objects.filter(pk__in=ids).count() != len(ids)
+            ):
+                raise HttpError(422, "范围目标不合法")
 
 
 def put_scope(data, **owner):
@@ -671,6 +685,12 @@ def put_scope(data, **owner):
 
 def mutate(data):
     kind, object_id = data["kind"], data["id"]
+    if data["person_ids"]:
+        records = [
+            mutate({**data, "person_ids": [], "person_id": person_id})
+            for person_id in data["person_ids"]
+        ]
+        return records[0][0], {}, {"kind": "batch_binding", "bindings": [r[2] for r in records]}
     if kind == "role":
         obj = get_object_or_404(RoleProfile, pk=object_id) if object_id else None
         before = role_data(obj) if obj else {}
@@ -691,6 +711,7 @@ def mutate(data):
         PermissionScope.objects.filter(binding__role=obj, is_legacy_source=False).exclude(
             permission__in=selected
         ).delete()
+        propagate_role_permissions(obj, data, put_scope)
         after = role_data(obj)
         after["bindings"] = [binding_data(b) for b in AuthorizationBinding.objects.filter(role=obj)]
         return obj.pk, before, after
@@ -892,10 +913,7 @@ def authorization_events(actor, search="", offset=0, limit=50):
     for row in rows:
         for values in (row.before, row.after):
             configuration = values.get("configuration", {})
-            if configuration.get("person_id"):
-                referenced.add(configuration["person_id"])
-            for scope in configuration.get("scopes", []):
-                referenced.update(scope.get("person_ids", []))
+            referenced.update(referenced_people(configuration))
     names = person_display_names(referenced)
     for row in rows:
         row.person_names = names
