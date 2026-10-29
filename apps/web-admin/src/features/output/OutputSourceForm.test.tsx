@@ -45,7 +45,8 @@ const config: OutputConfig = {
   file_name: "",
   sheet_name: "",
 };
-it("requires a stable Base view before saving and retains values after failure", async () => {
+it("resolves a default Base view before saving and retains values after failure", async () => {
+  sourceOptions.mockResolvedValue({ options: [{ label: "产出 / 默认视图", canonical_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" }] });
   save.mockRejectedValue(new Error("来源暂时不可用"));
   render(
     <AppProviders>
@@ -56,8 +57,8 @@ it("requires a stable Base view before saving and retains values after failure",
     target: { value: "https://company.feishu.cn/base/abc" },
   });
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
-  await screen.findByText("多维表格链接必须包含 view 参数");
-  expect(save).not.toHaveBeenCalled();
+  await screen.findByText("来源暂时不可用");
+  expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" }));
   fireEvent.change(screen.getByLabelText("飞书产出表格链接"), {
     target: {
       value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1",
@@ -68,7 +69,7 @@ it("requires a stable Base view before saving and retains values after failure",
   expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue(
     "https://company.feishu.cn/base/abc?table=tbl1&view=vew1",
   );
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 });
 
 beforeEach(() => vi.clearAllMocks());
@@ -101,7 +102,26 @@ it("does not make an unchanged mapping dirty by confirming it", async () => {
   expect(await draft.current!.getDraft()).toBeNull();
 });
 
-it("requires explicit workbook selection and saves selected canonical binding", async () => {
+it("pins the default chosen for preview when options later reorder", async () => {
+  const options = [
+    { label: "标注", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s1" },
+    { label: "质检", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s2" },
+  ];
+  sourceOptions.mockResolvedValue({ options });
+  preview.mockResolvedValue({ actual_columns: [], canonical_columns: [], suggested_mapping: {} });
+  save.mockResolvedValue({});
+  render(<AppProviders><OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/sheets/book" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  await waitFor(() => expect(preview).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: options[0].canonical_url })));
+  await screen.findByText("已匹配 0");
+  sourceOptions.mockResolvedValue({ options: [...options].reverse() });
+  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: options[0].canonical_url })));
+  expect(sourceOptions).toHaveBeenCalledTimes(1);
+});
+
+it("defaults the workbook selection and allows switching before save", async () => {
   sourceOptions.mockResolvedValue({ options: [
     { label: "标注", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s1", resource_kind: "SHEETS", document_id: "book", table_id: "s1", view_id: "" },
     { label: "质检", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s2", resource_kind: "SHEETS", document_id: "book", table_id: "s2", view_id: "" },
@@ -111,9 +131,7 @@ it("requires explicit workbook selection and saves selected canonical binding", 
   fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/sheets/book" } });
   fireEvent.click(screen.getByRole("button", { name: "读取子表或视图" }));
   const select = await screen.findByLabelText("选择子表或视图");
-  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
-  await screen.findByText("电子表格链接必须包含 sheet 参数");
-  expect(save).not.toHaveBeenCalled();
+  expect(await screen.findByText("标注")).toBeInTheDocument();
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText("质检", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));

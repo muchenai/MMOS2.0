@@ -38,6 +38,8 @@ def _sheets(client, document):
     result = client.get(f"sheets/v3/spreadsheets/{segment(document)}/sheets/query").get("sheets")
     if not isinstance(result, list):
         fail("upstream_invalid")
+    if all(isinstance(row.get("index"), int) for row in result):
+        result = sorted(result, key=lambda row: row["index"])
     return result
 
 
@@ -106,8 +108,6 @@ def parse_project_table_url(url):
 
 def resolve_project_table_source(url):
     _, kind, document, sheet, table, view = parse_project_table_url(url)
-    if kind == "sheets" and not sheet or kind == "base" and not view:
-        fail("source_selection_required")
     client = FeishuTableClient()
     if kind == "wiki":
         node = client.get("wiki/v2/spaces/get_node", {"token": document}).get("node", {})
@@ -115,12 +115,13 @@ def resolve_project_table_source(url):
         kind = {"sheet": "sheets", "bitable": "base"}.get(node.get("obj_type"))
     if kind == "sheets":
         if not sheet:
-            fail("source_selection_required")
+            sheets = _sheets(client, document)
+            if not sheets:
+                fail("sheet_not_found")
+            sheet = _id(sheets[0].get("sheet_id"))
         locator = ProjectTableLocator("SHEETS", document, sheet)
     elif kind == "base":
-        if not view:
-            fail("source_selection_required")
-        if not table:
+        if not table and view:
             matches = []
             for candidate in client.pages(_base_path(document)):
                 candidate_id = _id(candidate.get("table_id"))
@@ -130,6 +131,19 @@ def resolve_project_table_source(url):
             if len(matches) != 1:
                 fail("ambiguous_source")
             table = matches[0]
+        if not table:
+            tables = client.pages(_base_path(document))
+            if not tables:
+                fail("table_not_found")
+            table = _id(tables[0].get("table_id"))
+        if not view:
+            tables = client.pages(_base_path(document))
+            if sum(row.get("table_id") == table for row in tables) != 1:
+                fail("table_not_found")
+            views = client.pages(_base_path(document) + f"/{segment(table)}/views")
+            if not views:
+                fail("view_not_found")
+            view = _id(views[0].get("view_id"))
         locator = ProjectTableLocator("BASE", document, table, view)
     else:
         fail("unsupported_source")

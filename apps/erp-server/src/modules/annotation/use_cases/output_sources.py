@@ -1,6 +1,7 @@
 """Output-specific authorization, schema validation and versioned source replacement."""
 
 from datetime import timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
@@ -294,6 +295,16 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
         if not disable:
             if kind == "FEISHU":
                 resolved = integration.resolve_project_table_source(url)
+                # Persist the resolved selection, so a later edit/re-save does
+                # not reselect another table after workbook ordering changes.
+                parts = urlsplit(url)
+                query = dict(parse_qsl(parts.query))
+                query.update(
+                    {"sheet": resolved.table_id}
+                    if resolved.kind == "SHEETS"
+                    else {"table": resolved.table_id, "view": resolved.view_id}
+                )
+                url = urlunsplit(parts._replace(query=urlencode(query)))
                 locator = {
                     k: getattr(resolved, k) for k in ("kind", "document_id", "table_id", "view_id")
                 }

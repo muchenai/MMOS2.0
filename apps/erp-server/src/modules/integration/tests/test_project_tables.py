@@ -91,8 +91,6 @@ def test_schema_only_uses_header_only(monkeypatch):
 @pytest.mark.parametrize(
     "url",
     [
-        "https://tenant.feishu.cn/sheets/abc",
-        "https://tenant.feishu.cn/base/abc?table=t1",
         "https://tenant.feishu.cn.evil.example/sheets/abc?sheet=s1",
         "https://user@tenant.feishu.cn/sheets/abc?sheet=s1",
         "http://tenant.feishu.cn/sheets/abc?sheet=s1",

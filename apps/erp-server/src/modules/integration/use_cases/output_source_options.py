@@ -1,4 +1,4 @@
-"""Discover explicit selectable resources; never choose a workbook's first sheet."""
+"""List resources in default-selection order, respecting explicit URL parameters."""
 
 from urllib.parse import urlencode
 
@@ -47,7 +47,10 @@ def project_table_source_options(url):
             table_id = _id(row.get("table_id"))
             if table and table_id != table:
                 continue
-            for candidate in client.pages(_base_path(document) + f"/{table_id}/views"):
+            views = client.pages(_base_path(document) + f"/{table_id}/views")
+            if not options and not view and not views:
+                fail("view_not_found")
+            for candidate in views:
                 view_id = _id(candidate.get("view_id"))
                 if not view or view_id == view:
                     append(
@@ -58,6 +61,8 @@ def project_table_source_options(url):
                     )
         if view and not options:
             fail("view_not_found")
+        if view and len(options) > 1:
+            fail("ambiguous_source")
     else:
         fail("unsupported_source")
     if len(options) != len({item["canonical_url"] for item in options}):

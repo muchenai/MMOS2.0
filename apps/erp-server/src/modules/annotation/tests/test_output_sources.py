@@ -15,6 +15,32 @@ def test_output_source_public_service_exists():
     assert callable(getattr(services, "save_output_source", None))
 
 
+def test_default_binding_persists_selection_across_reordering(output_fixture, monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.project_tables import resolve_project_table_source
+
+    f = output_fixture
+    sheets = [{"sheet_id": "s1", "index": 0}, {"sheet_id": "s2", "index": 1}]
+    monkeypatch.setattr(FeishuTableClient, "get", lambda *a, **kw: {"sheets": sheets})
+    monkeypatch.setattr(
+        domain.integration, "resolve_project_table_source", resolve_project_table_source
+    )
+    saved = services.save_output_source(
+        f.actor,
+        f.project.pk,
+        {"version": 0, "table_url": "https://tenant.feishu.cn/sheets/book"},
+    )
+    assert saved["table_url"] == "https://tenant.feishu.cn/sheets/book?sheet=s1"
+    old_identity = saved["logical_source_id"]
+    sheets[:] = [{"sheet_id": "s2", "index": 0}, {"sheet_id": "s1", "index": 1}]
+    saved = services.save_output_source(
+        f.actor,
+        f.project.pk,
+        {"version": 1, "table_url": saved["table_url"]},
+    )
+    assert saved["table_id"] == "s1" and saved["logical_source_id"] == old_identity
+
+
 def test_output_source_contract_supports_file_and_validation_state():
     from modules.annotation.output_schemas import OutputConfigurationInput, OutputConfigurationOut
 
