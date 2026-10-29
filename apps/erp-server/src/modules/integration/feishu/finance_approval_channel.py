@@ -30,14 +30,17 @@ def _identifier(value):
 
 
 @sensitive_variables()
-def check_finance_approval_observation_config():
+def check_finance_approval_observation_config(*, require_enabled=True):
     app = business_app("finance")
     definitions = getattr(settings, "FEISHU_FINANCE_APPROVAL_DEFINITIONS", {})
     tenants = getattr(settings, "FEISHU_ALLOWED_TENANT_KEYS", [])
     tenant = getattr(settings, "FEISHU_FINANCE_APPROVAL_TENANT_KEY", "")
     invalid = "finance_approval_observation_not_configured"
     if (
-        not getattr(settings, "FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED", False)
+        (
+            require_enabled
+            and not getattr(settings, "FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED", False)
+        )
         or not _identifier(app.app_id)
         or not isinstance(app.app_secret, str)
         or not app.app_secret.strip()

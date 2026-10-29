@@ -3,7 +3,10 @@ from django.db import DatabaseError, connection
 from django.db.migrations.executor import MigrationExecutor
 
 from modules.integration.feishu.event_verifier import VerificationError
-from modules.integration.services import check_finance_approval_observation_config
+from modules.integration.services import (
+    check_finance_approval_observation_config,
+    check_finance_approval_readiness,
+)
 
 
 class Command(BaseCommand):
@@ -16,10 +19,11 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            config = check_finance_approval_observation_config()
+            check_finance_approval_observation_config(require_enabled=not options["check"])
             executor = MigrationExecutor(connection)
             if executor.migration_plan(executor.loader.graph.leaf_nodes()):
                 raise CommandError("finance_approval_migrations_required")
+            status = check_finance_approval_readiness()
             import lark_oapi  # noqa: F401
 
             from modules.integration.feishu.finance_approval_websocket import (
@@ -27,7 +31,10 @@ class Command(BaseCommand):
             )
 
             self.stdout.write(
-                f"feishu_finance_ws_preflight_ok receive_only definitions={len(config.definitions)}"
+                "feishu_finance_ws_preflight_ok receive_only "
+                f"definitions={status['definitions']} config={status['config_id']} "
+                f"listener_enabled={str(status['listener_enabled']).lower()} "
+                "external_subscription_verified=false"
             )
             if not options["check"]:
                 run_finance_approval_listener()

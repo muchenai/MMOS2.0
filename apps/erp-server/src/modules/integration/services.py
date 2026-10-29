@@ -488,3 +488,20 @@ def finance_approval_attachment(actor, record_id, attachment_index):
     from .use_cases.finance_approval_downloads import finance_approval_attachment as execute
 
     return execute(actor, record_id, attachment_index)
+
+
+def initialize_finance_approval_config(actor, *, login_user_id, company_id=None, apply=False):
+    from .use_cases.finance_approval_setup import initialize_finance_approval_config as execute
+
+    return execute(actor, login_user_id=login_user_id, company_id=company_id, apply=apply)
+
+
+def check_finance_approval_readiness():
+    from .use_cases.finance_approval_configuration import (
+        check_finance_approval_readiness as execute,
+    )
+
+    return execute()
+
+
+__all__ += ["initialize_finance_approval_config", "check_finance_approval_readiness"]
