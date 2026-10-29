@@ -627,6 +627,13 @@ def main(mode, arguments, *, partition=None):
                 ),
             }
         )
+        if any(
+            Path(argument.replace("\\", "/")).name == "finance-approvals.spec.ts"
+            for argument in arguments
+        ):
+            os.environ["PROJECT_E2E_FINANCE_APPROVALS"] = "1"
+        else:
+            os.environ.pop("PROJECT_E2E_FINANCE_APPROVALS", None)
         os.environ.pop("NO_COLOR", None)
         write_private_json(directory / "attendance-clock.json", {})
         sys.path[:0] = os.environ["PYTHONPATH"].split(os.pathsep)
@@ -648,7 +655,7 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 127
+        assert len(BUSINESS_CATALOG) == 129
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
@@ -662,6 +669,8 @@ def main(mode, arguments, *, partition=None):
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "integration.view_finance_approval",
+            "integration.read_finance_approval",
             "annotation.view_project_signing",
             "annotation.manage_project_signing",
             "approval.configure_project_approval",
@@ -725,7 +734,8 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 127 (36 manual-only, 2 pending), "
+            f"Fresh migrated origin: default LEGACY, exact catalog {len(BUSINESS_CATALOG)} "
+            f"({len(coverage['manual_only_operations'])} manual-only, {len(pending)} pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
@@ -750,6 +760,10 @@ def main(mode, arguments, *, partition=None):
             from routing_fixture import seed as seed_routing
 
             seed_routing(fixtures)
+            if os.environ.get("PROJECT_E2E_FINANCE_APPROVALS") == "1":
+                from finance_approval_fixture import seed as seed_finance_approvals
+
+                seed_finance_approvals(fixtures)
         connections.close_all()
         command = [
             pnpm,

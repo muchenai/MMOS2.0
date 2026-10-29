@@ -197,6 +197,8 @@ class AcceptanceGroupMemberOut(Schema):
     project_id: int
     project_code: str
     project_name: str
+    pm_name: str = ""
+    mentor_pm_name: str | None = None
     customer_name: str
     customer_full_name: str | None = None
     taxpayer_id: str | None = None

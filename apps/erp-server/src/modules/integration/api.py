@@ -34,10 +34,12 @@ from .dto.directory_review import (
 )
 from .dto.sync_configuration import SyncConfigurationOut
 from .file_api import router as file_router
+from .finance_approval_api import router as finance_approval_router
 from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 
 router = Router(tags=["integration"])
+router.add_router("finance-approvals", finance_approval_router)
 router.add_router("project-groups", project_group_router)
 router.add_router("feishu/approvals", approval_display_router)
 router.add_router("feishu/approval-execution", approval_execution_router)

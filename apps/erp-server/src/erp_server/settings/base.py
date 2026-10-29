@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -11,6 +12,16 @@ def env_bool(name: str, default: bool = False) -> bool:
 
 def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+def env_object(name: str) -> dict:
+    try:
+        value = json.loads(os.getenv(name, "{}"))
+    except (ValueError, RecursionError):
+        raise ImproperlyConfigured(f"{name}_invalid") from None
+    if not isinstance(value, dict):
+        raise ImproperlyConfigured(f"{name}_invalid")
+    return value
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -238,6 +249,11 @@ FEISHU_PROJECT_APP_ID = os.getenv("FEISHU_PROJECT_APP_ID", "")
 FEISHU_PROJECT_APP_SECRET = os.getenv("FEISHU_PROJECT_APP_SECRET", "")
 FEISHU_FINANCE_APP_ID = os.getenv("FEISHU_FINANCE_APP_ID", "")
 FEISHU_FINANCE_APP_SECRET = os.getenv("FEISHU_FINANCE_APP_SECRET", "")
+# Finance source access is separate from login and HR. No unreviewed workflow defaults.
+FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED = env_bool("FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED")
+FEISHU_FINANCE_APPROVAL_TENANT_KEY = os.getenv("FEISHU_FINANCE_APPROVAL_TENANT_KEY", "")
+FEISHU_FINANCE_APPROVAL_DEFINITIONS = env_object("FEISHU_FINANCE_APPROVAL_DEFINITIONS")
+FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS = env_object("FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS")
 FEISHU_HR_APP_ID = os.getenv("FEISHU_HR_APP_ID", "")
 FEISHU_HR_APP_SECRET = os.getenv("FEISHU_HR_APP_SECRET", "")
 FEISHU_APPROVAL_APP_PROFILE = os.getenv("FEISHU_APPROVAL_APP_PROFILE", "legacy")
@@ -313,5 +329,11 @@ CELERY_BEAT_SCHEDULE["recover-acceptance-group-handoffs"] = {
 
 CELERY_BEAT_SCHEDULE["recover-operating-calculations"] = {
     "task": "modules.annotation.tasks.recover_operating_calculations_task",
+    "schedule": 60.0,
+}
+
+# Recover only durable, explicitly authorized finance read jobs; no source scan or payment action.
+CELERY_BEAT_SCHEDULE["recover-finance-approval-reads"] = {
+    "task": "modules.integration.tasks.recover_finance_approval_reads_task",
     "schedule": 60.0,
 }

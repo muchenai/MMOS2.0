@@ -32,8 +32,11 @@ from .quotations import fingerprint, lock_idempotency
 from .settlement_access import operation_allowed, operation_rows
 
 
-def group_members(group):
-    return list(group.members.select_related("batch__project", "batch__billing_request"))
+def group_members(group, *, finance=False):
+    rows = group.members.select_related("batch__project", "batch__billing_request")
+    if finance:
+        rows = rows.select_related("batch__project__mentor_pm")
+    return list(rows)
 
 
 def require_group_access(actor, members, *, finance=False, operation=None):
@@ -60,7 +63,7 @@ def require_group_access(actor, members, *, finance=False, operation=None):
 
 
 def group_out(actor, group, *, finance=False):
-    members = group_members(group)
+    members = group_members(group, finance=finance)
     authorization = require_group_access(actor, members, finance=finance)
     handoff = group.handoff
     can_retry = all(
@@ -106,6 +109,12 @@ def group_out(actor, group, *, finance=False):
                 "amount": member.amount,
                 "source_event_id": member.source_event_id,
                 "current_target_amount": current if finance else None,
+                # Responsibility display reads the current project, not the approval evidence.
+                "mentor_pm_name": (
+                    member.batch.project.mentor_pm.name if member.batch.project.mentor_pm_id else ""
+                )
+                if finance
+                else None,
                 **{
                     key: (getattr(request, key) if request else "") if finance else None
                     for key in (

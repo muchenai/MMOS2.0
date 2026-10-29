@@ -16,7 +16,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import business_permissions_enabled
+from modules.iam.services import business_permissions_enabled, user_display_names
 from modules.organization.services import lock_structure_mutation
 
 from ..models.settlement import (
@@ -35,6 +35,7 @@ from ..settlement_schemas import (
 )
 from .access import check_url, project_for_actor, visible_projects
 from .billing_closure import financial_status_allowed, sync_project_billing_closure
+from .invoice_details import invoice_detail_lines, invoice_read_facts
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
@@ -164,16 +165,14 @@ def _editable(actor, row, permission_code, *, authorization=None):
     )
 
 
-def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None):
+def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names=None):
     from .group_invoices import can_reverse_group_invoice
 
     authorization = authorization or ProjectReadAuthorization(actor)
     if lines is None:
-        lines = list(row.allocations.select_related("batch__project", "receivable"))
+        lines = list(invoice_detail_lines().filter(invoice=row))
     if paid is None:
-        paid = ReceiptAllocation.objects.filter(
-            receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
-        ).exists()
+        paid = any(line.detail_received_amount > ZERO for line in lines)
     return _document(row) | {
         "group_id": row.group_id,
         "invoice_no": row.invoice_no,
@@ -199,23 +198,7 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None):
                 actor, row, "annotation.reverse_settlement_invoice", authorization=authorization
             )
         ),
-        "allocations": [
-            {
-                "id": line.pk,
-                "batch_id": line.batch_id,
-                "batch_title": line.batch.title,
-                "project_id": line.batch.project_id,
-                "project_name": line.batch.project.project_name,
-                "amount": str(line.amount),
-                "due_date": line.receivable.due_date,
-                "receivable_id": line.receivable.pk,
-                "customer_full_name": line.customer_full_name,
-                "taxpayer_id": line.taxpayer_id,
-                "invoice_project_name": line.invoice_project_name,
-                "tax_classification_code": line.tax_classification_code,
-            }
-            for line in lines
-        ],
+        **invoice_read_facts(actor, row, lines, authorization, names=names),
     }
 
 
@@ -307,7 +290,7 @@ def _list_rows(actor, model, search, project_id, permission_code, *, authorizati
 
         rows = (
             group_invoice_rows(actor, authorization=authorization, permission_code=permission_code)
-            .select_related("project", "group__customer")
+            .select_related("project", "group__customer", "invoice_file")
             .prefetch_related("group__members__batch__project")
         )
     else:
@@ -350,9 +333,7 @@ def _list_rows(actor, model, search, project_id, permission_code, *, authorizati
     return rows.order_by("-pk")
 
 
-def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
-    actor = _actor(actor)
-    authorization = ProjectReadAuthorization(actor)
+def _invoice_read_rows(actor, authorization, *, search="", project_id=None):
     rows = _list_rows(
         actor,
         SettlementInvoice,
@@ -366,15 +347,24 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
         status="POSTED",
         receipt__status="POSTED",
     )
-    rows = rows.annotate(has_posted_payment=Exists(paid)).prefetch_related(
+    return rows.annotate(has_posted_payment=Exists(paid)).prefetch_related(
         Prefetch(
             "allocations",
-            queryset=InvoiceAllocation.objects.select_related("batch__project", "receivable"),
+            queryset=invoice_detail_lines(),
             to_attr="list_allocations",
         )
     )
+
+
+def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
+    rows = _invoice_read_rows(actor, authorization, search=search, project_id=project_id)
+    count = rows.count()
+    page = list(rows[offset : offset + limit])
+    names = user_display_names(row.confirmed_by_id for row in page)
     return {
-        "count": rows.count(),
+        "count": count,
         "items": [
             _invoice_out(
                 actor,
@@ -382,24 +372,37 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
                 authorization=authorization,
                 lines=row.list_allocations,
                 paid=row.has_posted_payment,
+                names=names,
             )
-            for row in rows[offset : offset + limit]
+            for row in page
         ],
     }
 
 
-def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+def settlement_invoice_detail(actor, invoice_id):
+    """Deep links intersect the same project and invoice scopes as the ledger."""
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
-    rows = _list_rows(
+    row = get_object_or_404(_invoice_read_rows(actor, authorization), pk=invoice_id)
+    return _invoice_out(
+        actor,
+        row,
+        authorization=authorization,
+        lines=row.list_allocations,
+        paid=row.has_posted_payment,
+        names=user_display_names([row.confirmed_by_id]),
+    )
+
+
+def _receipt_read_rows(actor, authorization, *, search="", project_id=None):
+    return _list_rows(
         actor,
         SettlementReceipt,
         search,
         project_id,
         "annotation.view_settlement_receipt",
         authorization=authorization,
-    )
-    rows = rows.prefetch_related(
+    ).prefetch_related(
         "outgoing_adjustments",
         Prefetch(
             "allocations",
@@ -409,25 +412,40 @@ def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50
             to_attr="list_allocations",
         ),
     )
+
+
+def _receipt_read_out(actor, row, authorization):
+    return _receipt_out(
+        actor,
+        row,
+        authorization=authorization,
+        lines=row.list_allocations,
+        unallocated=row.amount
+        - sum((item.amount for item in row.outgoing_adjustments.all()), ZERO)
+        - sum((line.amount for line in row.list_allocations if line.status == "POSTED"), ZERO)
+        if row.status == "POSTED"
+        else ZERO,
+    )
+
+
+def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
+    rows = _receipt_read_rows(actor, authorization, search=search, project_id=project_id)
     return {
         "count": rows.count(),
         "items": [
-            _receipt_out(
-                actor,
-                row,
-                authorization=authorization,
-                lines=row.list_allocations,
-                unallocated=row.amount
-                - sum((item.amount for item in row.outgoing_adjustments.all()), ZERO)
-                - sum(
-                    (line.amount for line in row.list_allocations if line.status == "POSTED"), ZERO
-                )
-                if row.status == "POSTED"
-                else ZERO,
-            )
-            for row in rows[offset : offset + limit]
+            _receipt_read_out(actor, row, authorization) for row in rows[offset : offset + limit]
         ],
     }
+
+
+def settlement_receipt_detail(actor, receipt_id):
+    """Resolve one current receipt without introducing any cash-ledger side effect."""
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
+    row = get_object_or_404(_receipt_read_rows(actor, authorization), pk=receipt_id)
+    return _receipt_read_out(actor, row, authorization)
 
 
 def settlement_receivables(

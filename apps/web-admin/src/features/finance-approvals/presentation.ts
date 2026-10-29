@@ -1,0 +1,34 @@
+export const financeApprovalSections = [
+  { type: "PROJECT_PAYMENT", slug: "project-payment", label: "项目付款" },
+  { type: "EXPENSE_CLAIM", slug: "expense-claim", label: "费用报销" },
+  { type: "CORPORATE_PAYMENT", slug: "corporate-payment", label: "对公付款" },
+  { type: "LOAN_REQUEST", slug: "loan-request", label: "借款" },
+] as const;
+export type FinanceApprovalType = typeof financeApprovalSections[number]["type"];
+export const financeApprovalBase = "/finance/approvals";
+export const financeApprovalSectionPath = (type: string) => `${financeApprovalBase}/${financeApprovalSections.find(section => section.type === type)?.slug ?? financeApprovalSections[0].slug}`;
+export const financeApprovalSection = (path: string) => path === financeApprovalBase ? financeApprovalSections[0] : financeApprovalSections.find(section => path === `${financeApprovalBase}/${section.slug}`);
+export const readStatusLabels: Record<string, string> = { PENDING: "待读取", READ: "已读取", FAILED: "读取失败" };
+export const conclusionLabels: Record<string, string> = { PENDING: "审批中", APPROVED: "审批通过", REJECTED: "审批拒绝", CANCELED: "已撤回", DELETED: "已删除", REVERTED: "审批已撤销" };
+export const projectMatchLabels: Record<string, string> = { MATCHED: "已匹配", UNMATCHED: "未匹配", NOT_APPLICABLE: "不适用" };
+export function sourceDiagnostic(reason: string) {
+  const labels: Record<string, string> = {
+    finance_approval_not_configured: "财务审批来源尚未完成配置。",
+    finance_approval_rejected: "飞书审批接口拒绝访问，请核对财务应用的授权和可访问范围。",
+    finance_approval_unavailable: "暂时无法读取飞书审批，请稍后重试。",
+    finance_approval_source_invalid: "来源字段不完整或结构不符合要求，已保留此前成功内容。",
+    finance_approval_fields_unconfirmed: "来源字段映射尚未确认。",
+    finance_approval_source_unconfigured: "财务审批来源尚未完成配置。",
+    finance_approval_observation_not_configured: "审批事件来源尚未完成配置。",
+    finance_approval_queue_unavailable: "读取任务暂时无法投递，已保留来源内容，请稍后重试。",
+    finance_approval_read_unavailable: "读取任务暂不可用，请稍后重试。",
+    finance_approval_read_exhausted: "自动重试已用尽，请核对原因后重新读取。",
+    finance_approval_source_changed: "来源配置已变化，请核对后重新读取。",
+    finance_approval_event_conflict: "审批事件与已保存来源不一致，请核对。",
+    finance_approval_amount_missing: "审批通过金额缺失，未将本次读取标为成功。",
+    finance_approval_fields_invalid: "来源字段内容不符合已确认的映射。",
+    finance_approval_currency_unconfirmed: "来源币种尚未确认。",
+    finance_approval_attachment_unconfirmed: "来源附件结构尚未确认。",
+  };
+  return labels[reason] || reason || "未提供";
+}

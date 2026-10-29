@@ -112,7 +112,26 @@ class SettlementInvoiceLineOut(Schema):
     batch_title: str
     amount: str
     due_date: date | None
-    receivable_id: int
+    receivable_id: int | None
+    project_code: str = ""
+    acceptance_no: str = ""
+    ocr_remark: str = ""
+    pm_name: str = ""
+    previous_pm_name: str = ""
+    mentor_pm_name: str = ""
+    parent_project_name: str = ""
+    project_started_on: date | None = None
+    project_ended_on: date | None = None
+    is_final: bool | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    approved_at: datetime | None = None
+    quantity_description: str = ""
+    evidence_file_id: int | None = None
+    acceptance_file_id: int | None = None
+    acceptance_url: str = ""
+    received_amount: str | None = None
+    outstanding_amount: str | None = None
     customer_full_name: str = ""
     taxpayer_id: str = ""
     invoice_project_name: str = ""
@@ -163,6 +182,11 @@ class SettlementInvoiceOut(SettlementDocumentOut):
     net_amount: str | None = None
     tax_amount: str | None = None
     confirmed_at: datetime | None = None
+    confirmed_by_name: str = ""
+    can_view_receipts: bool = False
+    received_amount: str | None = None
+    outstanding_amount: str | None = None
+    receipt_status: str | None = None
     allocations: list[SettlementInvoiceLineOut]
 
 

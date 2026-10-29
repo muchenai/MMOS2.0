@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectWorkItems } from "./ProjectWorkItems";
@@ -52,7 +52,7 @@ it("shows the invoice facts finance needs inline, with pending markers for absen
   expect(screen.getByText(/系统验收编号：S000000001/)).toBeInTheDocument();
   expect(screen.getByText(/开票状态：待开票/)).toBeInTheDocument();
   // Absent billing data must never be presented as a real business value.
-  expect(screen.getAllByText("待补充").length).toBe(4);
+  expect(screen.getAllByText("待补充").length).toBe(10);
   fireEvent.click(screen.getByRole("button", { name: "前往开票" }));
   expect(navigate).toHaveBeenCalledWith("/invoices?billing_request_id=5");
 });
@@ -72,4 +72,46 @@ it("describes a completed zero-target item without claiming an invoice was issue
   expect(screen.getByText("开票状态：无需开票")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "查看事项" })).toBeInTheDocument();
   expect(screen.queryByText("已开票")).not.toBeInTheDocument();
+});
+
+it("shows all twelve invoice fields inline and copies only actual values including zero", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  get.mockResolvedValue({ data: { count: 1, items: [{
+    id: 11, project_id: 7, project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE", title: "完整开票事项", status: "OPEN", created_at: "2026-10-23T10:00:00+08:00", completed_at: null, target_url: "/invoices?billing_request_id=5", acceptance_task: true, total_amount: "100.00", current_target_total_amount: "80.00", member_count: 1,
+    members: [{ billing_request_id: 5, batch_id: 8, project_code: "P7", project_name: "项目", acceptance_no: "SYSTEM-A1", amount: "100.00", current_target_amount: "80.00", customer_name: "客户", customer_full_name: "客户全名", taxpayer_id: "TAX-1", invoice_project_name: "服务项目", tax_classification_code: "00123", invoice_serial_number: "SERIAL-ONE", invoice_type: "普通发票", is_tax_inclusive: false, ocr_remark: "OCR-A1", quantity: "0.0000", unit_price: "20.0000", tax_rate: "0.00", pm_name: "张三", status: "PENDING" }],
+  }] }, response: new Response() });
+  try {
+    render(<AppProviders><ProjectWorkItems navigate={vi.fn()} /></AppProviders>);
+    await screen.findByText("开票待办");
+    for (const label of ["发票流水号", "发票类型", "是否含税", "购买方名称", "购买方税号", "OCR备注", "开票项目名称", "税收编码", "数量", "单价", "金额", "税率"]) {
+      expect(screen.getByText(new RegExp(`^${label}：`))).toBeInTheDocument();
+      expect(screen.getByLabelText(`复制${label}`)).toBeInTheDocument();
+    }
+    expect(screen.getByText("不含税")).toBeInTheDocument();
+    expect(screen.getByText("00123")).toBeInTheDocument();
+    expect(screen.getByText(/当前开票合计 CNY 80.00/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("复制发票流水号"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("SERIAL-ONE"));
+    fireEvent.click(screen.getByLabelText("复制税率"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("0.00"));
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
+it("shows absent OCR separately from the system number and has no copy action for placeholders", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{
+    id: 12, project_id: 7, project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE", title: "缺字段事项", status: "OPEN", created_at: "2026-10-23T10:00:00+08:00", completed_at: null, target_url: "/invoices?billing_request_id=5", acceptance_task: true, total_amount: "100.00", member_count: 1,
+    members: [{ billing_request_id: 5, batch_id: 8, project_code: "P7", project_name: "项目", acceptance_no: "SYSTEM-A1", amount: "100.00", current_target_amount: "100.00", customer_name: "客户", customer_full_name: "", taxpayer_id: "", invoice_project_name: "", tax_classification_code: "", ocr_remark: "", pm_name: "张三", status: "PENDING" }],
+  }] }, response: new Response() });
+  render(<AppProviders><ProjectWorkItems navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText("开票待办");
+  expect(screen.getByText(/系统验收编号：SYSTEM-A1/)).toBeInTheDocument();
+  expect(screen.getByText("待识别")).toBeInTheDocument();
+  expect(screen.queryByLabelText("复制OCR备注")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("复制购买方名称")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("复制数量")).not.toBeInTheDocument();
 });

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { BillingRequests } from "./BillingRequests";
+import { BillingRequestRecordPage, BillingRequests } from "./BillingRequests";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -8,18 +8,22 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", evidence_file_id: 31, status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
 beforeEach(() => { window.history.replaceState(null, "", "/"); vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 1, items: [request] })); post.mockResolvedValue(ok({})); });
 
-it("uses server billing counts, filters and opens an immutable detail screen", async () => {
+it("uses server billing counts, filters and navigates to an immutable detail route", async () => {
   get.mockResolvedValue(ok({ count: 1, summary: { ALL: 20, PENDING: 12, COMPLETED: 8 }, items: [{ ...request, invoice_status: "PENDING", receipt_status: "UNPAID" }] }));
-  render(<BillingRequests />);
+  const navigate = vi.fn();
+  render(<BillingRequests navigate={navigate} />);
   expect(await screen.findByLabelText("待开票数量")).toHaveTextContent("12");
   fireEvent.click(screen.getByRole("tab", { name: "已处理" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/billing-requests"), expect.objectContaining({ params: { query: expect.objectContaining({ status: "COMPLETED" }) } })));
   fireEvent.click(screen.getByText("2610000001"));
-  expect(screen.getByRole("region", { name: "开票事项详情" })).toBeInTheDocument();
+  const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
+  expect(destination.pathname).toBe("/invoices/requests/7");
+  const origin = new URL(destination.searchParams.get("return_to")!, window.location.origin);
+  expect(origin.pathname).toBe("/invoices");
+  expect(origin.searchParams.get("billing_status")).toBe("COMPLETED");
+  expect(origin.searchParams.get("billing_mode")).toBe("single");
   expect(post).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "标记已到账" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
-  expect(screen.getByRole("tab", { name: "已处理" })).toHaveAttribute("aria-selected", "true");
 });
 
 it("shows the frozen billing snapshot and records zero amount disposition", async () => {
@@ -62,8 +66,9 @@ it("allows returning to the list if a targeted request is unavailable", async ()
   get.mockResolvedValue(ok({ count: 0, items: [] }));
   render(<BillingRequests />);
   expect(await screen.findByText("未找到该开票事项，或当前账号无权查看。")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
-  expect(window.location.search).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "返回开票事项" }));
+  expect(new URLSearchParams(window.location.search).has("billing_request_id")).toBe(false);
+  expect(new URLSearchParams(window.location.search).get("billing_mode")).toBe("single");
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } })));
 });
 
@@ -77,4 +82,42 @@ it("updates the targeted request when browser history changes its query", async 
   window.history.pushState(null, "", "/invoices?billing_request_id=8");
   fireEvent.popState(window);
   expect(await screen.findByText("2610000002")).toBeInTheDocument();
+});
+
+
+it("restores single billing filters and sends keyboard navigation to the exact request", async () => {
+  window.history.replaceState(null, "", "/invoices?invoice_tab=requests&billing_mode=single&billing_page=2&billing_search=A7&billing_status=COMPLETED");
+  const navigate = vi.fn();
+  render(<BillingRequests navigate={navigate} />);
+  const row = (await screen.findByText("2610000001")).closest("tr")!;
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: { search: "A7", status: "COMPLETED", offset: 20, limit: 20 } } }));
+  fireEvent.keyDown(row, { key: "Enter" });
+  expect(navigate).toHaveBeenCalledOnce();
+  expect(new URL(navigate.mock.calls[0][0], window.location.origin).pathname).toBe("/invoices/requests/7");
+});
+
+
+it("loads an exact standalone billing request independently of old list filters", async () => {
+  const source = "/invoices?invoice_tab=requests&billing_mode=single&billing_page=2&billing_search=A7&billing_status=COMPLETED";
+  window.history.replaceState(null, "", `/invoices/requests/7?return_to=${encodeURIComponent(source)}&billing_page=99&billing_search=wrong`);
+  const navigate = vi.fn();
+  render(<BillingRequestRecordPage id={7} navigate={navigate} />);
+  expect(await screen.findByText("2610000001")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: { billing_request_id: 7, offset: 0, limit: 20 } } }));
+  expect(screen.queryByRole("button", { name: "历史单条事项" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "合并开票事项" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回开票事项" }));
+  expect(navigate).toHaveBeenCalledWith(source);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("retains the project return action when the standalone request cannot be read", async () => {
+  const source = "/projects/12/finance?finance_tab=requests";
+  window.history.replaceState(null, "", `/invoices/requests/7?return_to=${encodeURIComponent(source)}`);
+  get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
+  const navigate = vi.fn();
+  render(<BillingRequestRecordPage id={7} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "返回开票事项" }));
+  expect(navigate).toHaveBeenCalledWith(source);
+  expect(screen.queryByText("2610000001")).not.toBeInTheDocument();
 });

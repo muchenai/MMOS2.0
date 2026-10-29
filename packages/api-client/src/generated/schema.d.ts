@@ -2631,6 +2631,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/settlement/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice Detail */
+        get: operations["modules_annotation_settlement_api_invoice_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse": {
         parameters: {
             query?: never;
@@ -2660,6 +2677,23 @@ export interface paths {
         put?: never;
         /** Create Receipt */
         post: operations["modules_annotation_settlement_api_create_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/receipts/{receipt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipt Detail */
+        get: operations["modules_annotation_settlement_api_receipt_detail"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4368,6 +4402,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/finance-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Records */
+        get: operations["modules_integration_finance_approval_api_records"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/finance-approvals/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["modules_integration_finance_approval_api_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/finance-approvals/{record_id}/attachments/{attachment_index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attachment */
+        get: operations["modules_integration_finance_approval_api_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/finance-approvals/{record_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["modules_integration_finance_approval_api_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/project-groups/configurations": {
         parameters: {
             query?: never;
@@ -4846,6 +4948,8 @@ export interface components {
              * @default
              */
             material_url: string;
+            /** Mentor Pm Name */
+            mentor_pm_name?: string | null;
             /**
              * Period End
              * Format: date
@@ -4856,6 +4960,11 @@ export interface components {
              * Format: date
              */
             period_start: string;
+            /**
+             * Pm Name
+             * @default
+             */
+            pm_name: string;
             /** Project Code */
             project_code: string;
             /** Project Id */
@@ -8723,6 +8832,257 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** FinanceApprovalAttachmentOut */
+        FinanceApprovalAttachmentOut: {
+            /** Download Path */
+            download_path?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Reason
+             * @default 来源附件尚未获取，保留引用供核对
+             */
+            reason: string;
+            /**
+             * Source Field Id
+             * @default
+             */
+            source_field_id: string;
+            /**
+             * Source Reference
+             * @default
+             */
+            source_reference: string;
+            /**
+             * Status
+             * @default UNAVAILABLE
+             */
+            status: string;
+        };
+        /** FinanceApprovalConnectionOut */
+        FinanceApprovalConnectionOut: {
+            /** Reason */
+            reason: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NOT_CONFIGURED" | "UNVERIFIED" | "READ_SUCCEEDED" | "READ_FAILED";
+        };
+        /** FinanceApprovalDetailOut */
+        FinanceApprovalDetailOut: {
+            /** Application */
+            application: {
+                [key: string]: unknown;
+            };
+            /**
+             * Approval Type
+             * @enum {string}
+             */
+            approval_type: "PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST";
+            /** Approved Amount */
+            approved_amount: string | null;
+            /** Attachments */
+            attachments: components["schemas"]["FinanceApprovalAttachmentOut"][];
+            /** Can Retry */
+            can_retry: boolean;
+            /** Conclusion */
+            conclusion: string;
+            /** Cost Status */
+            cost_status?: null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Invoice Confirmed */
+            invoice_confirmed: boolean;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Jobs */
+            jobs: components["schemas"]["FinanceApprovalReadJobOut"][];
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Match Reason */
+            match_reason: string;
+            /** Paid Amount */
+            paid_amount?: null;
+            /** Payment Status */
+            payment_status?: null;
+            /** Project Code */
+            project_code: string;
+            /** Project Match */
+            project_match: string;
+            /** Project Name */
+            project_name: string;
+            /** Read At */
+            read_at: string | null;
+            /** Read Status */
+            read_status: string;
+            /** Source Approval Code */
+            source_approval_code: string;
+            /** Source Bound */
+            source_bound: boolean;
+            /** Source Instance Code */
+            source_instance_code: string;
+            /** Unpaid Amount */
+            unpaid_amount?: null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** FinanceApprovalPage */
+        FinanceApprovalPage: {
+            connection: components["schemas"]["FinanceApprovalConnectionOut"];
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["FinanceApprovalRecordOut"][];
+            /** Summary */
+            summary: {
+                [key: string]: number;
+            };
+        };
+        /** FinanceApprovalQuery */
+        FinanceApprovalQuery: {
+            /** Approval Type */
+            approval_type?: ("PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST") | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Read Status */
+            read_status?: ("PENDING" | "READ" | "FAILED") | null;
+        };
+        /** FinanceApprovalReadJobOut */
+        FinanceApprovalReadJobOut: {
+            /** Attempt Count */
+            attempt_count: number;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /** Event Status */
+            event_status: string;
+            /** Generation */
+            generation: number;
+            /** Id */
+            id: number;
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Next Attempt At */
+            next_attempt_at: string | null;
+            /** Record Id */
+            record_id: number;
+            /** State */
+            state: string;
+            /** Trigger */
+            trigger: string;
+        };
+        /** FinanceApprovalRecordOut */
+        FinanceApprovalRecordOut: {
+            /**
+             * Approval Type
+             * @enum {string}
+             */
+            approval_type: "PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST";
+            /** Approved Amount */
+            approved_amount: string | null;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Conclusion */
+            conclusion: string;
+            /** Cost Status */
+            cost_status?: null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Invoice Confirmed */
+            invoice_confirmed: boolean;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Match Reason */
+            match_reason: string;
+            /** Paid Amount */
+            paid_amount?: null;
+            /** Payment Status */
+            payment_status?: null;
+            /** Project Code */
+            project_code: string;
+            /** Project Match */
+            project_match: string;
+            /** Project Name */
+            project_name: string;
+            /** Read At */
+            read_at: string | null;
+            /** Read Status */
+            read_status: string;
+            /** Source Approval Code */
+            source_approval_code: string;
+            /** Source Bound */
+            source_bound: boolean;
+            /** Source Instance Code */
+            source_instance_code: string;
+            /** Unpaid Amount */
+            unpaid_amount?: null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** FinanceApprovalRetryInput */
+        FinanceApprovalRetryInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Version */
+            version: number;
+        };
         /** GroupConfigurationInput */
         GroupConfigurationInput: {
             /** Department Ids */
@@ -9078,6 +9438,23 @@ export interface components {
              * @default
              */
             invoice_project_name: string;
+            /**
+             * Invoice Serial Number
+             * @default
+             */
+            invoice_serial_number: string;
+            /**
+             * Invoice Type
+             * @default
+             */
+            invoice_type: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
+            /**
+             * Ocr Remark
+             * @default
+             */
+            ocr_remark: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
             /** Pm Name */
@@ -9086,6 +9463,8 @@ export interface components {
             project_code: string;
             /** Project Name */
             project_name: string;
+            /** Quantity */
+            quantity?: string | null;
             /** Status */
             status: string;
             /**
@@ -9093,11 +9472,15 @@ export interface components {
              * @default
              */
             tax_classification_code: string;
+            /** Tax Rate */
+            tax_rate?: string | null;
             /**
              * Taxpayer Id
              * @default
              */
             taxpayer_id: string;
+            /** Unit Price */
+            unit_price?: string | null;
         };
         /** ItemResolution */
         ItemResolution: {
@@ -12697,6 +13080,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Target Total Amount */
+            current_target_total_amount?: string | null;
             /** Customer Id */
             customer_id?: number | null;
             /**
@@ -14774,8 +15159,22 @@ export interface components {
         };
         /** SettlementInvoiceLineOut */
         SettlementInvoiceLineOut: {
+            /** Acceptance File Id */
+            acceptance_file_id?: number | null;
+            /**
+             * Acceptance No
+             * @default
+             */
+            acceptance_no: string;
+            /**
+             * Acceptance Url
+             * @default
+             */
+            acceptance_url: string;
             /** Amount */
             amount: string;
+            /** Approved At */
+            approved_at?: string | null;
             /** Batch Id */
             batch_id: number;
             /** Batch Title */
@@ -14787,6 +15186,8 @@ export interface components {
             customer_full_name: string;
             /** Due Date */
             due_date: string | null;
+            /** Evidence File Id */
+            evidence_file_id?: number | null;
             /** Id */
             id: number;
             /**
@@ -14794,12 +15195,61 @@ export interface components {
              * @default
              */
             invoice_project_name: string;
+            /** Is Final */
+            is_final?: boolean | null;
+            /**
+             * Mentor Pm Name
+             * @default
+             */
+            mentor_pm_name: string;
+            /**
+             * Ocr Remark
+             * @default
+             */
+            ocr_remark: string;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
+            /**
+             * Parent Project Name
+             * @default
+             */
+            parent_project_name: string;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /**
+             * Pm Name
+             * @default
+             */
+            pm_name: string;
+            /**
+             * Previous Pm Name
+             * @default
+             */
+            previous_pm_name: string;
+            /**
+             * Project Code
+             * @default
+             */
+            project_code: string;
+            /** Project Ended On */
+            project_ended_on?: string | null;
             /** Project Id */
             project_id?: number | null;
             /** Project Name */
             project_name?: string | null;
+            /** Project Started On */
+            project_started_on?: string | null;
+            /**
+             * Quantity Description
+             * @default
+             */
+            quantity_description: string;
             /** Receivable Id */
-            receivable_id: number;
+            receivable_id: number | null;
+            /** Received Amount */
+            received_amount?: string | null;
             /**
              * Tax Classification Code
              * @default
@@ -14837,8 +15287,18 @@ export interface components {
             amount: string;
             /** Can Reverse */
             can_reverse: boolean;
+            /**
+             * Can View Receipts
+             * @default false
+             */
+            can_view_receipts: boolean;
             /** Confirmed At */
             confirmed_at?: string | null;
+            /**
+             * Confirmed By Name
+             * @default
+             */
+            confirmed_by_name: string;
             /**
              * Currency
              * @constant
@@ -14878,6 +15338,8 @@ export interface components {
             issued_on: string;
             /** Net Amount */
             net_amount?: string | null;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
             /** Project Id */
             project_id: number | null;
             /** Project Name */
@@ -14886,6 +15348,10 @@ export interface components {
             quantity?: string | null;
             /** Reason */
             reason: string;
+            /** Receipt Status */
+            receipt_status?: string | null;
+            /** Received Amount */
+            received_amount?: string | null;
             /** Reversal Evidence Url */
             reversal_evidence_url: string;
             /** Status */
@@ -28265,6 +28731,73 @@ export interface operations {
             };
         };
     };
+    modules_annotation_settlement_api_invoice_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_settlement_api_reverse_invoice: {
         parameters: {
             query?: never;
@@ -28418,6 +28951,73 @@ export interface operations {
                 "application/json": components["schemas"]["SettlementReceiptCreate"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementReceiptOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_receipt_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -35494,6 +36094,284 @@ export interface operations {
                     "image/jpeg": string;
                     "image/png": string;
                     "image/webp": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_records: {
+        parameters: {
+            query?: {
+                approval_type?: ("PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST") | null;
+                q?: string;
+                read_status?: ("PENDING" | "READ" | "FAILED") | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+                attachment_index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceApprovalRetryInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalReadJobOut"];
                 };
             };
             /** @description Unauthorized */

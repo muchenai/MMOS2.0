@@ -7,7 +7,7 @@ import { MasterDataPage } from "./MasterDataPage";
 const { get, post, patch, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), remove: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch, DELETE: remove } }));
 
-beforeEach(() => { remove.mockReset(); });
+beforeEach(() => { window.history.replaceState(null, "", "/"); remove.mockReset(); });
 
 it("opens customer details from the name and keyboard while keeping management actions separate", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", status: "ACTIVE" }] }, response: new Response() });
@@ -366,4 +366,21 @@ it("returns to the previous page after deleting its last customer", async () => 
   expect(await screen.findByText("前页客户")).toBeInTheDocument();
   expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+
+it("restores customer list filters and carries them through row navigation", async () => {
+  const source = "/finance/customers?customer_search=详情&customer_page=2";
+  window.history.replaceState(null, "", source);
+  get.mockResolvedValue({ data: { count: 41, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "详情客户有限公司", status: "ACTIVE" }] }, response: new Response() });
+  const navigate = vi.fn();
+  render(<AppProviders><MasterDataPage kind="customers" navigate={navigate} /></AppProviders>);
+  await screen.findByRole("link", { name: "详情客户" });
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "详情", offset: 20, limit: 20 } } }));
+  expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("详情");
+  fireEvent.click(screen.getByText("详情客户有限公司"));
+  expect(navigate).toHaveBeenCalledOnce();
+  const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
+  expect(destination.pathname).toBe("/finance/customers/7");
+  expect(destination.searchParams.get("return_to")).toBe(new URL(source, window.location.origin).pathname + new URL(source, window.location.origin).search);
 });

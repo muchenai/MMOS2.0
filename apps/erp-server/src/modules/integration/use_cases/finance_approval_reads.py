@@ -1,0 +1,474 @@
+"""Trusted finance observations -> durable reads; no HR, payment or cost writes."""
+
+import hashlib
+import json
+import logging
+import re
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Max, Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.audit.services import record_business_operation
+
+from ..dto.finance_approval_records import FinanceApprovalRetryInput
+from ..dto.finance_approval_source import FinanceApprovalSourceError
+from ..feishu.event_verifier import VerificationError
+from ..feishu.finance_approval_channel import parse_trusted_finance_approval_event
+from ..models import FeishuSyncConfig, FinanceApprovalReadJob, FinanceApprovalRecord
+from .finance_approval_access import (
+    actor_for_finance,
+    finance_configs,
+    finance_record_rows,
+    valid_record_source,
+)
+from .finance_approval_records import finance_job_out
+
+logger = logging.getLogger(__name__)
+MAX_ATTEMPTS = 4
+LEASE_SECONDS = 120
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, default=str, sort_keys=True).encode()).hexdigest()
+
+
+def _audit(record, job, action):
+    record_business_operation(
+        actor=job.requested_by,
+        action=action,
+        object_type="finance_approval_record",
+        object_id=record.pk,
+        after={
+            "read_status": record.read_status,
+            "job_id": job.pk,
+            "generation": job.generation,
+            "version": record.version,
+            "source_digest": record.source_digest,
+            "error_code": job.error_code,
+        },
+    )
+
+
+def _reason(code):
+    return {
+        "finance_approval_fields_unconfirmed": "来源字段映射尚未确认，保留此前成功数据",
+        "finance_approval_queue_unavailable": "读取队列暂不可用，任务已保存等待恢复",
+        "finance_approval_source_changed": "来源配置已变更，请核对后重试",
+        "finance_approval_read_exhausted": "自动读取次数已用尽，请核对原因后重试",
+    }.get(code, "来源审批读取未完成，保留此前成功数据及失败原因")
+
+
+def _safe_code(code):
+    return (
+        code
+        if isinstance(code, str) and re.fullmatch(r"[a-z0-9_]{1,64}", code)
+        else "finance_approval_source_invalid"
+    )
+
+
+def _failed(record, job, code, *, retryable=False):
+    now = timezone.now()
+    job.state, job.error_code = "FAILED", _safe_code(code)
+    job.next_attempt_at = (
+        now + timedelta(seconds=30 * max(job.attempt_count, job.enqueue_attempts, 1))
+        if retryable and job.attempt_count < MAX_ATTEMPTS and job.enqueue_attempts < MAX_ATTEMPTS
+        else None
+    )
+    job.completed_at = None if job.next_attempt_at else now
+    job.worker_token = job.lease_until = None
+    job.save()
+    if record.read_generation == job.generation:
+        record.read_status, record.failure_reason = "FAILED", _reason(job.error_code)
+        record.last_attempt_at = now
+        record.version += 1
+        record.save(
+            update_fields=[
+                "read_status",
+                "failure_reason",
+                "last_attempt_at",
+                "version",
+                "updated_at",
+            ]
+        )
+        _audit(record, job, "finance_approval.read_failed")
+
+
+def _stale(job):
+    job.state, job.completed_at = "STALE", timezone.now()
+    job.worker_token = job.lease_until = job.next_attempt_at = None
+    job.save()
+
+
+def _enqueue(job_id):
+    from ..tasks import process_finance_approval_read_task
+
+    try:
+        with transaction.atomic():
+            job = FinanceApprovalReadJob.objects.select_for_update().get(pk=job_id)
+            if (
+                job.state not in {"PENDING", "FAILED", "PROCESSING"}
+                or job.enqueue_attempts >= MAX_ATTEMPTS
+            ):
+                return
+            job.enqueue_attempts += 1
+            job.save(update_fields=["enqueue_attempts", "updated_at"])
+        with process_finance_approval_read_task.app.connection_for_write(
+            connect_timeout=0.5
+        ) as broker:
+            broker.transport_options = {
+                **broker.transport_options,
+                "socket_connect_timeout": 0.5,
+                "socket_timeout": 0.5,
+                "retry_on_timeout": False,
+            }
+            process_finance_approval_read_task.apply_async(
+                args=[job_id], connection=broker, retry=False
+            )
+    except Exception:
+        logger.warning("finance_approval_queue_unavailable")
+        with transaction.atomic():
+            locked = _locked_job(job_id)
+            if locked is None:
+                return
+            _, record, job = locked
+            if job.state in {"PENDING", "FAILED"} and not job.worker_token:
+                _failed(record, job, "finance_approval_queue_unavailable", retryable=True)
+
+
+def _create_job(record, config, *, key, request_hash, actor=None, event=None, stale=False):
+    record.version += 1
+    generation = record.version
+    if not stale:
+        record.read_generation, record.read_status, record.failure_reason = (
+            generation,
+            "PENDING",
+            "",
+        )
+    record.save(
+        update_fields=["version", "read_generation", "read_status", "failure_reason", "updated_at"]
+    )
+    job = FinanceApprovalReadJob.objects.create(
+        record=record,
+        generation=generation,
+        request_key=key,
+        request_hash=request_hash,
+        trigger="EVENT" if event else "MANUAL",
+        requested_by=actor,
+        config_version=config.version,
+        event_key=_digest([event.app_id, event.tenant_key, event.event_id]) if event else None,
+        external_event_id=event.event_id if event else "",
+        event_version=event.operation_time if event else None,
+        event_status=event.status if event else "",
+        payload_hash=event.payload_hash if event else "",
+        state="STALE" if stale else "PENDING",
+        completed_at=timezone.now() if stale else None,
+    )
+    _audit(record, job, "finance_approval.queued")
+    if not stale:
+        transaction.on_commit(lambda: _enqueue(job.pk), robust=True)
+    return job
+
+
+def observe_finance_approval_event(body: bytes):
+    event = parse_trusted_finance_approval_event(body)
+    with transaction.atomic():
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '1500ms'")
+            cursor.execute("SET LOCAL lock_timeout = '1000ms'")
+        config = (
+            finance_configs()
+            .select_for_update(of=("self",))
+            .select_related("tenant", "company")
+            .filter(app_id=event.app_id, tenant__tenant_key=event.tenant_key)
+            .first()
+        )
+        if config is None:
+            raise VerificationError("finance_approval_observation_not_configured")
+        event_key = _digest([event.app_id, event.tenant_key, event.event_id])
+        existing = FinanceApprovalReadJob.objects.filter(event_key=event_key).first()
+        if existing:
+            if existing.payload_hash != event.payload_hash:
+                raise VerificationError("finance_approval_event_conflict")
+            return existing
+        definitions = settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS
+        kind = next(
+            (kind for kind, code in definitions.items() if code == event.approval_code), None
+        )
+        if kind not in FinanceApprovalRecord.ApprovalType.values:
+            raise VerificationError("finance_approval_source_unconfigured")
+        record, _ = FinanceApprovalRecord.objects.get_or_create(
+            app_id=event.app_id,
+            tenant_key=event.tenant_key,
+            source_instance_code=event.instance_code,
+            defaults={
+                "config": config,
+                "approval_type": kind,
+                "source_approval_code": event.approval_code,
+            },
+        )
+        record = FinanceApprovalRecord.objects.select_for_update().get(pk=record.pk)
+        if (
+            record.config_id != config.pk
+            or record.approval_type != kind
+            or record.source_approval_code != event.approval_code
+        ):
+            raise VerificationError("finance_approval_event_conflict")
+        latest = record.read_jobs.aggregate(latest=Max("event_version"))["latest"]
+        return _create_job(
+            record,
+            config,
+            key=f"event:{event_key}",
+            request_hash=event.payload_hash,
+            event=event,
+            stale=latest is not None and event.operation_time < latest,
+        )
+
+
+def retry_finance_approval_read(actor, record_id, data):
+    actor = actor_for_finance(actor, write=True)
+    payload = FinanceApprovalRetryInput.model_validate(data).model_dump()
+    key = payload["idempotency_key"].strip()
+    if not key:
+        raise HttpError(422, "请求标识不能为空")
+    pointer = get_object_or_404(finance_record_rows(actor), pk=record_id)
+    with transaction.atomic():
+        config = (
+            FeishuSyncConfig.objects.select_for_update(of=("self",))
+            .select_related("tenant", "company")
+            .get(pk=pointer.config_id)
+        )
+        record = FinanceApprovalRecord.objects.select_for_update().get(pk=record_id)
+        actor = actor_for_finance(actor, write=True)
+        if not finance_record_rows(actor).filter(pk=record.pk).exists() or not valid_record_source(
+            record, config
+        ):
+            raise HttpError(409, "来源身份或读取配置待核实，不能自动重读")
+        fingerprint = _digest({"actor_id": actor.pk, **payload})
+        existing = record.read_jobs.filter(request_key=key).first()
+        if existing:
+            if existing.request_hash != fingerprint:
+                raise HttpError(409, "请求标识已用于不同读取内容")
+            return finance_job_out(existing)
+        if record.version != payload["version"]:
+            raise HttpError(409, "记录已更新，请重新读取后重试")
+        return finance_job_out(
+            _create_job(record, config, key=key, request_hash=fingerprint, actor=actor)
+        )
+
+
+def _locked_job(job_id):
+    pointer = (
+        FinanceApprovalReadJob.objects.filter(pk=job_id)
+        .values("record_id", "record__config_id")
+        .first()
+    )
+    if pointer is None or pointer["record__config_id"] is None:
+        return None
+    config = (
+        FeishuSyncConfig.objects.select_for_update(of=("self",))
+        .select_related("tenant", "company")
+        .get(pk=pointer["record__config_id"])
+    )
+    record = FinanceApprovalRecord.objects.select_for_update().get(pk=pointer["record_id"])
+    job = FinanceApprovalReadJob.objects.select_for_update().get(pk=job_id)
+    return config, record, job
+
+
+def _claim(job_id):
+    with transaction.atomic():
+        locked = _locked_job(job_id)
+        if locked is None:
+            return None
+        config, record, job = locked
+        now = timezone.now()
+        if (
+            job.state in {"SUCCEEDED", "STALE"}
+            or job.worker_token
+            and job.lease_until
+            and job.lease_until > now
+        ):
+            return None
+        if job.state == "FAILED" and (job.next_attempt_at is None or job.next_attempt_at > now):
+            return None
+        if record.read_generation != job.generation:
+            _stale(job)
+            return None
+        if not valid_record_source(record, config) or config.version != job.config_version:
+            _failed(record, job, "finance_approval_source_changed")
+            return None
+        if job.attempt_count >= MAX_ATTEMPTS:
+            _failed(record, job, "finance_approval_read_exhausted")
+            return None
+        job.attempt_count += 1
+        job.state, job.worker_token, job.lease_until = (
+            "PROCESSING",
+            uuid4(),
+            now + timedelta(seconds=LEASE_SECONDS),
+        )
+        job.last_attempt_at, job.next_attempt_at = now, None
+        job.save()
+        record.last_attempt_at = now
+        record.save(update_fields=["last_attempt_at", "updated_at"])
+        return record, job
+
+
+def _validated_snapshot(snapshot):
+    fields = {
+        "conclusion",
+        "approved_amount",
+        "currency",
+        "application",
+        "attachments",
+        "project_code",
+        "project_name",
+    }
+    if not isinstance(snapshot, dict) or not fields <= snapshot.keys():
+        raise FinanceApprovalSourceError("finance_approval_fields_unconfirmed")
+    if (
+        snapshot["conclusion"]
+        not in {"PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"}
+        or snapshot["currency"] not in {"CNY", "USD", "SGD", "HKD", "MYR"}
+        or not isinstance(snapshot["application"], dict)
+        or not isinstance(snapshot["attachments"], list)
+    ):
+        raise FinanceApprovalSourceError()
+    amount = snapshot["approved_amount"]
+    if amount is not None:
+        try:
+            if isinstance(amount, (bool, float)) or not isinstance(amount, (str, Decimal, int)):
+                raise ValueError
+            amount = Decimal(amount)
+            if (
+                not amount.is_finite()
+                or amount < 0
+                or amount >= Decimal("10000000000000000")
+                or amount.as_tuple().exponent < -2
+            ):
+                raise ValueError
+        except (ValueError, InvalidOperation):
+            raise FinanceApprovalSourceError() from None
+        amount = amount.quantize(Decimal("0.01"))
+    if snapshot["conclusion"] == "APPROVED" and amount is None:
+        raise FinanceApprovalSourceError("finance_approval_amount_missing")
+    if not all(
+        isinstance(snapshot[key], str) and len(snapshot[key]) <= limit
+        for key, limit in (("project_code", 64), ("project_name", 200))
+    ):
+        raise FinanceApprovalSourceError()
+    values = {key: snapshot[key] for key in fields}
+    values["approved_amount"] = amount
+    encoded = json.dumps(values, default=str, sort_keys=True)
+    if len(encoded.encode()) > 1048576:
+        raise FinanceApprovalSourceError()
+    return values, json.loads(encoded)
+
+
+def _match_project(record, values):
+    from modules.annotation.models import Project
+
+    if record.approval_type not in {"PROJECT_PAYMENT", "EXPENSE_CLAIM"}:
+        return None, "NOT_APPLICABLE", ""
+    if (
+        record.approval_type == "PROJECT_PAYMENT"
+        and not values["project_code"]
+        and values["application"].get("payment_details")
+    ):
+        return None, "UNMATCHED", "来源包含多项目付款明细，保留各行等待核对，不自动归集成本"
+    project = (
+        Project.objects.filter(project_code=values["project_code"]).first()
+        if values["project_code"]
+        else None
+    )
+    if project is None or values["project_name"] and values["project_name"] != project.project_name:
+        return None, "UNMATCHED", "项目编号缺失或名称不对应，保留来源等待核对"
+    return project, "MATCHED", ""
+
+
+def process_finance_approval_read_job(job_id):
+    claim = _claim(job_id)
+    if claim is None:
+        return
+    record, claimed = claim
+    error, retryable, values, snapshot = None, False, None, None
+    try:
+        from .finance_approval_source import read_finance_approval_snapshot
+
+        values, snapshot = _validated_snapshot(
+            read_finance_approval_snapshot(
+                approval_type=record.approval_type, instance_code=record.source_instance_code
+            )
+        )
+    except FinanceApprovalSourceError as exc:
+        error, retryable = exc.code, exc.retryable
+    except Exception:
+        error, retryable = "finance_approval_read_unavailable", True
+    with transaction.atomic():
+        config, record, job = _locked_job(job_id)
+        if job.worker_token != claimed.worker_token:
+            return
+        if record.read_generation != job.generation:
+            _stale(job)
+            return
+        if job.lease_until <= timezone.now():
+            _failed(record, job, "finance_approval_lease_expired", retryable=True)
+            return
+        if not valid_record_source(record, config) or config.version != job.config_version:
+            _failed(record, job, "finance_approval_source_changed")
+            return
+        if error:
+            _failed(record, job, error, retryable=retryable)
+            return
+        project, match, reason = _match_project(record, values)
+        job.before_digest = record.source_digest
+        for key, value in values.items():
+            setattr(record, key, value)
+        record.project, record.project_match, record.match_reason = project, match, reason
+        record.read_status, record.failure_reason = "READ", ""
+        record.read_at = record.last_success_at = timezone.now()
+        record.source_digest = _digest(snapshot)
+        record.version += 1
+        record.save()
+        job.state, job.completed_at, job.error_code = "SUCCEEDED", timezone.now(), ""
+        job.result_snapshot, job.after_digest = snapshot, record.source_digest
+        job.worker_token = job.lease_until = job.next_attempt_at = None
+        job.save()
+        _audit(record, job, "finance_approval.read_succeeded")
+
+
+def recover_finance_approval_reads(*, limit=100):
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Invalid finance recovery bounds")
+    now = timezone.now()
+    ids = list(
+        FinanceApprovalReadJob.objects.filter(
+            Q(state="PENDING")
+            | Q(state="FAILED", next_attempt_at__lte=now)
+            | Q(state="PROCESSING", lease_until__lte=now)
+        )
+        .order_by("created_at", "pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    for job_id in ids:
+        with transaction.atomic():
+            config, record, job = _locked_job(job_id)
+            if record.read_generation != job.generation:
+                _stale(job)
+                continue
+            if job.attempt_count >= MAX_ATTEMPTS or job.enqueue_attempts >= MAX_ATTEMPTS:
+                _failed(record, job, "finance_approval_read_exhausted")
+                continue
+            if job.worker_token and job.lease_until and job.lease_until <= now:
+                job.worker_token = job.lease_until = None
+                job.state = "PENDING"
+                job.save()
+        _enqueue(job_id)
+    return len(ids)
