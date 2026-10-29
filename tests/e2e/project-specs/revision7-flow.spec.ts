@@ -235,7 +235,7 @@ test("PMO groups two projects; final closes immediately and finance posts one ex
     expect((await read(a.pm, `acceptances/${pending.acceptance_id}`)).status).toBe("DRAFT");
     const receiptsBefore = await read(a.admin, "settlement/receipts");
     const financePage = await finance.newPage(); await financePage.setViewportSize({ width: 1440, height: 1000 }); await financePage.goto(`/finance-groups/${group.id}`);
-    await expect(financePage.getByText("合并开票事项", { exact: true })).toBeVisible();
+    await expect(financePage.getByRole("heading", { name: "合并开票事项", exact: true })).toBeVisible();
     await financePage.getByRole("button", { name: "登记整组发票", exact: true }).click();
     const invoice = financePage.getByRole("dialog");
     for (const name of ["项目与验收", "开票信息", "回款信息", "责任人"]) {
