@@ -2,6 +2,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from modules.annotation.use_cases.operations import sources
+from modules.annotation.use_cases.operations.numeric_policy import MissingSourceColumn
 
 
 def test_qc_never_substitutes_effective_quantity_or_unmapped_alias():
@@ -12,8 +13,9 @@ def test_qc_never_substitutes_effective_quantity_or_unmapped_alias():
 
 
 def test_qc_mapping_rejects_malformed_nonfinite_and_rich_values():
-    for value in ["NaN", "Inf", {"value": 12}, [12], "twelve", True, ""]:
-        assert sources.qc_passed_quantity(SimpleNamespace(raw_fields={"质检通过量": value})) is None
+    for value in ["NaN", "Inf", {"value": 12}, [12], "twelve", True]:
+        parsed = sources.qc_passed_quantity(SimpleNamespace(raw_fields={"质检通过量": value}))
+        assert parsed.is_nan()
 
 
 def test_source_normalizer_retains_explicit_qc_and_category_columns():
@@ -44,7 +46,7 @@ def test_required_mapped_column_missing_does_not_reuse_preserved_old_value():
         raw_fields={"质检通过量": "99"},
         missing_columns=["有效产出量", "质检通过量"],
     )
-    assert sources.qc_passed_quantity(fact) is None
+    assert sources.qc_passed_quantity(fact) == MissingSourceColumn("qc_passed_quantity")
 
 
 def test_canonical_source_uses_collector_normalized_values_and_missing_fence():
@@ -59,7 +61,7 @@ def test_canonical_source_uses_collector_normalized_values_and_missing_fence():
     assert sources.qc_passed_quantity(fact) is None
     fact.missing_columns = ["外部人员类型", "质检通过量"]
     assert sources.source_field_value(fact, "外部人员类型") is None
-    assert sources.qc_passed_quantity(fact) is None
+    assert sources.qc_passed_quantity(fact) == MissingSourceColumn("qc_passed_quantity")
 
 
 def test_blank_source_type_uses_only_verified_person_type():
@@ -90,6 +92,7 @@ def test_hr_identity_wins_over_employment_labels_but_not_vendor_category():
 def test_source_numeric_parser_enforces_existing_api_technical_bounds():
     for value in ("1e1000000", "1e-1000000", "0e1000000", "9" * 257):
         assert sources._decimal(value) is None
-        assert sources.qc_passed_quantity(SimpleNamespace(raw_fields={"质检通过量": value})) is None
+        parsed = sources.qc_passed_quantity(SimpleNamespace(raw_fields={"质检通过量": value}))
+        assert parsed.is_nan()
     assert sources._decimal("-1e-256") == Decimal("-1e-256")
     assert sources._decimal("1e256") == Decimal("1e256")

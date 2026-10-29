@@ -20,8 +20,15 @@ from ..models import (
 )
 from .output_access import output_fact_project
 from .output_mapping import map_snapshot
-from .output_normalization import error_record_key, json_value, prepare, project_name_identity
+from .output_normalization import (
+    error_record_key,
+    has_project_rows,
+    json_value,
+    prepare,
+    project_name_identity,
+)
 from .output_source_validation import validate_output_snapshot
+from .output_trial_scope import is_trial_project
 
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
@@ -49,6 +56,8 @@ SAFE_SOURCE_ERRORS = frozenset(
         "missing_project_name_column",
         "project_name_not_found",
         "project_name_changed",
+        "missing_work_type_column",
+        "project_output_scope_changed",
         "unsupported_source_formula",
         "source_formula_not_expanded",
         "calculated_source_incomplete",
@@ -265,7 +274,12 @@ def execute_output_sync(job_id):
         }
         valid, errors = prepare(job.project, snapshot, kind, existing)
         skipped = len(snapshot.rows) - len(valid) - len(errors)
-        if snapshot.rows and not valid and not errors:
+        if (
+            snapshot.rows
+            and not valid
+            and not errors
+            and not (is_trial_project(job.project) and has_project_rows(job.project, snapshot))
+        ):
             raise integration.ProjectTableSourceError("project_name_not_found")
         evidence = {
             "kind": kind,
@@ -297,6 +311,7 @@ def execute_output_sync(job_id):
                 }
             except integration.ProjectTableSourceError:
                 evidence = {"kind": kind, "valid": False}
+        evidence["trial_only"] = is_trial_project(job.project)
         evidence["project_name"] = project_name_identity(job.project.project_name)
         with transaction.atomic():
             Project.objects.select_for_update().get(pk=job.project_id)
@@ -316,6 +331,8 @@ def execute_output_sync(job_id):
             authorize(current)
             if project_name_identity(current.project.project_name) != evidence["project_name"]:
                 raise integration.ProjectTableSourceError("project_name_changed")
+            if is_trial_project(current.project) != evidence["trial_only"]:
+                raise integration.ProjectTableSourceError("project_output_scope_changed")
             ProjectOutputError.objects.filter(job=current).delete()
             scoped_errors = []
             for index, row, code in errors:

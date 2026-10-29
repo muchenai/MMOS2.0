@@ -28,6 +28,7 @@ from ...models import (
     ProjectOutputSyncJob,
     ProjectWorkItem,
 )
+from ..output_trial_scope import trial_output_filter
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,7 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
     """Recover missing work facts in bounded progressing batches, never create reports."""
     _batch_limit(limit)
     rows = ProjectOutputFact.objects.filter(
+        trial_output_filter(),
         project__is_legacy=False,
         project__pm__isnull=False,
         record_kind="DETAIL",
@@ -399,6 +401,7 @@ def supervision_managers(actor, *, pm_id=None):
 
 def _current_source_facts(project_id, week):
     return ProjectOutputFact.objects.filter(
+        trial_output_filter(),
         project_id=project_id,
         record_kind="DETAIL",
         work_date__range=(week, week + timedelta(days=6)),
@@ -449,6 +452,7 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         .filter(
             ~Exists(
                 ProjectOutputFact.objects.filter(
+                    trial_output_filter(),
                     project_id=OuterRef("project_id"),
                     record_kind="DETAIL",
                     work_date__gte=OuterRef("source_week"),

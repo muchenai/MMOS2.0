@@ -13,6 +13,7 @@ from ..models import (
 )
 from .output_normalization import project_name_identity
 from .output_sync import authorize, source_current
+from .output_trial_scope import is_trial_project
 
 
 def verify_output_source_deletions(job_id):
@@ -31,6 +32,7 @@ def verify_output_source_deletions(job_id):
         eligible = bool(
             job.status in {"SUCCEEDED", "PARTIAL"}
             and source_current(job, config)
+            and evidence.get("trial_only", False) == is_trial_project(project)
             and evidence.get("valid")
             and evidence.get("complete")
             and evidence.get("kind") != "FILE"
@@ -59,6 +61,8 @@ def verify_output_source_deletions(job_id):
             if evidence["kind"] == "BASE"
             else facts.exclude(source_record_key__in=evidence["keys"])
         )
+        if evidence.get("trial_only"):
+            facts = facts.filter(work_type="试标")
         count = facts.count()
         if count:
             keys = list(facts.values_list("source_record_key", flat=True))

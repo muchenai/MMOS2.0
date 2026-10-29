@@ -1,6 +1,6 @@
 """Frozen r27 row/weekly arithmetic and exact working-day allocation.
 
-Only explicit operands are accepted. Formula fallbacks retain quality issues;
+Observed blank quantities/charges are zero. Formula fallbacks retain quality issues;
 callers must not treat a numeric fallback as a complete metric.
 """
 
@@ -11,7 +11,9 @@ from fractions import Fraction
 
 from modules.annotation.pricing import PricingMethod
 
+from ..output_trial_scope import is_trial_work
 from .formulas import FormulaResult, formula_price, profit, profit_margin, total_cost, weekly_value
+from .numeric_policy import BASELINE, MissingSourceColumn, blank_zero
 
 EXTERNAL_TYPES = frozenset(
     {
@@ -65,13 +67,13 @@ class OutputInput:
     work_type: str = ""
     role: str | None = None
     person_type: str | None = None
-    attendance_hours: Decimal | None = None
-    settlement_hours: Decimal | None = None
-    effective_quantity: Decimal | None = None
-    qc_passed_quantity: Decimal | None = None
+    attendance_hours: Decimal | MissingSourceColumn | None = None
+    settlement_hours: Decimal | MissingSourceColumn | None = None
+    effective_quantity: Decimal | MissingSourceColumn | None = None
+    qc_passed_quantity: Decimal | MissingSourceColumn | None = None
     hourly_cost: Decimal | None = None
     external_rate: Decimal | None = None
-    trial_cost: Decimal | None = None
+    trial_cost: Decimal | MissingSourceColumn | None = None
     issues: tuple[str, ...] = ()
 
 
@@ -80,10 +82,13 @@ class WeekCalculation:
     metrics: dict[str, FormulaResult]
     source_costs: dict[int, FormulaResult]
     issues: tuple[str, ...]
-    formula_version: str = "MMOS1.0-WEEKLY-20261023-V1"
+    formula_version: str = BASELINE
 
 
 def number(value, name):
+    if isinstance(value, MissingSourceColumn):
+        return FormulaResult(None, (f"missing_column:{value.name}",))
+    value = blank_zero(value, name)
     if isinstance(value, Fraction):
         return FormulaResult(value)
     if isinstance(value, Decimal) and value.is_finite():
@@ -109,6 +114,8 @@ def external_rate_key(person_type, pricing_method):
 
 
 def external_output_cost(row, pricing_method):
+    if is_trial_work(row.work_type):
+        return internal_output_cost(row)
     trial = number(row.trial_cost, "trial_cost")
     if row.person_type == "方案二":
         return FormulaResult(trial.value, trial.issues + ("unmapped:scheme_two",))
@@ -121,6 +128,8 @@ def external_output_cost(row, pricing_method):
         else row.attendance_hours,
         "qc_passed_quantity" if pricing_method == PricingMethod.PIECEWORK else "attendance_hours",
     )
+    if quantity.value == 0 and not quantity.issues and pricing_method in tuple(PricingMethod):
+        return trial
     issues = trial.issues + rate.issues + quantity.issues
     if pricing_method not in tuple(PricingMethod):
         issues += ("invalid:pricing_method",)
@@ -134,11 +143,16 @@ def internal_output_cost(row):
         number(row.hourly_cost, "hourly_cost"),
         number(row.attendance_hours, "attendance_hours"),
     )
+    if hours.value == 0 and not hours.issues:
+        return FormulaResult(Fraction(0))
     issues = hourly.issues + hours.issues
     return FormulaResult(None if issues else hourly.value * hours.value, issues)
 
 
-def automatic_quantity(rows, pricing_method):
+def automatic_quantity(rows, pricing_method, *, trial_only=False):
+    if trial_only:
+        return summed(number(row.attendance_hours, "attendance_hours") for row in rows)
+    rows = [row for row in rows if not is_trial_work(row.work_type)]
     if pricing_method not in tuple(PricingMethod):
         return FormulaResult(None, ("invalid:pricing_method",))
     values = []
@@ -184,9 +198,18 @@ def _headcount(rows, work_types):
 
 
 def calculate_week(
-    rows, *, pricing_method, unit_price, checked_quantity, subsidy, extra_cost, monthly_days=None
+    rows,
+    *,
+    pricing_method,
+    unit_price,
+    checked_quantity,
+    subsidy,
+    extra_cost,
+    monthly_days=None,
+    trial_only=False,
 ):
     rows = tuple(rows)
+    trial_only = trial_only or bool(rows) and all(is_trial_work(row.work_type) for row in rows)
     internal = [row for row in rows if row.source_kind == "internal"]
     external = [row for row in rows if row.source_kind == "external"]
     unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
@@ -223,15 +246,18 @@ def calculate_week(
         number(row.attendance_hours, "attendance_hours") for row in external
     )
     metrics["external_trial_cost"] = summed(
-        number(row.trial_cost, "trial_cost") for row in external
+        costs[row.source_id]
+        if is_trial_work(row.work_type)
+        else number(row.trial_cost, "trial_cost")
+        for row in external
     )
     metrics["external_cost"] = summed(costs[row.source_id] for row in external)
     metrics["internal_cost"] = summed(costs[row.source_id] for row in internal)
     if unknown:
         for key in ("internal_cost", "external_cost", "external_hours", "external_trial_cost"):
             metrics[key] = FormulaResult(None, ("unknown:source_kind",))
-    metrics["automatic_quantity"] = automatic_quantity(rows, pricing_method)
-    price = formula_price(unit_price, pricing_method)
+    metrics["automatic_quantity"] = automatic_quantity(rows, pricing_method, trial_only=trial_only)
+    price = FormulaResult(Fraction(0)) if trial_only else formula_price(unit_price, pricing_method)
     value = weekly_value(
         pricing_method=pricing_method,
         formula_unit_price=price.value,
@@ -239,12 +265,18 @@ def calculate_week(
         automatic_quantity=metrics["automatic_quantity"].value,
         monthly_days=monthly_days,
     )
+    if trial_only:
+        value = FormulaResult(Fraction(0))
     metrics["formula_price"] = price
     metrics["value"] = FormulaResult(
         value.value,
         value.issues
         + price.issues
-        + (() if checked_quantity is not None else metrics["automatic_quantity"].issues),
+        + (
+            ()
+            if trial_only or checked_quantity is not None
+            else metrics["automatic_quantity"].issues
+        ),
     )
     cost = total_cost(
         None if unknown else metrics["internal_cost"].value,
@@ -284,15 +316,20 @@ class WeekAllocation:
 
 def allocate_week(*, week_start, value, subsidy, extra_cost, calendar):
     days = [week_start + timedelta(days=i) for i in range(7)]
+    amounts = [
+        number(item, name)
+        for item, name in ((value, "value"), (subsidy, "subsidy"), (extra_cost, "extra_cost"))
+    ]
+    if all(item.value == 0 and not item.issues for item in amounts):
+        return WeekAllocation(
+            tuple(DailyAllocation(day, Fraction(0), Fraction(0), Fraction(0)) for day in days)
+        )
     if any(type(calendar.get(day)) is not bool for day in days):
         return WeekAllocation(issues=("missing:company_calendar",))
     working = [day for day in days if calendar[day]]
     if not working:
         return WeekAllocation(issues=("zero:company_working_days",))
-    amounts = [
-        number(item, name)
-        for item, name in ((value, "value"), (subsidy, "subsidy"), (extra_cost, "extra_cost"))
-    ]
+
     issues = tuple(issue for amount in amounts for issue in amount.issues)
     if issues:
         return WeekAllocation(issues=issues)

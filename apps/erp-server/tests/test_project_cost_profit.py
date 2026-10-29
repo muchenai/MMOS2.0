@@ -109,7 +109,7 @@ def costs(settings):
             attendance_hours=8,
             settlement_hours=8,
             trial_cost=0 if key == "in" else 50,
-            raw_fields={"外部人员类型": "兼职"},
+            raw_fields={"外部人员类型": "兼职"} if kind == "EXTERNAL" else {},
         )
     for offset in range(7):
         CompanyCalendarDay.objects.create(
@@ -172,15 +172,15 @@ def test_custom_day_uses_real_daily_cost_and_existing_weekly_allocation(costs):
     assert result["components"]["extra_cost"]["value"] == "2"
 
 
-def test_unknown_manual_charges_do_not_hide_known_attendance_or_turn_into_zero(costs):
+def test_blank_manual_charges_are_zero_without_hiding_attendance(costs):
     report = costs[4]
     report.subsidy = ""
     report.result = json.loads(json.dumps(calculate_report(report), default=str))
     report.save()
     result = query(costs)
     assert result["components"]["internal_cost"]["value"] == "200"
-    assert result["totals"]["cost"]["value"] is None
-    assert result["totals"]["profit"]["value"] is None
+    assert result["totals"]["cost"]["value"] == "292"
+    assert result["totals"]["profit"]["value"] == "-132"
 
 
 def test_pending_or_changed_source_does_not_mix_old_totals_with_new_lines(costs):
@@ -320,6 +320,7 @@ def test_route_contract_validates_complete_cost_projection(costs):
 def test_partial_week_unknown_person_kind_never_becomes_zero_category_cost(costs):
     fact = ProjectOutputFact.objects.get(project=costs[2], source_record_key="out")
     fact.person_type = "UNKNOWN"
+    fact.raw_fields = {}  # No explicit external category may resolve this test identity.
     fact.save()
     report = costs[4]
     report.result = json.loads(json.dumps(calculate_report(report), default=str))

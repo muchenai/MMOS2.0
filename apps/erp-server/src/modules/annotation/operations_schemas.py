@@ -29,13 +29,25 @@ def decimal_text(value):
 
 
 DecimalText = Annotated[str, BeforeValidator(decimal_text), Field(max_length=256)]
+
+
+def optional_checked_text(value):
+    return "" if isinstance(value, str) and not value.strip() else decimal_text(value)
+
+
+def optional_charge_text(value):
+    return "0" if isinstance(value, str) and not value.strip() else decimal_text(value)
+
+
+CheckedText = Annotated[str, BeforeValidator(optional_checked_text), Field(max_length=256)]
+ChargeText = Annotated[str, BeforeValidator(optional_charge_text), Field(max_length=256)]
 Version = Annotated[int, Field(strict=True, ge=1)]
 
 
 class WeeklyFields(StrictSchema):
-    checked_quantity: DecimalText
-    subsidy: DecimalText
-    extra_cost: DecimalText
+    checked_quantity: CheckedText = ""
+    subsidy: ChargeText = "0"
+    extra_cost: ChargeText = "0"
     deviation: NonEmpty
     measures: NonEmpty
     plan_quantity: DecimalText | None = None
@@ -50,9 +62,9 @@ class OperatingReportCreate(WeeklyFields):
 
 class OperatingReportUpdate(StrictSchema):
     version: Version
-    checked_quantity: DecimalText | None = None
-    subsidy: DecimalText | None = None
-    extra_cost: DecimalText | None = None
+    checked_quantity: CheckedText | None = None
+    subsidy: ChargeText | None = None
+    extra_cost: ChargeText | None = None
     deviation: NonEmpty | None = None
     measures: NonEmpty | None = None
     plan_quantity: DecimalText | None = None
@@ -157,6 +169,7 @@ class OperatingPositionAttendance(Schema):
 
 
 class OperatingCalculationDetail(Schema):
+    trial_only: bool = False
     status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
     cutoff: date
     pricing_method: str | None

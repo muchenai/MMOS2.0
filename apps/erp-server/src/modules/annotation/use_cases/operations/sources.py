@@ -29,6 +29,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
+from ..output_trial_scope import is_trial_project, is_trial_work, trial_output_filter
 from .aggregation import (
     EXTERNAL_TYPES,
     OutputInput,
@@ -38,8 +39,8 @@ from .aggregation import (
     external_rate_key,
 )
 from .formulas import FormulaResult, weekly_value
+from .numeric_policy import BASELINE, MissingSourceColumn
 
-BASELINE = "MMOS1.0-WEEKLY-20261023-V1"
 SOURCE_NUMERIC_COLUMNS = {
     "attendance_hours": "出勤工时",
     "settlement_hours": "项目结算工时",
@@ -54,7 +55,7 @@ SOURCE_NUMERIC_COLUMNS = {
 
 def _fact_number(fact, name):
     if SOURCE_NUMERIC_COLUMNS[name] in getattr(fact, "missing_columns", []):
-        return None
+        return MissingSourceColumn(name)
     return getattr(fact, name, None)
 
 
@@ -69,10 +70,15 @@ def source_field_value(fact, column):
 
 
 def qc_passed_quantity(fact):
+    if "质检通过量" in getattr(fact, "missing_columns", []):
+        return MissingSourceColumn("qc_passed_quantity")
     value = source_field_value(fact, "质检通过量")
-    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
+    if value is None or isinstance(value, str) and not value.strip():
         return None
-    return _decimal(value)
+    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
+        return Decimal("NaN")
+    parsed = _decimal(value)
+    return parsed if parsed is not None else Decimal("NaN")
 
 
 def _decimal(value):
@@ -185,6 +191,7 @@ def load_report_sources(report):
     facts = (
         list(
             ProjectOutputFact.objects.filter(
+                trial_output_filter(),
                 project=project,
                 logical_source_id=config.logical_source_id,
                 work_date__range=(start, cutoff),
@@ -257,11 +264,19 @@ def load_report_sources(report):
         kind = _classification(fact, roles.get(fact.person_id, {}).get("person_type"))
         role = roles.get(fact.person_id, {}).get("position_name")
         cost_key = (role, fact.work_date.replace(day=1))
-        if role and kind == "internal" and cost_key not in cost_cache:
+        if (
+            role
+            and (kind == "internal" or is_trial_work(fact.work_type))
+            and cost_key not in cost_cache
+        ):
             cost_cache[cost_key] = resolve_position_cost(
                 position_name=role, business_month=fact.work_date
             )
-        cost = cost_cache.get(cost_key) if kind == "internal" else None
+        cost = (
+            cost_cache.get(cost_key)
+            if kind == "internal" or is_trial_work(fact.work_type)
+            else None
+        )
         if role and cost:
             role_lineage[f"{role}:{fact.work_date:%Y-%m}"] = [
                 cost.effective_month.isoformat() if cost.effective_month else None,
@@ -319,6 +334,13 @@ def load_report_sources(report):
                 issues=tuple(row_issues),
             )
         )
+    trial_only = (
+        is_trial_project(project)
+        or bool(inputs)
+        and all(is_trial_work(row.work_type) for row in inputs)
+    )
+    if trial_only:
+        price_issues = []
     calendar_company_id = sole_calendar_company_id()
     calendar = (
         company_calendar_projection(calendar_company_id, start, end)
@@ -326,6 +348,8 @@ def load_report_sources(report):
         else {"days": {}, "missing_days": [], "versions": []}
     )
     snapshot = {
+        "formula_version": BASELINE,
+        "trial_only": trial_only,
         "report": [report.pk, report.version, report.desired_version],
         "project": [project.pk, project.version],
         "source": [config.pk, config.version, config.logical_source_id] if config else None,
@@ -351,6 +375,7 @@ def load_report_sources(report):
     }
     return {
         "inputs": inputs,
+        "trial_only": trial_only,
         "facts": facts,
         "quote": quote,
         "monthly": monthly,
@@ -369,7 +394,15 @@ def load_report_sources(report):
 def calculate_report(report, *, include_cost_detail=False, include_calculation_rows=False):
     """Internal deterministic read calculation; never updates report or source facts."""
     source = load_report_sources(report)
+    trial_only = (
+        source.get("trial_only", False)
+        or bool(source["inputs"])
+        and all(is_trial_work(row.work_type) for row in source["inputs"])
+    )
+    source["trial_only"] = trial_only
     quote, monthly = source["quote"], source["monthly"]
+    if trial_only:
+        source["price_issues"] = []
     result = calculate_week(
         source["inputs"],
         pricing_method=quote.pricing_method if quote else None,
@@ -378,6 +411,7 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         subsidy=_decimal(report.subsidy),
         extra_cost=_decimal(report.extra_cost),
         monthly_days=monthly.required_days if monthly else None,
+        trial_only=trial_only,
     )
     metrics = dict(result.metrics)
     if source["issues"]:
@@ -390,9 +424,14 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
             "automatic_quantity",
         ):
             metrics[key] = FormulaResult(None, metrics[key].issues + source["issues"])
-        if _decimal(report.checked_quantity) is None:
+        if not trial_only and _decimal(report.checked_quantity) is None:
             metrics["value"] = FormulaResult(None, metrics["value"].issues + source["issues"])
-    if not report.first_submitted_at and quote and quote.pricing_method == PricingMethod.MONTHLY:
+    if (
+        not trial_only
+        and not report.first_submitted_at
+        and quote
+        and quote.pricing_method == PricingMethod.MONTHLY
+    ):
         metrics["value"] = FormulaResult(None, ("missing:first_submission_month",))
         metrics["profit"] = FormulaResult(None, ("missing:first_submission_month",))
         metrics["margin"] = FormulaResult(None, ("missing:first_submission_month",))
@@ -455,7 +494,8 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         )
         value = (share.value if share else Fraction(0)) if not allocation.issues else None
         if (
-            _decimal(report.checked_quantity) is None
+            not trial_only
+            and _decimal(report.checked_quantity) is None
             and quote
             and quote.pricing_method != PricingMethod.MONTHLY
         ):
@@ -495,7 +535,10 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
             "value": amount_text(metric.value),
             "exact": _exact(metric.value),
             "issues": list(dict.fromkeys(metric.issues)),
-            "complete": metric.value is not None and not metric.issues,
+            "complete": (
+                metric.value is not None or key == "margin" and metrics["value"].value == 0
+            )
+            and not metric.issues,
         }
         for key, metric in metrics.items()
     }
@@ -517,8 +560,10 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         else project.project_name,
         "pm_id": project.pm_id,
         "mentor_pm_id": project.mentor_pm_id,
-        "pricing_method": quote.pricing_method if quote else None,
-        "unit_price": str(quote.unit_price) if quote and quote.unit_price is not None else None,
+        "pricing_method": "试标" if trial_only else quote.pricing_method if quote else None,
+        "unit_price": str(quote.unit_price)
+        if not trial_only and quote and quote.unit_price is not None
+        else None,
         "first_submission_month": str(source["first_month"]) if source["first_month"] else None,
     }
     payload = {
@@ -533,13 +578,17 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         "profit_margin": amount_text(metrics["margin"].value),
         "issues": blocking,
         "warnings": warnings,
-        "quantity_unit": {
+        "quantity_unit": "小时"
+        if trial_only
+        else {
             PricingMethod.PIECEWORK: "件",
             PricingMethod.MONTHLY: "人月",
             PricingMethod.HOURLY: "小时",
             PricingMethod.DAILY: "小时",
         }.get(quote.pricing_method if quote else None),
-        "reference_unit": {
+        "reference_unit": "小时"
+        if trial_only
+        else {
             PricingMethod.PIECEWORK: "件",
             PricingMethod.MONTHLY: "小时",
             PricingMethod.HOURLY: "小时",

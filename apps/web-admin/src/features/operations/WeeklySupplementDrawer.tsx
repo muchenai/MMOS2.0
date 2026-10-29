@@ -12,7 +12,7 @@ import type { UnsubmittedReport } from './previewApi';
 
 type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key'>;
 const fieldKeys = ['checked_quantity', 'subsidy', 'extra_cost', 'deviation', 'measures', 'plan_quantity', 'staffing_plan', 'remarks'] as const;
-const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
+const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && (!value.trim() || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
 
 export default function WeeklySupplementDrawer({ projectId, projectName, report, preview, onSaved, onClose }: {
   projectId: number; projectName?: string; report?: WeeklyReport; preview?: UnsubmittedReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
@@ -53,7 +53,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
   }
   function save(values: Fields) {
     const saved = (result: WeeklyReport) => { refreshTodos(); onSaved(result); };
-    const fields: Fields = { ...values, plan_quantity: values.plan_quantity?.trim() || null, staffing_plan: values.staffing_plan ?? '', remarks: values.remarks ?? '' };
+    const fields: Fields = { ...values, checked_quantity: values.checked_quantity?.trim() || '', subsidy: values.subsidy?.trim() || '0', extra_cost: values.extra_cost?.trim() || '0', plan_quantity: values.plan_quantity?.trim() || null, staffing_plan: values.staffing_plan ?? '', remarks: values.remarks ?? '' };
     if (report) {
       const changes: Schema['OperatingReportUpdate'] = { version };
       for (const key of fieldKeys) if (fields[key] !== initial[key]) changes[key] = fields[key];
@@ -76,15 +76,15 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       { key: 'cost', label: '成本预览（元）', children: <WeeklyAmount report={preview} metricKey="cost" /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={preview} issues={preview.issues} /> },
     ]} />}
-    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">首次保存归入当前业务周（周五至周四）。无费用时请明确填写0。</p></>}
+    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">首次保存归入当前业务周（周五至周四）。核对有效量留空使用自动参考量；补贴和额外成本留空按0计算。</p></>}
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} description={mutation.error instanceof ApiError && mutation.error.status === 409 ? '已保留表单内容。确认最新版本后，再保存您实际修改的字段。' : undefined} />}
     {refreshError && <Alert showIcon type="error" title={refreshError} />}
     {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}
     <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
-      <Form.Item name="checked_quantity" label="核对有效量" extra={report?.quantity_unit ? `单位：${report.quantity_unit}` : '单位以项目计价口径为准'} rules={[{ required: true, whitespace: true, message: '请输入核对有效量' }, decimalRule]}><Input inputMode="decimal" /></Form.Item>
+      <Form.Item name="checked_quantity" label="核对有效量" extra={report?.quantity_unit ? `单位：${report.quantity_unit}；留空使用自动参考量` : '留空使用自动参考量，单位以项目计价口径为准'} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>
       <div className="weekly-form-grid">
-        <Form.Item name="subsidy" label="项目补贴（元）" extra={<Button type="link" onClick={() => form.setFieldValue('subsidy', '0')}>确认无补贴</Button>} rules={[{ required: true, whitespace: true, message: '请输入项目补贴' }, decimalRule]}><Input inputMode="decimal" /></Form.Item>
-        <Form.Item name="extra_cost" label="额外成本（元）" extra={<Button type="link" onClick={() => form.setFieldValue('extra_cost', '0')}>确认无额外成本</Button>} rules={[{ required: true, whitespace: true, message: '请输入额外成本' }, decimalRule]}><Input inputMode="decimal" /></Form.Item>
+        <Form.Item name="subsidy" label="项目补贴（元）" extra={<Button type="link" onClick={() => form.setFieldValue('subsidy', '0')}>确认无补贴</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>
+        <Form.Item name="extra_cost" label="额外成本（元）" extra={<Button type="link" onClick={() => form.setFieldValue('extra_cost', '0')}>确认无额外成本</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>
       </div>
       <Form.Item name="deviation" label="关键偏差" rules={[{ required: true, whitespace: true, message: '请填写关键偏差，无偏差也请说明' }]}><Input.TextArea rows={3} /></Form.Item>
       <Form.Item name="measures" label="应对措施" rules={[{ required: true, whitespace: true, message: '请填写应对措施' }]}><Input.TextArea rows={3} /></Form.Item>

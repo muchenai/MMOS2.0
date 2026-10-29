@@ -14,6 +14,7 @@ from ninja.errors import HttpError
 
 from modules.annotation.models import OperatingWeeklyReport, ProjectOutputFact, ProjectOutputSyncJob
 
+from ..output_trial_scope import trial_output_filter
 from .access import visible_operating_projects
 from .comparisons import compare_amounts
 from .periods import DateRange, PeriodKind, resolve_operating_periods
@@ -23,12 +24,14 @@ KEYS = ("value", "cost", "profit")
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
-def _metric(value, complete, issues, confirmed):
+def _metric(value, complete, issues, confirmed, *, subtotal=None, missing_project_count=0):
     return {
         "value": amount_text(value) if complete else None,
         "complete": complete,
         "issues": list(dict.fromkeys(issues)),
         "confirmed": confirmed,
+        "subtotal": amount_text(subtotal),
+        "missing_project_count": missing_project_count,
     }
 
 
@@ -36,33 +39,47 @@ def aggregate_entries(entries):
     entries = list(entries)
     totals = {}
     for key in KEYS:
-        complete = bool(entries) and all(
-            row.get(key + "_complete", False) and row.get(key) is not None for row in entries
-        )
-        value = sum((row[key] for row in entries), Fraction(0)) if complete else None
-        issues = (
-            [issue for row in entries for issue in row.get("issues", [])]
-            if entries
-            else ["no_records"]
-        )
+        known = [
+            row for row in entries if row.get(key + "_complete", False) and row.get(key) is not None
+        ]
+        missing = {
+            row["project_id"]
+            for row in entries
+            if not row.get(key + "_complete", False) or row.get(key) is None
+        }
+        complete = not missing
+        subtotal = sum((row[key] for row in known), Fraction(0)) if known or not entries else None
+        issues = [issue for row in entries for issue in row.get("issues", [])]
         totals[key] = _metric(
-            value, complete, issues, bool(entries) and all(row["confirmed"] for row in entries)
+            subtotal,
+            complete,
+            issues,
+            bool(entries) and all(row["confirmed"] for row in entries),
+            subtotal=subtotal,
+            missing_project_count=len(missing),
         )
     denominator = totals["value"]["value"]
-    complete = totals["value"]["complete"] and totals["profit"]["complete"] and denominator != "0"
+    complete = totals["value"]["complete"] and totals["profit"]["complete"]
     ratio = (
         (
             sum((row["profit"] for row in entries), Fraction(0))
             / sum((row["value"] for row in entries), Fraction(0))
         )
-        if complete
+        if complete and denominator != "0"
         else None
     )
     totals["margin"] = _metric(
         ratio,
         complete,
-        [] if complete else ["zero:value"] if denominator == "0" else ["incomplete:margin"],
+        [] if complete else ["incomplete:margin"],
         totals["value"]["confirmed"] and totals["profit"]["confirmed"],
+        missing_project_count=len(
+            {
+                row["project_id"]
+                for row in entries
+                if not row.get("value_complete") or not row.get("profit_complete")
+            }
+        ),
     )
     return totals
 
@@ -199,7 +216,7 @@ def _entry(report, period):
     return entry
 
 
-def _period_reports(projects, period, *, calculator=None):
+def _period_reports(projects, period, *, calculator=None, include_inactive=False):
     calculator = calculator or calculate_report
     ids = [project.pk for project in projects]
     reports = list(
@@ -213,6 +230,7 @@ def _period_reports(projects, period, *, calculator=None):
     by_id = {project.pk: project for project in projects}
     output_dates = (
         ProjectOutputFact.objects.filter(
+            trial_output_filter(),
             project_id__in=ids,
             logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
             record_kind="DETAIL",
@@ -225,28 +243,34 @@ def _period_reports(projects, period, *, calculator=None):
         (project_id, day - timedelta(days=(day.weekday() - 4) % 7))
         for project_id, day in output_dates
     }
-    covered_jobs = ProjectOutputSyncJob.objects.filter(
-        project_id__in=ids,
-        logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
-        source_version=F("project__projectoutputconfiguration__version"),
-        status="SUCCEEDED",
-        error_count=0,
-        date_from__lte=period.end,
-        date_to__gte=period.start,
-    ).values_list("project_id", "date_from", "date_to")
-    for project_id, lo, hi in covered_jobs:
-        anchor = max(lo, period.start)
-        week = anchor - timedelta(days=(anchor.weekday() - 4) % 7)
-        while week <= min(hi, period.end):
-            auto_keys.add((project_id, week))
-            week += timedelta(days=7)
-    first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
-    all_keys = {
-        (project.pk, first_week + timedelta(days=7 * offset))
-        for project in projects
-        for offset in range((period.end - first_week).days // 7 + 1)
-    }
-    for project_id, start in sorted(all_keys - existing):
+    # Reports retain manual-only costs. Preview only project-weeks with actual
+    # detail facts; successful empty syncs and inactive weeks add no placeholders.
+    if include_inactive:
+        covered_jobs = ProjectOutputSyncJob.objects.filter(
+            project_id__in=ids,
+            logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
+            source_version=F("project__projectoutputconfiguration__version"),
+            status="SUCCEEDED",
+            error_count=0,
+            date_from__lte=period.end,
+            date_to__gte=period.start,
+        ).values_list("project_id", "date_from", "date_to")
+        for project_id, lo, hi in covered_jobs:
+            anchor = max(lo, period.start)
+            week = anchor - timedelta(days=(anchor.weekday() - 4) % 7)
+            while week <= min(hi, period.end):
+                auto_keys.add((project_id, week))
+                week += timedelta(days=7)
+        first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
+        all_keys = {
+            (project.pk, first_week + timedelta(days=7 * offset))
+            for project in projects
+            for offset in range((period.end - first_week).days // 7 + 1)
+        }
+        candidates = all_keys
+    else:
+        candidates = auto_keys
+    for project_id, start in sorted(candidates - existing):
         report = SimpleNamespace(
             pk=None,
             project_id=project_id,
@@ -294,6 +318,7 @@ def _project_entries(entries):
                 "project_name": rows[0]["project_name"],
                 "issues": list(dict.fromkeys(issue for row in rows for issue in row["issues"])),
                 "confirmed": all(row["confirmed"] for row in rows),
+                "totals": totals,
                 **{
                     key: sum((row[key] for row in rows), Fraction(0))
                     if totals[key]["complete"]
@@ -321,6 +346,13 @@ def summary(
         "totals": aggregate_entries(entries),
         "quick": quick,
         "project_count": len({row["project_id"] for row in entries}),
+        "incomplete_project_count": len(
+            {
+                row["project_id"]
+                for row in entries
+                if any(not row[key + "_complete"] for key in KEYS)
+            }
+        ),
         "issues": list(dict.fromkeys(issue for row in entries for issue in row["issues"])),
         "computed_at": min(
             (row["computed_at"] for row in entries if row.get("computed_at")), default=None
@@ -397,7 +429,7 @@ def comparison(
     )
     items = []
     for row in entries:
-        totals = aggregate_entries([row])
+        totals = row["totals"]
         items.append(
             {
                 "project_id": row["project_id"],

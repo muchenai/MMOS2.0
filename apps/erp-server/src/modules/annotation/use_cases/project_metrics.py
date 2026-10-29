@@ -19,6 +19,7 @@ from ..models import (
 from .access import project_for_actor
 from .output_access import output_project_allowed, output_sync_allowed
 from .output_queries import summarize_output_rows
+from .output_trial_scope import trial_output_filter
 
 
 def metric(value=None, reason=""):
@@ -113,7 +114,10 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
         source = config.logical_source_id if config else ""
         rows = (
             ProjectOutputFact.objects.filter(
-                project=project, logical_source_id=source, work_date__range=(start, end)
+                trial_output_filter(),
+                project=project,
+                logical_source_id=source,
+                work_date__range=(start, end),
             )
             if source
             else ProjectOutputFact.objects.none()

@@ -10,6 +10,8 @@ const rowErrors: Record<string, string> = {
   missing_project_name: '项目名称为空，请填写或选择本行所属项目',
   invalid_project_name: '项目名称无法识别，请使用文本或单选项目名称，不支持多选或仅选项编号',
   project_name_not_found: '未找到与当前项目名称一致的记录，请核对绑定的表格和项目名称，历史产出已保留',
+  missing_work_type_column: '试标项目必须提供工作类型列，请检查表头和字段映射',
+  project_output_scope_changed: '同步期间项目试标阶段已变化，请重新同步，历史产出已保留',
   project_name_changed: '同步期间项目名称已变更，请重新同步，历史产出已保留',
   person_not_found: '工号未匹配人员主库，请核对工号或补齐人员资料',
   unidentified_person: '无法识别人员，请填写工号；外部人员需明确人员类型和姓名',

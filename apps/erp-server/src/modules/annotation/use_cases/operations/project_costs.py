@@ -17,6 +17,7 @@ from ...models import (
     ProjectOutputSyncJob,
 )
 from ..access import project_for_actor
+from ..output_trial_scope import trial_output_filter
 from .access import require_project
 from .cost_detail import COMPONENTS
 from .dashboard import _entry, _fraction, _metric, _period_reports, _today, aggregate_entries
@@ -50,7 +51,11 @@ def _range(project, date_from, date_to):
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
     source = config.logical_source_id if config else ""
     facts = ProjectOutputFact.objects.filter(
-        project=project, logical_source_id=source, record_kind="DETAIL", work_date__lte=today
+        trial_output_filter(),
+        project=project,
+        logical_source_id=source,
+        record_kind="DETAIL",
+        work_date__lte=today,
     ).aggregate(lo=Min("work_date"), hi=Max("work_date"))
     jobs = ProjectOutputSyncJob.objects.filter(
         project=project,
@@ -146,6 +151,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             [project],
             period,
             calculator=lambda report: calculate_report(report, include_cost_detail=True),
+            include_inactive=True,
         )
         if period
         else []
@@ -186,7 +192,12 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "scope": "all" if date_from is None else "custom",
         "date_from": period.start if period else None,
         "date_to": period.end if period else None,
-        "totals": aggregate_entries(entries),
+        "totals": aggregate_entries(entries)
+        if period
+        else {
+            key: _metric(None, False, ["no_records"], False)
+            for key in ("value", "cost", "profit", "margin")
+        },
         "components": components,
         "can_view_details": allowed,
         "rows": rows[offset : offset + limit],

@@ -200,7 +200,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     report.checked_quantity = "0"
     zero_value = calculate_report(report)
     assert "zero:value" not in zero_value["issues"]
-    assert "zero:value" in zero_value["warnings"]
+    assert "zero:value" not in zero_value["warnings"]
     assert zero_value["value_complete"] is True
     report.checked_quantity = "1000"
     save_month_days(actor, project.pk, month=date(2026, 10, 1), required_days="20")
@@ -464,7 +464,7 @@ def test_future_daily_cost_is_not_claimed_known_zero(data):
     assert next(row for row in result["daily"] if row["day"] > today.isoformat())["cost"] is None
 
 
-def test_selected_project_without_report_or_facts_keeps_aggregate_incomplete(data):
+def test_inactive_project_is_excluded_but_manual_report_is_retained(data):
     from modules.annotation.use_cases.operations.dashboard import summary
 
     actor, _, project, _ = data
@@ -503,10 +503,10 @@ def test_selected_project_without_report_or_facts_keeps_aggregate_incomplete(dat
         },
     )
     result = summary(actor, selected_date=start, project_ids=f"{project.pk},{other.pk}")
-    assert result["project_count"] == 2
-    assert result["totals"]["value"]["complete"] is False
-    assert result["totals"]["value"]["value"] is None
-    assert "missing:project_week_source" in result["issues"]
+    assert result["project_count"] == 1
+    assert result["totals"]["value"]["complete"] is True
+    assert result["totals"]["value"]["value"] == "100"
+    assert "missing:project_week_source" not in result["issues"]
 
 
 def test_revoked_superuser_cannot_write_calendar_with_stale_actor(data):
@@ -1080,3 +1080,109 @@ def test_unsubmitted_calculation_rows_are_authorized_and_omitted_from_lists(data
     Project.objects.filter(pk=project.pk).update(pm=foreign_pm)
     with pytest.raises(Http404):
         operating_week_preview(actor, project.pk, start)
+
+
+def test_dashboard_only_creates_preview_for_actual_output_weeks(data):
+    from modules.annotation.use_cases.operations.dashboard import _period_reports
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    actor, _, project, config = data
+    start = date(2026, 10, 16)
+    end = date(2026, 10, 29)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=end,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        status="SUCCEEDED",
+    )
+    # Successful empty sync is not an output project or an invented weekly report.
+    assert _period_reports([project], DateRange(start, end), calculator=lambda _: {}) == []
+    ProjectOutputFact.objects.create(
+        project=project,
+        last_job=job,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key="scope",
+        business_key="scope",
+        person_key="scope",
+        work_date=start,
+        record_kind="DETAIL",
+        settlement_hours=0,
+    )
+    calls = []
+
+    def calculate(report):
+        calls.append(report.week_start)
+        return {"issues": ["missing:approved_quote"]}
+
+    rows = _period_reports([project], DateRange(start, end), calculator=calculate)
+    assert len(rows) == 1 and calls == [start]
+    assert rows[0].result["issues"] == ["missing:approved_quote"]
+
+
+def test_trial_source_needs_no_quote_and_uses_position_cost_for_trial_rows_only(data):
+    from types import SimpleNamespace
+
+    from modules.payroll.models import PositionCostVersion
+
+    actor, _, project, config = data
+    person = project.pm
+    person.person_type = "INTERNAL"
+    person.save(update_fields=["person_type"])
+    project.status = "TRIAL"
+    project.save(update_fields=["status"])
+    PositionCostVersion.objects.create(
+        position_name=person.position.position_name,
+        effective_month=date(2026, 10, 1),
+        daily_cost=Decimal(80),
+    )
+    start = date(2026, 10, 23)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    for key, hours in [("试标", 4), ("培训", 100)]:
+        ProjectOutputFact.objects.create(
+            project=project,
+            last_job=job,
+            logical_source_id=config.logical_source_id,
+            source_version=config.version,
+            source_record_key=key,
+            business_key=key,
+            person_key=key,
+            person=person,
+            person_type="INTERNAL",
+            person_name="试标人员",
+            work_type=key,
+            work_date=start,
+            attendance_hours=hours,
+            missing_columns=["项目结算工时"],
+        )
+    report = SimpleNamespace(
+        pk=None,
+        project=project,
+        week_start=start,
+        first_submitted_at=None,
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+        version=0,
+        desired_version=0,
+    )
+    result = calculate_report(report, include_calculation_rows=True, include_cost_detail=True)
+    assert result["output_value"] == "0"
+    assert result["total_cost"] == "40"
+    assert result["automatic_quantity"] == "4"
+    assert result["issues"] == []
+    assert result["calculation_detail"]["trial_only"] is True
+    assert result["calculation_detail"]["status"] == "COMPLETE"
+    assert len(result["calculation_detail"]["rows"]) == 1
+    assert result["cost_detail"]["rows"][0]["hourly_cost"] == "10"

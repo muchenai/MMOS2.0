@@ -12,6 +12,8 @@ from fractions import Fraction
 
 from modules.annotation.pricing import PricingMethod
 
+from .numeric_policy import blank_zero
+
 Amount = Decimal | Fraction
 
 
@@ -112,13 +114,13 @@ def total_cost(
     """Add four supplied totals; external_cost already includes trial costs.
 
     Trial cost is a separate display metric, never an additional operand here.
-    Explicit zero is required for absent manual charges; None is incomplete.
+    Blank manual charges are zero; missing derived costs stay incomplete.
     """
     values, issues = _inputs(
         internal_cost=internal_cost,
         external_cost=external_cost,
-        subsidy=subsidy,
-        extra_cost=extra_cost,
+        subsidy=blank_zero(subsidy, "subsidy"),
+        extra_cost=blank_zero(extra_cost, "extra_cost"),
     )
     if issues:
         return FormulaResult(None, issues)
@@ -135,8 +137,8 @@ def profit(value: Amount | None, cost: Amount | None) -> FormulaResult:
 def profit_margin(profit: Amount | None, value: Amount | None) -> FormulaResult:
     """Return the raw ratio: 1/5 means 20%, without multiplying by 100."""
     values, issues = _inputs(profit=profit, value=value)
-    if "value" in values and values["value"] == 0:
-        issues += ("zero:value",)
     if issues:
         return FormulaResult(None, issues)
+    if values["value"] == 0:
+        return FormulaResult(None)
     return FormulaResult(values["profit"] / values["value"])

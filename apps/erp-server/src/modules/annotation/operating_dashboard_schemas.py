@@ -9,6 +9,8 @@ class OperatingMetric(Schema):
     complete: bool
     issues: list[str]
     confirmed: bool
+    subtotal: str | None = None
+    missing_project_count: int = 0
 
 
 class OperatingTotals(Schema):
@@ -28,6 +30,7 @@ class OperatingSummaryOut(Schema):
     totals: OperatingTotals
     quick: dict[str, OperatingTotals]
     project_count: int
+    incomplete_project_count: int = 0
     issues: list[str]
     computed_at: str | None
 

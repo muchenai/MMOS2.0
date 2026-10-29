@@ -3,6 +3,7 @@
 from datetime import timedelta
 from fractions import Fraction
 
+from ..output_trial_scope import is_trial_work
 from .aggregation import number, summed
 from .formulas import FormulaResult
 
@@ -42,7 +43,11 @@ def project_cost_detail(report, source, calculated, metrics, charges):
             )
             parts[key] = metric(FormulaResult(None, issues) if issues else value)
         trial = summed(
-            number(row.trial_cost, "trial_cost") for row in inputs if row.source_kind == "external"
+            calculated.source_costs[row.source_id]
+            if is_trial_work(row.work_type)
+            else number(row.trial_cost, "trial_cost")
+            for row in inputs
+            if row.source_kind == "external"
         )
         parts["external_trial_cost"] = metric(FormulaResult(None, issues) if issues else trial)
         for key in COMPONENTS[3:]:
@@ -66,9 +71,9 @@ def project_cost_detail(report, source, calculated, metrics, charges):
                 "person_name": fact.person_name,
                 "position_name": row.role,
                 "source_kind": row.source_kind,
-                "attendance_hours": amount_text(Fraction(row.attendance_hours))
-                if row.attendance_hours is not None
-                else None,
+                "attendance_hours": amount_text(
+                    number(row.attendance_hours, "attendance_hours").value
+                ),
                 "hourly_cost": amount_text(Fraction(row.hourly_cost))
                 if row.hourly_cost is not None
                 else None,
@@ -77,9 +82,11 @@ def project_cost_detail(report, source, calculated, metrics, charges):
                 if row.external_rate is not None
                 else None,
                 "amount": amount_text(value.value) if not issues else None,
-                "trial_cost": amount_text(Fraction(row.trial_cost))
-                if row.trial_cost is not None
-                else None,
+                "trial_cost": amount_text(
+                    value.value
+                    if is_trial_work(row.work_type)
+                    else number(row.trial_cost, "trial_cost").value
+                ),
                 "source_version": fact.source_version,
                 "job_id": fact.last_job_id,
                 "report_id": report.pk,

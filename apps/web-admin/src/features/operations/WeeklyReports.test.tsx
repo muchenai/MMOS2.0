@@ -37,12 +37,12 @@ beforeEach(() => {
   previewMocks.detail.mockResolvedValue({ ...report, id: null, project_name: '未交项目', first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, warnings: [] });
 });
 
-it('does not prefill mandatory numeric values with zero and preserves exact strings on submit', async () => {
+it('preserves blank inputs and exact numeric strings on submit', async () => {
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   expect(screen.getByLabelText('核对有效量')).toHaveValue('');
   expect(screen.getByLabelText('项目补贴（元）')).toHaveValue('');
   fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
-  await screen.findByText('请输入核对有效量');
+  await screen.findByText('请填写关键偏差，无偏差也请说明');
   expect(mocks.create).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('核对有效量'), { target: { value: '12.3400000000001' } });
   fireEvent.change(screen.getByLabelText('项目补贴（元）'), { target: { value: '0' } });
@@ -376,4 +376,14 @@ it.each(['submitted', 'preview'])('groups daily attendance by actual HR position
   expect(within(staffing).getByText('已知小计 · 缺1条')).toBeVisible();
   expect(within(staffing).queryByText('项目助理出勤')).not.toBeInTheDocument();
   expect(within(staffing).queryByText('2.5')).not.toBeInTheDocument();
+});
+
+
+it('saves blank weekly numbers as automatic quantity and zero charges', async () => {
+  mocks.create.mockResolvedValue(report);
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '', subsidy: '0', extra_cost: '0' })));
 });

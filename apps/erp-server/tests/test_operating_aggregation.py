@@ -72,8 +72,8 @@ def test_missing_qc_not_replaced_by_effective_quantity():
         subsidy=D(0),
         extra_cost=D(0),
     )
-    assert result.metrics["automatic_quantity"].value is None
-    assert result.metrics["value"].value is None
+    assert result.metrics["automatic_quantity"].value == 0
+    assert result.metrics["value"].value == 0
 
 
 def test_internal_quality_rows_do_not_contribute_to_piecework():

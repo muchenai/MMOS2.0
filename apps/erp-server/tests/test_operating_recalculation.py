@@ -260,6 +260,26 @@ def test_position_attendance_cache_upgrade_does_not_repeat(report):
     assert invalidate_legacy_calculations() == 1
     report.refresh_from_db()
     assert report.result == old
-    current = {"calculation_detail": {"position_attendance": []}}
+    current = {
+        "baseline_version": "MMOS1.0-WEEKLY-20261029-V3",
+        "calculation_detail": {"position_attendance": []},
+    }
     type(report).objects.filter(pk=report.pk).update(calculation_status="SUCCEEDED", result=current)
+    assert invalidate_legacy_calculations() == 0
+
+
+@pytest.mark.django_db
+def test_empty_value_formula_upgrade_keeps_human_fields_and_does_not_repeat(report):
+    from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
+
+    old = {
+        "baseline_version": "MMOS1.0-WEEKLY-20261023-V1",
+        "calculation_detail": {"position_attendance": []},
+    }
+    type(report).objects.filter(pk=report.pk).update(result=old, calculation_status="SUCCEEDED")
+    original = (report.checked_quantity, report.first_submitted_at, report.version)
+    assert invalidate_legacy_calculations() == 1
+    report.refresh_from_db()
+    assert (report.checked_quantity, report.first_submitted_at, report.version) == original
+    assert report.result == old
     assert invalidate_legacy_calculations() == 0

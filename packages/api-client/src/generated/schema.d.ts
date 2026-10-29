@@ -9678,6 +9678,11 @@ export interface components {
              * @enum {string}
              */
             status: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+            /**
+             * Trial Only
+             * @default false
+             */
+            trial_only: boolean;
         };
         /** OperatingCalculationIssue */
         OperatingCalculationIssue: {
@@ -9949,6 +9954,13 @@ export interface components {
             confirmed: boolean;
             /** Issues */
             issues: string[];
+            /**
+             * Missing Project Count
+             * @default 0
+             */
+            missing_project_count: number;
+            /** Subtotal */
+            subtotal?: string | null;
             /** Value */
             value: string | null;
         };
@@ -10005,11 +10017,17 @@ export interface components {
         };
         /** OperatingReportCreate */
         OperatingReportCreate: {
-            /** Checked Quantity */
+            /**
+             * Checked Quantity
+             * @default
+             */
             checked_quantity: string;
             /** Deviation */
             deviation: string;
-            /** Extra Cost */
+            /**
+             * Extra Cost
+             * @default 0
+             */
             extra_cost: string;
             /** Idempotency Key */
             idempotency_key: string;
@@ -10029,7 +10047,10 @@ export interface components {
              * @default
              */
             staffing_plan: string;
-            /** Subsidy */
+            /**
+             * Subsidy
+             * @default 0
+             */
             subsidy: string;
         };
         /** OperatingReportOut */
@@ -10202,6 +10223,11 @@ export interface components {
         OperatingSummaryOut: {
             /** Computed At */
             computed_at: string | null;
+            /**
+             * Incomplete Project Count
+             * @default 0
+             */
+            incomplete_project_count: number;
             /** Issues */
             issues: string[];
             period: components["schemas"]["OperatingDateRange"];

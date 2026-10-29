@@ -13544,6 +13544,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "trial_only": {
+            "default": false,
+            "title": "Trial Only",
+            "type": "boolean"
           }
         },
         "required": [
@@ -14445,6 +14450,22 @@
             "title": "Issues",
             "type": "array"
           },
+          "missing_project_count": {
+            "default": 0,
+            "title": "Missing Project Count",
+            "type": "integer"
+          },
+          "subtotal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
           "value": {
             "anyOf": [
               {
@@ -14650,6 +14671,7 @@
         "additionalProperties": false,
         "properties": {
           "checked_quantity": {
+            "default": "",
             "maxLength": 256,
             "title": "Checked Quantity",
             "type": "string"
@@ -14660,6 +14682,7 @@
             "type": "string"
           },
           "extra_cost": {
+            "default": "0",
             "maxLength": 256,
             "title": "Extra Cost",
             "type": "string"
@@ -14703,15 +14726,13 @@
             "type": "string"
           },
           "subsidy": {
+            "default": "0",
             "maxLength": 256,
             "title": "Subsidy",
             "type": "string"
           }
         },
         "required": [
-          "checked_quantity",
-          "subsidy",
-          "extra_cost",
           "deviation",
           "measures",
           "project_id",
@@ -15328,6 +15349,11 @@
               }
             ],
             "title": "Computed At"
+          },
+          "incomplete_project_count": {
+            "default": 0,
+            "title": "Incomplete Project Count",
+            "type": "integer"
           },
           "issues": {
             "items": {

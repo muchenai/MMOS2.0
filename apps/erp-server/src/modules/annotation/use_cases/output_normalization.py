@@ -15,6 +15,7 @@ from modules.integration import services as integration
 
 from ..models import Project
 from ..project_names import NAME_WHITESPACE
+from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
     "出勤工时": "attendance_hours",
@@ -84,6 +85,28 @@ def text(value):
     if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
         return str(value)
     raise RowError("invalid_text")
+
+
+def work_type_text(value):
+    if isinstance(value, (list, tuple)) and len(value) == 1 and isinstance(value[0], str):
+        value = value[0]
+    return text(value)
+
+
+def trial_row_matches(project, row):
+    return not is_trial_project(project) or is_trial_work(
+        work_type_text(row.values.get("工作类型"))
+    )
+
+
+def has_project_rows(project, snapshot):
+    for row in snapshot.rows:
+        try:
+            if project_row_matches(project, row):
+                return True
+        except RowError:
+            continue
+    return False
 
 
 def digest(value):
@@ -209,7 +232,7 @@ def normalize_identity(project, row, *, source_kind, old=None):
         key = digest(["external", name])
     else:
         raise RowError("unidentified_person")
-    work = text(canonical.get("工作类型"))
+    work = work_type_text(canonical.get("工作类型"))
     subproject = text(canonical.get("子项目标识"))
     if subproject:
         children = list(
@@ -263,6 +286,8 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
     for column, value in canonical.items():
         if column == "项目名称":
             normalized[column] = project_name_value(value)
+        elif column == "工作类型":
+            normalized[column] = fields["work_type"]
         elif column == "日期":
             normalized[column] = fields["work_date"].isoformat()
         elif column == "子项目标识":
@@ -314,6 +339,8 @@ def prepare(project, snapshot, kind, existing):
             # Shared sheets may contain other projects, including invalid people,
             # dates or duplicate keys. Those rows are outside this sync's scope.
             if not project_row_matches(project, row):
+                continue
+            if not trial_row_matches(project, row):
                 continue
             if kind == "BASE" and not row.record_key:
                 raise RowError("missing_record_key")

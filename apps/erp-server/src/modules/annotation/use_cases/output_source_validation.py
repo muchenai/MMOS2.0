@@ -2,6 +2,8 @@
 
 from modules.integration import services as integration
 
+from .output_trial_scope import is_trial_project
+
 SOURCE_ERROR_MESSAGES = {
     "feishu_rejected": "飞书拒绝读取，请检查应用权限、表格访问授权和应用配置",
     "feishu_unavailable": "飞书服务暂时不可用，请稍后重试",
@@ -21,6 +23,8 @@ SOURCE_ERROR_MESSAGES = {
     "project_name_not_found": (
         "未找到项目名称与当前项目一致的记录，请核对表格及项目名称；原有数据已保留"
     ),
+    "missing_work_type_column": "试标项目必须提供工作类型列，请检查表头及字段映射",
+    "project_output_scope_changed": "同步期间项目已进入或离开试标阶段，请重新同步；历史数据已保留",
     "project_name_changed": "同步期间项目名称已变更，请重新同步；原有数据已保留",
     "unsupported_source_formula": (
         "此表包含跨表引用或数组公式，计算结果兼容读取未启用，请联系管理员；历史数据已保留"
@@ -46,14 +50,16 @@ def validate_output_headers(headers):
 
 def validate_output_snapshot(snapshot, kind, *, project=None):
     validate_output_headers(snapshot.headers)
+    if is_trial_project(project) and "工作类型" not in snapshot.headers:
+        raise integration.ProjectTableSourceError("missing_work_type_column")
     if kind != "SHEETS":
         return
     for row in snapshot.rows:
         if project is not None:
-            from .output_normalization import RowError, project_row_matches
+            from .output_normalization import RowError, project_row_matches, trial_row_matches
 
             try:
-                if not project_row_matches(project, row):
+                if not project_row_matches(project, row) or not trial_row_matches(project, row):
                     continue
             except RowError:
                 # The per-row normalizer records an actionable project-name error.

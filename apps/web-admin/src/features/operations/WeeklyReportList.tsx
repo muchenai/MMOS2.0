@@ -94,7 +94,7 @@ function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCoun
   const columns: TableColumnsType<WeeklyReport> = [
       { title: '项目 / PM', key: 'project', fixed: 'left', width: 180, render: (_, row) => <><Button type="link" onClick={() => open(row)}>{row.project_name}</Button><div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 190, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
-      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="success">已确认</Tag><Tag color={row.calculation_status === 'FAILED' ? 'error' : 'default'}>{statuses[row.calculation_status] ?? row.calculation_status}</Tag><WeeklyQuality report={row} issues={row.issues} /></Space> },
+      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="success">已确认</Tag><Tag color={row.calculation_status === 'FAILED' ? 'error' : 'default'}>{statuses[row.calculation_status] ?? row.calculation_status}</Tag>{row.calculation_detail?.status !== 'COMPLETE' && <WeeklyQuality report={row} issues={row.issues} />}</Space> },
       { title: '自动参考量', key: 'automatic_quantity', width: 150, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
       { title: '核对有效量', key: 'checked_quantity', dataIndex: 'checked_quantity', width: 150, align: 'right', render: value => <span className="weekly-number">{formatWeeklyNumber(value, 'quantity')}</span> },
       { title: '产值（元）', key: 'output_value', width: 170, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
@@ -143,7 +143,7 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
       { title: '项目 / PM', key: 'project', width: 180, fixed: 'left', render: (_, row) => <>{row.project_name}<div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 200, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
-      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="warning">未提交</Tag><Tag>来源预览</Tag><WeeklyQuality report={row} issues={row.issues} /></Space> },
+      { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="warning">未提交</Tag><Tag>来源预览</Tag>{row.calculation_detail?.status !== 'COMPLETE' && <WeeklyQuality report={row} issues={row.issues} />}</Space> },
       { title: '自动参考量', key: 'automatic_quantity', align: 'right', width: 150, render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
       { title: '核对有效量', key: 'checked_quantity', align: 'right', width: 130, render: () => <span className="weekly-note">待填写</span> },
       { title: '产值预览（元）', key: 'value', align: 'right', width: 170, render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },

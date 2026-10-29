@@ -44,7 +44,7 @@ def test_real_positions_are_not_collapsed_and_people_are_deduplicated():
     assert positions["代理PM"]["complete"] is True
 
 
-def test_missing_or_stale_hours_are_not_zero_and_valid_zero_is_preserved():
+def test_blank_hours_are_zero_but_stale_hours_remain_unusable():
     item = grouped(
         [
             row(1, "项目经理", "0"),
@@ -54,7 +54,7 @@ def test_missing_or_stale_hours_are_not_zero_and_valid_zero_is_preserved():
         [10, 11, 12],
     )[0]
     assert item["attendance_hours"] == item["attendance_days"] == "0"
-    assert item["known_count"] == 1 and item["missing_count"] == 2
+    assert item["known_count"] == 2 and item["missing_count"] == 1
     assert item["complete"] is False
 
 

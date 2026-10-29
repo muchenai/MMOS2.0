@@ -19,6 +19,7 @@ from ..models import (
 )
 from .access import project_snapshot
 from .output_queries import summarize_output_rows
+from .output_trial_scope import trial_output_filter
 
 BJ = ZoneInfo("Asia/Shanghai")
 
@@ -36,7 +37,10 @@ def get_project_output_activity(project_id, *, now=None):
     if not config or not config.logical_source_id or config.source_status != "CONFIGURED":
         return result | {"error_code": "SOURCE_UNAVAILABLE"}
     rows = ProjectOutputFact.objects.filter(
-        project_id=project_id, logical_source_id=config.logical_source_id, work_date__lte=today
+        trial_output_filter(),
+        project_id=project_id,
+        logical_source_id=config.logical_source_id,
+        work_date__lte=today,
     ).order_by("-work_date", "pk")
     for day, grouped in groupby(rows, key=lambda row: row.work_date):
         facts = list(grouped)

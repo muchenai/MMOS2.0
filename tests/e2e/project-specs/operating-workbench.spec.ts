@@ -171,3 +171,20 @@ test("workbench uses one navigation row and preserves business filters across ta
   await page.screenshot({ path: info.outputPath("unified-workbench-navigation.png"), fullPage: true });
   expect(state.forbidden).toEqual([]); expect(state.errors).toEqual([]);
 });
+
+
+test("dashboard shows known amounts and counts without turning partial ratios into complete results", async ({ page }) => {
+  const state = await fixture(page);
+  const partial = { value: null, subtotal: '100.00', complete: false, confirmed: true, issues: ['missing:approved_quote'], missing_project_count: 1 };
+  const metrics = { value: partial, cost: { ...partial, subtotal: '40.00' }, profit: { ...partial, subtotal: '60.00' }, margin: { ...partial, subtotal: null } };
+  await page.route('**/api/v1/annotation-projects/operations/summary?**', route => route.fulfill({ json: { period: range, totals: metrics, quick: { day: metrics, week: metrics, month: metrics }, project_count: 2, incomplete_project_count: 1, issues: ['missing:approved_quote'], computed_at: null } }));
+  await page.goto('/test/browser/operating-workbench.html');
+  const valueCard = page.locator('.operating-kpi--value');
+  await expect(valueCard).toContainText('100.00');
+  await expect(valueCard).toContainText('可计算小计');
+  await expect(valueCard).toContainText('1 个项目待核对');
+  await expect(page.getByText('统计项目：2 个', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 个项目部分指标尚未计算', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: '当日当周当月经营概览' })).toContainText('100.00');
+  expect(state.errors).toEqual([]);
+});

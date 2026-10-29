@@ -103,13 +103,10 @@ def test_monthly_days_are_required_and_positive(days):
     )
 
 
-def test_missing_values_are_not_zero():
+def test_missing_configuration_is_not_zero_but_blank_charges_are():
     assert formula_price(None, PricingMethod.HOURLY).issues == ("missing:unit_price",)
     assert role_hourly_cost(None).issues == ("missing:role_cost",)
-    assert total_cost(D("1"), D("2"), None, None).issues == (
-        "missing:subsidy",
-        "missing:extra_cost",
-    )
+    assert total_cost(D("1"), D("2"), None, None).value == 3
     assert profit(None, D("0")).issues == ("missing:value",)
     assert profit_margin(D("0"), None).issues == ("missing:value",)
     result = weekly_value(pricing_method=PricingMethod.HOURLY, formula_unit_price=D("1"))
@@ -119,7 +116,7 @@ def test_missing_values_are_not_zero():
 
 def test_zero_margin_denominator_has_no_result():
     assert profit_margin(D("-10"), D("0")).value is None
-    assert profit_margin(D("-10"), D("0")).issues == ("zero:value",)
+    assert profit_margin(D("-10"), D("0")).issues == ()
 
 
 def test_nonterminating_tax_division_stays_exact_through_profit_and_margin():

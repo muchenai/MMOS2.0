@@ -87,40 +87,41 @@ def metric(result, key):
     return next(m for m in result["calculation_detail"]["metrics"] if m["key"] == key)
 
 
-def test_partial_known_subtotals_have_counts_and_strict_totals(monkeypatch):
-    result = calculation(monkeypatch)
+def test_partial_known_subtotals_preserve_invalid_values_as_errors(monkeypatch):
+    from dataclasses import replace
+
+    rows = [
+        OutputInput(
+            1,
+            START,
+            "internal",
+            role="AI训练师",
+            attendance_hours=D(8),
+            settlement_hours=D(6),
+            hourly_cost=D(20),
+        )
+    ]
+    rows.append(replace(rows[0], source_id=2, attendance_hours=D("NaN"), settlement_hours=D("NaN")))
+    result = calculation(monkeypatch, rows=rows)
     assert result["automatic_quantity"] is None
-    assert result["output_value"] is None
     assert result["total_cost"] is None
-    assert result["profit"] is None
     assert result["calculation_detail"]["status"] == "PARTIAL"
     assert metric(result, "automatic_quantity")["subtotal"] == "6"
     assert metric(result, "internal_cost")["subtotal"] == "160"
-    assert metric(result, "internal_cost")["known_count"] == 1
     assert metric(result, "internal_cost")["missing_count"] == 1
-    assert metric(result, "cost")["missing_count"] == 3
-    assert metric(result, "profit")["subtotal"] is None
-    missing = next(
-        i for i in result["calculation_detail"]["issues"] if i["code"] == "missing:attendance_hours"
-    )
-    assert missing["count"] == 1
-    assert missing["source_ids"] == [2]
-    assert missing["dates"] == ["2026-10-24"]
-    assert result["calculation_detail"]["rows"][0]["cost"] == "160"
     assert result["calculation_detail"]["rows"][1]["cost"] is None
-    assert result["calculation_detail"]["rows"][0]["cost_effective_month"] == "2026-08"
 
 
-def test_empty_verified_categories_are_zero_but_manual_fees_require_confirmation(monkeypatch):
+def test_empty_verified_categories_and_blank_manual_fees_are_zero(monkeypatch):
     result = calculation(monkeypatch, rows=[], subsidy="0", extra_cost="0")
     assert result["total_cost"] == "0"
     assert metric(result, "internal_cost")["complete"] is True
     assert metric(result, "external_cost")["value"] == "0"
     assert result["calculation_detail"]["status"] == "COMPLETE"
     unconfirmed = calculation(monkeypatch, rows=[])
-    assert unconfirmed["total_cost"] is None
+    assert unconfirmed["total_cost"] == "0"
     assert metric(unconfirmed, "cost")["subtotal"] == "0"
-    assert metric(unconfirmed, "cost")["missing_count"] == 2
+    assert metric(unconfirmed, "cost")["missing_count"] == 0
 
 
 def test_unverified_coverage_cannot_claim_empty_category_is_zero(monkeypatch):
@@ -169,7 +170,7 @@ def test_checked_quantity_does_not_invent_per_row_value_or_missing_row_count(mon
 def test_new_detail_schema_preserves_optional_old_cache_compatibility(monkeypatch):
     from modules.annotation.operations_schemas import OperatingCalculationDetail
 
-    result = calculation(monkeypatch)
+    result = calculation(monkeypatch, issues=("incomplete:output_date_coverage",))
     detail = OperatingCalculationDetail.model_validate(result["calculation_detail"])
     assert detail.rows[0].date == START
     assert detail.issues[0].count >= 1

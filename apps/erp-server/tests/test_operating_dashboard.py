@@ -40,10 +40,10 @@ def test_default_comparison_does_not_fill_missing_negative_slots():
     assert [item["project_id"] for item in selected] == [8, 7, 6, 5, 4, 20]
 
 
-def test_empty_scope_is_not_claimed_verified_zero():
+def test_empty_authorized_scope_returns_zero():
     result = dashboard.aggregate_entries([])
-    assert result["value"]["value"] is None
-    assert "no_records" in result["value"]["issues"]
+    assert result["value"]["value"] == "0"
+    assert result["value"]["issues"] == []
 
 
 def test_current_range_does_not_claim_complete_when_saved_cutoff_is_yesterday(monkeypatch):
@@ -74,3 +74,32 @@ def test_current_range_does_not_claim_complete_when_saved_cutoff_is_yesterday(mo
     result = dashboard._entry(report, DateRange(date(2026, 10, 23), date(2026, 10, 29)))
     assert result["value_complete"] is False
     assert "stale:business_date" in result["issues"]
+
+
+def test_partial_totals_keep_strict_value_and_distinct_missing_project_counts():
+    result = dashboard.aggregate_entries(
+        [entry(1, 100, 40), entry(2, 90, 80, False), entry(2, 20, 10, False)]
+    )
+    assert result["value"]["value"] is None
+    assert result["value"]["subtotal"] == "100"
+    assert result["value"]["missing_project_count"] == 1
+    assert result["profit"]["subtotal"] == "60"
+    assert result["margin"]["value"] is None
+    assert result["margin"]["subtotal"] is None
+
+
+def test_profit_subtotal_never_subtracts_different_project_populations():
+    value_only = {**entry(1, 100, 40), "cost_complete": False, "profit_complete": False}
+    cost_only = {**entry(2, 90, 80), "value_complete": False, "profit_complete": False}
+    result = dashboard.aggregate_entries([value_only, cost_only])
+    assert result["value"]["subtotal"] == "100"
+    assert result["cost"]["subtotal"] == "80"
+    assert result["profit"]["subtotal"] is None
+    assert result["profit"]["missing_project_count"] == 2
+
+
+def test_project_comparison_keeps_partial_week_subtotal_without_ranking_it():
+    rows = dashboard._project_entries([entry(1, 100, 40), entry(1, 10, 20, False)])
+    assert rows[0]["totals"]["value"]["subtotal"] == "100"
+    assert rows[0]["totals"]["value"]["missing_project_count"] == 1
+    assert dashboard.select_comparison(rows, "default") == []

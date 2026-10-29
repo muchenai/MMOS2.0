@@ -10,6 +10,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from ...models import OperatingWeeklyReport, Project
+from .numeric_policy import BASELINE
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +162,9 @@ def invalidate_legacy_calculations(*, limit=100):
             OperatingWeeklyReport.objects.select_for_update(skip_locked=True)
             .filter(calculation_status="SUCCEEDED")
             .filter(
-                Q(result__calculation_detail__isnull=True)
+                Q(result__baseline_version__isnull=True)
+                | ~Q(result__baseline_version=BASELINE)
+                | Q(result__calculation_detail__isnull=True)
                 | Q(result__calculation_detail=None)
                 | Q(result__calculation_detail__position_attendance__isnull=True)
                 | Q(result__calculation_detail__position_attendance=None)
@@ -236,7 +239,7 @@ def operating_report_computation(report):
         calculation_status=report.calculation_status,
         computed_at=report.computed_at,
         input_version=report.desired_version,
-        baseline_version="MMOS1.0-WEEKLY-20261023-V1",
+        baseline_version=report.result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
         issues=issues,
     )
     for field in ("automatic_quantity", "output_value", "total_cost", "profit", "profit_margin"):
@@ -290,6 +293,7 @@ def issue_message(code):
     detail = labels.get(parts[1] if len(parts) > 1 else parts[0], "来源数据，请检查项目配置")
     return {
         "missing": "缺少",
+        "missing_column": "来源表缺少字段：",
         "invalid": "格式无效：",
         "incomplete": "需核对：",
         "stale": "需更新：",

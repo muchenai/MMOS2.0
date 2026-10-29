@@ -19,6 +19,7 @@ from .output_access import (
     output_scope,
     output_sync_allowed,
 )
+from .output_trial_scope import trial_output_filter
 
 
 def pagination(query):
@@ -54,7 +55,10 @@ def output_person_records(actor, project_id, person_key, query):
     output_fact_project(actor, project_id)
     return records(
         ProjectOutputFact.objects.filter(
-            project_id=project_id, person_key=person_key, record_kind="DETAIL"
+            trial_output_filter(),
+            project_id=project_id,
+            person_key=person_key,
+            record_kind="DETAIL",
         ),
         query,
     )
@@ -83,7 +87,9 @@ def records(rows, query):
 
 def output_records(actor, project_id, query):
     output_fact_project(actor, project_id)
-    return records(ProjectOutputFact.objects.filter(project_id=project_id), query)
+    return records(
+        ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id), query
+    )
 
 
 def job_result(row, names):
@@ -241,7 +247,7 @@ def output_project_detail(actor, project_id):
 
 def output_summary(actor, project_id, query):
     output_fact_project(actor, project_id)
-    rows = ProjectOutputFact.objects.filter(project_id=project_id)
+    rows = ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id)
     source = (
         ProjectOutputConfiguration.objects.filter(project_id=project_id)
         .values_list("logical_source_id", flat=True)
