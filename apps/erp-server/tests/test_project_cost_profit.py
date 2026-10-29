@@ -13,6 +13,7 @@ from modules.annotation.models import (
     OperatingWeeklyReport,
     Project,
     ProjectOutputConfiguration,
+    ProjectOutputError,
     ProjectOutputFact,
     ProjectOutputSyncJob,
     ProjectQuote,
@@ -351,3 +352,63 @@ def test_invalid_query_does_not_silently_change_period_or_pagination(costs, para
         auth=costs[0],
     )
     assert response.status_code == 422
+
+
+def test_lifetime_first_partial_week_does_not_require_pre_project_sync(costs):
+    costs[4].delete()
+    day = date(2026, 10, 22)
+    project = costs[2]
+    project.started_on = day
+    project.save()
+    ProjectOutputFact.objects.filter(project=project).update(work_date=day)
+    ProjectOutputSyncJob.objects.filter(project=project).update(date_from=day, date_to=day)
+    result = query(costs)
+    assert result["date_from"] == day
+    assert result["totals"]["cost"]["value"] == "282"
+    assert result["totals"]["value"]["value"] == "160"
+    assert result["totals"]["profit"]["value"] == "-122"
+    assert "incomplete:output_date_coverage" not in [i["code"] for i in result["issues"]]
+
+
+def test_custom_filter_cannot_hide_missing_coverage_inside_project_lifetime(costs):
+    costs[4].delete()
+    day = date(2026, 10, 22)
+    ProjectOutputFact.objects.filter(project=costs[2]).update(work_date=day)
+    ProjectOutputSyncJob.objects.filter(project=costs[2]).update(date_from=day, date_to=day)
+    result = query(costs, date_from=day, date_to=day)
+    assert result["totals"]["cost"]["value"] is None
+    assert "incomplete:output_date_coverage" in [i["code"] for i in result["issues"]]
+
+
+def test_sync_warning_identifies_affected_week_and_task(costs):
+    costs[4].delete()
+    job = ProjectOutputSyncJob.objects.get(project=costs[2])
+    job.status = "PARTIAL"
+    job.error_count = 1
+    job.save()
+    result = query(costs)
+    issue = next(i for i in result["issues"] if i["code"] == "incomplete:latest_output_sync")
+    assert "2026-10-16" in issue["message"] and "2026-10-22" in issue["message"]
+    assert f"#{job.pk}" in issue["message"] and "部分成功" in issue["message"]
+    coverage = next(i for i in result["issues"] if i["code"] == "incomplete:output_date_coverage")
+    assert "2026-10-16" in coverage["message"]
+
+
+def test_partial_attempt_before_first_valid_fact_is_not_outside_lifetime(costs):
+    costs[4].delete()
+    project = costs[2]
+    project.started_on = None
+    project.save()
+    ProjectOutputFact.objects.filter(project=project).update(work_date=date(2026, 10, 22))
+    job = ProjectOutputSyncJob.objects.get(project=project)
+    job.status = "PARTIAL"
+    job.error_count = 1
+    job.save()
+    ProjectOutputError.objects.create(
+        job=job, row_index=3, code="duplicate_business_key", raw_fields={"日期": "2026-10-21"}
+    )
+    result = query(costs)
+    assert result["date_from"] == date(2026, 10, 16)
+    assert result["totals"]["cost"]["value"] is None
+    coverage = next(i for i in result["issues"] if i["code"] == "incomplete:output_date_coverage")
+    assert "2026-10-21" in coverage["message"]

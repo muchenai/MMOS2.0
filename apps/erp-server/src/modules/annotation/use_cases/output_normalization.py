@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -308,7 +309,7 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
                     raise RowError("invalid_number") from None
             if column in NUMBERS:
                 fields[NUMBERS[column]] = number
-            normalized[column] = str(number) if number is not None else None
+            normalized[column] = format(number.normalize(), "f") if number is not None else None
         elif column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
             normalized[column] = value
         else:
@@ -328,8 +329,17 @@ def models_query(identifier):
 
 
 def prepare(project, snapshot, kind, existing):
-    result, errors = [], []
-    counts, keys = {}, {}
+    groups, errors = defaultdict(list), []
+    # A conflicting stable source ID is unsafe even if one copy has bad identity.
+    keys = Counter()
+    if kind == "BASE":
+        for row in snapshot.rows:
+            try:
+                if not project_row_matches(project, row):
+                    continue
+            except RowError:
+                pass
+            keys[row.record_key] += 1
     for index, row in enumerate(snapshot.rows):
         try:
             if set(row.original_nonempty_columns or ()) == {"日期"} and is_non_data_output_note(
@@ -347,24 +357,65 @@ def prepare(project, snapshot, kind, existing):
             old = existing.get(row.record_key) if kind == "BASE" else None
             identity = normalize_identity(project, row, source_kind=kind, old=old)
             fields, _ = identity
-            key = row.record_key if kind == "BASE" else fields["business_key"]
-            result.append((index, row, key, identity))
-            counts[fields["business_key"]] = counts.get(fields["business_key"], 0) + 1
-            keys[key] = keys.get(key, 0) + 1
+            groups[fields["business_key"]].append((index, row, identity))
         except RowError as error:
             errors.append((index, row, str(error)))
     valid = []
-    for index, row, key, identity in result:
-        fields, _ = identity
-        if counts[fields["business_key"]] > 1 or keys[key] > 1:
-            errors.append((index, row, "duplicate_business_key"))
-        else:
+    multiline = (
+        {
+            fact.business_key
+            for fact in existing.values()
+            if fact.source_record_key.startswith("m2:")
+        }
+        if kind != "BASE"
+        else set()
+    )
+    for business_key, members in groups.items():
+        normalized, failed = [], []
+        for index, row, identity in members:
             try:
                 fields = normalize(project, row, source_kind=kind, identity=identity)
-                valid.append((index, row, key, fields))
+                normalized.append((index, row, fields, record_fingerprint(fields)))
             except RowError as error:
-                errors.append((index, row, str(error)))
+                failed.append((index, row, str(error)))
+        fingerprints = [item[3] for item in normalized]
+        ambiguous = (
+            len(members) > 1
+            and (failed or members[0][2][0]["record_kind"] == "SUMMARY")
+            or len(fingerprints) != len(set(fingerprints))
+            or any(keys[row.record_key] > 1 for _, row, _ in members)
+        )
+        if ambiguous:
+            errors.extend((index, row, "duplicate_business_key") for index, row, _ in members)
+            continue
+        errors.extend(failed)
+        for index, row, fields, fingerprint in normalized:
+            key = (
+                row.record_key
+                if kind == "BASE"
+                else "m2:" + fingerprint
+                if len(members) > 1 or business_key in multiline
+                else business_key
+            )
+            valid.append((index, row, key, fields))
     return valid, errors
+
+
+def record_fingerprint(fields):
+    """Canonical business contents, independent of physical order and ID spelling."""
+    values = fields["normalized_fields"]
+    identity = {"日期", "姓名", "工号", "项目名称", "项目标识", "子项目标识", "工作类型"}
+    content = []
+    for column in integration.OUTPUT_COLUMNS:
+        if column in identity:
+            continue
+        value = values.get(column)
+        if column in NUMBERS or column == "质检通过量":
+            value = format(Decimal(value).normalize(), "f") if value is not None else ""
+            if value == "-0":
+                value = "0"
+        content.append((column, "" if value is None else value))
+    return digest([fields["business_key"], fields["parent_record_key"], content])
 
 
 def error_record_key(project, row, kind):

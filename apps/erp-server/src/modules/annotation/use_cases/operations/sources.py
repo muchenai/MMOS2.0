@@ -179,7 +179,7 @@ def _quote(project):
     return rows[0], []
 
 
-def load_report_sources(report):
+def load_report_sources(report, *, coverage_start=None):
     project = report.project
     start, end = report.week_start, report.week_start + timedelta(days=6)
     cutoff = min(end, timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")))
@@ -229,7 +229,13 @@ def load_report_sources(report):
                 coverage.discard(day)
             else:
                 coverage.add(day)
-    required = {start + timedelta(days=i) for i in range(max(0, (cutoff - start).days + 1))}
+    # Project-lifetime previews may start midweek. This is the earliest known
+    # project activity, not a user-selected filter (which must not hide gaps).
+    required_start = max(start, coverage_start) if coverage_start else start
+    required = {
+        required_start + timedelta(days=i)
+        for i in range(max(0, (cutoff - required_start).days + 1))
+    }
     uncovered = required - coverage
     uncovered_jobs = {latest_by_day[day].pk for day in uncovered if day in latest_by_day}
     coverage_context = {
@@ -321,6 +327,7 @@ def load_report_sources(report):
                 day=fact.work_date,
                 source_kind=kind,
                 name=fact.person_name,
+                person_key=fact.person_key,
                 work_type=fact.work_type,
                 role=role,
                 person_type=category,
@@ -391,9 +398,11 @@ def load_report_sources(report):
     }
 
 
-def calculate_report(report, *, include_cost_detail=False, include_calculation_rows=False):
+def calculate_report(
+    report, *, include_cost_detail=False, include_calculation_rows=False, coverage_start=None
+):
     """Internal deterministic read calculation; never updates report or source facts."""
-    source = load_report_sources(report)
+    source = load_report_sources(report, coverage_start=coverage_start)
     trial_only = (
         source.get("trial_only", False)
         or bool(source["inputs"])
