@@ -1038,6 +1038,12 @@ def project_metrics(actor, project_id, **query):
     return execute(actor, project_id, **query)
 
 
+def project_person_type_issues(actor, project_id, **query):
+    from .use_cases.project_metrics import project_person_type_issues as execute
+
+    return execute(actor, project_id, **query)
+
+
 def project_signing(actor, project_id):
     from .use_cases.project_signing_management import project_signing as execute
 

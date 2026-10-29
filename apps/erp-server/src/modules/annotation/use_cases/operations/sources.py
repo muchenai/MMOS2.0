@@ -29,6 +29,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
+from ..output_person_types import classify_output_person, source_field_value
 from ..output_trial_scope import is_trial_project, is_trial_work, trial_output_filter
 from .aggregation import (
     EXTERNAL_TYPES,
@@ -57,16 +58,6 @@ def _fact_number(fact, name):
     if SOURCE_NUMERIC_COLUMNS[name] in getattr(fact, "missing_columns", []):
         return MissingSourceColumn(name)
     return getattr(fact, name, None)
-
-
-def source_field_value(fact, column):
-    if column in getattr(fact, "missing_columns", []):
-        return None
-    normalized = getattr(fact, "normalized_fields", {})
-    # Older facts may predate normalized payloads. Never override an explicit null.
-    return (
-        normalized[column] if column in normalized else getattr(fact, "raw_fields", {}).get(column)
-    )
 
 
 def qc_passed_quantity(fact):
@@ -110,19 +101,7 @@ def _hash(value):
 
 
 def _classification(fact, verified_person_type=None):
-    kinds = {"内部": "internal", "INTERNAL": "internal", "外部": "external", "EXTERNAL": "external"}
-    verified_kind = kinds.get(verified_person_type) if fact.person_id else None
-    explicit_kind = (
-        "external" if fact.person_type in EXTERNAL_TYPES else kinds.get(fact.person_type)
-    )
-    raw_category = source_field_value(fact, "外部人员类型")
-    if isinstance(raw_category, str) and raw_category.strip():
-        if explicit_kind == "internal" or verified_kind == "internal":
-            return "unknown"
-        explicit_kind = "external"
-    if explicit_kind and verified_kind and explicit_kind != verified_kind:
-        return "unknown"
-    return verified_kind or explicit_kind or "unknown"
+    return classify_output_person(fact, verified_person_type).kind
 
 
 def job_blocks_date(job, errors, day):

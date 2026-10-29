@@ -295,6 +295,24 @@ class OutputWorkspacePage(Schema):
 class ProjectMetricValue(Schema):
     value: str | None
     reason: str
+    partial: bool = False
+
+
+class ProjectPersonTypeIssue(Schema):
+    id: int
+    work_date: date
+    employee_no: str
+    person_name: str
+    source_person_type: str
+    source_external_type: str = ""
+    master_person_type: str
+    work_type: str
+    reason: str
+
+
+class ProjectPersonTypeIssuePage(Schema):
+    count: int
+    items: list[ProjectPersonTypeIssue]
 
 
 class ProjectOutputMetrics(Schema):
@@ -303,6 +321,8 @@ class ProjectOutputMetrics(Schema):
     basis: str
     detail_count: int
     summary_count: int
+    unknown_type_rows: int = 0
+    unknown_type_people: int = 0
     source_status: str
     logical_source_id: str
     confirmation_statuses: list[str]

@@ -11,26 +11,11 @@ from fractions import Fraction
 
 from modules.annotation.pricing import PricingMethod
 
+from ..output_person_types import EXTERNAL_TYPES
 from ..output_trial_scope import is_trial_work
 from .formulas import FormulaResult, formula_price, profit, profit_margin, total_cost, weekly_value
 from .numeric_policy import BASELINE, MissingSourceColumn, blank_zero
 
-EXTERNAL_TYPES = frozenset(
-    {
-        "兼职",
-        "旌渝",
-        "学校",
-        "大地",
-        "洛阳拓启",
-        "博智领才",
-        "成都爱智",
-        "Kol嫉俗-方案2",
-        "台湾晶赞",
-        "智数",
-        "方案一",
-        "方案二",
-    }
-)
 ROLE_GROUPS = {
     "deyang_bachelor_days": {"德阳实习生（本科）"},
     "deyang_college_days": {"德阳实习生（专科）"},

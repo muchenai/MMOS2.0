@@ -27,6 +27,7 @@ from .output_schemas import (
     OutputSyncReview,
     OutputWorkspacePage,
     ProjectMetricsOut,
+    ProjectPersonTypeIssuePage,
 )
 
 router = Router(tags=["project-output-sources"])
@@ -218,4 +219,26 @@ def preview_output_config(request, project_id: int, payload: OutputConfiguration
 def project_metrics(request, project_id: int, month: str = "", confirmation_status: str = ""):
     return services.project_metrics(
         request.auth, project_id, month=month, confirmation_status=confirmation_status
+    )
+
+
+@router.get(
+    "/projects/{project_id}/metrics/person-type-issues",
+    response={200: ProjectPersonTypeIssuePage, **ERRORS},
+)
+def project_person_type_issues(
+    request,
+    project_id: int,
+    month: str = "",
+    confirmation_status: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.project_person_type_issues(
+        request.auth,
+        project_id,
+        month=month,
+        confirmation_status=confirmation_status,
+        offset=offset,
+        limit=limit,
     )

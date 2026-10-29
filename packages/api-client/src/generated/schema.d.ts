@@ -1789,6 +1789,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Person Type Issues */
+        get: operations["modules_annotation_output_api_project_person_type_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/output-config": {
         parameters: {
             query?: never;
@@ -12304,6 +12321,11 @@ export interface components {
         };
         /** ProjectMetricValue */
         ProjectMetricValue: {
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
             /** Reason */
             reason: string;
             /** Value */
@@ -12612,6 +12634,16 @@ export interface components {
             source_status: string;
             /** Summary Count */
             summary_count: number;
+            /**
+             * Unknown Type People
+             * @default 0
+             */
+            unknown_type_people: number;
+            /**
+             * Unknown Type Rows
+             * @default 0
+             */
+            unknown_type_rows: number;
             /** Warnings */
             warnings: string[];
         };
@@ -12675,6 +12707,40 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["ProjectOut"][];
+        };
+        /** ProjectPersonTypeIssue */
+        ProjectPersonTypeIssue: {
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Master Person Type */
+            master_person_type: string;
+            /** Person Name */
+            person_name: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Source External Type
+             * @default
+             */
+            source_external_type: string;
+            /** Source Person Type */
+            source_person_type: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+            /** Work Type */
+            work_type: string;
+        };
+        /** ProjectPersonTypeIssuePage */
+        ProjectPersonTypeIssuePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectPersonTypeIssue"][];
         };
         /** ProjectPersonnelOut */
         ProjectPersonnelOut: {
@@ -24681,6 +24747,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMetricsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_project_person_type_issues: {
+        parameters: {
+            query?: {
+                month?: string;
+                confirmation_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPersonTypeIssuePage"];
                 };
             };
             /** @description Unauthorized */

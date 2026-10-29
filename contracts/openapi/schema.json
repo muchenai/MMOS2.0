@@ -21451,6 +21451,11 @@
       },
       "ProjectMetricValue": {
         "properties": {
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -22172,6 +22177,16 @@
             "title": "Summary Count",
             "type": "integer"
           },
+          "unknown_type_people": {
+            "default": 0,
+            "title": "Unknown Type People",
+            "type": "integer"
+          },
+          "unknown_type_rows": {
+            "default": 0,
+            "title": "Unknown Type Rows",
+            "type": "integer"
+          },
           "warnings": {
             "items": {
               "type": "string"
@@ -22375,6 +22390,81 @@
           "items"
         ],
         "title": "ProjectPage",
+        "type": "object"
+      },
+      "ProjectPersonTypeIssue": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "master_person_type": {
+            "title": "Master Person Type",
+            "type": "string"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_external_type": {
+            "default": "",
+            "title": "Source External Type",
+            "type": "string"
+          },
+          "source_person_type": {
+            "title": "Source Person Type",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          },
+          "work_type": {
+            "title": "Work Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "work_date",
+          "employee_no",
+          "person_name",
+          "source_person_type",
+          "master_person_type",
+          "work_type",
+          "reason"
+        ],
+        "title": "ProjectPersonTypeIssue",
+        "type": "object"
+      },
+      "ProjectPersonTypeIssuePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonTypeIssue"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ProjectPersonTypeIssuePage",
         "type": "object"
       },
       "ProjectPersonnelOut": {
@@ -46048,6 +46138,134 @@
           }
         ],
         "summary": "Project Metrics",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues": {
+      "get": {
+        "operationId": "modules_annotation_output_api_project_person_type_issues",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmation_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Confirmation Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPersonTypeIssuePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Person Type Issues",
         "tags": [
           "annotation-projects",
           "project-output-sources"

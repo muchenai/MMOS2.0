@@ -227,13 +227,116 @@ def test_project_scope_cannot_be_bypassed_by_metrics(metrics_fixture):
     )
     with pytest.raises(Http404):
         services.project_metrics(f.actor, project.pk, month="2026-10")
+    with pytest.raises(Http404):
+        services.project_person_type_issues(f.actor, project.pk, month="2026-10")
 
 
 def test_zero_hours_and_unclassified_people_are_explicit():
     assert summarize_metrics([row(1, hours="0")])["metrics"]["efficiency"]["reason"] == "ZERO_HOURS"
     data = summarize_metrics([row(1, person_type="")])
-    assert data["metrics"]["internal_output"]["value"] is None
+    assert data["metrics"]["internal_output"]["value"] == "0"
+    assert data["metrics"]["internal_output"]["partial"] is True
     assert "UNKNOWN_PERSON_TYPE" in data["warnings"]
+
+
+@pytest.mark.parametrize("source_type", ["全职", "QA", "项目经理", "线上实习生", ""])
+def test_metrics_use_bound_hr_identity_for_source_job_categories(source_type):
+    fact = row(1, person_type=source_type)
+    fact.person_id = 9
+    fact.person = SimpleNamespace(person_type="INTERNAL")
+    result = summarize_metrics([fact])
+    assert result["warnings"] == []
+    assert result["unknown_type_rows"] == result["unknown_type_people"] == 0
+    assert result["metrics"]["internal_output"]["value"] == "10"
+    assert result["metrics"]["external_output"]["value"] == "0"
+
+
+def test_unknown_or_conflicting_people_do_not_hide_known_subtotals():
+    known = row(1)
+    conflict = row(2, person_type="外部")
+    conflict.person_id = 10
+    conflict.person = SimpleNamespace(person_type="INTERNAL")
+    missing = row(3, person_type="未知")
+    missing.person_key = "unknown-person"
+    missing2 = row(4, person_type="未知")
+    missing2.person_key = "unknown-person"
+    external = row(5, person_type="兼职")
+    result = summarize_metrics([known, conflict, missing, missing2, external])
+    assert result["unknown_type_rows"] == 3
+    assert result["unknown_type_people"] == 2
+    assert result["metrics"]["internal_output"] == {
+        "value": "10",
+        "reason": "",
+        "partial": True,
+    }
+    assert result["metrics"]["external_hours"]["value"] == "2"
+    assert result["metrics"]["total_output"]["value"] == "50"
+
+
+def test_issue_details_share_source_month_confirmation_and_authorization(
+    metrics_fixture, monkeypatch
+):
+    from django.core.exceptions import PermissionDenied
+    from ninja.testing import TestClient
+
+    from modules.annotation import services
+    from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob
+    from modules.annotation.output_api import router
+    from modules.annotation.use_cases import project_metrics as domain
+
+    f = metrics_fixture
+    config = f.configure()
+    source = config["logical_source_id"]
+    job = ProjectOutputSyncJob.objects.create(
+        project=f.project,
+        actor=f.actor,
+        status="SUCCEEDED",
+        source_version=1,
+        logical_source_id=source,
+        date_from=date(2026, 10, 1),
+        date_to=date(2026, 10, 31),
+    )
+    for key, day, src, status, source_type in [
+        ("good", date(2026, 10, 1), source, "已确认", "全职"),
+        ("conflict-a", date(2026, 10, 2), source, "已确认", "外部"),
+        ("conflict-b", date(2026, 10, 3), source, "已确认", "外部"),
+        ("pending", date(2026, 10, 1), source, "待确认", "外部"),
+        ("old-month", date(2026, 9, 1), source, "已确认", "外部"),
+        ("old-source", date(2026, 10, 1), "old", "已确认", "外部"),
+    ]:
+        ProjectOutputFact.objects.create(
+            project=f.project,
+            last_job=job,
+            source_version=1,
+            logical_source_id=src,
+            source_record_key=key,
+            business_key=key,
+            person_key="same-employee",
+            person=f.person,
+            employee_no=f.person.employee_no,
+            person_type=source_type,
+            work_date=day,
+            confirmation_status=status,
+            output_quantity="10",
+            attendance_hours="2",
+        )
+    query = {"month": "2026-10", "confirmation_status": "已确认"}
+    result = services.project_metrics(f.actor, f.project.pk, **query)["output"]
+    assert result["unknown_type_rows"] == 2 and result["unknown_type_people"] == 1
+    assert result["metrics"]["internal_output"]["value"] == "10.000000"
+    issues = services.project_person_type_issues(f.actor, f.project.pk, **query, offset=1, limit=1)
+    assert issues["count"] == 2 and len(issues["items"]) == 1
+    item = issues["items"][0]
+    assert item["work_date"] == date(2026, 10, 3)
+    assert item["reason"] == "IDENTITY_CONFLICT"
+    assert item["source_person_type"] == "外部" and item["master_person_type"] == "INTERNAL"
+    response = TestClient(router).get(
+        f"/projects/{f.project.pk}/metrics/person-type-issues?month=2026-10&limit=1", auth=f.actor
+    )
+    assert response.status_code == 200 and response.json()["count"] == 3
+    monkeypatch.setattr(domain, "output_project_allowed", lambda *a, **kw: False)
+    with pytest.raises(PermissionDenied):
+        services.project_person_type_issues(f.actor, f.project.pk, **query)
 
 
 def test_overlapping_summaries_cannot_produce_a_total():
