@@ -734,7 +734,8 @@ def main(mode, arguments, *, partition=None):
             == 0
         )
         print(
-            "Fresh migrated origin: default LEGACY, exact catalog 127 (36 manual-only, 2 pending), "
+            f"Fresh migrated origin: default LEGACY, exact catalog {len(BUSINESS_CATALOG)} "
+            f"({len(coverage['manual_only_operations'])} manual-only, {len(pending)} pending), "
             "no generated roles/bindings/scopes",
             flush=True,
         )
