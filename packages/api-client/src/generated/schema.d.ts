@@ -1789,6 +1789,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Metric Data Issues */
+        get: operations["modules_annotation_output_api_project_metric_data_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues": {
         parameters: {
             query?: never;
@@ -1822,6 +1839,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/metric-basis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Output Metric Basis */
+        patch: operations["modules_annotation_output_api_update_output_metric_basis"];
         trace?: never;
     };
     "/api/v1/annotation-projects/projects/{project_id}/output-config/preview": {
@@ -9568,6 +9602,44 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** MetricDataIssue */
+        MetricDataIssue: {
+            /** Column */
+            column: string;
+            /** Employee No */
+            employee_no: string;
+            /** Job Id */
+            job_id: number | null;
+            /** Key */
+            key: string;
+            /** Person Name */
+            person_name: string;
+            /** Reason */
+            reason: string;
+            /** Source Value */
+            source_value: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** MetricDataIssuePage */
+        MetricDataIssuePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["MetricDataIssue"][];
+        };
+        /** MetricDataIssueSummary */
+        MetricDataIssueSummary: {
+            /** Column */
+            column: string;
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string;
+        };
         /** MonthDaysInput */
         MonthDaysInput: {
             /**
@@ -10630,12 +10702,23 @@ export interface components {
             kind: "FEISHU" | "FILE";
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Metric Version
+             * @default 0
+             */
+            metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
             /** Present Columns */
             present_columns: string[];
             /** Project Id */
             project_id: number;
+            /**
+             * Quantity Basis
+             * @default OUTPUT
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
             /** Resource Kind */
             resource_kind: string;
             /**
@@ -10885,6 +10968,16 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** OutputMetricBasisInput */
+        OutputMetricBasisInput: {
+            /**
+             * Quantity Basis
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Version */
+            version: number;
+        };
         /** OutputNoticeOut */
         OutputNoticeOut: {
             /** Can View Task */
@@ -11056,6 +11149,11 @@ export interface components {
             kind: "FEISHU" | "FILE";
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Metric Version
+             * @default 0
+             */
+            metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
             /** Pa Name */
@@ -11070,6 +11168,12 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /**
+             * Quantity Basis
+             * @default OUTPUT
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
             /** Resource Kind */
             resource_kind: string;
             /**
@@ -12614,6 +12718,13 @@ export interface components {
             coverage_from: string | null;
             /** Coverage To */
             coverage_to: string | null;
+            /**
+             * Data Issue Count
+             * @default 0
+             */
+            data_issue_count: number;
+            /** Data Issue Summary */
+            data_issue_summary?: components["schemas"]["MetricDataIssueSummary"][];
             /** Detail Count */
             detail_count: number;
             /** Error Count */
@@ -12630,6 +12741,12 @@ export interface components {
             metrics: {
                 [key: string]: components["schemas"]["ProjectMetricValue"];
             };
+            /**
+             * Quantity Basis
+             * @default OUTPUT
+             * @enum {string}
+             */
+            quantity_basis: "OUTPUT" | "EFFECTIVE";
             /** Source Status */
             source_status: string;
             /** Summary Count */
@@ -24796,6 +24913,78 @@ export interface operations {
             };
         };
     };
+    modules_annotation_output_api_project_metric_data_issues: {
+        parameters: {
+            query?: {
+                month?: string;
+                confirmation_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricDataIssuePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_output_api_project_person_type_issues: {
         parameters: {
             query?: {
@@ -24947,6 +25136,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OutputConfigurationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputConfigurationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_api_update_output_metric_basis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputMetricBasisInput"];
             };
         };
         responses: {

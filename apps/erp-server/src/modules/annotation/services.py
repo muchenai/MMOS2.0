@@ -1038,6 +1038,18 @@ def project_metrics(actor, project_id, **query):
     return execute(actor, project_id, **query)
 
 
+def update_output_metric_basis(actor, project_id, data):
+    from .use_cases.output_metric_basis import update_output_metric_basis as execute
+
+    return execute(actor, project_id, data)
+
+
+def project_metric_data_issues(actor, project_id, **query):
+    from .use_cases.project_metrics import project_metric_data_issues as execute
+
+    return execute(actor, project_id, **query)
+
+
 def project_person_type_issues(actor, project_id, **query):
     from .use_cases.project_metrics import project_person_type_issues as execute
 

@@ -17,6 +17,7 @@ import { ApiError } from "../projects/api";
 import { outputApi, sourceStatus, type OutputConfig } from "./api";
 import { outputError } from "./presentation";
 import "./output-source-form.css";
+import { OutputMetricBasis } from "./OutputMetricBasis";
 export type OutputSourceDraft = { getDraft: () => Promise<Schema["OutputConfigurationInput"] | null>; refreshVersion: () => Promise<void> };
 function sourceFingerprint(values: { kind?: unknown; table_url?: unknown; file_id?: unknown; sheet_name?: unknown }, mapping: Record<string, string>, selected?: string) {
   const kind = values.kind === "FILE" ? "FILE" : "FEISHU";
@@ -35,6 +36,7 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
         size="small"
         column={1}
         items={[
+          { key: "quantity-basis", label: "产量统计口径", children: config.quantity_basis === "EFFECTIVE" ? "有效产量" : "产出量" },
           {
             key: "status",
             label: "来源状态",
@@ -379,6 +381,8 @@ export function OutputSourceForm({
   const pendingColumns = preview?.canonical_columns.filter(target => !normalColumns.includes(target) && (mapping[target] || preview.suggested_mapping[target])) || [];
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
+    <>
+    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
     <Form
       form={form}
       className="output-source-form"
@@ -628,5 +632,6 @@ export function OutputSourceForm({
         )}
       </Space>}
     </Form>
+    </>
   );
 }

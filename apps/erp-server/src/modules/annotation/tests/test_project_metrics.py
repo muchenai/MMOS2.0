@@ -49,9 +49,9 @@ def test_summary_and_details_are_not_added_twice():
     assert data["metrics"]["efficiency"]["value"] == "2.500000"
 
 
-def test_missing_hours_are_not_zero_and_do_not_produce_efficiency():
+def test_blank_hours_are_zero_and_zero_denominator_does_not_produce_efficiency():
     data = summarize_metrics([row(1, hours=None)])
-    assert data["metrics"]["internal_hours"]["value"] is None
+    assert data["metrics"]["internal_hours"]["value"] == "0"
     assert data["metrics"]["efficiency"]["value"] is None
 
 

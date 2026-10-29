@@ -10,6 +10,19 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { get.mockReset(); get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : { count: 0, items: [] })); });
 const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics projectId={7} navigate={vi.fn()} onDocuments={vi.fn()} /></AppProviders></ConfigProvider>);
+it("labels the selected effective quantity basis and offers numeric issue details", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? {
+    ...projectMetricsFixture, output: { ...projectMetricsFixture.output, quantity_basis: "EFFECTIVE", data_issue_count: 1,
+      data_issue_summary: [{ column: "有效产出量", reason: "MISSING_COLUMN", count: 1 }] },
+  } : path.endsWith("/data-issues") ? { count: 1, items: [{ key: "fact:1:effective_quantity", work_date: "2026-10-01", employee_no: "E1", person_name: "人员甲", column: "有效产出量", reason: "MISSING_COLUMN", source_value: "", job_id: null }] } : { count: 0, items: [] }));
+  mount();
+  expect(await screen.findByText("总有效产量")).toBeVisible();
+  expect(screen.getByText("有效人效")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看数据异常" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("人员甲")).toBeInTheDocument();
+  expect(within(dialog).getByText("缺少对应列或字段映射")).toBeInTheDocument();
+});
 it("shows zero and explains missing values while records use the same current source", async () => {
   mount();
   expect(await screen.findByText("内部产量")).toBeVisible();
@@ -47,7 +60,7 @@ it("shows issue counts, known subtotals and scoped issue details", async () => {
   mount();
   expect(await screen.findByText("3 条明细涉及 2 位人员，内部／外部身份待核对。")).toBeVisible();
   expect(screen.getByText("120")).toBeVisible();
-  expect(screen.getByText("已识别人员小计，未含待核对人员")).toBeVisible();
+  expect(screen.getByText("已知数据小计，未含待核对或异常记录")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "查看待核对明细" }));
   // AntD uses the same test-only ID for Select and Modal; inspect the dialog's own title.
   const dialog = await screen.findByRole("dialog");

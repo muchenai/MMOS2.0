@@ -22,6 +22,8 @@ vi.mock("./api", () => ({
   outputApi: { save, upload, preview, config: loadConfig, sourceOptions },
 }));
 const config: OutputConfig = {
+  quantity_basis: "OUTPUT",
+  metric_version: 0,
   field_mapping: {},
   collection_status: "NOT_CONNECTED",
   schema_status: "NOT_READ",
@@ -45,6 +47,11 @@ const config: OutputConfig = {
   file_name: "",
   sheet_name: "",
 };
+it("offers an independent quantity basis setting for an existing source", async () => {
+  render(<AppProviders><OutputSourceForm config={{ ...config, status: "CONFIGURED", quantity_basis: "OUTPUT", metric_version: 1 }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("combobox", { name: "产量统计口径" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "保存统计口径" })).toBeDisabled();
+});
 it("resolves a default Base view before saving and retains values after failure", async () => {
   sourceOptions.mockResolvedValue({ options: [{ label: "产出 / 默认视图", canonical_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" }] });
   save.mockRejectedValue(new Error("来源暂时不可用"));
