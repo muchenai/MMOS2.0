@@ -62,6 +62,7 @@ SAFE_SOURCE_ERRORS = frozenset(
         "source_formula_not_expanded",
         "calculated_source_incomplete",
         "calculated_source_changed",
+        "row_reconciliation_unverified",
     }
 )
 
@@ -359,6 +360,9 @@ def execute_output_sync(job_id):
                     )
             updated = 0
             accepted_count = 0
+            from .output_record_reconciliation import reconcile_multiline_records
+
+            reconcile_multiline_records(current, snapshot, valid, scoped_errors, evidence)
             for _, row, key, fields in valid:
                 if not current.date_from <= fields["work_date"] <= current.date_to:
                     continue

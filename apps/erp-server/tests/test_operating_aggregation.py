@@ -8,6 +8,24 @@ from modules.annotation.pricing import PricingMethod as P
 from modules.annotation.use_cases.operations import aggregation as engine
 
 
+@pytest.mark.parametrize("second_key,second_name,expected", [("p2", "甲", 2), ("p1", "改名", 1)])
+def test_headcount_uses_person_identity_not_line_count_or_display_name(
+    second_key, second_name, expected
+):
+    result = engine.calculate_week(
+        [
+            row(source_id=1, person_key="p1"),
+            row(source_id=2, person_key=second_key, name=second_name),
+        ],
+        pricing_method=P.HOURLY,
+        unit_price=D("10"),
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+    )
+    assert result.metrics["operator_count"].value == expected
+
+
 def row(**changes):
     values = dict(
         source_id=1,
@@ -24,6 +42,36 @@ def row(**changes):
     )
     values.update(changes)
     return engine.OutputInput(**values)
+
+
+def test_split_support_rows_sum_cost_and_output_without_inflating_people():
+    result = engine.calculate_week(
+        [
+            row(
+                source_id=1,
+                person_key="p1",
+                attendance_hours=D(4),
+                settlement_hours=D(4),
+                effective_quantity=D(12),
+            ),
+            row(
+                source_id=2,
+                person_key="p1",
+                attendance_hours=D(4),
+                settlement_hours=D(4),
+                effective_quantity=D(1),
+            ),
+        ],
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["operator_count"].value == 1
+    assert result.metrics["cost"].value == 240
+    assert result.metrics["automatic_quantity"].value == 13
+    assert result.metrics["pm_days"].value == 1
 
 
 def test_golden_cost_trial_once_and_name_count_per_source():

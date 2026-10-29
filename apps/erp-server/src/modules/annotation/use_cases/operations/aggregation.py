@@ -60,6 +60,7 @@ class OutputInput:
     external_rate: Decimal | None = None
     trial_cost: Decimal | MissingSourceColumn | None = None
     issues: tuple[str, ...] = ()
+    person_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -171,7 +172,7 @@ def _headcount(rows, work_types):
             sum(
                 len(
                     {
-                        row.name
+                        row.person_key or row.name
                         for row in rows
                         if row.source_kind == kind and row.work_type in work_types
                     }

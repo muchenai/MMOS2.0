@@ -9,6 +9,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
+import { OutputFacts } from "./OutputFacts";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Schema } from "../projects/api";
 import { ApiError } from "../projects/api";
@@ -57,6 +58,18 @@ const row: Schema["OutputFactOut"] = {
   logical_source_id: "retired",
   updated_at: "2026-10-14T10:00:00+08:00",
 };
+
+it("keeps same-person same-day rows separate and exposes task and support notes", async () => {
+  localStorage.clear();
+  const rows = [
+    { ...row, normalized_fields: { 出勤工时: "4", 子任务名称: "金融质检", 备注: "常规" } },
+    { ...row, id: 3, normalized_fields: { 出勤工时: "4", 子任务名称: "金融质检", 备注: "支援任务" } },
+  ];
+  render(<AppProviders><OutputFacts rows={rows} count={2} page={1} onPage={vi.fn()} currentSource="retired" /></AppProviders>);
+  expect(screen.getAllByText("张三")).toHaveLength(2);
+  expect(screen.getByText("支援任务")).toBeVisible();
+  expect(screen.getAllByText("金融质检").length).toBeGreaterThan(0);
+});
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.project.mockResolvedValue(project);
