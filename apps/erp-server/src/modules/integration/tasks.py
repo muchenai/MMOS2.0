@@ -158,3 +158,13 @@ def recover_project_groups_task():
         "delivered": services.recover_project_group_deliveries(),
         "reconciled": services.reconcile_project_group_results(),
     }
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def process_finance_approval_read_task(job_id: int):
+    return services.process_finance_approval_read_job(job_id)
+
+
+@shared_task(max_retries=0)
+def recover_finance_approval_reads_task():
+    return services.recover_finance_approval_reads()

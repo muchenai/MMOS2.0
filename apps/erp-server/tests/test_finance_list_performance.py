@@ -4,10 +4,12 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from tests import test_granular_project_operations as granular_projects
+from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
 from modules.annotation.models import AcceptanceBillingRequest, Project
@@ -123,15 +125,28 @@ def records(ctx, number, *, project=None, zero=False):
     return request, invoice, receipt, allocation
 
 
+def attach_invoice_file(ctx, invoice, number):
+    from modules.integration.services import upload_file
+
+    invoice.invoice_file = upload_file(
+        ctx.actor, invoice.project_id, "INVOICE", SimpleUploadedFile(f"invoice-{number}.png", PNG)
+    )
+    invoice.save(update_fields=["invoice_file"])
+
+
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 @pytest.mark.parametrize("read", LISTS, ids=["billing", "invoices", "receipts"])
 @pytest.mark.parametrize("paid", [True, False], ids=["posted-payment", "reversed-allocation"])
-def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid):
+def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid, settings, tmp_path):
     # Per-row permission checks, ledger totals, or allocation reads regress this budget.
     authorize(ctx, mode)
     ctx.project.status = "OPERATING"
     ctx.project.save(update_fields=["status"])
     first_records = records(ctx, 1)
+    if read is ledger.settlement_invoices:
+        settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+        settings.MEDIA_ROOT = tmp_path
+        attach_invoice_file(ctx, first_records[1], 1)
     if not paid:
         ReceiptAllocation.objects.filter(pk=first_records[3].pk).update(status="REVERSED")
     with CaptureQueriesContext(connection) as queries:
@@ -140,6 +155,8 @@ def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid):
     assert first["count"] == 1
     for number in range(2, 6):
         new_records = records(ctx, number)
+        if read is ledger.settlement_invoices:
+            attach_invoice_file(ctx, new_records[1], number)
         if not paid:
             ReceiptAllocation.objects.filter(pk=new_records[3].pk).update(status="REVERSED")
     with CaptureQueriesContext(connection) as queries:
@@ -157,6 +174,8 @@ def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid):
         assert item["can_complete_zero"] is False
         assert result["summary"] == {"PENDING": 5, "ALL": 5}
     elif read is ledger.settlement_invoices:
+        assert item["invoice_file_name"] == "invoice-5.png"
+        assert item["invoice_file_id"] is not None
         assert item["amount"] == "20.01"
         assert item["can_reverse"] is (not paid)
         assert item["allocations"][0]["amount"] == "20.01"

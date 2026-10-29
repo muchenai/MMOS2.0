@@ -5,6 +5,7 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
+import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { BillingRequests } from "./BillingRequests";
 import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
@@ -36,9 +37,9 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
   </>;
 }
 
-export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, initialTab = "batches", onTabChange, onDenied, onChanged }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; initialTab?: string; onTabChange?: (key: string) => void; onDenied?: (error: Error) => void; onChanged?: () => void }) {
-  const [activeTab, setActiveTab] = useState(initialTab);
-  const changeTab = (key: string) => { setActiveTab(key); onTabChange?.(key); };
+export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, initialTab, onTabChange, onDenied, onChanged, navigate }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; initialTab?: string; onTabChange?: (key: string) => void; onDenied?: (error: Error) => void; onChanged?: () => void; navigate?: (path: string) => void }) {
+  const [activeTab, setActiveTab] = useState(initialTab ?? new URLSearchParams(window.location.search).get("finance_tab") ?? "batches");
+  const changeTab = (key: string) => { setActiveTab(key); updateFinanceQuery({ finance_tab: key }); onTabChange?.(key); };
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);
@@ -54,11 +55,11 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   const refresh = () => { setError(undefined); setRevision((value) => value + 1); };
   const changed = () => { refresh(); onChanged?.(); };
   if (error) return <ResourceState error={error} reload={refresh} />;
-  const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh };
+  const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh, navigate };
   const tabs = [
     { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => changeTab("adjustments") : undefined} /> },
     { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} onChanged={changed} /> },
-    { key: "requests", label: "待开票事项", children: <BillingRequests projectId={projectId} onDenied={deny} onChanged={changed} canManage={canManage} /> },
+    { key: "requests", label: "待开票事项", children: <BillingRequests navigate={navigate} projectId={projectId} onDenied={deny} onChanged={changed} canManage={canManage} /> },
     { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={canManage} /> },
     { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },
     { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={canRecord} canAllocate={canAllocate} /> },

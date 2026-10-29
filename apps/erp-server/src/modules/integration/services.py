@@ -1,6 +1,8 @@
 """外部集成公开入口；既有 OAuth 适配契约显式导出。"""
 
 from .adapters import trial_resource_capabilities
+from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
+from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
 from .use_cases.approval_display import (
     approval_display_detail,
@@ -49,6 +51,17 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.employment_sync import sync_feishu_employment
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.finance_approval_reads import (
+    observe_finance_approval_event,
+    process_finance_approval_read_job,
+    recover_finance_approval_reads,
+    retry_finance_approval_read,
+)
+from .use_cases.finance_approval_records import finance_approval_detail, finance_approval_records
+from .use_cases.finance_approval_source import (
+    read_finance_approval_snapshot,
+    read_finance_approval_source,
+)
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
     fetch_holiday_calendar,
@@ -72,6 +85,11 @@ from .use_cases.trial_resource_processing import (
 )
 
 __all__ = [
+    "read_finance_approval_snapshot",
+    "check_finance_approval_observation_config",
+    "FinanceApprovalSource",
+    "FinanceApprovalSourceError",
+    "read_finance_approval_source",
     "HolidayCalendarError",
     "fetch_holiday_calendar",
     "validate_holiday_year",
@@ -454,3 +472,36 @@ def apply_confirmed_directory_person(actor, item_id):
 
 
 __all__ += ["apply_confirmed_directory_person"]
+
+
+__all__ += [
+    "finance_approval_records",
+    "finance_approval_detail",
+    "observe_finance_approval_event",
+    "retry_finance_approval_read",
+    "process_finance_approval_read_job",
+    "recover_finance_approval_reads",
+]
+
+
+def finance_approval_attachment(actor, record_id, attachment_index):
+    from .use_cases.finance_approval_downloads import finance_approval_attachment as execute
+
+    return execute(actor, record_id, attachment_index)
+
+
+def initialize_finance_approval_config(actor, *, login_user_id, company_id=None, apply=False):
+    from .use_cases.finance_approval_setup import initialize_finance_approval_config as execute
+
+    return execute(actor, login_user_id=login_user_id, company_id=company_id, apply=apply)
+
+
+def check_finance_approval_readiness():
+    from .use_cases.finance_approval_configuration import (
+        check_finance_approval_readiness as execute,
+    )
+
+    return execute()
+
+
+__all__ += ["initialize_finance_approval_config", "check_finance_approval_readiness"]

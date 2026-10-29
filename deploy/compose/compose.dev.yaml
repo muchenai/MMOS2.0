@@ -18,6 +18,12 @@ services:
     volumes:
       - ../../apps/erp-server/src:/app/src:ro
 
+  feishu-finance-approval-listener:
+    environment:
+      DJANGO_SETTINGS_MODULE: erp_server.settings.local
+    volumes:
+      - ../../apps/erp-server/src:/app/src:ro
+
   celery-worker:
     volumes:
       - ../../apps/erp-server/src:/app/src:ro

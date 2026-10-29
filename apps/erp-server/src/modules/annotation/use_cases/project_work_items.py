@@ -194,19 +194,26 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
 
 
 def _work_page(rows, *, offset, limit, pending=False):
+    from .invoice_todo_projection import invoice_todo_evidence
+
     rows = rows.select_related("project").order_by("-status", "-id")
+    count = rows.count()
+    page = list(rows[offset : offset + limit])
+    evidence = invoice_todo_evidence(page)
     return {
-        "count": rows.count(),
-        "items": [_work_item_out(row, pending=pending) for row in rows[offset : offset + limit]],
+        "count": count,
+        "items": [
+            _work_item_out(row, pending=pending, evidence=evidence.get(row.pk)) for row in page
+        ],
     }
 
 
 INVOICE_WORK_KINDS = {"ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_BILLING_FINANCE"}
 
 
-def _work_item_out(row, *, pending=False):
+def _work_item_out(row, *, pending=False, evidence=None):
     """Preserve both finance evidence and the team's startup/operations links."""
-    evidence = row.evidence or {}
+    evidence = (row.evidence or {}) if evidence is None else evidence
     output = {
         "id": row.pk,
         "project_id": row.project_id,
@@ -227,6 +234,7 @@ def _work_item_out(row, *, pending=False):
         output["acceptance_task"] = True
         output["customer_id"] = evidence.get("customer_id")
         output["total_amount"] = evidence.get("total_amount")
+        output["current_target_total_amount"] = evidence.get("current_target_total_amount")
         output["member_count"] = evidence.get("member_count", 0)
         output["members"] = evidence.get("members", [])
     else:

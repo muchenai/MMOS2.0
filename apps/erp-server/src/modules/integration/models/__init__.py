@@ -19,6 +19,7 @@ from .files import (
     BusinessAttachment,
     FileObject,
 )
+from .finance_approval import FinanceApprovalReadJob, FinanceApprovalRecord
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .sync import (
     IntegrationInboxEvent,
@@ -62,3 +63,6 @@ __all__ += ["ApprovalExecutionPolicy", "ApprovalExecutionJob", "ApprovalExecutio
 
 
 __all__ += ["ProjectGroupDepartment", "ProjectGroupPerson"]
+
+
+__all__ += ["FinanceApprovalRecord", "FinanceApprovalReadJob"]

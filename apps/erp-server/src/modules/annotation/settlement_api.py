@@ -63,6 +63,11 @@ def create_group_invoice(request, payload: SettlementGroupInvoiceCreate):
     return services.create_group_invoice(request.auth, payload.model_dump())
 
 
+@router.get("settlement/invoices/{invoice_id}", response={200: SettlementInvoiceOut, **ERRORS})
+def invoice_detail(request, invoice_id: PositiveId):
+    return services.settlement_invoice_detail(request.auth, invoice_id)
+
+
 @router.post(
     "settlement/invoices/{invoice_id}/reverse", response={200: SettlementInvoiceOut, **ERRORS}
 )
@@ -86,6 +91,11 @@ def receipts(
 @router.post("settlement/receipts", response={200: SettlementReceiptOut, **ERRORS})
 def create_receipt(request, payload: SettlementReceiptCreate):
     return services.settlement_create_receipt(request.auth, payload.model_dump())
+
+
+@router.get("settlement/receipts/{receipt_id}", response={200: SettlementReceiptOut, **ERRORS})
+def receipt_detail(request, receipt_id: PositiveId):
+    return services.settlement_receipt_detail(request.auth, receipt_id)
 
 
 @router.post(
