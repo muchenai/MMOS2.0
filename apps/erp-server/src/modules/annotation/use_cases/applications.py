@@ -833,8 +833,7 @@ def visible_applications(actor, *, search="", stage=None, pm_id=None, authorizat
     if stage == "ACTIONABLE":
         query = query.filter(
             Q(status__in=("EDITING", "RETURNED"))
-            | Q(project_type="SUBPROJECT", status="WITHDRAWN")
-            | Q(flow_revision__gte=7, project_type="ORDINARY", status="WITHDRAWN"),
+            | Q(project_type="SUBPROJECT", status="WITHDRAWN"),
             actor=actor,
         )
     elif stage == "PENDING":
@@ -1131,7 +1130,7 @@ def _withdraw_locked(actor, application, data):
     application.version += 1
     application.save(update_fields=["status", "details", "version", "updated_at"])
     before_status = requirement.status
-    if requirement.status == "CLAIMING" and not ordinary_review_required(application):
+    if requirement.status == "CLAIMING":
         requirement.status = "AVAILABLE"
         requirement.version += 1
         requirement.save(update_fields=["status", "version", "updated_at"])

@@ -92,7 +92,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
         const withdraw = withdrawMode === "force" ? api.forceWithdrawApplication : api.withdrawApplication;
         void mutation.run(() => withdraw(id, application.version, withdrawReason.trim()), () => { setWithdrawMode(null); setWithdrawReason(""); changed(); });
       }}>
-        <Typography.Paragraph>{(application.flow_revision ?? 1) >= 7 ? "撤回后审核待办取消，承接关系保留。可在原申请继续编辑并重新提交，历史审核和提交轮次保留。" : "撤回后申请将结束，审核待办取消，来源需求恢复为可承接。如需再次立项，请重新承接需求。"}</Typography.Paragraph>
+        <Typography.Paragraph>撤回后申请结束，审核待办取消，历史记录保留。来源需求恢复为可承接；若已过截止时间则自动下架。如需再次立项，请重新承接需求。</Typography.Paragraph>
         <Form.Item label={withdrawMode === "force" ? "强制撤回原因" : "撤回原因"} required>
           <Input.TextArea aria-label={withdrawMode === "force" ? "强制撤回原因" : "撤回原因"} value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} maxLength={1000} rows={3} showCount placeholder="请填写撤回原因" />
         </Form.Item>

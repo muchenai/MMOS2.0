@@ -13,8 +13,7 @@ def _applications():
     # Match existing actionable application states, excluding legacy JSON skeletons.
     return ProjectInitiationRequest.objects.filter(
         Q(status__in=["EDITING", "RETURNED", "SUBMITTED"])
-        | Q(status="WITHDRAWN", project_type="SUBPROJECT")
-        | Q(status="WITHDRAWN", flow_revision__gte=7),
+        | Q(status="WITHDRAWN", project_type="SUBPROJECT"),
         project__isnull=True,
         actor__isnull=False,
     )

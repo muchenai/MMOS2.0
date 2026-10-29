@@ -261,10 +261,13 @@ it("confirms force-only withdrawal of another initiator's application through th
 });
 
 it("keeps ordinary withdrawal on the own-application route", async () => {
+  get.mockResolvedValue({ data: { ...application, flow_revision: 7 }, response: new Response() });
   post.mockResolvedValue({ data: { ...application, status: "WITHDRAWN", version: 2 }, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
   expect(screen.getByRole("dialog", { name: "撤回申请" })).toBeInTheDocument();
+  expect(screen.getByText(/来源需求恢复为可承接；若已过截止时间则自动下架/)).toBeInTheDocument();
+  expect(screen.queryByText(/承接关系保留/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "   " } });
   expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
@@ -413,10 +416,11 @@ it("shows only the eligible submitted conversion and todo link without inline re
   expect(navigate).toHaveBeenCalledWith("/todos/7");
 });
 
-it("explains revision seven retained claim on withdrawal", async () => {
+it("explains revision seven release and expiry on withdrawal", async () => {
   get.mockResolvedValue({ data: { ...application, flow_revision: 7 }, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
-  expect(screen.getByText(/承接关系保留/)).toBeInTheDocument();
-  expect(screen.queryByText(/需求恢复为可承接/)).not.toBeInTheDocument();
+  expect(screen.getByText(/来源需求恢复为可承接/)).toBeInTheDocument();
+  expect(screen.getByText(/若已过截止时间则自动下架/)).toBeInTheDocument();
+  expect(screen.queryByText(/承接关系保留/)).not.toBeInTheDocument();
 });

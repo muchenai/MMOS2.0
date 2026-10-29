@@ -162,9 +162,6 @@ def relistable(row):
         and bool(row.name.strip())
         and bool(row.business_type.strip())
         and not ProjectInitiationRequest.objects.filter(requirement=row)
-        .filter(
-            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
-            | Q(flow_revision__gte=7, status="WITHDRAWN")
-        )
+        .filter(Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")))
         .exists()
     )

@@ -1,4 +1,4 @@
-"""Revision seven intake keeps ownership and always reviews ordinary initiation."""
+"""Revision seven ordinary initiation is reviewed; withdrawal releases the requirement."""
 
 from datetime import timedelta
 from uuid import uuid4
@@ -84,37 +84,48 @@ def test_dual_role_cannot_bypass_or_review_own_ordinary_application(case):
     assert app["project_id"] is None
 
 
-def test_withdraw_keeps_claim_visibility_and_original_round_history(case):
+@pytest.mark.parametrize("forced", [False, True])
+@pytest.mark.parametrize("stage", ["EDITING", "SUBMITTED", "RETURNED"])
+def test_withdraw_releases_claim_and_keeps_history(case, forced, stage):
     app = claim(case)
-    app = ok(action(case.pm, app, "submit"))
-    app = ok(action(case.pmo, app, "review", decision="RETURN", reason="补充资料"))
-    app = ok(action(case.pm, app, "withdraw", reason="稍后重提"))
-    case.requirement.refresh_from_db()
-    assert case.requirement.status == "CLAIMING"
-    detail = ok(case.pm.client.get(BASE + f"requirements/{case.requirement.pk}"))
-    assert detail["claim"]["application_id"] == app["id"]
-    assert app["can_edit"] and app["can_submit"]
+    if stage != "EDITING":
+        app = ok(action(case.pm, app, "submit"))
+    if stage == "RETURNED":
+        app = ok(action(case.pmo, app, "review", decision="RETURN", reason="补充资料"))
+    grant(case.pmo.user, case.pmo.person, "force_withdraw_application")
     app = ok(
-        case.pm.client.patch(
-            BASE + f"applications/{app['id']}",
-            {"version": app["version"], "project_tag": "补充后重提"},
-            content_type="application/json",
+        action(
+            case.pmo if forced else case.pm,
+            app,
+            "force-withdraw" if forced else "withdraw",
+            reason="取消承接",
         )
     )
-    assert (
-        post(
-            case.other.client,
-            f"requirements/{case.requirement.pk}/claim",
-            {"version": case.requirement.version, "idempotency_key": str(uuid4())},
-        ).status_code
-        == 409
-    )
-    app = ok(action(case.pm, app, "submit"))
+    case.requirement.refresh_from_db()
+    assert case.requirement.status == "AVAILABLE"
+    detail = ok(case.pm.client.get(BASE + f"requirements/{case.requirement.pk}"))
+    assert detail["claim"] is None and detail["can_claim"]
+    assert not app["can_edit"] and not app["can_submit"]
+    assert action(case.pm, app, "submit").status_code == 409
+    assert not ApprovalTask.objects.filter(status="PENDING").exists()
+    new = claim(case, case.other)
+    assert new["id"] != app["id"]
+    assert action(case.pm, app, "submit").status_code == 409
     stored = ProjectInitiationRequest.objects.get(pk=app["id"])
-    assert [item["round"] for item in stored.details["submissions"]] == [1, 2]
-    assert stored.details["review_history"][0]["reason"] == "补充资料"
-    assert stored.details["withdrawal_history"][0]["reason"] == "稍后重提"
-    assert ApprovalTask.objects.count() == 2
+    assert stored.status == "WITHDRAWN"
+    assert stored.details["withdrawal_history"][0]["reason"] == "取消承接"
+    if stage == "RETURNED":
+        assert stored.details["review_history"][0]["reason"] == "补充资料"
+
+
+def test_withdraw_expired_requirement_goes_offline(case):
+    app = claim(case)
+    case.requirement.expires_at = timezone.now() - timedelta(hours=1)
+    case.requirement.save(update_fields=["expires_at"])
+    ok(action(case.pm, app, "withdraw", reason="取消承接"))
+    case.requirement.refresh_from_db()
+    assert case.requirement.status == "OFFLINE"
+    assert case.requirement.unpublish_source == "DEADLINE"
 
 
 def test_new_requirement_optional_unpublish_and_controlled_relist(context):
@@ -276,3 +287,59 @@ def test_new_revision_blocks_legacy_direct_creation_endpoint(case):
     )
     assert response.status_code == 409
     assert not ProjectInitiationRequest.objects.exists()
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_repair_stranded_withdrawals_is_safe_and_idempotent(case, expired):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.apps import apps
+    from django.db import connection
+
+    from modules.annotation.models import ProjectRequirement
+    from modules.audit.models import BusinessOperation
+
+    app = claim(case)
+    ProjectInitiationRequest.objects.filter(pk=app["id"]).update(status="WITHDRAWN")
+    if expired:
+        ProjectRequirement.objects.filter(pk=case.requirement.pk).update(
+            expires_at=timezone.now() - timedelta(hours=1)
+        )
+    repair = import_module("modules.annotation.migrations.0091_release_withdrawn_requirements")
+    repair.release_withdrawn_requirements(apps, SimpleNamespace(connection=connection))
+    case.requirement.refresh_from_db()
+    assert case.requirement.status == ("OFFLINE" if expired else "AVAILABLE")
+    version = case.requirement.version
+    repair.release_withdrawn_requirements(apps, SimpleNamespace(connection=connection))
+    case.requirement.refresh_from_db()
+    assert case.requirement.version == version
+    assert BusinessOperation.objects.filter(action="requirement.withdrawal_repaired").count() == 1
+    assert ProjectInitiationRequest.objects.get(pk=app["id"]).status == "WITHDRAWN"
+
+
+def test_repair_keeps_current_claim_and_existing_project(case):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.apps import apps
+    from django.db import connection
+
+    app = claim(case)
+    ProjectInitiationRequest.objects.create(
+        requirement=case.requirement,
+        status="WITHDRAWN",
+        flow_revision=7,
+        actor=case.pm.user,
+        responsible_pm=case.pm.person,
+    )
+    repair = import_module("modules.annotation.migrations.0091_release_withdrawn_requirements")
+    repair.release_withdrawn_requirements(apps, SimpleNamespace(connection=connection))
+    case.requirement.refresh_from_db()
+    assert case.requirement.status == "CLAIMING"
+    ProjectInitiationRequest.objects.filter(pk=app["id"]).update(status="WITHDRAWN")
+    case.parent.requirement = case.requirement
+    case.parent.save(update_fields=["requirement"])
+    repair.release_withdrawn_requirements(apps, SimpleNamespace(connection=connection))
+    case.requirement.refresh_from_db()
+    assert case.requirement.status == "CLAIMING"

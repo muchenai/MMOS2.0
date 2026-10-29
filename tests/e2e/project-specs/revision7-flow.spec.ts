@@ -293,3 +293,33 @@ test("single revision7 acceptance is confirmed with a real invoice and no receip
   } finally { await finance?.close(); await a.close(); }
 });
 
+
+
+test("withdrawal releases requirement and permits a fresh claim", async ({ browser }) => {
+  const a = await actors(browser);
+  try {
+    const title = `撤回释放-${Date.now()}`;
+    const customer = await write(a.admin, "customers", { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: `SYNTH-${randomUUID()}` });
+    const requirement = await write(a.pmo, "requirements", { name: title, customer_id: customer.customer_id, business_type: "文本" });
+    const available = await write(a.pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
+    const draft = await write(a.pm, `requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: randomUUID() });
+    expect(draft.flow_revision).toBe(7);
+    await write(a.pm, `applications/${draft.id}/submit`, { version: draft.version });
+    const page = await a.pm.newPage();
+    await page.goto(`/applications/${draft.id}`);
+    await page.getByRole("button", { name: "撤回申请", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "撤回申请", exact: true });
+    await expect(dialog).toContainText("来源需求恢复为可承接");
+    await dialog.getByRole("textbox", { name: "撤回原因", exact: true }).fill("取消此次承接");
+    const withdrawn = await clickPost(page, `applications/${draft.id}/withdraw`, "确认撤回");
+    expect(withdrawn.status).toBe("WITHDRAWN");
+    expect(withdrawn.can_submit).toBe(false);
+    const released = await read(a.pm, `requirements/${requirement.id}`);
+    expect(released.status).toBe("AVAILABLE");
+    expect(released.claim).toBeNull();
+    await page.goto(`/requirements/${requirement.id}`);
+    const reclaimed = await clickPost(page, `requirements/${requirement.id}/claim`, "发起立项申请");
+    expect(reclaimed.id).not.toBe(draft.id);
+    expect((await read(a.pm, `requirements/${requirement.id}`)).status).toBe("CLAIMING");
+  } finally { await a.close(); }
+});

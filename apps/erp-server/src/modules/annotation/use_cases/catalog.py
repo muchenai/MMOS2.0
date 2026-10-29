@@ -357,8 +357,7 @@ def _visible_requirements(actor, *, authorization):
         # Choose the current claim before applying its owner's permission scope.
         # A withdrawn historical application must never grant access to a later claim.
         current = ProjectInitiationRequest.objects.filter(
-            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
-            | Q(flow_revision__gte=7, status="WITHDRAWN"),
+            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")),
             requirement_id=OuterRef("pk"),
         ).order_by("-id")
         rows = rows.alias(_claim_pm=Subquery(current.values("responsible_pm_id")[:1]))
@@ -506,8 +505,7 @@ def _requirement_detail_result(actor, row, *, authorization):
         return row
     application = (
         ProjectInitiationRequest.objects.filter(
-            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED"))
-            | Q(flow_revision__gte=7, status="WITHDRAWN"),
+            Q(status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")),
             requirement_id=row.pk,
         )
         .only("id", "actor_id", "responsible_pm_id", "created_at", "status")

@@ -12,8 +12,5 @@ def ordinary_review_required(application):
 
 
 def editable_application_states(application):
-    return (
-        {"EDITING", "RETURNED", "WITHDRAWN"}
-        if ordinary_review_required(application)
-        else {"EDITING", "RETURNED"}
-    )
+    # Ordinary withdrawals release the requirement; a fresh claim creates a new request.
+    return {"EDITING", "RETURNED"}
