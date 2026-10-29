@@ -15,6 +15,12 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("places company calendar under organization using its existing independent permission", () => {
+  const items = buildNavigation({ capabilities: { ...base, operations: { "annotation.manage_operating_sources": true } }, canReadAudit: false });
+  expect(items.find(item => item.key === "organization-management")?.children).toContainEqual(expect.objectContaining({ key: "/company-calendar", label: "公司工作日历" }));
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, operations: {} }, canReadAudit: false }))).not.toContain("/company-calendar");
+});
+
 it('shows position costs under finance only with its explicit capability', () => {
   const items = buildNavigation({ capabilities: { ...base, manage_position_costs: true }, canReadAudit: false });
   expect(items.find(item => item.key === 'finance-management')?.children).toContainEqual(expect.objectContaining({ key: '/position-costs', label: '岗位成本' }));

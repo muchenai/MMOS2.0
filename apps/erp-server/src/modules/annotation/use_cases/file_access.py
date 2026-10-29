@@ -15,27 +15,9 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
         project = output_project(actor, project_id, write=write, lock=lock)
         return {"project_id": project.pk}
     if purpose == "SIGNING":
-        from ..models import ProjectQuote
-        from .quotation_queries import quotation_project, quote_capabilities
+        from .project_signing_management import signing_project
 
-        project = quotation_project(actor, project_id, lock=lock)
-        if write:
-            quote = (
-                ProjectQuote.objects.filter(project=project, is_legacy=False)
-                .order_by("-round")
-                .first()
-            )
-            capabilities = quote_capabilities(actor, project, quote)
-            if capabilities["can_confirm_signing"]:
-                return {"project_id": project.pk}
-            if not (
-                project.customer.requires_quotation_signing
-                and (
-                    capabilities["can_review"]
-                    or any(capabilities[key] for key in ("can_create", "can_edit", "can_requote"))
-                )
-            ):
-                raise PermissionDenied
+        project = signing_project(actor, project_id, write=write, lock=lock)
         return {"project_id": project.pk}
     project = project_for_actor(actor, project_id, lock=lock)
     if purpose == "INVOICE":

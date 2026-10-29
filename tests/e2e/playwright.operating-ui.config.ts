@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Standalone, mocked HTTP UI suite. No backend, authentication fixture or database is started.
 export default defineConfig({
   testDir: "./project-specs",
-  testMatch: "operating-workbench.spec.ts",
+  testMatch: ["operating-workbench.spec.ts", "operating-calculation-detail.spec.ts"],
   fullyParallel: false,
   workers: 1,
   retries: 0,

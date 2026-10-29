@@ -95,6 +95,25 @@ def test_failure_keeps_last_success_and_saved_input(report, monkeypatch):
 
 
 @pytest.mark.django_db
+def test_publication_failure_exits_running_and_keeps_saved_inputs(report, monkeypatch):
+    type(report).objects.filter(pk=report.pk).update(
+        result={"profit": "80"}, calculation_version=1, desired_version=2
+    )
+    timestamp = report.first_submitted_at
+    monkeypatch.setattr(
+        "modules.annotation.use_cases.operations.recalculation.calculate_report",
+        lambda _: {"invalid_date": date(2026, 10, 1)},
+    )
+    assert services.recalculate_operating_report(report.pk, 2) == "FAILED"
+    report.refresh_from_db()
+    assert report.calculation_status == "FAILED"
+    assert report.error_code == "CALCULATION_FAILED"
+    assert report.calculation_version == 1 and report.result == {"profit": "80"}
+    assert report.first_submitted_at == timestamp
+    assert (report.checked_quantity, report.subsidy, report.extra_cost) == ("1", "0", "0")
+
+
+@pytest.mark.django_db
 def test_source_invalidation_includes_both_overlapping_weeks(
     report, django_capture_on_commit_callbacks, monkeypatch
 ):
@@ -173,3 +192,74 @@ def test_expired_worker_lease_recovers_with_new_version(report, monkeypatch):
     assert report.desired_version == 2
     assert dispatched == [report.pk]
     assert services.recalculate_operating_report(report.pk, 1) == "STALE"
+
+
+@pytest.mark.django_db
+def test_legacy_detail_recovery_is_bounded_and_preserves_published_snapshot(report):
+    from modules.annotation.models import OperatingWeeklyReport
+    from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
+
+    original_timestamp = report.first_submitted_at
+    old_result = {"profit": "80", "computed_at": "old-success"}
+    OperatingWeeklyReport.objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED", calculation_version=1, result=old_result
+    )
+    second = OperatingWeeklyReport.objects.create(
+        project=report.project,
+        week_start=report.week_start - timedelta(days=7),
+        created_by=report.created_by,
+        first_submitted_at=original_timestamp,
+        idempotency_key="legacy-recovery-second",
+        request_digest="legacy-recovery-second",
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        result=old_result,
+    )
+    assert invalidate_legacy_calculations(limit=1) == 1
+    report.refresh_from_db()
+    second.refresh_from_db()
+    assert report.calculation_status == "PENDING"
+    assert report.desired_version == 2
+    assert report.calculation_version == 1
+    assert report.first_submitted_at == original_timestamp
+    assert report.result == old_result
+    assert second.calculation_status == "SUCCEEDED"
+    assert invalidate_legacy_calculations(limit=1) == 1
+    assert invalidate_legacy_calculations(limit=1) == 0
+
+
+@pytest.mark.django_db
+def test_normal_recovery_dispatches_legacy_detail_recalculation_once(report, monkeypatch):
+    from modules.annotation.use_cases.operations import recalculation
+
+    type(report).objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED", calculation_version=1, result={"profit": "80"}
+    )
+    scheduled = []
+    monkeypatch.setattr(
+        recalculation,
+        "schedule_operating_report_recalculation",
+        lambda pk: scheduled.append(pk) or True,
+    )
+    assert recalculation.recover_operating_calculations() == 1
+    report.refresh_from_db()
+    assert report.desired_version == 2
+    assert report.calculation_status == "PENDING"
+    assert scheduled == [report.pk]
+    recalculation.recover_operating_calculations()
+    report.refresh_from_db()
+    assert report.desired_version == 2
+
+
+@pytest.mark.django_db
+def test_position_attendance_cache_upgrade_does_not_repeat(report):
+    from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
+
+    old = {"calculation_detail": {"metrics": [], "rows": []}}
+    type(report).objects.filter(pk=report.pk).update(calculation_status="SUCCEEDED", result=old)
+    assert invalidate_legacy_calculations() == 1
+    report.refresh_from_db()
+    assert report.result == old
+    current = {"calculation_detail": {"position_attendance": []}}
+    type(report).objects.filter(pk=report.pk).update(calculation_status="SUCCEEDED", result=current)
+    assert invalidate_legacy_calculations() == 0

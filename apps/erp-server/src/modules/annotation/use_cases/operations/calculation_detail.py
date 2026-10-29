@@ -1,0 +1,293 @@
+"""Permitted operands and known subtotals, separate from strict financial totals."""
+
+from fractions import Fraction
+
+from modules.annotation.pricing import PricingMethod
+
+from .aggregation import ROLE_GROUPS, automatic_quantity, number
+from .formulas import FormulaResult, weekly_value
+from .position_attendance import position_attendance
+from .recalculation import issue_message
+
+
+def build_calculation_detail(report, source, calculated, metrics, *, include_rows=False):
+    from .report_queries import DETAIL_METRICS
+    from .sources import _decimal, amount_text
+
+    rows = source["inputs"]
+    facts = {fact.pk: fact for fact in source["facts"]}
+    quote = source["quote"]
+    method = quote.pricing_method if quote else None
+    checked = _decimal(report.checked_quantity)
+    global_codes = list(source["issues"])
+    groups = {}
+
+    def issue(code):
+        return {"code": code, "message": issue_message(code)}
+
+    def collect(code, row=None, *, job_id=None):
+        # Derived missing totals add no remediation beyond their root operands.
+        item = groups.setdefault(
+            code, {**issue(code), "count": 0, "source_ids": [], "dates": [], "job_id": job_id}
+        )
+        item["count"] += 1
+        if row:
+            item["source_ids"].append(row.source_id)
+            item["dates"] = sorted(set(item["dates"]) | {row.day.isoformat()})
+            current = facts[row.source_id].last_job_id
+            item["job_id"] = (
+                current if item["count"] == 1 else (current if item["job_id"] == current else None)
+            )
+
+    def usable(result, row):
+        return result.value is not None and not result.issues and not row.issues
+
+    quantities, row_values, costs, trials = {}, {}, {}, {}
+    row_codes = {}
+    for row in rows:
+        quantity = automatic_quantity([row], method)
+        cost = calculated.source_costs[row.source_id]
+        value = weekly_value(
+            pricing_method=method,
+            formula_unit_price=metrics["formula_price"].value,
+            automatic_quantity=quantity.value,
+            monthly_days=source["monthly"].required_days
+            if source["monthly"] and report.first_submitted_at
+            else None,
+        )
+        quantities[row.source_id] = quantity if usable(quantity, row) else FormulaResult(None)
+        costs[row.source_id] = cost if usable(cost, row) else FormulaResult(None)
+        row_values[row.source_id] = (
+            value
+            if checked is None and usable(value, row) and usable(quantity, row)
+            else FormulaResult(None)
+        )
+        trials[row.source_id] = (
+            number(row.trial_cost, "trial_cost") if not row.issues else FormulaResult(None)
+        )
+        codes = list(dict.fromkeys(row.issues + quantity.issues + cost.issues))
+        if row.source_kind not in {"internal", "external"}:
+            codes = list(dict.fromkeys((*row.issues, "unknown:source_kind")))
+        row_codes[row.source_id] = codes
+        for code in codes:
+            collect(code, row)
+
+    for code in global_codes:
+        if not any(code in codes for codes in row_codes.values()):
+            collect(code)
+    coverage_context = source.get("coverage_context")
+    if coverage_context and "incomplete:output_date_coverage" in groups:
+        groups["incomplete:output_date_coverage"].update(coverage_context)
+    if metrics["value"].value is None:
+        for code in source["price_issues"] or list(metrics["formula_price"].issues):
+            if code not in groups:
+                collect(code)
+        for code in metrics["value"].issues:
+            if (
+                code
+                in {
+                    "missing:first_submission_month",
+                    "missing:monthly_days",
+                    "nonpositive:monthly_days",
+                }
+                and code not in groups
+            ):
+                collect(code)
+    fees = [number(_decimal(getattr(report, key)), key) for key in ("subsidy", "extra_cost")]
+    for fee in fees:
+        for code in fee.issues:
+            collect(code)
+
+    def subtotal(values, *, allow_empty=True):
+        known = [item.value for item in values if item.value is not None and not item.issues]
+        return (
+            sum(known, Fraction(0))
+            if known or not values and allow_empty and not global_codes
+            else None
+        )
+
+    output = []
+
+    def add(
+        key,
+        label,
+        unit,
+        values,
+        *,
+        additional_missing=0,
+        subtotal_value=None,
+        use_subtotal=False,
+        derived=False,
+        extra_codes=(),
+    ):
+        strict = metrics[key]
+        codes = list(dict.fromkeys((*strict.issues, *extra_codes)))
+        codes = [code for code in codes if not code.startswith("unconfirmed:")]
+        complete = strict.value is not None and not codes
+        value = strict.value if complete else None
+        missing = sum(item.value is None or bool(item.issues) for item in values)
+        missing += additional_missing
+        if global_codes and not derived:
+            complete, value = False, None
+            missing += 1
+            codes = list(dict.fromkeys((*codes, *global_codes)))
+        # A known checked amount is independent of row coverage.
+        if key == "value" and checked is not None:
+            complete = strict.value is not None and not strict.issues
+            value = strict.value if complete else None
+            missing = 0 if complete else 1
+        known_count = sum(item.value is not None and not item.issues for item in values)
+        if key == "value" and checked is not None:
+            known_count = int(complete)
+        sub = (
+            (
+                subtotal_value
+                if use_subtotal
+                else subtotal(values, allow_empty=not additional_missing)
+            )
+            if not derived
+            else value
+        )
+        output.append(
+            {
+                "key": key,
+                "label": label,
+                "unit": unit,
+                "value": amount_text(value),
+                "subtotal": amount_text(sub),
+                "complete": complete,
+                "known_count": known_count,
+                "missing_count": missing,
+                "issues": [
+                    issue(code)
+                    for code in codes
+                    if code
+                    not in {
+                        "missing:internal_cost",
+                        "missing:external_cost",
+                        "missing:automatic_quantity",
+                        "missing:cost",
+                        "missing:profit",
+                        "missing:value",
+                    }
+                ],
+            }
+        )
+
+    unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
+    internal = [costs[row.source_id] for row in rows if row.source_kind == "internal"]
+    external = [costs[row.source_id] for row in rows if row.source_kind == "external"]
+    quantity_unit = "件" if method == PricingMethod.PIECEWORK else "小时"
+    add("automatic_quantity", "自动参考量", quantity_unit, list(quantities.values()))
+    value_subtotal = (
+        metrics["value"].value if checked is not None else subtotal(list(row_values.values()))
+    )
+    if metrics["formula_price"].value is None or (
+        method == PricingMethod.MONTHLY and not report.first_submitted_at
+    ):
+        value_subtotal = None
+    add(
+        "value",
+        "产值",
+        "元",
+        list(row_values.values()),
+        subtotal_value=value_subtotal,
+        use_subtotal=True,
+        extra_codes=metrics["formula_price"].issues,
+    )
+    add("internal_cost", "内部人员成本", "元", internal, additional_missing=len(unknown))
+    add("external_cost", "外部人员费用（含试标）", "元", external, additional_missing=len(unknown))
+    add(
+        "external_trial_cost",
+        "外部试标费用（已计入外部成本）",
+        "元",
+        [trials[row.source_id] for row in rows if row.source_kind == "external"],
+        additional_missing=len(unknown),
+    )
+    cost_subtotal = subtotal([*costs.values(), *fees])
+    if not rows and not global_codes:
+        cost_subtotal = sum((fee.value for fee in fees if fee.value is not None), Fraction(0))
+    add(
+        "cost",
+        "总成本",
+        "元",
+        [*costs.values(), *fees],
+        use_subtotal=True,
+        subtotal_value=cost_subtotal,
+    )
+    add("profit", "利润", "元", [], derived=True)
+    add("margin", "利润率", "%", [], derived=True)
+    staffing_labels = {key: label for key, label, _, _ in DETAIL_METRICS}
+    for key in ROLE_GROUPS:
+        values = [
+            number(row.attendance_hours, "attendance_hours")
+            for row in rows
+            if row.source_kind == "internal" and row.role in ROLE_GROUPS[key]
+        ]
+        days = [
+            FormulaResult(item.value / 8 if item.value is not None else None, item.issues)
+            for item in values
+        ]
+        add(
+            key,
+            staffing_labels[key],
+            "人天",
+            days,
+            additional_missing=len(unknown),
+        )
+    finances = [item for item in output if item["key"] in {"automatic_quantity", "value", "cost"}]
+    complete = all(item["complete"] for item in finances)
+    known = any(item["subtotal"] is not None for item in finances) and (
+        bool(rows) or not global_codes or checked is not None
+    )
+    latest = source.get("latest_job")
+    detail_rows = []
+    if include_rows:
+        for row in rows:
+            fact = facts[row.source_id]
+            cost_lineage = (
+                source["snapshot"].get("role_costs", {}).get(f"{row.role}:{row.day:%Y-%m}")
+                if row.source_kind == "internal"
+                else None
+            )
+
+            def render(value):
+                return amount_text(Fraction(value)) if value is not None else None
+
+            detail_rows.append(
+                {
+                    "source_id": row.source_id,
+                    "job_id": fact.last_job_id,
+                    "date": row.day.isoformat(),
+                    "employee_no": fact.employee_no,
+                    "person_name": row.name,
+                    "source_kind": row.source_kind,
+                    "position_name": row.role,
+                    "work_type": row.work_type,
+                    "attendance_hours": render(row.attendance_hours),
+                    "settlement_hours": render(row.settlement_hours),
+                    "effective_quantity": render(row.effective_quantity),
+                    "quantity": amount_text(quantities[row.source_id].value),
+                    "unit_price": amount_text(metrics["formula_price"].value),
+                    "hourly_cost": render(row.hourly_cost),
+                    "cost_effective_month": str(cost_lineage[0])[:7]
+                    if cost_lineage and cost_lineage[0]
+                    else None,
+                    "value": amount_text(row_values[row.source_id].value),
+                    "cost": amount_text(costs[row.source_id].value),
+                    "issues": [issue(code) for code in row_codes[row.source_id]],
+                }
+            )
+    config = source.get("config")
+    return {
+        "status": "COMPLETE" if complete else "PARTIAL" if known else "UNAVAILABLE",
+        "cutoff": source["snapshot"]["cutoff"],
+        "pricing_method": method,
+        "source_url": config.table_url if config else "",
+        "latest_sync_id": latest.pk if latest else None,
+        "latest_sync_status": latest.status if latest else None,
+        "metrics": output,
+        "position_attendance": position_attendance(rows, facts, global_codes),
+        "rows": detail_rows,
+        "issues": list(groups.values()),
+    }

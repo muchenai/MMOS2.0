@@ -6,6 +6,15 @@ from pydantic import Field
 
 from erp_server.business import StrictSchema
 
+from .output_schemas import OutputConfigurationInput
+
+
+class StartupDocumentsInput(StrictSchema):
+    version: int = Field(strict=True, gt=0)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    management_url: str | None = Field(default=None, min_length=1, max_length=2000)
+    output: OutputConfigurationInput | None = None
+
 
 class StartupLinkInput(StrictSchema):
     kind: Literal["MANAGEMENT", "OUTPUT"]
@@ -37,6 +46,7 @@ class ProjectStartupOut(Schema):
     progression_status: str
     can_submit: bool
     can_submit_management: bool = False
+    can_view_output: bool = False
     can_manage_output: bool = False
     can_retry: bool = False
 

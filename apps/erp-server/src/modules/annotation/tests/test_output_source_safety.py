@@ -49,7 +49,7 @@ def test_custom_identity_headers_can_be_previewed_then_explicitly_mapped(
         integration,
         "read_project_table_source",
         lambda *a, **kw: SimpleNamespace(
-            headers=("记录日期", "员工编码", "说明"), complete=True, errors=()
+            headers=("记录日期", "员工编码", "项目", "说明"), complete=True, errors=()
         ),
     )
     preview = services.preview_output_source(
@@ -57,12 +57,13 @@ def test_custom_identity_headers_can_be_previewed_then_explicitly_mapped(
         f.project.pk,
         dict(version=0, table_url="https://tenant.feishu.cn/sheets/doc?sheet=s"),
     )
-    assert preview["actual_columns"] == ["记录日期", "员工编码", "说明"]
+    assert preview["actual_columns"] == ["记录日期", "员工编码", "项目", "说明"]
     result = f.configure(
-        field_mapping={"日期": "记录日期", "工号": "员工编码"}, mapping_confirmed=True
+        field_mapping={"日期": "记录日期", "工号": "员工编码", "项目名称": "项目"},
+        mapping_confirmed=True,
     )
     assert result["status"] == "CONFIGURED"
-    assert result["field_mapping"] == {"日期": "记录日期", "工号": "员工编码"}
+    assert result["field_mapping"] == {"日期": "记录日期", "工号": "员工编码", "项目名称": "项目"}
 
 
 def test_summary_only_source_can_be_configured(output_fixture, monkeypatch):
@@ -71,7 +72,7 @@ def test_summary_only_source_can_be_configured(output_fixture, monkeypatch):
         integration,
         "read_project_table_source",
         lambda *a, **kw: SimpleNamespace(
-            headers=("日期", "人员类型", "产出量"), complete=True, errors=()
+            headers=("日期", "人员类型", "产出量", "项目名称"), complete=True, errors=()
         ),
     )
     assert f.configure()["status"] == "CONFIGURED"

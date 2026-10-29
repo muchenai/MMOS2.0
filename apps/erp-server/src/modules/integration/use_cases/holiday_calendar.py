@@ -8,15 +8,10 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from ..types import HolidayCalendarError
+
 MAX_BYTES = 1024 * 1024
 HOLIDAYS = {"元旦", "春节", "清明节", "劳动节", "端午节", "中秋节", "国庆节"}
-
-
-class HolidayCalendarError(ValueError):
-    def __init__(self, code, message, *, retryable=False):
-        super().__init__(message)
-        self.code = code
-        self.retryable = retryable
 
 
 def validate_holiday_year(year):

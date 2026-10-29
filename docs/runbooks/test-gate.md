@@ -7,6 +7,18 @@
 本地推荐使用独立执行入口。先启动 Docker，并准备 `postgres:18-alpine`、`redis:8-alpine`
 镜像及锁定 Python 依赖；工具不自动启动 Docker、不拉取镜像、不连接业务服务，不读取 `.env`。
 
+Windows 深层工作区应使用短路径虚拟环境。飞书 SDK 的生成模块文件名较长，即使文件
+存在，超过系统路径限制也可能报 `ModuleNotFoundError`，不应因此升级 SDK 或跳过测试：
+
+```powershell
+$env:UV_PROJECT_ENVIRONMENT = 'D:/work/mmos-venvs/pricing-repair'
+uv sync --locked --project apps/erp-server
+```
+
+并行执行入口会在收集测试、创建容器之前验证 SDK 可导入；失败给出短路径环境提示，
+不输出异常中的私有信息。每个工作区使用自己的短路径环境，避免覆盖运行服务依赖。
+该变量只影响当前终端及其子进程，不改系统环境或服务配置。
+
 ```powershell
 # 完整回归，默认 2 并发；硬件资源充足时可显式 --jobs 4
 pnpm test:backend

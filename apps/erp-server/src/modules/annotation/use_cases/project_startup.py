@@ -59,21 +59,6 @@ def _missing(project, links):
         missing.append("MANAGEMENT")
     if not effective_output(project):
         missing.append("OUTPUT")
-    signing_required = (
-        quote.signing_required_at_review
-        if quote and quote.signing_required_at_review is not None
-        else project.customer.requires_quotation_signing
-    )
-    if signing_required and not (
-        quote
-        and quote.signing_confirmation_result == "CONFIRMED"
-        and quote.signing_confirmed_at
-        and quote.signing_file
-        and quote.signing_file.project_id == project.pk
-        and quote.signing_file.purpose == "SIGNING"
-        and quote.signing_file.status == "READY"
-    ):
-        missing.append("SIGNING")
     return missing
 
 
@@ -124,6 +109,7 @@ def _projection(actor, project):
         "first_started_at": project.first_started_at,
         "links": projected_links,
         "can_submit_management": _can_submit(actor, project),
+        "can_view_output": output_allowed(actor, project),
         "can_manage_output": can_manage_output,
         "missing_conditions": _missing(project, links) if project.flow_revision == 7 else [],
         "progression_status": event.status if event else "PENDING",
@@ -199,7 +185,7 @@ def evaluate_project_startup(project_id):
                 "project": project,
                 "actor_id": quote.submitted_by_id,
                 "event": "QUOTE_READY",
-                "reason": "报价已完成。请准备项目管理表和产出表链接；适用签单条件另行跟进。",
+                "reason": "报价已完成。请准备项目管理表和产出表链接；签单由PMO独立跟进。",
             },
         )
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
@@ -209,9 +195,7 @@ def evaluate_project_startup(project_id):
         if project.first_started_at is None:
             project.first_started_at = timezone.now()
             project.save(update_fields=["first_started_at"])
-        _transition(
-            actor, project, "OPERATING", "报价、双表与适用签单条件已齐全", {"flow_revision": 7}
-        )
+        _transition(actor, project, "OPERATING", "报价与双表已齐全", {"flow_revision": 7})
         started = True
     if event:
         event.status = "COMPLETE"
@@ -283,6 +267,28 @@ def retry_project_startup(actor, project_id):
     return _projection(actor, project)
 
 
+def persist_management_link(actor, project, url):
+    """Caller owns authorization, project lock and the enclosing transaction."""
+    previous = ProjectStartupLink.objects.filter(project=project, kind="MANAGEMENT").first()
+    ProjectStartupLink.objects.update_or_create(
+        project=project,
+        kind="MANAGEMENT",
+        defaults={"url": url, "submitted_by": actor, "submitted_at": timezone.now()},
+    )
+    project.management_document_url = url
+    project.version += 1
+    project.save(update_fields=["management_document_url", "version", "updated_at"])
+    record_business_operation(
+        actor=actor,
+        action="project.startup_link",
+        object_type="project",
+        object_id=project.pk,
+        before={"evidence": {"kind": "MANAGEMENT", "submitted": previous is not None}},
+        after={"evidence": {"kind": "MANAGEMENT", "submitted": True}},
+        reason="提交启动资料",
+    )
+
+
 def submit_project_startup_link(actor, project_id, data):
     data = validated(StartupLinkInput, data)
     url = data["url"].strip()
@@ -319,27 +325,9 @@ def submit_project_startup_link(actor, project_id, data):
             if not _can_submit(actor, project):
                 raise HttpError(409, "当前项目不允许提交启动资料")
             check_version(project, data["version"])
-            previous = ProjectStartupLink.objects.filter(project=project, kind=data["kind"]).first()
-            ProjectStartupLink.objects.update_or_create(
-                project=project,
-                kind=data["kind"],
-                defaults={"url": url, "submitted_by": actor, "submitted_at": timezone.now()},
-            )
-            if data["kind"] == "MANAGEMENT":
-                project.management_document_url = url
-            project.version += 1
-            project.save(update_fields=["management_document_url", "version", "updated_at"])
+            persist_management_link(actor, project, url)
             ProjectFlowCommand.objects.create(
                 project=project, actor=actor, operation="STARTUP_LINK", key=key, payload_hash=digest
-            )
-            record_business_operation(
-                actor=actor,
-                action="project.startup_link",
-                object_type="project",
-                object_id=project.pk,
-                before={"evidence": {"kind": data["kind"], "submitted": previous is not None}},
-                after={"evidence": {"kind": data["kind"], "submitted": True}},
-                reason="提交启动资料",
             )
         if not command and project.flow_revision == 7:
             ProjectFlowEvent.objects.update_or_create(

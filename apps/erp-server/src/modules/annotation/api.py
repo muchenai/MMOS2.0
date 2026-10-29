@@ -25,6 +25,7 @@ from .operating_sources_api import router as operating_sources_router
 from .operations_api import router as operations_router
 from .output_api import router as output_router
 from .personnel_schemas import ProjectPersonnelOut
+from .project_cost_api import router as project_cost_router
 from .project_status import ProjectStatus
 from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
@@ -73,6 +74,7 @@ from .schemas import (
     VoidInput,
 )
 from .settlement_api import router as settlement_router
+from .signing_api import router as signing_router
 from .startup_api import router as startup_router
 from .subproject_api import router as subproject_router
 from .trial_resources_api import router as trial_resources_router
@@ -82,12 +84,14 @@ router = Router(tags=["annotation-projects"])
 router.add_router("", cash_router)
 router.add_router("/operations", operations_router)
 router.add_router("/operating-sources", operating_sources_router)
+router.add_router("", project_cost_router)
 router.add_router("/", maintenance_router)
 router.add_router("", trial_resources_router)
 router.add_router("", acceptance_router)
 router.add_router("", settlement_router)
 router.add_router("", delivery_router)
 router.add_router("", quotation_router)
+router.add_router("", signing_router)
 router.add_router("", quotation_amendment_router)
 router.add_router("", notification_router)
 router.add_router("", output_router)

@@ -168,7 +168,16 @@ def _validate_values(values):
             fail("upstream_invalid")
 
 
-def _sheet_cell(value):
+def _sheet_cell(value, *, allow_selection=True):
+    # Single dropdown selections may be returned as a one-element string list.
+    # Do not concatenate multiple choices into an invented project/person name.
+    if (
+        allow_selection
+        and isinstance(value, list)
+        and len(value) == 1
+        and isinstance(value[0], str)
+    ):
+        return value[0]
     # Sheets returns styled text segments even with UnformattedValue. Preserve
     # raw numbers/dates; ToString would round numbers and hide the date year.
     if (
@@ -204,9 +213,15 @@ def _sheet_range(client, locator, span, render_option):
         fail("upstream_invalid")
     values = value_range.get("values")
     if isinstance(values, list):
+        starts_with_header = bool(re.search(r"![A-Z]+1(?::|$)", span))
         values = [
-            [_sheet_cell(cell) for cell in row] if isinstance(row, (list, tuple)) else row
-            for row in values
+            [
+                _sheet_cell(cell, allow_selection=not (starts_with_header and index == 0))
+                for cell in row
+            ]
+            if isinstance(row, (list, tuple))
+            else row
+            for index, row in enumerate(values)
         ]
     _validate_values(values)
     value_range = {**value_range, "values": values}
@@ -266,7 +281,14 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
         mapped = {name: row[i] if i < len(row) else None for i, name in positions}
         if mapped.get("工号") is not None:
             mapped["工号"] = str(mapped["工号"])
-        rows.append(ProjectTableRow("", mapped))
+        # Keep full-row evidence before dropping unnamed or trailing cells.
+        # Otherwise a malformed business row can look like a standalone title.
+        populated_columns = tuple(
+            names[i] if i < len(names) and names[i] else f"__unnamed_column_{i + 1}"
+            for i, value in enumerate(row)
+            if value is not None and value != ""
+        )
+        rows.append(ProjectTableRow("", mapped, original_nonempty_columns=populated_columns))
     rows = tuple(rows)
     return ProjectTableSnapshot(headers, rows, True, scope, ())
 

@@ -17,6 +17,7 @@ const ReceiptRecordPage = lazy(() => import("../settlement/FinancialRecordPage")
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
 const HistoricalProjectImport = lazy(() => import("./HistoricalProjectImport").then(module => ({ default: module.HistoricalProjectImport })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
+const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(module => ({ default: module.ProjectPricingSettings })));
 const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
@@ -186,13 +187,15 @@ function BusinessRoute({
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
   if (stageMatch && stage && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(stageMatch[1])} section="stages" stageKey={stage.key} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
-  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing))?$/.exec(path);
+  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing|pricing))?$/.exec(path);
+  if (match?.[2] === "pricing" && !can("annotation.view_project") && (can("annotation.view_operating_reports") || can("annotation.view_operating_finance")))
+    return <ProjectPricingSettings key={path} projectId={Number(match[1])} standalone navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={capabilities.operations?.["annotation.manage_operating_sources"] === true} />;
   if (match && can("annotation.view_project"))
     return (
       <ProjectDetail
         key={path}
         id={Number(match[1])}
-        section={(match[2] as "stages" | "acceptances" | "finance" | "history" | "signing") || "overview"}
+        section={(match[2] as "stages" | "acceptances" | "finance" | "history" | "signing" | "pricing") || "overview"}
         capabilities={capabilities}
         manageAll={capabilities.manage_all_projects}
         navigate={navigate}

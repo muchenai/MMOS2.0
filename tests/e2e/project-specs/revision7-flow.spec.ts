@@ -98,8 +98,8 @@ async function upload(context: BrowserContext, id: number) {
 for (const signing of [false, true]) {
   test(`ordinary review and PMO quote, independent startup links, signing=${signing}`, async ({ browser }, info) => {
     const a = await actors(browser);
-    let signer: BrowserContext | undefined;
     try {
+      await grant(a.admin, "pmo", ["bypass_quotation_review"]);
       const item = await candidate(a, `R7启动-${signing}-${Date.now()}`, signing, undefined, true);
       await write(a.pm, `trials/${item.trial.trial_id}/result`, { version: item.trial.version, result: "SUCCESS" });
       const quotePage = await a.pmo.newPage();
@@ -113,33 +113,38 @@ for (const signing of [false, true]) {
       const page = await a.pm.newPage(); await page.goto(`/projects/${item.id}`);
       await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
       await page.keyboard.press("Enter");
-      await page.getByLabel("项目管理表链接", { exact: true }).fill("https://example.com/synthetic-management");
-      const first = await clickPost(page, `projects/${item.id}/startup/links`, "保存项目管理表");
+      await page.getByRole("button", { name: "维护文档", exact: true }).click();
+      await page.getByLabel("项目管理文档链接", { exact: true }).fill("https://example.com/synthetic-management");
+      const first = await clickPost(page, `projects/${item.id}/startup/links`, "保存管理文档");
       expect(first.project_status).toBe("WAITING_START");
       await page.reload();
       await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
       await page.keyboard.press("Enter");
-      await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
-      await page.getByRole("button", { name: "配置产出表", exact: true }).click();
+      await page.getByRole("button", { name: "维护文档", exact: true }).click();
+      await expect(page.getByLabel("项目管理文档链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
       await page.getByLabel("飞书产出表格链接", { exact: true }).fill(identities.output_collection_project.table_url);
-      await expect(page.getByLabel("项目管理表链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
+      await expect(page.getByLabel("项目管理文档链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
       const saved = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith(`/projects/${item.id}/output-config`));
       await page.getByRole("button", { name: "保存产出配置", exact: true }).click();
       expect((await saved).status()).toBe(200);
       const second = await read(a.pm, `projects/${item.id}/startup`);
-      expect(second.project_status).toBe(signing ? "WAITING_START" : "OPERATING");
+      expect(second.project_status).toBe("OPERATING");
+      expect(second.missing_conditions).not.toContain("SIGNING");
       if (signing) {
-        signer = await session(browser, "quotation_reviewer");
-        const signingPage = await signer.newPage();
-        await signingPage.goto(`/quotations/${item.id}`);
-        const region = signingPage.getByRole("region", { name: "补充签单", exact: true });
-        await region.getByLabel("确认结果", { exact: true }).click();
-        await signingPage.locator(".ant-select-dropdown:visible").getByText("已确认", { exact: true }).click();
+        await grant(a.admin, "pmo", ["manage_project_signing"]);
+        expect((await read(a.pm, `projects/${item.id}/signing`)).state).toBe("PENDING");
+        const signingPage = await a.pmo.newPage();
+        await signingPage.goto(`/projects/${item.id}/signing`);
+        await signingPage.getByRole("button", { name: "填写签单", exact: true }).click();
+        const region = signingPage.getByRole("dialog");
         const at = region.getByLabel("确认时间（北京时间）", { exact: true });
         await at.fill("2026-10-20 10:30"); await at.press("Enter"); await at.press("Tab");
         await region.getByLabel("上传受控文件").setInputFiles({ name: "synthetic-signing.png", mimeType: "image/png", buffer: png });
         await expect(region.getByRole("link", { name: "synthetic-signing.png" })).toBeVisible();
-        await clickPost(signingPage, `quotations/${quote.quote_id}/signing`, "保存签单确认");
+        const savedSigning = signingPage.waitForResponse(response => response.request().method() === "PUT" && new URL(response.url()).pathname === `${base}projects/${item.id}/signing`);
+        await region.getByRole("button", { name: "保存签单", exact: true }).click();
+        expect((await savedSigning).status()).toBe(200);
+        expect((await read(a.pm, `projects/${item.id}/signing`)).state).toBe("CONFIRMED");
       }
       expect((await read(a.pm, `projects/${item.id}`)).status).toBe("OPERATING");
       await page.reload(); await expect(page.getByRole("heading", { name: new RegExp("R7启动") })).toBeVisible();
@@ -147,7 +152,7 @@ for (const signing of [false, true]) {
       await page.setViewportSize({ width: 390, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath("startup-mobile.png"), fullPage: true, animations: "disabled" });
-    } finally { await signer?.close(); await a.close(); }
+    } finally { await a.close(); }
   });
 }
 

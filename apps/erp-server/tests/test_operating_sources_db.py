@@ -20,7 +20,6 @@ from modules.annotation.models import (
 from modules.annotation.use_cases.operations.source_maintenance import (
     save_external_rate,
     save_month_days,
-    save_source_mapping,
 )
 from modules.annotation.use_cases.operations.sources import calculate_report
 from modules.iam.models import User
@@ -106,31 +105,6 @@ def test_calendar_is_explicit_and_rejects_unprivileged_user(data):
     assert result["missing_days"] == [date(2026, 10, 24)]
 
 
-def test_mapping_bound_to_current_source_version(data):
-    actor, company, project, config = data
-    mapping = save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        qc_passed_field="normalized:effective_quantity",
-        calendar_company_id=company.pk,
-    )
-    assert mapping.qc_passed_field == "normalized:effective_quantity"
-    config.version += 1
-    config.save()
-    with pytest.raises(HttpError) as conflict:
-        save_source_mapping(
-            actor,
-            project.pk,
-            logical_source_id=config.logical_source_id,
-            source_version=config.version - 1,
-            qc_passed_field="raw:质检通过量",
-            version=mapping.version,
-        )
-    assert conflict.value.status_code == 409
-
-
 def test_true_external_sources_compute_without_reusing_summary_or_old_source(data):
     actor, company, project, config = data
     start = date(2026, 10, 16)
@@ -190,15 +164,6 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         effective_from=start,
         unit_rate="0.4",
     )
-    save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        qc_passed_field="raw:质检通过量",
-        external_person_type_field="raw:外部人员类型",
-        calendar_company_id=company.pk,
-    )
     for offset in range(7):
         save_calendar_day(
             actor,
@@ -220,6 +185,11 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         request_digest="digest",
     )
     result = calculate_report(report)
+    from modules.annotation.use_cases.operations.source_maintenance import list_operating_sources
+
+    parameters = list_operating_sources(actor, project.pk)
+    assert parameters["approved_quote"]["pricing_method"] == "计件"
+    assert parameters["approved_quote"]["unit_price"] == Decimal("1.06")
     assert result["output_value"] == "1000"
     assert result["total_cost"] == "480"
     assert result["profit"] == "520"
@@ -233,24 +203,35 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert "zero:value" in zero_value["warnings"]
     assert zero_value["value_complete"] is True
     report.checked_quantity = "1000"
-    mapping = project.operatingsourcemapping
-    save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        qc_passed_field="raw:质检通过量",
-        external_person_type_field="raw:外部人员类型",
-        calendar_company_id=company.pk,
-        quantity_unit="人月",
-        version=mapping.version,
-    )
-    conflicted = calculate_report(report)
-    assert conflicted["output_value"] is None
-    assert conflicted["total_cost"] == "480"
-    assert "unit_conflict:source_quantity" in conflicted["issues"]
     save_month_days(actor, project.pk, month=date(2026, 10, 1), required_days="20")
     assert calculate_report(report)["input_fingerprint"] != result["input_fingerprint"]
+
+
+def test_calendar_change_invalidates_project_without_second_mapping(data):
+    actor, company, project, _ = data
+    report = OperatingWeeklyReport.objects.create(
+        project=project,
+        week_start=date(2026, 10, 16),
+        created_by=actor,
+        idempotency_key="unmapped-calendar",
+        request_digest="calendar",
+        first_submitted_at=timezone.now(),
+    )
+    previous = report.desired_version
+    save_calendar_day(actor, company_id=company.pk, day=date(2026, 10, 20), is_working_day=True)
+    report.refresh_from_db()
+    assert report.desired_version == previous + 1
+
+
+def test_automatic_calendar_does_not_guess_among_companies(data):
+    from modules.organization.services import sole_calendar_company_id
+
+    _, company, _, _ = data
+    assert sole_calendar_company_id() == company.pk
+    Organization.objects.create(
+        organization_code="SECOND", organization_name="Second", organization_type="COMPANY"
+    )
+    assert sole_calendar_company_id() is None
 
 
 def test_dashboard_previews_unsubmitted_week_without_writing_report(data):
@@ -316,9 +297,75 @@ def test_source_options_require_manager_not_unrelated_hr_organization_access(dat
     result = operating_source_options(actor)
     assert {"id": project.pk, "label": project.project_name} in result["projects"]
     assert {"id": company.pk, "label": company.organization_name} in result["companies"]
+    assert (
+        not {
+            "normalized_quantity_fields",
+            "quantity_units",
+            "raw_quantity_fields",
+            "external_type_fields",
+        }
+        & result.keys()
+    )
     denied = User.objects.create_user(username="options-denied")
     with pytest.raises(PermissionDenied):
         operating_source_options(denied)
+
+
+def test_project_parameters_include_scoped_editor_capability_and_choices(data):
+    from modules.annotation.use_cases.operations.source_maintenance import list_operating_sources
+
+    actor, _, project, _ = data
+    result = list_operating_sources(actor, project.pk)
+    assert result["can_manage"] is True
+    assert result["approved_quote"] is None
+    assert "兼职" in result["person_types"]
+    assert "包月" in result["pricing_methods"]
+
+
+def test_project_parameter_reader_cannot_write_or_read_other_pm_project(data, settings):
+    from django.http import Http404
+
+    from granular_helpers import activate_granular_permissions, grant_operation
+    from modules.annotation.use_cases.operations.source_maintenance import list_operating_sources
+
+    actor, _, project, _ = data
+    actor.is_superuser = False
+    actor.save(update_fields=["is_superuser"])
+    activate_granular_permissions()
+    grant_operation(project.pm, "annotation.view_operating_reports", "self")
+    assert list_operating_sources(actor, project.pk)["can_manage"] is False
+    with pytest.raises(PermissionDenied):
+        save_external_rate(
+            actor,
+            project.pk,
+            person_type="兼职",
+            pricing_method="计件",
+            effective_from=date(2026, 10, 1),
+            unit_rate="1",
+        )
+    from granular_helpers import create_ready_actor
+
+    _, other_pm = create_ready_actor(settings, suffix="other-pricing-pm")
+    Project.objects.filter(pk=project.pk).update(pm=other_pm)
+    with pytest.raises(Http404):
+        list_operating_sources(actor, project.pk)
+
+
+def test_retired_mapping_endpoint_cannot_create_duplicate_config(data, client):
+    from modules.iam.models import FeishuIdentity
+
+    actor, _, project, config = data
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    response = client.put(
+        f"/api/v1/annotation-projects/operating-sources/{project.pk}/mapping",
+        data={"logical_source_id": config.logical_source_id, "source_version": config.version},
+        content_type="application/json",
+    )
+    assert response.status_code in (404, 405)
 
 
 def test_explicit_empty_graph_selections_do_not_fall_back_to_all_projects(data):
@@ -396,13 +443,6 @@ def test_future_daily_cost_is_not_claimed_known_zero(data):
         source_version=config.version,
         logical_source_id=config.logical_source_id,
         status="SUCCEEDED",
-    )
-    save_source_mapping(
-        actor,
-        project.pk,
-        logical_source_id=config.logical_source_id,
-        source_version=config.version,
-        calendar_company_id=company.pk,
     )
     for offset in range(7):
         save_calendar_day(
@@ -553,7 +593,8 @@ def test_unsubmitted_api_uses_real_session_and_does_not_create_report(data, clie
     assert OperatingWeeklyReport.objects.count() == 0
 
 
-def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data):
+@pytest.mark.parametrize("standard", ["available", "absent", "future", "blank_amount"])
+def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data, standard):
     from types import SimpleNamespace
 
     from modules.hr.models import Person
@@ -562,11 +603,12 @@ def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data):
     actor, _, project, config = data
     person = Person.objects.get(employee_no="P-sources-manager")
     start = date(2026, 10, 16)
-    PositionCostVersion.objects.create(
-        position_name=person.position.position_name,
-        effective_month=date(2026, 10, 1),
-        daily_cost=Decimal("80"),
-    )
+    if standard != "absent":
+        PositionCostVersion.objects.create(
+            position_name=person.position.position_name,
+            effective_month=date(2026, 11 if standard == "future" else 10, 1),
+            daily_cost=None if standard == "blank_amount" else Decimal("80"),
+        )
     job = ProjectOutputSyncJob.objects.create(
         project=project,
         actor=actor,
@@ -604,10 +646,39 @@ def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data):
         version=0,
         desired_version=0,
     )
-    result = calculate_report(report)
-    assert result["total_cost"] == "80"
-    assert result["cost_complete"] is True
-    assert result["details"]["internal_cost"]["value"] == "80"
+    result = calculate_report(report, include_calculation_rows=True)
+    expected_cost = "80" if standard == "available" else None
+    expected_month = "2026-10" if standard in {"available", "blank_amount"} else None
+    assert result["total_cost"] == expected_cost
+    assert result["cost_complete"] is (standard == "available")
+    assert result["details"]["internal_cost"]["value"] == expected_cost
+    assert result["calculation_detail"]["rows"][0]["cost_effective_month"] == expected_month
+    # Preview serialization is not proof that JSONField publication succeeds.
+    from modules.annotation import services
+    from modules.annotation.operating_unsubmitted_schemas import OperatingUnsubmittedPage
+
+    preview = services.operating_unsubmitted(
+        actor, project_id=project.pk, start=start, end=start + timedelta(days=6)
+    )
+    assert OperatingUnsubmittedPage.model_validate(preview).total == 1
+
+    saved = OperatingWeeklyReport.objects.create(
+        project=project,
+        week_start=start,
+        first_submitted_at=timezone.now(),
+        created_by=actor,
+        checked_quantity="8",
+        subsidy="0",
+        extra_cost="0",
+        idempotency_key="persist-role-cost",
+        request_digest="persist-role-cost",
+    )
+    assert services.recalculate_operating_report(saved.pk, 1) == "SUCCEEDED"
+    saved.refresh_from_db()
+    assert saved.result["source_snapshot"]["role_costs"][
+        f"{person.position.position_name}:2026-10"
+    ][0] == (expected_month + "-01" if expected_month else None)
+    assert saved.result["total_cost"] == expected_cost
 
 
 def test_unsubmitted_search_matches_explicit_historical_week_dates(data):
@@ -882,3 +953,130 @@ def test_current_week_reminder_reopens_source_only_absence_closure(data):
     assert item.status == "OPEN"
     assert item.completed_at is None
     assert item.evidence["weekly_reminder"] is True
+
+
+@pytest.mark.parametrize(
+    "error_date,expected",
+    [("2026-10-20", False), ("2026-10-24", True), ("bad-date", True), ("任务说明", True)],
+)
+def test_partial_sync_coverage_is_local_to_current_week(data, error_date, expected):
+    from types import SimpleNamespace
+
+    from modules.annotation.models import ProjectOutputError
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+
+    actor, _, project, config = data
+    config.locator = {"kind": "SHEETS"}
+    config.save(update_fields=["locator"])
+    start = date(2026, 10, 23)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2026, 10, 16),
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="PARTIAL",
+        error_count=1,
+        frozen_source={"locator": {"kind": "SHEETS"}},
+    )
+    raw = {"日期": error_date}
+    if error_date != "任务说明":
+        raw["姓名"] = "测试人员"
+    ProjectOutputError.objects.create(job=job, row_index=1, code="invalid_row", raw_fields=raw)
+    source = load_report_sources(
+        SimpleNamespace(
+            project=project,
+            week_start=start,
+            first_submitted_at=None,
+            pk=None,
+            version=0,
+            desired_version=0,
+        )
+    )
+    assert ("incomplete:output_date_coverage" in source["issues"]) is expected
+
+
+def test_later_failure_revokes_successful_coverage_and_replacement_restores_it(data):
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+
+    actor, _, project, config = data
+    start = date(2026, 10, 16)
+    common = dict(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+    )
+    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
+    report = SimpleNamespace(
+        project=project,
+        week_start=start,
+        first_submitted_at=None,
+        pk=None,
+        version=0,
+        desired_version=0,
+    )
+    assert "incomplete:output_date_coverage" not in load_report_sources(report)["issues"]
+    ProjectOutputSyncJob.objects.create(**common, status="FAILED")
+    assert "incomplete:output_date_coverage" in load_report_sources(report)["issues"]
+    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
+    assert "incomplete:output_date_coverage" not in load_report_sources(report)["issues"]
+
+
+def test_unsubmitted_calculation_rows_are_authorized_and_omitted_from_lists(data, settings):
+    from django.http import Http404
+
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.annotation.use_cases.operations.unsubmitted import (
+        operating_unsubmitted,
+        operating_week_preview,
+    )
+
+    actor, _, project, config = data
+    start = date(2026, 10, 16)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    fact = ProjectOutputFact.objects.create(
+        project=project,
+        last_job=job,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key="detail",
+        business_key="detail",
+        person_key="detail",
+        person_name="只读展示",
+        person_type="INTERNAL",
+        employee_no="test-001",
+        work_date=start,
+        raw_fields={"secret": "never-return"},
+    )
+    before = OperatingWeeklyReport.objects.count()
+    detail = operating_week_preview(actor, project.pk, start)
+    assert detail["first_submitted_at"] is None
+    assert detail["calculation_detail"]["rows"][0]["source_id"] == fact.pk
+    assert "never-return" not in str(detail)
+    listing = operating_unsubmitted(
+        actor, project_id=project.pk, start=start, end=start + timedelta(days=6)
+    )
+    assert listing["items"][0]["calculation_detail"]["rows"] == []
+    assert OperatingWeeklyReport.objects.count() == before
+    actor.is_superuser = False
+    actor.save(update_fields=["is_superuser"])
+    activate_granular_permissions()
+    grant_operation(project.pm, "annotation.view_operating_reports", "self")
+    _, foreign_pm = create_ready_actor(settings, suffix="calculation-foreign")
+    Project.objects.filter(pk=project.pk).update(pm=foreign_pm)
+    with pytest.raises(Http404):
+        operating_week_preview(actor, project.pk, start)

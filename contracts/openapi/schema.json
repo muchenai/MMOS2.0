@@ -8281,6 +8281,11 @@
             "title": "Can Edit Projects",
             "type": "boolean"
           },
+          "can_manage_project_signing": {
+            "default": false,
+            "title": "Can Manage Project Signing",
+            "type": "boolean"
+          },
           "can_manage_settlement": {
             "default": false,
             "title": "Can Manage Settlement",
@@ -13309,6 +13314,37 @@
         "title": "OperatingAmountComparison",
         "type": "object"
       },
+      "OperatingApprovedQuote": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pricing_method": {
+            "title": "Pricing Method",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "id",
+          "pricing_method",
+          "unit_price"
+        ],
+        "title": "OperatingApprovedQuote",
+        "type": "object"
+      },
       "OperatingAuditEvent": {
         "properties": {
           "action": {
@@ -13359,6 +13395,402 @@
           "changed_fields"
         ],
         "title": "OperatingAuditEvent",
+        "type": "object"
+      },
+      "OperatingCalculationDetail": {
+        "properties": {
+          "cutoff": {
+            "format": "date",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingCalculationIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "latest_sync_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sync Id"
+          },
+          "latest_sync_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sync Status"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingCalculationMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "position_attendance": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OperatingPositionAttendance"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Attendance"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingCalculationRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "cutoff",
+          "pricing_method",
+          "source_url",
+          "latest_sync_id",
+          "latest_sync_status",
+          "metrics",
+          "rows",
+          "issues"
+        ],
+        "title": "OperatingCalculationDetail",
+        "type": "object"
+      },
+      "OperatingCalculationIssue": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "count",
+          "source_ids",
+          "dates",
+          "job_id"
+        ],
+        "title": "OperatingCalculationIssue",
+        "type": "object"
+      },
+      "OperatingCalculationMetric": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "known_count": {
+            "title": "Known Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "subtotal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "unit",
+          "value",
+          "subtotal",
+          "complete",
+          "known_count",
+          "missing_count",
+          "issues"
+        ],
+        "title": "OperatingCalculationMetric",
+        "type": "object"
+      },
+      "OperatingCalculationRow": {
+        "properties": {
+          "attendance_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Hours"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "cost_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Effective Month"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "effective_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Quantity"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "hourly_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Cost"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "settlement_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Hours"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "work_type": {
+            "title": "Work Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "job_id",
+          "date",
+          "employee_no",
+          "person_name",
+          "source_kind",
+          "position_name",
+          "work_type",
+          "attendance_hours",
+          "settlement_hours",
+          "effective_quantity",
+          "quantity",
+          "unit_price",
+          "hourly_cost",
+          "value",
+          "cost",
+          "issues"
+        ],
+        "title": "OperatingCalculationRow",
         "type": "object"
       },
       "OperatingCapabilities": {
@@ -14016,6 +14448,78 @@
         "title": "OperatingPeriodComparisonOut",
         "type": "object"
       },
+      "OperatingPositionAttendance": {
+        "properties": {
+          "attendance_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Days"
+          },
+          "attendance_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Hours"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "known_count": {
+            "title": "Known Count",
+            "type": "integer"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "person_count": {
+            "title": "Person Count",
+            "type": "integer"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          }
+        },
+        "required": [
+          "position_name",
+          "person_count",
+          "attendance_hours",
+          "attendance_days",
+          "known_count",
+          "missing_count",
+          "complete",
+          "issues"
+        ],
+        "title": "OperatingPositionAttendance",
+        "type": "object"
+      },
       "OperatingProject": {
         "properties": {
           "can_submit": {
@@ -14183,6 +14687,16 @@
           "calculated_version": {
             "title": "Calculated Version",
             "type": "integer"
+          },
+          "calculation_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingCalculationDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "calculation_status": {
             "title": "Calculation Status",
@@ -14613,20 +15127,6 @@
             "title": "Companies",
             "type": "array"
           },
-          "external_type_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "External Type Fields",
-            "type": "array"
-          },
-          "normalized_quantity_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Normalized Quantity Fields",
-            "type": "array"
-          },
           "person_types": {
             "items": {
               "type": "string"
@@ -14647,37 +15147,33 @@
             },
             "title": "Projects",
             "type": "array"
-          },
-          "quantity_units": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Quantity Units",
-            "type": "array"
-          },
-          "raw_quantity_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Raw Quantity Fields",
-            "type": "array"
           }
         },
         "required": [
           "projects",
           "companies",
           "person_types",
-          "pricing_methods",
-          "normalized_quantity_fields",
-          "quantity_units",
-          "raw_quantity_fields",
-          "external_type_fields"
+          "pricing_methods"
         ],
         "title": "OperatingSourceOptionsOut",
         "type": "object"
       },
       "OperatingSourcesOut": {
         "properties": {
+          "approved_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingApprovedQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
           "logical_source_id": {
             "anyOf": [
               {
@@ -14689,21 +15185,18 @@
             ],
             "title": "Logical Source Id"
           },
-          "mapping": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SourceMappingOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "monthly_days": {
             "items": {
               "$ref": "#/components/schemas/MonthDaysOut"
             },
             "title": "Monthly Days",
+            "type": "array"
+          },
+          "person_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Person Types",
             "type": "array"
           },
           "present_columns": {
@@ -14712,6 +15205,21 @@
             },
             "title": "Present Columns",
             "type": "array"
+          },
+          "pricing_methods": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pricing Methods",
+            "type": "array"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
           },
           "rates": {
             "items": {
@@ -14733,9 +15241,14 @@
           }
         },
         "required": [
+          "project_code",
+          "project_name",
+          "can_manage",
+          "approved_quote",
+          "person_types",
+          "pricing_methods",
           "rates",
           "monthly_days",
-          "mapping",
           "logical_source_id",
           "source_version",
           "present_columns"
@@ -14921,6 +15434,16 @@
           "baseline_version": {
             "title": "Baseline Version",
             "type": "string"
+          },
+          "calculation_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingCalculationDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "calculation_status": {
             "const": "PREVIEW",
@@ -20069,6 +20592,327 @@
         "title": "ProjectAttendanceMetrics",
         "type": "object"
       },
+      "ProjectCostIssue": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ProjectCostIssue",
+        "type": "object"
+      },
+      "ProjectCostLine": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "attendance_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Hours"
+          },
+          "cost_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Month"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "external_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Rate"
+          },
+          "hourly_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Cost"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "integer"
+          },
+          "trial_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Cost"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "work_date",
+          "employee_no",
+          "person_name",
+          "position_name",
+          "source_kind",
+          "attendance_hours",
+          "hourly_cost",
+          "cost_month",
+          "external_rate",
+          "amount",
+          "trial_cost",
+          "source_version",
+          "job_id",
+          "report_id",
+          "week_start",
+          "issues"
+        ],
+        "title": "ProjectCostLine",
+        "type": "object"
+      },
+      "ProjectCostMetric": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "complete",
+          "issues",
+          "confirmed"
+        ],
+        "title": "ProjectCostMetric",
+        "type": "object"
+      },
+      "ProjectCostProfitOut": {
+        "properties": {
+          "can_view_details": {
+            "title": "Can View Details",
+            "type": "boolean"
+          },
+          "components": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProjectCostMetric"
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCostIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "missing_week_count": {
+            "title": "Missing Week Count",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCostLine"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "all",
+              "custom"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "totals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProjectCostMetric"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_id",
+          "scope",
+          "date_from",
+          "date_to",
+          "totals",
+          "components",
+          "can_view_details",
+          "rows",
+          "row_count",
+          "offset",
+          "limit",
+          "missing_week_count",
+          "issues",
+          "computed_at"
+        ],
+        "title": "ProjectCostProfitOut",
+        "type": "object"
+      },
       "ProjectCreate": {
         "additionalProperties": false,
         "properties": {
@@ -20976,6 +21820,16 @@
             "title": "Qa Lead People",
             "type": "array"
           },
+          "quotation_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectQuotationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "receipt_status": {
             "default": "HIDDEN",
             "title": "Receipt Status",
@@ -21450,6 +22304,55 @@
         "title": "ProjectPersonnelOut",
         "type": "object"
       },
+      "ProjectQuotationSummary": {
+        "properties": {
+          "has_newer_quote": {
+            "title": "Has Newer Quote",
+            "type": "boolean"
+          },
+          "latest_quote_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Quote Status"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "quote_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Round"
+          }
+        },
+        "required": [
+          "quote_id",
+          "quote_round",
+          "latest_quote_status",
+          "has_newer_quote"
+        ],
+        "title": "ProjectQuotationSummary",
+        "type": "object"
+      },
       "ProjectRolePerson": {
         "properties": {
           "employee_no": {
@@ -21651,6 +22554,267 @@
         "title": "ProjectSettlementSummary",
         "type": "object"
       },
+      "ProjectSigningHistoryOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ProjectSigningSnapshot"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSigningSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source_quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Quote Id"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "action",
+          "actor_name",
+          "recorded_at",
+          "reason",
+          "source_quote_id",
+          "before",
+          "after"
+        ],
+        "title": "ProjectSigningHistoryOut",
+        "type": "object"
+      },
+      "ProjectSigningOut": {
+        "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_view_quotation": {
+            "title": "Can View Quotation",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSigningHistoryOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_content_type": {
+            "default": "",
+            "title": "Signing File Content Type",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "signing_file_name": {
+            "default": "",
+            "title": "Signing File Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "CONFIRMED",
+              "PENDING",
+              "NOT_REQUIRED",
+              "HISTORICAL"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required",
+          "state",
+          "version",
+          "project_id",
+          "updated_by_name",
+          "updated_at",
+          "can_manage",
+          "can_view_quotation",
+          "history"
+        ],
+        "title": "ProjectSigningOut",
+        "type": "object"
+      },
+      "ProjectSigningSnapshot": {
+        "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "signing_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Confirmed At"
+          },
+          "signing_file_content_type": {
+            "default": "",
+            "title": "Signing File Content Type",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing File Id"
+          },
+          "signing_file_name": {
+            "default": "",
+            "title": "Signing File Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "CONFIRMED",
+              "PENDING",
+              "NOT_REQUIRED",
+              "HISTORICAL"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required",
+          "state",
+          "version"
+        ],
+        "title": "ProjectSigningSnapshot",
+        "type": "object"
+      },
       "ProjectSigningSummary": {
         "properties": {
           "aidp_project_id": {
@@ -21660,6 +22824,16 @@
           "aidp_subproject_id": {
             "title": "Aidp Subproject Id",
             "type": "string"
+          },
+          "can_manage": {
+            "default": false,
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_view_quotation": {
+            "default": false,
+            "title": "Can View Quotation",
+            "type": "boolean"
           },
           "has_newer_quote": {
             "title": "Has Newer Quote",
@@ -21697,6 +22871,11 @@
               }
             ],
             "title": "Quote Round"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
           },
           "signing_confirmation_result": {
             "title": "Signing Confirmation Result",
@@ -21742,6 +22921,11 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -21759,6 +22943,144 @@
           "signing_file_content_type"
         ],
         "title": "ProjectSigningSummary",
+        "type": "object"
+      },
+      "ProjectSigningTodoOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "DONE",
+              "CANCELLED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_url": {
+            "title": "Target Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_code",
+          "project_name",
+          "customer_name",
+          "pm_name",
+          "created_at",
+          "status",
+          "target_url"
+        ],
+        "title": "ProjectSigningTodoOut",
+        "type": "object"
+      },
+      "ProjectSigningTodoPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSigningTodoOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ProjectSigningTodoPage",
+        "type": "object"
+      },
+      "ProjectSigningUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "aidp_project_id": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Aidp Project Id",
+            "type": "string"
+          },
+          "aidp_subproject_id": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Aidp Subproject Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Remarks",
+            "type": "string"
+          },
+          "signing_confirmed_at": {
+            "format": "date-time",
+            "title": "Signing Confirmed At",
+            "type": "string"
+          },
+          "signing_file_id": {
+            "exclusiveMinimum": 0,
+            "title": "Signing File Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "signing_confirmed_at",
+          "signing_file_id"
+        ],
+        "title": "ProjectSigningUpdate",
         "type": "object"
       },
       "ProjectStageHistory": {
@@ -21803,6 +23125,11 @@
           "can_submit_management": {
             "default": false,
             "title": "Can Submit Management",
+            "type": "boolean"
+          },
+          "can_view_output": {
+            "default": false,
+            "title": "Can View Output",
             "type": "boolean"
           },
           "first_started_at": {
@@ -23534,6 +24861,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -24724,6 +26052,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -24809,6 +26138,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -25050,6 +26380,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -25414,6 +26745,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -29026,124 +30358,49 @@
         "title": "SettlementReverse",
         "type": "object"
       },
-      "SourceMappingInput": {
+      "StartupDocumentsInput": {
+        "additionalProperties": false,
         "properties": {
-          "calendar_company_id": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "management_url": {
             "anyOf": [
               {
-                "type": "integer"
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Calendar Company Id"
+            "title": "Management Url"
           },
-          "external_person_type_field": {
-            "default": "",
-            "title": "External Person Type Field",
-            "type": "string"
-          },
-          "logical_source_id": {
-            "title": "Logical Source Id",
-            "type": "string"
-          },
-          "qc_passed_field": {
-            "default": "",
-            "title": "Qc Passed Field",
-            "type": "string"
-          },
-          "quantity_unit": {
-            "default": "",
-            "title": "Quantity Unit",
-            "type": "string"
-          },
-          "source_version": {
-            "title": "Source Version",
-            "type": "integer"
+          "output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputConfigurationInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
-          "logical_source_id",
-          "source_version"
+          "version",
+          "idempotency_key"
         ],
-        "title": "SourceMappingInput",
-        "type": "object"
-      },
-      "SourceMappingOut": {
-        "properties": {
-          "calendar_company_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Calendar Company Id"
-          },
-          "external_person_type_field": {
-            "default": "",
-            "title": "External Person Type Field",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "logical_source_id": {
-            "title": "Logical Source Id",
-            "type": "string"
-          },
-          "project_id": {
-            "title": "Project Id",
-            "type": "integer"
-          },
-          "qc_passed_field": {
-            "default": "",
-            "title": "Qc Passed Field",
-            "type": "string"
-          },
-          "quantity_unit": {
-            "default": "",
-            "title": "Quantity Unit",
-            "type": "string"
-          },
-          "source_version": {
-            "title": "Source Version",
-            "type": "integer"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          }
-        },
-        "required": [
-          "logical_source_id",
-          "source_version",
-          "id",
-          "project_id"
-        ],
-        "title": "SourceMappingOut",
+        "title": "StartupDocumentsInput",
         "type": "object"
       },
       "StartupLinkInput": {
@@ -30721,6 +31978,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "",
                   "CONFIRMED",
                   "NOT_CONFIRMED"
                 ],
@@ -39203,104 +40461,6 @@
         ]
       }
     },
-    "/api/v1/annotation-projects/operating-sources/{project_id}/mapping": {
-      "put": {
-        "operationId": "modules_annotation_operating_sources_api_save_mapping",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SourceMappingInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SourceMappingOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Save Mapping",
-        "tags": [
-          "annotation-projects",
-          "operating-sources"
-        ]
-      }
-    },
     "/api/v1/annotation-projects/operating-sources/{project_id}/monthly-days": {
       "post": {
         "operationId": "modules_annotation_operating_sources_api_save_days",
@@ -42896,6 +44056,122 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/project-signing-todos": {
+      "get": {
+        "operationId": "modules_annotation_signing_api_project_signing_todos",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "OPEN",
+              "enum": [
+                "OPEN",
+                "DONE",
+                "CANCELLED"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSigningTodoPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Signing Todos",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/project-work-items": {
       "get": {
         "operationId": "modules_annotation_startup_api_work_items",
@@ -43994,6 +45270,152 @@
         "summary": "Update Project",
         "tags": [
           "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/cost-profit": {
+      "get": {
+        "operationId": "modules_annotation_project_cost_api_project_cost_profit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCostProfitOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Cost Profit",
+        "tags": [
+          "annotation-projects",
+          "project-cost-profit"
         ]
       }
     },
@@ -46948,6 +48370,190 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/signing": {
+      "get": {
+        "operationId": "modules_annotation_signing_api_project_signing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSigningOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Signing",
+        "tags": [
+          "annotation-projects"
+        ]
+      },
+      "put": {
+        "operationId": "modules_annotation_signing_api_project_signing_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectSigningUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSigningOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Signing Update",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/startup": {
       "get": {
         "operationId": "modules_annotation_startup_api_startup",
@@ -47031,6 +48637,104 @@
           }
         ],
         "summary": "Startup",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/startup/documents": {
+      "post": {
+        "operationId": "modules_annotation_startup_api_submit_documents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartupDocumentsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStartupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Submit Documents",
         "tags": [
           "annotation-projects"
         ]

@@ -16,13 +16,14 @@ beforeEach(() => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("settlement-summary") ? { can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID", batches: [], invoiced_amount: "345.67" } : { count: 0, items: [] })));
   post.mockResolvedValue(ok({}));
 });
-function mountFinanceDetail(project_type: Project["project_type"], permissions_mode: Capabilities["permissions_mode"], canViewQuotation = true) {
+function mountFinanceDetail(project_type: Project["project_type"], permissions_mode: Capabilities["permissions_mode"], canViewQuotation = true, canViewSigning = false) {
   const project: Project = {
     ...permissions, project_type, project_id: 7, project_name: "有权查看的财务项目", status: "OPERATING",
     parent: project_type === "SUBPROJECT" ? { project_code: "PARENT-1", project_name: "主项目" } : null,
     requirement_id: project_type === "SUBPROJECT" ? null : 1,
-    signing_summary: canViewQuotation ? {
-      state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
+    quotation_summary: canViewQuotation ? { quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false } : null,
+    signing_summary: canViewSigning ? {
+      required: false, version: 1, can_manage: false, can_view_quotation: false, state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
       aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "", signing_confirmed_at: null,
       signing_file_id: null, signing_file_name: "", signing_file_content_type: "",
     } : null,
@@ -39,7 +40,7 @@ function mountFinanceDetail(project_type: Project["project_type"], permissions_m
   ));
   render(<AppProviders><ProjectDetail id={7} section="finance" manageAll={false} navigate={vi.fn()} capabilities={capabilities} /></AppProviders>);
 }
-it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjustments without clearing other ledgers in %s mode", async mode => {
+it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjustments without signing access in %s mode", async mode => {
   mountFinanceDetail("SUBPROJECT", mode);
   await screen.findByText("345.67");
   fireEvent.click(screen.getByRole("tab", { name: "报价财务差额" }));
@@ -54,8 +55,8 @@ it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjus
   expect(await screen.findByText("345.67")).toBeVisible();
   expect(screen.getByRole("heading", { name: "有权查看的财务项目" })).toBeVisible();
 });
-it.each(["LEGACY", "GRANULAR"] as const)("keeps child finance accessible without probing quotation data when quote access is absent in %s mode", async mode => {
-  mountFinanceDetail("SUBPROJECT", mode, false);
+it.each(["LEGACY", "GRANULAR"] as const)("keeps signing-only child finance from probing quotation data in %s mode", async mode => {
+  mountFinanceDetail("SUBPROJECT", mode, false, true);
   await screen.findByText("345.67");
   expect(screen.queryByRole("tab", { name: "报价财务差额" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "开票台账" }));

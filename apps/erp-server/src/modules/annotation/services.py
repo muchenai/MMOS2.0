@@ -118,9 +118,6 @@ from .use_cases.operations.source_maintenance import (
     save_external_rate as save_operating_external_rate,
 )
 from .use_cases.operations.source_maintenance import save_month_days as save_operating_month_days
-from .use_cases.operations.source_maintenance import (
-    save_source_mapping as save_operating_source_mapping,
-)
 from .use_cases.operations.sources import calculate_report as calculate_operating_report
 from .use_cases.operations.supervision import (
     supervision_business_todos as operating_supervision_business_todos,
@@ -264,7 +261,6 @@ __all__ = [
     "list_operating_sources",
     "save_operating_external_rate",
     "save_operating_month_days",
-    "save_operating_source_mapping",
     "calculate_operating_report",
     "operating_capabilities",
     "operating_report_detail",
@@ -1012,7 +1008,78 @@ def source_operating_work_items(project_id=None):
 __all__ += ["source_operating_work_items"]
 
 
+def project_cost_profit(actor, project_id, **query):
+    from .use_cases.operations.project_costs import project_cost_profit as execute
+
+    return execute(actor, project_id, **query)
+
+
+__all__ += ["project_cost_profit"]
+
+
+def submit_project_startup_documents(actor, project_id, data):
+    from .use_cases.project_startup_documents import submit_project_startup_documents as execute
+
+    return execute(actor, project_id, data)
+
+
+__all__ += ["submit_project_startup_documents"]
+
+
 def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
 
     return execute(actor, project_id, **query)
+
+
+def project_signing(actor, project_id):
+    from .use_cases.project_signing_management import project_signing as execute
+
+    return execute(actor, project_id)
+
+
+def update_project_signing(actor, project_id, data):
+    from .use_cases.project_signing_management import update_project_signing as execute
+
+    return execute(actor, project_id, data)
+
+
+def ensure_project_signing(project):
+    from .use_cases.project_signing_management import ensure_project_signing as execute
+
+    return execute(project)
+
+
+def sync_project_signing_work(project):
+    from .use_cases.project_signing_management import sync_project_signing_work as execute
+
+    return execute(project)
+
+
+def signing_todos(actor, **query):
+    from .use_cases.project_signing_management import signing_todos as execute
+
+    return execute(actor, **query)
+
+
+def signing_todo_count(actor):
+    from .use_cases.project_signing_management import signing_todo_count as execute
+
+    return execute(actor)
+
+
+def reconcile_project_signing(*, actor=None, apply=False, project_id=None):
+    from .use_cases.signing_reconciliation import reconcile_project_signing as execute
+
+    return execute(actor=actor, apply=apply, project_id=project_id)
+
+
+__all__ += [
+    "project_signing",
+    "update_project_signing",
+    "ensure_project_signing",
+    "sync_project_signing_work",
+    "signing_todos",
+    "signing_todo_count",
+    "reconcile_project_signing",
+]

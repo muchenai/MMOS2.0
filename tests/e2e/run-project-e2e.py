@@ -671,6 +671,8 @@ def main(mode, arguments, *, partition=None):
         assert set(coverage["manual_only_operations"]) == {
             "integration.view_finance_approval",
             "integration.read_finance_approval",
+            "annotation.view_project_signing",
+            "annotation.manage_project_signing",
             "approval.configure_project_approval",
             "approval.reassign_project_approval",
             "annotation.bypass_quotation_review",

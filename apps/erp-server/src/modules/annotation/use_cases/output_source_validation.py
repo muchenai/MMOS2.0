@@ -17,6 +17,11 @@ SOURCE_ERROR_MESSAGES = {
     "invalid_source_url": "请填写有效的飞书表格 HTTPS 链接",
     "invalid_headers": "未读到有效表头或列名重复，请检查表格第一行；历史数据已保留",
     "invalid_output_headers": "缺少日期或人员识别列，请检查表头及字段映射；原有数据已保留",
+    "missing_project_name_column": "缺少项目名称列，请检查表头及字段映射；原有数据已保留",
+    "project_name_not_found": (
+        "未找到项目名称与当前项目一致的记录，请核对表格及项目名称；原有数据已保留"
+    ),
+    "project_name_changed": "同步期间项目名称已变更，请重新同步；原有数据已保留",
     "unsupported_source_formula": (
         "飞书接口无法展开此跨表引用或数组公式，请改用原始源表的链接（含 sheet 参数）"
     ),
@@ -33,13 +38,24 @@ def validate_output_headers(headers):
     # people and explicit project-summary rows without inventing identities.
     if "日期" not in headers or not {"工号", "人员类型"}.intersection(headers):
         raise integration.ProjectTableSourceError("invalid_output_headers")
+    if "项目名称" not in headers:
+        raise integration.ProjectTableSourceError("missing_project_name_column")
 
 
-def validate_output_snapshot(snapshot, kind):
+def validate_output_snapshot(snapshot, kind, *, project=None):
     validate_output_headers(snapshot.headers)
     if kind != "SHEETS":
         return
     for row in snapshot.rows:
+        if project is not None:
+            from .output_normalization import RowError, project_row_matches
+
+            try:
+                if not project_row_matches(project, row):
+                    continue
+            except RowError:
+                # The per-row normalizer records an actionable project-name error.
+                continue
         for column, value in row.values.items():
             if column not in integration.OUTPUT_COLUMNS or not isinstance(value, str):
                 continue

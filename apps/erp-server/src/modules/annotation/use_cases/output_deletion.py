@@ -11,13 +11,14 @@ from ..models import (
     ProjectOutputFact,
     ProjectOutputSyncJob,
 )
+from .output_normalization import project_name_identity
 from .output_sync import authorize, source_current
 
 
 def verify_output_source_deletions(job_id):
     with transaction.atomic():
         initial = ProjectOutputSyncJob.objects.get(pk=job_id)
-        Project.objects.select_for_update().get(pk=initial.project_id)
+        project = Project.objects.select_for_update().get(pk=initial.project_id)
         job = (
             ProjectOutputSyncJob.objects.select_for_update(of=("self",))
             .select_related("actor")
@@ -34,6 +35,10 @@ def verify_output_source_deletions(job_id):
             and evidence.get("complete")
             and evidence.get("kind") != "FILE"
             and evidence.get("scope") in {"SOURCE", "ORIGINAL_TABLE"}
+            and (
+                "project_name" not in evidence
+                or evidence["project_name"] == project_name_identity(project.project_name)
+            )
         )
         try:
             authorize(job)

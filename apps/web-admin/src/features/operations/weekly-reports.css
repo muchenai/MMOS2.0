@@ -2,15 +2,31 @@
 .weekly-report-detail { display: grid; gap: 16px; }
 .weekly-report-toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .weekly-report-toolbar h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.weekly-report-toolbar > .ant-space { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.weekly-report-toolbar > .ant-space > .ant-space-item { min-width: 0; }
+.weekly-report-toolbar h2 { overflow-wrap: anywhere; }
 .weekly-report-toolbar .ant-input-affix-wrapper { max-width: 280px; }
 .weekly-report-section { padding: 20px 24px; background: #fff; border: 1px solid #e7eff9; border-radius: 10px; min-width: 0; }
 .weekly-report-section h3 { margin: 0 0 16px; font-size: 16px; }
 .weekly-note { color: #64748b; font-size: 13px; line-height: 1.6; }
 .weekly-number { font-variant-numeric: tabular-nums; }
+.weekly-negative { color: #c53030; }
+.weekly-amount { display: inline-flex; flex-direction: column; gap: 2px; }
+.weekly-subtotal { color: #94610c; font-size: 12px; white-space: nowrap; }
+.weekly-report-list .ant-table-thead > tr > th,
+.weekly-report-detail .ant-table-thead > tr > th { background: #eff6ff; color: #334e70; font-weight: 600; }
+.weekly-report-list { background: #fff; padding: 16px; border: 1px solid #e7eff9; border-radius: 10px; }
+.weekly-report-list .ant-table-cell { vertical-align: top; }
+.weekly-report-list .ant-btn-link { padding-inline: 0; }
+.weekly-report-list .ant-space .ant-btn-link + .ant-btn-link { margin-inline-start: 12px; }
+.weekly-source-meta { margin-bottom: 8px; }
+.weekly-source-issues { padding-left: 20px; margin: 8px 0 0; }
+.weekly-source-issues li + li { margin-top: 12px; }
 .weekly-report-detail .ant-descriptions-item-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 .weekly-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .weekly-supplement .ant-alert, .weekly-supplement .ant-descriptions { margin-bottom: 16px; }
 .weekly-report-list .ant-table-wrapper { max-width: 100%; overflow: hidden; margin-top: 16px; }
+.weekly-report-section .ant-table-wrapper { min-width: 0; max-width: 100%; overflow: hidden; }
 .weekly-report-comment { margin-top: 20px; }
 @media (max-width: 600px) {
   .weekly-report-section { padding: 16px; }

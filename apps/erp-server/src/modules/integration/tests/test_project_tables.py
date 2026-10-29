@@ -3,6 +3,25 @@ import pytest
 from modules.integration import services
 
 
+def test_sheet_single_dropdown_value_retains_its_display_name(monkeypatch):
+    from modules.integration.dto.project_tables import ProjectTableLocator
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.project_tables import _sheet_range
+
+    monkeypatch.setattr(
+        FeishuTableClient,
+        "get",
+        lambda *a, **kw: {"valueRange": {"values": [["项目名称"], [["Project A"]]]}},
+    )
+    result = _sheet_range(
+        FeishuTableClient(),
+        ProjectTableLocator("SHEETS", "abc", "s1"),
+        "s1!A1:A2",
+        "UnformattedValue",
+    )
+    assert result["values"] == [["项目名称"], ["Project A"]]
+
+
 def test_sheets_rich_text_and_images_keep_numeric_values(monkeypatch):
     from modules.integration.dto.project_tables import ProjectTableLocator
     from modules.integration.feishu.table_client import FeishuTableClient

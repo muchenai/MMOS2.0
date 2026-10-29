@@ -55,28 +55,3 @@ class OperatingCustomerMonthDays(models.Model):
 
     def __str__(self):
         return f"OperatingCustomerMonthDays:{self.pk}"
-
-
-class OperatingSourceMapping(models.Model):
-    project = models.OneToOneField("annotation.Project", on_delete=models.PROTECT)
-    logical_source_id = models.CharField(max_length=64)
-    source_version = models.PositiveIntegerField()
-    quantity_unit = models.CharField(
-        max_length=8,
-        blank=True,
-        choices=[(value, value) for value in ("件", "小时", "人天", "人月")],
-    )
-    qc_passed_field = models.CharField(max_length=255, blank=True)
-    external_person_type_field = models.CharField(max_length=255, blank=True)
-    calendar_company = models.ForeignKey(
-        "organization.Organization", null=True, blank=True, on_delete=models.PROTECT
-    )
-    version = models.PositiveIntegerField(default=1)
-    updated_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        db_table = "operating_source_mapping"
-
-    def __str__(self):
-        return f"OperatingSourceMapping:{self.pk}"

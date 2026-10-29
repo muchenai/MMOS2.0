@@ -115,6 +115,9 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
             deputy_pm_id=snapshot.get("deputy_pm_id"),
             mentor_pm_id=snapshot.get("mentor_pm_id"),
         )
+    from ..services import ensure_project_signing
+
+    ensure_project_signing(project)
     write_assignments(
         project,
         {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},
@@ -250,6 +253,9 @@ def create_project(actor, data):
             business_type=requirement.business_type,
             confidentiality_level=requirement.confidentiality_level,
         )
+    from ..services import ensure_project_signing
+
+    ensure_project_signing(project)
     request_snapshot = json.loads(canonical)
     request_snapshot.pop("idempotency_key")
     request_snapshot["requirement"] = {

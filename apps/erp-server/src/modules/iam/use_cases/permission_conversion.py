@@ -197,6 +197,8 @@ MANUAL_ONLY_OPERATIONS = (
             "approval.reassign_project_approval",
             "annotation.bypass_quotation_review",
             "annotation.assign_application_pm",
+            "annotation.view_project_signing",
+            "annotation.manage_project_signing",
             "annotation.create_subproject",
             "integration.configure_project_groups",
             "integration.configure_hr_approvals",

@@ -30,10 +30,10 @@ def waiting_project(*, signing=False):
     project.customer.requires_quotation_signing = signing
     project.customer.save(update_fields=["requires_quotation_signing"])
     if signing:
-        from modules.annotation.models import ProjectQuote
+        from modules.annotation.models import ProjectSigning
 
-        ProjectQuote.objects.filter(project=project, status="SUCCEEDED").update(
-            signing_required_at_review=True
+        ProjectSigning.objects.update_or_create(
+            project=project, defaults={"required": True, "state": "PENDING"}
         )
     project.refresh_from_db()
     user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
@@ -60,7 +60,9 @@ def submit(user, project, kind, *, key=None):
                 ),
                 patch(
                     "modules.integration.services.read_project_table_source",
-                    return_value=ProjectTableSnapshot(("日期", "工号"), (), True, "SCHEMA", ()),
+                    return_value=ProjectTableSnapshot(
+                        ("日期", "工号", "项目名称"), (), True, "SCHEMA", ()
+                    ),
                 ),
             ):
                 services.save_output_source(
@@ -101,13 +103,14 @@ def test_both_links_start_once_in_either_order(order):
     )
 
 
-def test_pending_signing_keeps_complete_links_waiting():
+def test_pending_signing_does_not_block_complete_links_from_starting():
     user, _, project = waiting_project(signing=True)
     submit(user, project, "MANAGEMENT")
     result = submit(user, project, "OUTPUT")
-    assert result["project_status"] == "WAITING_START"
-    assert result["missing_conditions"] == ["SIGNING"]
-    assert result["first_started_at"] is None
+    assert result["project_status"] == "OPERATING"
+    assert result["missing_conditions"] == []
+    assert result["first_started_at"] is not None
+    assert project.signing.state == "PENDING"
 
 
 def test_manager_cannot_submit_links_for_project_pm():
@@ -356,7 +359,7 @@ def test_output_configuration_starts_project_without_separate_link_submission(
         integration,
         "read_project_table_source",
         lambda *args, **kwargs: SimpleNamespace(
-            headers=("日期", "工号", "产出量"), complete=True, errors=()
+            headers=("日期", "工号", "产出量", "项目名称"), complete=True, errors=()
         ),
     )
     with django_capture_on_commit_callbacks(execute=True):

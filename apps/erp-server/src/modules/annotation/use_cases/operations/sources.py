@@ -22,12 +22,11 @@ from modules.annotation.models import (
 from modules.annotation.models.operating_sources import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
-    OperatingSourceMapping,
 )
 from modules.annotation.operations_schemas import decimal_text
 from modules.annotation.pricing import PricingMethod
 from modules.hr.services import operating_position_projection
-from modules.organization.services import company_calendar_projection
+from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
 from .aggregation import (
@@ -39,7 +38,6 @@ from .aggregation import (
     external_rate_key,
 )
 from .formulas import FormulaResult, weekly_value
-from .source_maintenance import NORMALIZED_QUANTITY_FIELDS
 
 BASELINE = "MMOS1.0-WEEKLY-20261023-V1"
 SOURCE_NUMERIC_COLUMNS = {
@@ -60,15 +58,18 @@ def _fact_number(fact, name):
     return getattr(fact, name, None)
 
 
-def mapped_quantity(fact, field):
-    if field.startswith("normalized:") and field[11:] in NORMALIZED_QUANTITY_FIELDS:
-        value = _fact_number(fact, field[11:])
-    elif field.startswith("raw:"):
-        if field[4:] in getattr(fact, "missing_columns", []):
-            return None
-        value = fact.raw_fields.get(field[4:])
-    else:
+def source_field_value(fact, column):
+    if column in getattr(fact, "missing_columns", []):
         return None
+    normalized = getattr(fact, "normalized_fields", {})
+    # Older facts may predate normalized payloads. Never override an explicit null.
+    return (
+        normalized[column] if column in normalized else getattr(fact, "raw_fields", {}).get(column)
+    )
+
+
+def qc_passed_quantity(fact):
+    value = source_field_value(fact, "质检通过量")
     if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
         return None
     return _decimal(value)
@@ -108,11 +109,55 @@ def _classification(fact, verified_person_type=None):
     explicit_kind = (
         "external" if fact.person_type in EXTERNAL_TYPES else kinds.get(fact.person_type)
     )
-    if not fact.person_type:
-        return verified_kind or "unknown"
+    raw_category = source_field_value(fact, "外部人员类型")
+    if isinstance(raw_category, str) and raw_category.strip():
+        if explicit_kind == "internal" or verified_kind == "internal":
+            return "unknown"
+        explicit_kind = "external"
     if explicit_kind and verified_kind and explicit_kind != verified_kind:
         return "unknown"
-    return explicit_kind or "unknown"
+    return verified_kind or explicit_kind or "unknown"
+
+
+def job_blocks_date(job, errors, day):
+    """Only recorded, date-local errors may be excluded from a sync coverage proof."""
+    from ..output_normalization import RowError, work_date
+
+    if job.status not in {"SUCCEEDED", "PARTIAL"} or len(errors) != job.error_count:
+        return True
+    kind = job.frozen_source.get("locator", {}).get("kind", "UNKNOWN")
+    for error in errors:
+        # Persisted error fields are projected to canonical columns and cannot
+        # prove original-row emptiness. Only the live full-row parser may skip
+        # note rows; historical unknown-date errors remain blocking.
+        raw_day = error.raw_fields.get("日期")
+        if kind not in {"SHEETS", "FILE", "BASE"} and (
+            isinstance(raw_day, (int, float, Decimal))
+            or isinstance(raw_day, str)
+            and _decimal(raw_day) is not None
+        ):
+            # A sheet serial and Base milliseconds use incompatible epochs.
+            return True
+        try:
+            error_day = work_date(raw_day, source_kind=kind)
+        except RowError:
+            return True
+        if error_day == day:
+            return True
+    return False
+
+
+def job_has_current_locator(job, config):
+    frozen = job.frozen_source.get("locator")
+    # Older jobs did not freeze locator fields; their current config version is
+    # still checked by the query. An explicit different locator is never accepted.
+    return not frozen or frozen == config.locator
+
+
+def fact_has_current_attempt(fact, latest):
+    return bool(
+        latest and fact.last_job_id == latest.pk and latest.status in {"SUCCEEDED", "PARTIAL"}
+    )
 
 
 def _quote(project):
@@ -133,19 +178,10 @@ def load_report_sources(report):
     start, end = report.week_start, report.week_start + timedelta(days=6)
     cutoff = min(end, timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")))
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
-    mapping = OperatingSourceMapping.objects.filter(project=project).first()
-    mapping_valid = bool(
-        config
-        and mapping
-        and config.logical_source_id == mapping.logical_source_id
-        and config.version == mapping.source_version
-    )
     issues = []
     quote, price_issues = _quote(project)
     if not config or config.source_status != "CONFIGURED":
         issues.append("missing:configured_output_source")
-    if mapping and not mapping_valid:
-        issues.append("stale:source_mapping")
     facts = (
         list(
             ProjectOutputFact.objects.filter(
@@ -166,22 +202,39 @@ def load_report_sources(report):
                 source_version=config.version,
                 date_from__lte=cutoff,
                 date_to__gte=start,
-            ).order_by("requested_at", "pk")
+            )
+            .prefetch_related("row_errors")
+            .order_by("requested_at", "pk")
         )
         if config
         else []
     )
-    # Successful coverage establishes known empty days; no rows alone do not.
+    # Later overlapping attempts replace earlier coverage, including failures.
     coverage = set()
+    latest_by_day = {}
     for job in jobs:
-        if job.status == "SUCCEEDED" and job.error_count == 0:
-            lo, hi = max(start, job.date_from), min(cutoff, job.date_to)
-            coverage.update(lo + timedelta(days=i) for i in range((hi - lo).days + 1))
+        errors = list(job.row_errors.all())
+        lo, hi = max(start, job.date_from), min(cutoff, job.date_to)
+        for offset in range((hi - lo).days + 1):
+            day = lo + timedelta(days=offset)
+            latest_by_day[day] = job
+            if not job_has_current_locator(job, config) or job_blocks_date(job, errors, day):
+                coverage.discard(day)
+            else:
+                coverage.add(day)
     required = {start + timedelta(days=i) for i in range(max(0, (cutoff - start).days + 1))}
-    if required - coverage:
+    uncovered = required - coverage
+    uncovered_jobs = {latest_by_day[day].pk for day in uncovered if day in latest_by_day}
+    coverage_context = {
+        "count": len(uncovered),
+        "dates": sorted(day.isoformat() for day in uncovered),
+        "job_id": next(iter(uncovered_jobs)) if len(uncovered_jobs) == 1 else None,
+    }
+    if uncovered:
         issues.append("incomplete:output_date_coverage")
+    warnings = []
     if jobs and jobs[-1].status != "SUCCEEDED":
-        issues.append("incomplete:latest_output_sync")
+        (issues if required - coverage else warnings).append("incomplete:latest_output_sync")
     roles = operating_position_projection([fact.person_id for fact in facts if fact.person_id])
     rates = list(
         OperatingExternalRate.objects.filter(project=project).order_by("-effective_from", "-pk")
@@ -211,17 +264,13 @@ def load_report_sources(report):
         cost = cost_cache.get(cost_key) if kind == "internal" else None
         if role and cost:
             role_lineage[f"{role}:{fact.work_date:%Y-%m}"] = [
-                cost.effective_month,
+                cost.effective_month.isoformat() if cost.effective_month else None,
                 _hash(str(cost.daily_cost)),
             ]
         category = fact.person_type if fact.person_type in EXTERNAL_TYPES else None
-        if mapping_valid and mapping.external_person_type_field:
-            raw_category = (
-                fact.raw_fields.get(mapping.external_person_type_field[4:])
-                if mapping.external_person_type_field[4:] not in fact.missing_columns
-                else None
-            )
-            category = raw_category.strip() if isinstance(raw_category, str) else None
+        raw_category = source_field_value(fact, "外部人员类型")
+        if isinstance(raw_category, str) and raw_category.strip():
+            category = raw_category.strip()
         rate_key = external_rate_key(category, quote.pricing_method if quote else None)
         rate = next(
             (
@@ -239,6 +288,16 @@ def load_report_sources(report):
         row_issues = []
         if config and fact.source_version != config.version:
             row_issues.append("stale:output_fact")
+        if not fact_has_current_attempt(fact, latest_by_day.get(fact.work_date)):
+            row_issues.append("stale:output_fact")
+        latest = latest_by_day.get(fact.work_date)
+        if config and (
+            config.source_status != "CONFIGURED"
+            or latest
+            and not job_has_current_locator(latest, config)
+        ):
+            row_issues.append("stale:source_mapping")
+        row_issues = list(dict.fromkeys(row_issues))
         if row_issues:
             issues.extend(row_issues)
         inputs.append(
@@ -253,25 +312,23 @@ def load_report_sources(report):
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
                 effective_quantity=_fact_number(fact, "effective_quantity"),
-                qc_passed_quantity=mapped_quantity(fact, mapping.qc_passed_field)
-                if mapping_valid
-                else None,
+                qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
                 trial_cost=_fact_number(fact, "trial_cost"),
                 issues=tuple(row_issues),
             )
         )
+    calendar_company_id = sole_calendar_company_id()
     calendar = (
-        company_calendar_projection(mapping.calendar_company_id, start, end)
-        if mapping_valid and mapping.calendar_company_id
+        company_calendar_projection(calendar_company_id, start, end)
+        if calendar_company_id
         else {"days": {}, "missing_days": [], "versions": []}
     )
     snapshot = {
         "report": [report.pk, report.version, report.desired_version],
         "project": [project.pk, project.version],
         "source": [config.pk, config.version, config.logical_source_id] if config else None,
-        "mapping": [mapping.pk, mapping.version] if mapping else None,
         "quote": [quote.pk, quote.version] if quote else None,
         "facts": [
             [
@@ -289,22 +346,27 @@ def load_report_sources(report):
         "rates": sorted(rate_ids),
         "monthly_days": [monthly.pk, monthly.version] if monthly else None,
         "calendar": calendar["versions"],
+        "calendar_company_id": calendar_company_id,
         "cutoff": str(cutoff),
     }
     return {
         "inputs": inputs,
+        "facts": facts,
         "quote": quote,
         "monthly": monthly,
         "calendar": calendar,
         "snapshot": snapshot,
         "issues": tuple(dict.fromkeys(issues)),
         "price_issues": price_issues,
-        "source_unit": mapping.quantity_unit if mapping_valid else "",
         "first_month": first_month,
+        "config": config,
+        "latest_job": jobs[-1] if jobs else None,
+        "warnings": tuple(warnings),
+        "coverage_context": coverage_context,
     }
 
 
-def calculate_report(report):
+def calculate_report(report, *, include_cost_detail=False, include_calculation_rows=False):
     """Internal deterministic read calculation; never updates report or source facts."""
     source = load_report_sources(report)
     quote, monthly = source["quote"], source["monthly"]
@@ -334,17 +396,20 @@ def calculate_report(report):
         metrics["value"] = FormulaResult(None, ("missing:first_submission_month",))
         metrics["profit"] = FormulaResult(None, ("missing:first_submission_month",))
         metrics["margin"] = FormulaResult(None, ("missing:first_submission_month",))
-    expected_unit = {
-        PricingMethod.PIECEWORK: "件",
-        PricingMethod.MONTHLY: "小时",
-        PricingMethod.DAILY: "小时",
-        PricingMethod.HOURLY: "小时",
-    }.get(quote.pricing_method if quote else None)
-    if expected_unit and source["source_unit"] and source["source_unit"] != expected_unit:
-        for key in ("automatic_quantity", "value", "profit", "margin"):
-            metrics[key] = FormulaResult(None, ("unit_conflict:source_quantity",))
+    # Numeric formula fallbacks with unresolved operands never become strict totals.
+    for key in ("automatic_quantity", "value", "cost"):
+        if metrics[key].issues:
+            metrics[key] = FormulaResult(None, metrics[key].issues)
+    if metrics["value"].value is None or metrics["cost"].value is None:
+        metrics["profit"] = FormulaResult(None, metrics["value"].issues + metrics["cost"].issues)
+        metrics["margin"] = FormulaResult(None, metrics["profit"].issues)
     all_issues = list(
-        dict.fromkeys(result.issues + source["issues"] + tuple(source["price_issues"]))
+        dict.fromkeys(
+            result.issues
+            + source["issues"]
+            + tuple(source["price_issues"])
+            + source.get("warnings", ())
+        )
     )
     allocation = allocate_week(
         week_start=report.week_start,
@@ -407,7 +472,6 @@ def calculate_report(report):
                 if not source["issues"]
                 and not reference.issues
                 and day.isoformat() <= source["snapshot"]["cutoff"]
-                and not (source["source_unit"] and source["source_unit"] != expected_unit)
                 else None
             )
         daily.append(
@@ -457,7 +521,7 @@ def calculate_report(report):
         "unit_price": str(quote.unit_price) if quote and quote.unit_price is not None else None,
         "first_submission_month": str(source["first_month"]) if source["first_month"] else None,
     }
-    return {
+    payload = {
         "calculation_status": "SUCCEEDED",
         "computed_at": timezone.now().isoformat(),
         "input_version": report.desired_version,
@@ -489,3 +553,13 @@ def calculate_report(report):
         "cost_complete": details["cost"]["complete"],
         "profit_complete": details["value"]["complete"] and details["cost"]["complete"],
     }
+    if include_cost_detail:
+        from .cost_detail import project_cost_detail
+
+        payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
+    from .calculation_detail import build_calculation_detail
+
+    payload["calculation_detail"] = build_calculation_detail(
+        report, source, result, metrics, include_rows=include_calculation_rows
+    )
+    return payload

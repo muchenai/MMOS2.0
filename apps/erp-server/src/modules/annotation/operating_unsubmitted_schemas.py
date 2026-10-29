@@ -3,7 +3,12 @@ from typing import Literal
 
 from ninja import Schema
 
-from .operations_schemas import OperatingDetailMetric, OperatingIssue, OperatingLookups
+from .operations_schemas import (
+    OperatingCalculationDetail,
+    OperatingDetailMetric,
+    OperatingIssue,
+    OperatingLookups,
+)
 
 
 class OperatingUnsubmittedOut(Schema):
@@ -32,6 +37,7 @@ class OperatingUnsubmittedOut(Schema):
     warnings: list[OperatingIssue]
     metrics: list[OperatingDetailMetric]
     lookups: OperatingLookups
+    calculation_detail: OperatingCalculationDetail | None = None
 
 
 class OperatingUnsubmittedPage(Schema):

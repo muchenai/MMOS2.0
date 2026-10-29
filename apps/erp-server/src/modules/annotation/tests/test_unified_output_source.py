@@ -178,7 +178,11 @@ def test_retry_reads_fresh_headers_without_reusing_frozen_config(sync_fixture, m
     job = f.job()
     services.execute_output_sync(job.pk)
     snapshot = output_sources.integration.ProjectTableSnapshot(
-        ("有效产出量", "日期", "工号", "产出量"), (f.row(有效产出量="8"),), True, "SOURCE", ()
+        ("有效产出量", "日期", "工号", "产出量", "项目名称"),
+        (f.row(有效产出量="8"),),
+        True,
+        "SOURCE",
+        (),
     )
     monkeypatch.setattr(
         output_sources.integration, "read_project_table_source", lambda *args, **kwargs: snapshot
@@ -188,7 +192,13 @@ def test_retry_reads_fresh_headers_without_reusing_frozen_config(sync_fixture, m
     assert job.status == "SUCCEEDED"
     assert len(job.schema_attempts) == 2
     assert job.schema_attempts[0]["status"] == "FAILED"
-    assert job.schema_attempts[1]["actual_columns"] == ["有效产出量", "日期", "工号", "产出量"]
+    assert job.schema_attempts[1]["actual_columns"] == [
+        "有效产出量",
+        "日期",
+        "工号",
+        "产出量",
+        "项目名称",
+    ]
 
 
 def test_source_options_need_same_management_authority_before_external_reads(

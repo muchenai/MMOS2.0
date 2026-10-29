@@ -5,7 +5,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 
-from modules.integration.services import HolidayCalendarError
+from modules.integration.types import HolidayCalendarError
 
 from . import services
 

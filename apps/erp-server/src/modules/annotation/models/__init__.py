@@ -44,7 +44,6 @@ from .operating_reports import OperatingReportEvent, OperatingWeeklyReport
 from .operating_sources import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
-    OperatingSourceMapping,
 )
 from .output_facts import (
     OutputJobStatus,
@@ -62,6 +61,7 @@ from .partners import (
 )
 from .project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink, ProjectWorkItem
 from .project_group_events import ProjectGroupApprovalEvent
+from .project_signing import ProjectSigning, ProjectSigningRevision
 from .projects import (
     Project,
     ProjectAcceptance,
@@ -202,8 +202,9 @@ __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttend
 
 __all__ += ["ProjectGroupApprovalEvent"]
 __all__ += ["OperatingWeeklyReport", "OperatingReportEvent"]
-__all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate", "OperatingSourceMapping"]
+__all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate"]
 __all__ += ["CashJournalAllocation", "CashJournalEntry", "CashJournalRevision"]
+__all__ += ["ProjectSigning", "ProjectSigningRevision"]
 
 
 __all__ += [

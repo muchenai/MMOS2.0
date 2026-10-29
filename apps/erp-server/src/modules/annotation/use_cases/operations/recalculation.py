@@ -84,16 +84,11 @@ def invalidate_operating_calendar(company_id, day):
 
 
 def invalidate_operating_calendar_months(company_id, months):
-    from ...models import OperatingSourceMapping
+    from modules.organization.services import sole_calendar_company_id
 
-    total = 0
-    for project_id in (
-        OperatingSourceMapping.objects.filter(calendar_company_id=company_id)
-        .values_list("project_id", flat=True)
-        .distinct()
-    ):
-        total += invalidate_operating_sources(project_id, calendar_months=months)
-    return total
+    if sole_calendar_company_id() != company_id:
+        return 0
+    return invalidate_operating_sources(calendar_months=months)
 
 
 def recalculate_operating_report(report_id, target_version):
@@ -116,6 +111,27 @@ def recalculate_operating_report(report_id, target_version):
         report.save(update_fields=["calculation_status", "calculation_started_at", "error_code"])
     try:
         computed = calculate_report(report)
+        with transaction.atomic():
+            current = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
+            if current.desired_version != target_version:
+                return "STALE"
+            current.result = computed
+            current.calculation_version = target_version
+            current.calculation_status = "SUCCEEDED"
+            current.computed_at = timezone.now()
+            current.error_code = ""
+            current.save(
+                update_fields=[
+                    "result",
+                    "calculation_version",
+                    "calculation_status",
+                    "computed_at",
+                    "error_code",
+                ]
+            )
+            from .work_items import sync_operating_work_item
+
+            sync_operating_work_item(current)
     except Exception as error:
         with transaction.atomic():
             failed = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
@@ -133,28 +149,34 @@ def recalculate_operating_report(report_id, target_version):
         if isinstance(error, (OperationalError, InterfaceError)):
             raise
         return "FAILED"
-    with transaction.atomic():
-        current = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
-        if current.desired_version != target_version:
-            return "STALE"
-        current.result = computed
-        current.calculation_version = target_version
-        current.calculation_status = "SUCCEEDED"
-        current.computed_at = timezone.now()
-        current.error_code = ""
-        current.save(
-            update_fields=[
-                "result",
-                "calculation_version",
-                "calculation_status",
-                "computed_at",
-                "error_code",
-            ]
-        )
-        from .work_items import sync_operating_work_item
-
-        sync_operating_work_item(current)
     return "SUCCEEDED"
+
+
+def invalidate_legacy_calculations(*, limit=100):
+    """Version old result caches in bounded batches, retaining published evidence."""
+    from .work_items import sync_operating_work_item
+
+    with transaction.atomic():
+        ids = list(
+            OperatingWeeklyReport.objects.select_for_update(skip_locked=True)
+            .filter(calculation_status="SUCCEEDED")
+            .filter(
+                Q(result__calculation_detail__isnull=True)
+                | Q(result__calculation_detail=None)
+                | Q(result__calculation_detail__position_attendance__isnull=True)
+                | Q(result__calculation_detail__position_attendance=None)
+            )
+            .order_by("pk")
+            .values_list("pk", flat=True)[:limit]
+        )
+        OperatingWeeklyReport.objects.filter(pk__in=ids).update(
+            desired_version=F("desired_version") + 1,
+            calculation_status="PENDING",
+            error_code="",
+        )
+        for report in OperatingWeeklyReport.objects.filter(pk__in=ids).select_related("project"):
+            sync_operating_work_item(report)
+    return len(ids)
 
 
 def recover_operating_calculations():
@@ -169,6 +191,7 @@ def recover_operating_calculations():
     ensure_operating_source_work_items()
     reconcile_source_work_item_absence()
     recover_operating_weekly_reminders()
+    invalidate_legacy_calculations()
     today = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
     for report in OperatingWeeklyReport.objects.filter(
         calculation_status="SUCCEEDED", week_start__range=(today - timedelta(days=6), today)
@@ -233,6 +256,8 @@ def issue_message(code):
         "output_fact": "产出记录版本已过期",
         "hourly_cost": "岗位小时成本",
         "external_rate": "外部人员单价",
+        "internal_cost": "内部人员成本",
+        "external_cost": "外部人员成本",
         "qc_passed_quantity": "质检通过量",
         "monthly_days": "客户月度要求天数",
         "formula_unit_price": "用于计算的项目单价",

@@ -62,9 +62,7 @@ def quotation_review(actor, quote_id, data, *, task_id=None):
     ):
         raise PermissionDenied
     before = quote_snapshot(quote)
-    signing_fields = []
-    if payload["decision"] == "APPROVE":
-        signing_fields = apply_signing(actor, project, quote, payload)
+    signing_fields = apply_signing(actor, project, quote, payload)
     quote.status = "SUCCEEDED" if payload["decision"] == "APPROVE" else "RETURNED"
     quote.version += 1
     quote.updated_by = actor

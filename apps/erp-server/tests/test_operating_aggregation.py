@@ -157,6 +157,8 @@ def test_frozen_external_rate_keys(person_type, method, expected):
         ("AI训练与评测专员", "full_time_days"),
         ("AI训练师(线下实习生)", "offline_intern_days"),
         ("AI训练师(线上实习生)", "online_intern_days"),
+        ("德阳实习生（本科）", "deyang_bachelor_days"),
+        ("德阳实习生（专科）", "deyang_college_days"),
     ],
 )
 def test_every_frozen_role_attendance_group(role, key):
@@ -201,3 +203,16 @@ def test_unknown_classification_blocks_both_source_subtotals():
     assert result.metrics["external_cost"].value is None
     assert result.metrics["internal_cost"].value is None
     assert result.metrics["external_hours"].value is None
+
+
+def test_billable_quality_counts_as_quality_and_keeps_piecework_output():
+    result = engine.calculate_week(
+        [row(work_type="有产值质检")],
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["quality_count"].value == 1
+    assert result.metrics["automatic_quantity"].value == 100

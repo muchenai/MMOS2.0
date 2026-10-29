@@ -1071,23 +1071,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/operating-sources/{project_id}/mapping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Save Mapping */
-        put: operations["modules_annotation_operating_sources_api_save_mapping"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/operating-sources/{project_id}/monthly-days": {
         parameters: {
             query?: never;
@@ -1583,6 +1566,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/project-signing-todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Signing Todos */
+        get: operations["modules_annotation_signing_api_project_signing_todos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/project-work-items": {
         parameters: {
             query?: never;
@@ -1685,6 +1685,23 @@ export interface paths {
         head?: never;
         /** Update Project */
         patch: operations["modules_annotation_api_update_project"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/cost-profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Cost Profit */
+        get: operations["modules_annotation_project_cost_api_project_cost_profit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/annotation-projects/projects/{project_id}/delivery-action": {
@@ -2115,6 +2132,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/signing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Signing */
+        get: operations["modules_annotation_signing_api_project_signing"];
+        /** Project Signing Update */
+        put: operations["modules_annotation_signing_api_project_signing_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/startup": {
         parameters: {
             query?: never;
@@ -2126,6 +2161,23 @@ export interface paths {
         get: operations["modules_annotation_startup_api_startup"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/startup/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Documents */
+        post: operations["modules_annotation_startup_api_submit_documents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7673,6 +7725,11 @@ export interface components {
             /** Can Edit Projects */
             can_edit_projects: boolean;
             /**
+             * Can Manage Project Signing
+             * @default false
+             */
+            can_manage_project_signing: boolean;
+            /**
              * Can Manage Settlement
              * @default false
              */
@@ -9544,6 +9601,15 @@ export interface components {
              */
             status: "available" | "missing" | "incomplete" | "calculating" | "failed" | "not_calculable" | "waiting" | "not_applicable";
         };
+        /** OperatingApprovedQuote */
+        OperatingApprovedQuote: {
+            /** Id */
+            id: number;
+            /** Pricing Method */
+            pricing_method: string;
+            /** Unit Price */
+            unit_price: string | null;
+        };
         /** OperatingAuditEvent */
         OperatingAuditEvent: {
             /** Action */
@@ -9565,6 +9631,113 @@ export interface components {
             id: number;
             /** Version */
             version: number;
+        };
+        /** OperatingCalculationDetail */
+        OperatingCalculationDetail: {
+            /**
+             * Cutoff
+             * Format: date
+             */
+            cutoff: string;
+            /** Issues */
+            issues: components["schemas"]["OperatingCalculationIssue"][];
+            /** Latest Sync Id */
+            latest_sync_id: number | null;
+            /** Latest Sync Status */
+            latest_sync_status: string | null;
+            /** Metrics */
+            metrics: components["schemas"]["OperatingCalculationMetric"][];
+            /** Position Attendance */
+            position_attendance?: components["schemas"]["OperatingPositionAttendance"][] | null;
+            /** Pricing Method */
+            pricing_method: string | null;
+            /** Rows */
+            rows: components["schemas"]["OperatingCalculationRow"][];
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+        };
+        /** OperatingCalculationIssue */
+        OperatingCalculationIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Dates */
+            dates: string[];
+            /** Job Id */
+            job_id: number | null;
+            /** Message */
+            message: string;
+            /** Source Ids */
+            source_ids: number[];
+        };
+        /** OperatingCalculationMetric */
+        OperatingCalculationMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Key */
+            key: string;
+            /** Known Count */
+            known_count: number;
+            /** Label */
+            label: string;
+            /** Missing Count */
+            missing_count: number;
+            /** Subtotal */
+            subtotal: string | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string | null;
+        };
+        /** OperatingCalculationRow */
+        OperatingCalculationRow: {
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Cost */
+            cost: string | null;
+            /** Cost Effective Month */
+            cost_effective_month?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Effective Quantity */
+            effective_quantity: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Job Id */
+            job_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Settlement Hours */
+            settlement_hours: string | null;
+            /** Source Id */
+            source_id: number;
+            /** Source Kind */
+            source_kind: string;
+            /** Unit Price */
+            unit_price: string | null;
+            /** Value */
+            value: string | null;
+            /** Work Type */
+            work_type: string;
         };
         /** OperatingCapabilities */
         OperatingCapabilities: {
@@ -9771,6 +9944,25 @@ export interface components {
             periods: components["schemas"]["OperatingComparisonPeriods"];
             previous: components["schemas"]["OperatingTotals"] | null;
         };
+        /** OperatingPositionAttendance */
+        OperatingPositionAttendance: {
+            /** Attendance Days */
+            attendance_days: string | null;
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Complete */
+            complete: boolean;
+            /** Issues */
+            issues: components["schemas"]["OperatingIssue"][];
+            /** Known Count */
+            known_count: number;
+            /** Missing Count */
+            missing_count: number;
+            /** Person Count */
+            person_count: number;
+            /** Position Name */
+            position_name: string | null;
+        };
         /** OperatingProject */
         OperatingProject: {
             /** Can Submit */
@@ -9832,6 +10024,7 @@ export interface components {
             baseline_version: string;
             /** Calculated Version */
             calculated_version: number;
+            calculation_detail?: components["schemas"]["OperatingCalculationDetail"] | null;
             /** Calculation Status */
             calculation_status: string;
             /** Can Comment */
@@ -9956,30 +10149,32 @@ export interface components {
         OperatingSourceOptionsOut: {
             /** Companies */
             companies: components["schemas"]["OperatingSourceOption"][];
-            /** External Type Fields */
-            external_type_fields: string[];
-            /** Normalized Quantity Fields */
-            normalized_quantity_fields: string[];
             /** Person Types */
             person_types: string[];
             /** Pricing Methods */
             pricing_methods: string[];
             /** Projects */
             projects: components["schemas"]["OperatingSourceOption"][];
-            /** Quantity Units */
-            quantity_units: string[];
-            /** Raw Quantity Fields */
-            raw_quantity_fields: string[];
         };
         /** OperatingSourcesOut */
         OperatingSourcesOut: {
+            approved_quote: components["schemas"]["OperatingApprovedQuote"] | null;
+            /** Can Manage */
+            can_manage: boolean;
             /** Logical Source Id */
             logical_source_id: string | null;
-            mapping: components["schemas"]["SourceMappingOut"] | null;
             /** Monthly Days */
             monthly_days: components["schemas"]["MonthDaysOut"][];
+            /** Person Types */
+            person_types: string[];
             /** Present Columns */
             present_columns: string[];
+            /** Pricing Methods */
+            pricing_methods: string[];
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
             /** Rates */
             rates: components["schemas"]["ExternalRateOut"][];
             /** Source Version */
@@ -10042,6 +10237,7 @@ export interface components {
             automatic_quantity: string | null;
             /** Baseline Version */
             baseline_version: string;
+            calculation_detail?: components["schemas"]["OperatingCalculationDetail"] | null;
             /**
              * Calculation Status
              * @constant
@@ -11780,6 +11976,108 @@ export interface components {
             row_count: number;
             total_days: components["schemas"]["ProjectMetricValue"];
         };
+        /** ProjectCostIssue */
+        ProjectCostIssue: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** ProjectCostLine */
+        ProjectCostLine: {
+            /** Amount */
+            amount: string | null;
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Cost Month */
+            cost_month: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** External Rate */
+            external_rate: string | null;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Id */
+            id: number;
+            /** Issues */
+            issues: string[];
+            /** Job Id */
+            job_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string | null;
+            /** Report Id */
+            report_id: number | null;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Version */
+            source_version: number;
+            /** Trial Cost */
+            trial_cost: string | null;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** ProjectCostMetric */
+        ProjectCostMetric: {
+            /** Complete */
+            complete: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Issues */
+            issues: string[];
+            /** Value */
+            value: string | null;
+        };
+        /** ProjectCostProfitOut */
+        ProjectCostProfitOut: {
+            /** Can View Details */
+            can_view_details: boolean;
+            /** Components */
+            components: {
+                [key: string]: components["schemas"]["ProjectCostMetric"];
+            };
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
+            /** Issues */
+            issues: components["schemas"]["ProjectCostIssue"][];
+            /** Limit */
+            limit: number;
+            /** Missing Week Count */
+            missing_week_count: number;
+            /** Offset */
+            offset: number;
+            /** Project Id */
+            project_id: number;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["ProjectCostLine"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "all" | "custom";
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["ProjectCostMetric"];
+            };
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Ended On */
@@ -12184,6 +12482,7 @@ export interface components {
             qa_lead_name: string;
             /** Qa Lead People */
             qa_lead_people?: components["schemas"]["ProjectRolePerson"][];
+            quotation_summary?: components["schemas"]["ProjectQuotationSummary"] | null;
             /**
              * Receipt Status
              * @default HIDDEN
@@ -12329,6 +12628,17 @@ export interface components {
             /** Roles */
             roles: string[];
         };
+        /** ProjectQuotationSummary */
+        ProjectQuotationSummary: {
+            /** Has Newer Quote */
+            has_newer_quote: boolean;
+            /** Latest Quote Status */
+            latest_quote_status: string | null;
+            /** Quote Id */
+            quote_id: number | null;
+            /** Quote Round */
+            quote_round: number | null;
+        };
         /** ProjectRolePerson */
         ProjectRolePerson: {
             /** Employee No */
@@ -12396,12 +12706,138 @@ export interface components {
             /** Unallocated Amount */
             unallocated_amount?: string | null;
         };
+        /** ProjectSigningHistoryOut */
+        ProjectSigningHistoryOut: {
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name: string;
+            after: components["schemas"]["ProjectSigningSnapshot"];
+            before: components["schemas"]["ProjectSigningSnapshot"] | null;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Source Quote Id */
+            source_quote_id: number | null;
+            /** Version */
+            version: number;
+        };
+        /** ProjectSigningOut */
+        ProjectSigningOut: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can View Quotation */
+            can_view_quotation: boolean;
+            /** History */
+            history: components["schemas"]["ProjectSigningHistoryOut"][];
+            /** Project Id */
+            project_id: number;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Required */
+            required: boolean;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /**
+             * Signing File Content Type
+             * @default
+             */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /**
+             * Signing File Name
+             * @default
+             */
+            signing_file_name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFIRMED" | "PENDING" | "NOT_REQUIRED" | "HISTORICAL";
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version */
+            version: number;
+        };
+        /** ProjectSigningSnapshot */
+        ProjectSigningSnapshot: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Required */
+            required: boolean;
+            /** Signing Confirmed At */
+            signing_confirmed_at?: string | null;
+            /**
+             * Signing File Content Type
+             * @default
+             */
+            signing_file_content_type: string;
+            /** Signing File Id */
+            signing_file_id?: number | null;
+            /**
+             * Signing File Name
+             * @default
+             */
+            signing_file_name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFIRMED" | "PENDING" | "NOT_REQUIRED" | "HISTORICAL";
+            /** Version */
+            version: number;
+        };
         /** ProjectSigningSummary */
         ProjectSigningSummary: {
             /** Aidp Project Id */
             aidp_project_id: string;
             /** Aidp Subproject Id */
             aidp_subproject_id: string;
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
+            /**
+             * Can View Quotation
+             * @default false
+             */
+            can_view_quotation: boolean;
             /** Has Newer Quote */
             has_newer_quote: boolean;
             /** Latest Quote Status */
@@ -12410,6 +12846,11 @@ export interface components {
             quote_id: number | null;
             /** Quote Round */
             quote_round: number | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
             /** Signing Confirmation Result */
             signing_confirmation_result: string;
             /** Signing Confirmed At */
@@ -12425,6 +12866,79 @@ export interface components {
              * @enum {string}
              */
             state: "CONFIRMED" | "PENDING" | "HISTORICAL" | "NOT_REQUIRED";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** ProjectSigningTodoOut */
+        ProjectSigningTodoOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Id */
+            id: number;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "DONE" | "CANCELLED";
+            /** Target Url */
+            target_url: string;
+        };
+        /** ProjectSigningTodoPage */
+        ProjectSigningTodoPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectSigningTodoOut"][];
+        };
+        /** ProjectSigningUpdate */
+        ProjectSigningUpdate: {
+            /**
+             * Aidp Project Id
+             * @default
+             */
+            aidp_project_id: string;
+            /**
+             * Aidp Subproject Id
+             * @default
+             */
+            aidp_subproject_id: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /**
+             * Signing Confirmed At
+             * Format: date-time
+             */
+            signing_confirmed_at: string;
+            /** Signing File Id */
+            signing_file_id: number;
+            /** Version */
+            version: number;
         };
         /** ProjectStageHistory */
         ProjectStageHistory: {
@@ -12454,6 +12968,11 @@ export interface components {
              * @default false
              */
             can_submit_management: boolean;
+            /**
+             * Can View Output
+             * @default false
+             */
+            can_view_output: boolean;
             /** First Started At */
             first_started_at: string | null;
             /** Flow Revision */
@@ -13056,7 +13575,7 @@ export interface components {
              */
             project_plan: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -13481,7 +14000,7 @@ export interface components {
              */
             reason: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -13498,7 +14017,7 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -13560,7 +14079,7 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -13662,7 +14181,7 @@ export interface components {
             /** Project Plan */
             project_plan?: string | null;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -14994,61 +15513,15 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** SourceMappingInput */
-        SourceMappingInput: {
-            /** Calendar Company Id */
-            calendar_company_id?: number | null;
-            /**
-             * External Person Type Field
-             * @default
-             */
-            external_person_type_field: string;
-            /** Logical Source Id */
-            logical_source_id: string;
-            /**
-             * Qc Passed Field
-             * @default
-             */
-            qc_passed_field: string;
-            /**
-             * Quantity Unit
-             * @default
-             */
-            quantity_unit: string;
-            /** Source Version */
-            source_version: number;
+        /** StartupDocumentsInput */
+        StartupDocumentsInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Management Url */
+            management_url?: string | null;
+            output?: components["schemas"]["OutputConfigurationInput"] | null;
             /** Version */
-            version?: number | null;
-        };
-        /** SourceMappingOut */
-        SourceMappingOut: {
-            /** Calendar Company Id */
-            calendar_company_id?: number | null;
-            /**
-             * External Person Type Field
-             * @default
-             */
-            external_person_type_field: string;
-            /** Id */
-            id: number;
-            /** Logical Source Id */
-            logical_source_id: string;
-            /** Project Id */
-            project_id: number;
-            /**
-             * Qc Passed Field
-             * @default
-             */
-            qc_passed_field: string;
-            /**
-             * Quantity Unit
-             * @default
-             */
-            quantity_unit: string;
-            /** Source Version */
-            source_version: number;
-            /** Version */
-            version?: number | null;
+            version: number;
         };
         /** StartupLinkInput */
         StartupLinkInput: {
@@ -15588,7 +16061,7 @@ export interface components {
              */
             reason: string;
             /** Signing Confirmation Result */
-            signing_confirmation_result?: ("CONFIRMED" | "NOT_CONFIRMED") | null;
+            signing_confirmation_result?: ("" | "CONFIRMED" | "NOT_CONFIRMED") | null;
             /** Signing Confirmed At */
             signing_confirmed_at?: string | null;
             /** Signing File Id */
@@ -20979,77 +21452,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_operating_sources_api_save_mapping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SourceMappingInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SourceMappingOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_operating_sources_api_save_days: {
         parameters: {
             query?: never;
@@ -23206,6 +23608,75 @@ export interface operations {
             };
         };
     };
+    modules_annotation_signing_api_project_signing_todos: {
+        parameters: {
+            query?: {
+                status?: "OPEN" | "DONE" | "CANCELLED";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSigningTodoPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_startup_api_work_items: {
         parameters: {
             query?: {
@@ -23726,6 +24197,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_project_cost_api_project_cost_profit: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCostProfitOut"];
                 };
             };
             /** @description Unauthorized */
@@ -25729,6 +26272,144 @@ export interface operations {
             };
         };
     };
+    modules_annotation_signing_api_project_signing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSigningOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_signing_api_project_signing_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectSigningUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSigningOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_startup_api_startup: {
         parameters: {
             query?: never;
@@ -25739,6 +26420,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectStartupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_startup_api_submit_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartupDocumentsInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

@@ -43,7 +43,11 @@ def test_old_group_configurations_migrate_without_expanding_members():
             pk=config.pk
         )
         assert original.ceo_person_id == person.pk and original.pmo_department_id == department.pk
-        apps = MigrationExecutor(connection).migrate(latest).apps
+        executor = MigrationExecutor(connection)
+        executor.migrate(latest)
+        # Re-render the complete target graph after rollback/reapply. The executor's
+        # incremental state can retain M2M fields bound to the old app registry.
+        apps = executor.loader.project_state(latest).apps
         config = apps.get_model("integration", "ProjectGroupConfiguration").objects.get(
             pk=config.pk
         )

@@ -1,0 +1,12 @@
+.project-documents-modal .ant-modal-body { min-width: 0; }
+.project-documents-modal .project-documents-body { max-height: calc(100dvh - 230px); overflow-y: auto; overflow-x: hidden; padding-right: 4px; display: flex; flex-direction: column; gap: 16px; }
+.project-documents-modal .project-documents-section { min-width: 0; padding-top: 8px; border-top: 1px solid var(--mmos-border); }
+.project-documents-modal .project-documents-section h3, .project-documents-modal .project-documents-section h5 { margin: 8px 0 16px; color: var(--mmos-text); font-size: 16px; }
+.project-documents-modal .project-documents-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--mmos-border); }
+.project-documents-modal .project-documents-footer > div { display: flex; gap: 8px; flex-shrink: 0; }
+@media (max-width: 520px) {
+  .project-documents-modal { top: 16px; padding-bottom: 16px; }
+  .project-documents-modal .project-documents-body { max-height: calc(100dvh - 210px); }
+  .project-documents-modal .project-documents-footer { flex-wrap: wrap; margin-top: 12px; }
+  .project-documents-modal .project-documents-footer > div { margin-left: auto; }
+}

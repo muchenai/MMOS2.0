@@ -255,6 +255,9 @@ def historical_project_import_confirm(actor, data):
                     is_legacy=False,
                     commercial_workflow_version=2,
                 )
+                from ..services import ensure_project_signing
+
+                ensure_project_signing(project)
                 ProjectStatusHistory.objects.create(
                     project=project,
                     from_status="",

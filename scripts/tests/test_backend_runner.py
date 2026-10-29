@@ -1,12 +1,30 @@
 """Exercise safe service ownership and selection without touching Docker."""
 
+import io
 import unittest
+from contextlib import redirect_stderr
 from unittest.mock import patch
 
 from scripts.test_gate import runner
+from scripts.test_gate.backend import ConfigurationError
 
 
 class RunnerTests(unittest.TestCase):
+    def test_sdk_failure_stops_before_collection_and_reports_actionable_guidance(self):
+        output = io.StringIO()
+        with (
+            patch.object(runner.sys, "argv", ["test-backend"]),
+            patch.object(
+                runner,
+                "check_sdk_import",
+                side_effect=ConfigurationError("Use short UV_PROJECT_ENVIRONMENT"),
+            ),
+            patch.object(runner, "_collect", side_effect=AssertionError("must not collect")),
+            redirect_stderr(output),
+        ):
+            self.assertEqual(runner.main(), 2)
+        self.assertIn("UV_PROJECT_ENVIRONMENT", output.getvalue())
+
     def test_explicit_remote_context_cannot_hide_behind_local_host_environment(self):
         with (
             patch.dict(

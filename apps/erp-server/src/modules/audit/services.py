@@ -642,3 +642,19 @@ BUSINESS_FIELDS["finance_approval_record"] = {
 BUSINESS_ACTIONS.update(
     {"finance_approval.queued", "finance_approval.read_succeeded", "finance_approval.read_failed"}
 )
+
+BUSINESS_FIELDS["project_signing"] = {
+    "required",
+    "state",
+    "version",
+    "aidp_project_id",
+    "aidp_subproject_id",
+    "signing_confirmed_at",
+    "signing_file_id",
+    "signing_file_name",
+    "signing_file_content_type",
+    "remarks",
+}
+BUSINESS_ACTIONS.add("project_signing.saved")
+BUSINESS_ACTIONS.add("project.signing_reconciled")
+BUSINESS_FIELDS["project"].add("state")

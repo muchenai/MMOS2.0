@@ -30,15 +30,14 @@ for (const signing of [false, true]) test(`quotation review has readable materia
   const material = page.getByRole("region", { name: "本次提交资料", exact: true });
   const decision = page.getByRole("complementary", { name: "审核处理", exact: true });
   await expect(material).toBeVisible();
-  if (!signing) await expect(decision.getByRole("button", { name: "通过报价", exact: true })).toBeInViewport();
-  else await expect(decision.getByRole("button", { name: "上传文件", exact: true })).toBeVisible();
+  await expect(decision.getByRole("button", { name: "通过报价", exact: true })).toBeInViewport();
   const contentBox = (await material.boundingBox())!;
   const decisionBox = (await decision.boundingBox())!;
   expect(decisionBox.x).toBeGreaterThan(contentBox.x + contentBox.width);
   await expect(material.getByText("2.123456", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("quotation-review-desktop.png"), fullPage: true, animations: "disabled" });
   await page.setViewportSize({ width: 1366, height: 768 });
-  if (!signing) await expect(decision.getByRole("button", { name: "通过报价", exact: true })).toBeInViewport();
+  await expect(decision.getByRole("button", { name: "通过报价", exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1366);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileContent = (await material.boundingBox())!;
@@ -48,12 +47,13 @@ for (const signing of [false, true]) test(`quotation review has readable materia
   await page.screenshot({ path: testInfo.outputPath("quotation-review-mobile.png"), fullPage: true, animations: "disabled" });
   await decision.getByRole("button", { name: "退回报价", exact: true }).click();
   await expect(page.getByText("请填写退回原因", { exact: true })).toBeVisible();
-  if (signing) {
-    await decision.getByRole("button", { name: "通过报价", exact: true }).click();
-    await expect(page.getByText("请选择确认结果", { exact: true })).toBeVisible();
-    await expect(page.getByText("请上传签单凭证", { exact: true })).toBeVisible();
-  }
   expect(requests).toEqual([]);
+  await expect(decision.getByLabel("确认时间（北京时间）")).toHaveCount(0);
+  await decision.getByRole("button", { name: "通过报价", exact: true }).click();
+  await expect(page.getByText(/数据已更新，请刷新后重新编辑/)).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ decision: "APPROVE" });
+  expect(requests[0]).not.toHaveProperty("signing_file_id");
   expect(errors).toEqual([]);
 });
 

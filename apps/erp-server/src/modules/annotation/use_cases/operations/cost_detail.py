@@ -1,0 +1,90 @@
+"""Optional read-only cost decomposition from the same weekly calculation inputs."""
+
+from datetime import timedelta
+from fractions import Fraction
+
+from .aggregation import number, summed
+from .formulas import FormulaResult
+
+COMPONENTS = ("internal_cost", "external_cost", "external_trial_cost", "subsidy", "extra_cost")
+
+
+def project_cost_detail(report, source, calculated, metrics, charges):
+    from .sources import _decimal, _exact, amount_text
+
+    def metric(item):
+        return {
+            "value": amount_text(item.value) if not item.issues else None,
+            "exact": _exact(item.value) if not item.issues else None,
+            "complete": item.value is not None and not item.issues,
+            "issues": list(dict.fromkeys(item.issues)),
+        }
+
+    components = {key: metric(metrics[key]) for key in COMPONENTS[:3]}
+    for key in COMPONENTS[3:]:
+        components[key] = metric(number(_decimal(getattr(report, key)), key))
+    if source["issues"]:
+        components["external_trial_cost"] = metric(FormulaResult(None, source["issues"]))
+    daily = []
+    shares = {row.day: row for row in charges.days}
+    for offset in range(7):
+        day = report.week_start + timedelta(days=offset)
+        inputs = [row for row in source["inputs"] if row.day == day]
+        issues = source["issues"] or (
+            ("future:business_date",) if day.isoformat() > source["snapshot"]["cutoff"] else ()
+        )
+        if any(row.source_kind not in {"internal", "external"} for row in inputs):
+            issues = tuple(dict.fromkeys((*issues, "unknown:source_kind")))
+        parts = {}
+        for key, kind in (("internal_cost", "internal"), ("external_cost", "external")):
+            value = summed(
+                calculated.source_costs[row.source_id] for row in inputs if row.source_kind == kind
+            )
+            parts[key] = metric(FormulaResult(None, issues) if issues else value)
+        trial = summed(
+            number(row.trial_cost, "trial_cost") for row in inputs if row.source_kind == "external"
+        )
+        parts["external_trial_cost"] = metric(FormulaResult(None, issues) if issues else trial)
+        for key in COMPONENTS[3:]:
+            value = getattr(shares[day], key) if day in shares else Fraction(0)
+            parts[key] = metric(
+                FormulaResult(None, charges.issues) if charges.issues else FormulaResult(value)
+            )
+        daily.append({"day": day.isoformat(), "components": parts})
+    facts = {row.pk: row for row in source["facts"]}
+    lines = []
+    for row in source["inputs"]:
+        fact = facts[row.source_id]
+        value = calculated.source_costs[row.source_id]
+        issues = tuple(dict.fromkeys(value.issues + row.issues))
+        lineage = source["snapshot"]["role_costs"].get(f"{row.role}:{row.day:%Y-%m}")
+        lines.append(
+            {
+                "id": fact.pk,
+                "work_date": row.day,
+                "employee_no": fact.employee_no,
+                "person_name": fact.person_name,
+                "position_name": row.role,
+                "source_kind": row.source_kind,
+                "attendance_hours": amount_text(Fraction(row.attendance_hours))
+                if row.attendance_hours is not None
+                else None,
+                "hourly_cost": amount_text(Fraction(row.hourly_cost))
+                if row.hourly_cost is not None
+                else None,
+                "cost_month": str(lineage[0])[:7] if lineage else None,
+                "external_rate": amount_text(Fraction(row.external_rate))
+                if row.external_rate is not None
+                else None,
+                "amount": amount_text(value.value) if not issues else None,
+                "trial_cost": amount_text(Fraction(row.trial_cost))
+                if row.trial_cost is not None
+                else None,
+                "source_version": fact.source_version,
+                "job_id": fact.last_job_id,
+                "report_id": report.pk,
+                "week_start": report.week_start,
+                "issues": list(issues),
+            }
+        )
+    return {"components": components, "daily": daily, "rows": lines}
