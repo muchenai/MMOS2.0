@@ -1156,6 +1156,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/operations/explanations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Explanations */
+        get: operations["modules_annotation_operating_dashboard_api_explanations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/operations/issues": {
         parameters: {
             query?: never;
@@ -9973,6 +9990,89 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** OperatingExplanationItem */
+        OperatingExplanationItem: {
+            /** Affected Metrics */
+            affected_metrics: string[];
+            /** Calculation State */
+            calculation_state: string;
+            /** Can Create */
+            can_create: boolean;
+            /** Can View Output */
+            can_view_output: boolean;
+            /** Computed At */
+            computed_at: string | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Reasons */
+            reasons: components["schemas"]["OperatingExplanationReason"][];
+            /** Report Id */
+            report_id: number | null;
+            /** Report Status */
+            report_status: string;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
+        /** OperatingExplanationReason */
+        OperatingExplanationReason: {
+            /** Can View Job */
+            can_view_job: boolean;
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Dates */
+            dates: string[];
+            /** Job Errors */
+            job_errors: components["schemas"]["OperatingSyncErrorCount"][];
+            /** Job Id */
+            job_id: number | null;
+            /** Job Status */
+            job_status: string | null;
+            /** Message */
+            message: string;
+            /** Record Count */
+            record_count: number;
+            /** Records */
+            records: components["schemas"]["OperatingSourceReference"][];
+            /** Records Note */
+            records_note: string;
+        };
+        /** OperatingExplanationsOut */
+        OperatingExplanationsOut: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Items */
+            items: components["schemas"]["OperatingExplanationItem"][];
+            /** Limit */
+            limit: number;
+            /** Matching Project Count */
+            matching_project_count: number;
+            /** Offset */
+            offset: number;
+            period: components["schemas"]["OperatingDateRange"];
+            /** Total */
+            total: number;
+            /** Unconfirmed Project Count */
+            unconfirmed_project_count: number;
+            /** Unconfirmed Week Count */
+            unconfirmed_week_count: number;
+        };
         /** OperatingFinancialSummary */
         OperatingFinancialSummary: {
             /** Accepted Amount */
@@ -10284,6 +10384,25 @@ export interface components {
             /** Projects */
             projects: components["schemas"]["OperatingSourceOption"][];
         };
+        /** OperatingSourceReference */
+        OperatingSourceReference: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Employee No */
+            employee_no: string;
+            /**
+             * External Category
+             * @default
+             */
+            external_category: string;
+            /** Id */
+            id: number;
+            /** Person Name */
+            person_name: string;
+        };
         /** OperatingSourcesOut */
         OperatingSourcesOut: {
             approved_quote: components["schemas"]["OperatingApprovedQuote"] | null;
@@ -10327,6 +10446,23 @@ export interface components {
                 [key: string]: components["schemas"]["OperatingTotals"];
             };
             totals: components["schemas"]["OperatingTotals"];
+            /**
+             * Unconfirmed Project Count
+             * @default 0
+             */
+            unconfirmed_project_count: number;
+            /**
+             * Unconfirmed Week Count
+             * @default 0
+             */
+            unconfirmed_week_count: number;
+        };
+        /** OperatingSyncErrorCount */
+        OperatingSyncErrorCount: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
         };
         /** OperatingTotals */
         OperatingTotals: {
@@ -22006,6 +22142,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperatingPeriodComparisonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_dashboard_api_explanations: {
+        parameters: {
+            query?: {
+                kind?: string;
+                selected_date?: string | null;
+                custom_end?: string | null;
+                project_ids?: string | null;
+                pm_id?: number | null;
+                category?: string;
+                metric?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingExplanationsOut"];
                 };
             };
             /** @description Unauthorized */

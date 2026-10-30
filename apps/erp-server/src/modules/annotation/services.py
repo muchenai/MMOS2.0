@@ -957,6 +957,12 @@ def operating_summary(actor, **query):
     return summary(actor, **query)
 
 
+def operating_explanations(actor, **query):
+    from .use_cases.operations.explanations import explanations
+
+    return explanations(actor, **query)
+
+
 def operating_trend(actor, **query):
     from .use_cases.operations.dashboard import trend
 
@@ -983,6 +989,7 @@ def operating_source_options(actor):
 
 __all__ += [
     "operating_summary",
+    "operating_explanations",
     "operating_trend",
     "operating_comparison",
     "operating_comparison_periods",

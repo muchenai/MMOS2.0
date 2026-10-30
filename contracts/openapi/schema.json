@@ -14290,6 +14290,243 @@
         "title": "OperatingDetailMetric",
         "type": "object"
       },
+      "OperatingExplanationItem": {
+        "properties": {
+          "affected_metrics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Metrics",
+            "type": "array"
+          },
+          "calculation_state": {
+            "title": "Calculation State",
+            "type": "string"
+          },
+          "can_create": {
+            "title": "Can Create",
+            "type": "boolean"
+          },
+          "can_view_output": {
+            "title": "Can View Output",
+            "type": "boolean"
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingExplanationReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "report_status": {
+            "title": "Report Status",
+            "type": "string"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "week_start",
+          "week_end",
+          "report_id",
+          "report_status",
+          "calculation_state",
+          "computed_at",
+          "affected_metrics",
+          "reasons",
+          "can_create",
+          "can_view_output"
+        ],
+        "title": "OperatingExplanationItem",
+        "type": "object"
+      },
+      "OperatingExplanationReason": {
+        "properties": {
+          "can_view_job": {
+            "title": "Can View Job",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "job_errors": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingSyncErrorCount"
+            },
+            "title": "Job Errors",
+            "type": "array"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Status"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "record_count": {
+            "title": "Record Count",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingSourceReference"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "records_note": {
+            "title": "Records Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "count",
+          "dates",
+          "record_count",
+          "records",
+          "records_note",
+          "job_id",
+          "job_status",
+          "can_view_job",
+          "job_errors"
+        ],
+        "title": "OperatingExplanationReason",
+        "type": "object"
+      },
+      "OperatingExplanationsOut": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingExplanationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "matching_project_count": {
+            "title": "Matching Project Count",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "period": {
+            "$ref": "#/components/schemas/OperatingDateRange"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unconfirmed_project_count": {
+            "title": "Unconfirmed Project Count",
+            "type": "integer"
+          },
+          "unconfirmed_week_count": {
+            "title": "Unconfirmed Week Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "total",
+          "offset",
+          "limit",
+          "matching_project_count",
+          "unconfirmed_project_count",
+          "unconfirmed_week_count",
+          "checked_at",
+          "items"
+        ],
+        "title": "OperatingExplanationsOut",
+        "type": "object"
+      },
       "OperatingFinancialSummary": {
         "properties": {
           "accepted_amount": {
@@ -15339,6 +15576,40 @@
         "title": "OperatingSourceOptionsOut",
         "type": "object"
       },
+      "OperatingSourceReference": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "external_category": {
+            "default": "",
+            "title": "External Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_name",
+          "employee_no",
+          "date"
+        ],
+        "title": "OperatingSourceReference",
+        "type": "object"
+      },
       "OperatingSourcesOut": {
         "properties": {
           "approved_quote": {
@@ -15478,6 +15749,16 @@
           },
           "totals": {
             "$ref": "#/components/schemas/OperatingTotals"
+          },
+          "unconfirmed_project_count": {
+            "default": 0,
+            "title": "Unconfirmed Project Count",
+            "type": "integer"
+          },
+          "unconfirmed_week_count": {
+            "default": 0,
+            "title": "Unconfirmed Week Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -15489,6 +15770,24 @@
           "computed_at"
         ],
         "title": "OperatingSummaryOut",
+        "type": "object"
+      },
+      "OperatingSyncErrorCount": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "OperatingSyncErrorCount",
         "type": "object"
       },
       "OperatingTotals": {
@@ -41475,6 +41774,207 @@
           }
         ],
         "summary": "Comparison Periods",
+        "tags": [
+          "operations",
+          "operating-dashboard"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/operations/explanations": {
+      "get": {
+        "operationId": "modules_annotation_operating_dashboard_api_explanations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "week",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selected_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selected Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pm_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatingExplanationsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Explanations",
         "tags": [
           "operations",
           "operating-dashboard"

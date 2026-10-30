@@ -2,7 +2,7 @@ import { operatingAmount } from './amountDisplay';
 import { reportLink } from './reportLink';
 import { operatingIssueLabel } from './issueLabels';
 import { useCallback, useState } from 'react';
-import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
 import type { Schema } from '../projects/api';
 import { dashboardApi, type DashboardQuery } from './dashboardApi';
@@ -10,6 +10,7 @@ import { useOperatingResource } from './useOperatingResource';
 import { OperatingChart } from './OperatingChart';
 import { ChartProjectPicker, type ChartProject } from './ChartProjectPicker';
 import { OperatingIssues } from '../todos/OperatingTodoPanels';
+import { OperatingExplanations } from './OperatingExplanations';
 
 const labels = { value: '产值', cost: '成本', profit: '利润' };
 const money = operatingAmount;
@@ -26,6 +27,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
     return { summary, periods };
   }, [query]), JSON.stringify(query));
   const [drill, setDrill] = useState(false);
+  const [explanation, setExplanation] = useState<{ category: string; metric?: string }>();
   const data = state.data;
   return <div className="operating-dashboard">
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? '当前数据未更新，保留上次成功结果。' : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
@@ -36,13 +38,15 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods.metrics[key];
         return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">合计{labels[key]}（元）</Typography.Text><div className="operating-amount">{money(displayedAmount(total))}</div>
-          {!total.complete && <Tag color="warning">{displayedAmount(total) == null ? '暂无可计算金额' : '可计算小计'} · {missingLabel(total)}</Tag>}{!total.confirmed && <Tag>含未确认数据</Tag>}
+          {!total.complete && <Button type="link" onClick={() => setExplanation({ category: 'incomplete', metric: key })}>{displayedAmount(total) == null ? '暂无可计算金额' : '可计算小计'} · {missingLabel(total)} · 查看原因</Button>}
           <div><Button type="link" onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
           {data.periods.periods.through_yesterday && <Typography.Text type="secondary">截至昨日</Typography.Text>}
         </Card>;
       })}</div>
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
-      {(data.summary.incomplete_project_count ?? 0) > 0 && <Alert type="warning" showIcon title={`${data.summary.incomplete_project_count} 个项目部分指标尚未计算`} description="已显示其他可计算金额；异常项目仍在统计范围内，请进入周报查看原因。" action={<Button onClick={() => navigate(reportLink(query, data.summary.period))}>查看异常</Button>} />}
+      {(data.summary.unconfirmed_project_count ?? 0) > 0 && <Alert type="info" showIcon title={`${data.summary.unconfirmed_project_count}个项目、${data.summary.unconfirmed_week_count}个业务周尚未提交周报`} description="当前包含来源数据自动预览，不代表权限不足。" action={<Button onClick={() => setExplanation({ category: 'unconfirmed' })}>查看未提交明细</Button>} />}
+      {data.summary.unconfirmed_project_count === undefined && data.summary.project_count > 0 && !data.summary.totals.value.confirmed && <Alert type="warning" showIcon title="统计中含未提交周报预览" description="当前后端尚未提供确认状态明细，请同步更新后端服务；暂时不能确定具体数量。" />}
+      {(data.summary.incomplete_project_count ?? 0) > 0 && <Alert type="warning" showIcon title={`${data.summary.incomplete_project_count}个项目数据不完整，当前金额为可计算小计`} description="异常项目仍在统计范围内，请核对来源、成本配置或计算状态。" action={<Button onClick={() => setExplanation({ category: 'incomplete' })}>查看待核对原因</Button>} />}
 
       <Drawer title="环比计算明细" open={drill} onClose={() => setDrill(false)} size={760}>
         <Typography.Paragraph>本期：{data.periods.periods.current_range?.start ?? '—'} 至 {data.periods.periods.current_range?.end ?? '—'}</Typography.Paragraph>
@@ -55,6 +59,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
       <TrendPanel query={query} projects={projects} />
       <div className="operating-charts"><ComparisonPanel query={query} period={data?.summary.period} projects={projects} navigate={navigate} /><ComparisonPanel margin query={query} period={data?.summary.period} projects={projects} navigate={navigate} /></div>
       {!isFinance && <OperatingIssues navigate={navigate} pmId={query.pm_id ?? undefined} />}
+      {explanation && <OperatingExplanations key={JSON.stringify({ query, ...explanation })} query={query} {...explanation} navigate={navigate} onClose={() => setExplanation(undefined)} />}
   </div>;
 }
 

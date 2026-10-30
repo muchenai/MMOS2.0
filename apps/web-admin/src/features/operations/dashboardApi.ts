@@ -4,6 +4,7 @@ import { result } from '../projects/api';
 
 export type DashboardQuery = NonNullable<paths['/api/v1/annotation-projects/operations/summary']['get']['parameters']['query']>;
 export const dashboardApi = {
+  explanations: (query: DashboardQuery & { category: string; metric?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/explanations', { params: { query }, signal })),
   capabilities: (signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/capabilities', { signal }), false),
   projects: async (signal: AbortSignal) => {
     const first = await result(erpApi.GET('/api/v1/annotation-projects/operations/projects', { params: { query: { offset: 0, limit: 100 } }, signal }));

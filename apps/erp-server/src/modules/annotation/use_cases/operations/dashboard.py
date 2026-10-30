@@ -331,6 +331,14 @@ def _project_entries(entries):
     return result
 
 
+def confirmation_counts(entries):
+    missing = [row for row in entries if not row["confirmed"]]
+    return {
+        "unconfirmed_project_count": len({row["project_id"] for row in missing}),
+        "unconfirmed_week_count": len(missing),
+    }
+
+
 def summary(
     actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
 ):
@@ -346,6 +354,7 @@ def summary(
         "totals": aggregate_entries(entries),
         "quick": quick,
         "project_count": len({row["project_id"] for row in entries}),
+        **confirmation_counts(entries),
         "incomplete_project_count": len(
             {
                 row["project_id"]

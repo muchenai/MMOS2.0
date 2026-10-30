@@ -1,0 +1,195 @@
+"""Read-only explanations over the exact project/week population used by the dashboard."""
+
+from dataclasses import asdict
+from datetime import timedelta
+
+from django.db.models import Count
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from ...models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
+from ..output_access import output_authorization, output_project_allowed
+from ..output_person_types import source_field_value
+from .access import authorization, can_edit, current_week
+from .dashboard import KEYS, _entry, _period, _period_reports, _projects, confirmation_counts
+from .recalculation import issue_message
+
+MESSAGES = {
+    "unknown:external_person_type": "无法识别外部计费类别，请核对产出表的外部人员类型及费率。",
+    "unknown:source_kind": "人员内外部身份缺失或与人员主库冲突，请核对人员绑定与来源身份。",
+    "unmapped:scheme_two": "外部人员方案二尚无可用计算分支，不能作为完整成本计入。",
+    "report:unsubmitted": "该业务周尚未提交经营周报，当前使用来源数据自动预览；不代表权限不足。",
+    "calculation:pending": "当前输入版本尚未完成计算，请在周报中查看计算进度。",
+    "calculation:failed": "当前输入版本计算失败，请在周报中查看失败原因。",
+    "incomplete:latest_output_sync": "该业务周对应的产出同步未全部成功。",
+    "detail:unavailable": "指标不完整，但当前计算结果未保存具体原因，请进入周报来源核对。",
+    "incomplete:daily_value": "所选日期内的逐日产值不完整。",
+    "incomplete:daily_cost": "所选日期内的逐日成本不完整。",
+    "incomplete:daily_profit": "所选日期内的逐日利润不完整。",
+}
+
+
+def explain_report(report, entry):
+    current = entry["calculation_state"] == "success"
+    detail = (report.result.get("calculation_detail") or {}) if current else {}
+    grouped = {}
+    if not entry["confirmed"]:
+        grouped["report:unsubmitted"] = {}
+    for reason in detail.get("issues", []):
+        grouped[reason["code"]] = reason
+    for code in entry["issues"] if current else ["calculation:" + entry["calculation_state"]]:
+        grouped.setdefault(code, {})
+    affected = [key for key in KEYS if not entry[key + "_complete"]]
+    if "value" in affected or "profit" in affected:
+        affected.append("margin")
+    if affected and not any(code != "report:unsubmitted" for code in grouped):
+        grouped["detail:unavailable"] = {}
+    return {
+        "week_start": report.week_start,
+        "week_end": report.week_start + timedelta(days=6),
+        "report_id": report.pk,
+        "report_status": "SUBMITTED" if entry["confirmed"] else "UNSUBMITTED",
+        "calculation_state": entry["calculation_state"],
+        "computed_at": entry.get("computed_at"),
+        "affected_metrics": affected,
+        "reasons": [
+            {
+                "code": code,
+                "message": MESSAGES.get(code) or item.get("message") or issue_message(code),
+                "count": item.get("count", 1),
+                "dates": item.get("dates", []),
+                "source_ids": item.get("source_ids", []),
+                "job_id": item.get("job_id")
+                or (
+                    detail.get("latest_sync_id")
+                    if code == "incomplete:latest_output_sync"
+                    else None
+                ),
+            }
+            for code, item in grouped.items()
+        ],
+    }
+
+
+def explanations(
+    actor,
+    *,
+    kind="week",
+    selected_date=None,
+    custom_end=None,
+    project_ids=None,
+    pm_id=None,
+    category="all",
+    metric=None,
+    offset=0,
+    limit=20,
+):
+    if category not in {"all", "unconfirmed", "incomplete"} or metric not in {None, *KEYS}:
+        raise HttpError(422, "说明筛选条件不合法")
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页范围不合法")
+    period = _period(kind, selected_date, custom_end).query_range
+    projects = _projects(actor, project_ids, pm_id)
+    by_id = {project.pk: project for project in projects}
+    reports = _period_reports(projects, period)
+    pairs = [(report, _entry(report, period)) for report in reports]
+    selected = []
+    for report, entry in pairs:
+        incomplete = (
+            not entry[metric + "_complete"]
+            if metric
+            else any(not entry[key + "_complete"] for key in KEYS)
+        )
+        matches = (
+            not entry["confirmed"]
+            if category == "unconfirmed"
+            else incomplete
+            if category == "incomplete"
+            else not entry["confirmed"] or incomplete
+        )
+        if matches:
+            selected.append((report, entry))
+    selected.sort(key=lambda pair: (pair[0].project_id, pair[0].week_start))
+    auth, output_auth = authorization(actor), output_authorization(actor)
+    items = []
+    error_cache = {}
+    for report, entry in selected[offset : offset + limit]:
+        project = by_id[report.project_id]
+        can_output = output_project_allowed(actor, project, authorization=output_auth)
+        item = explain_report(report, entry)
+        ids = {pk for reason in item["reasons"] for pk in reason["source_ids"][:20]}
+        records = (
+            {
+                row.pk: row
+                for row in ProjectOutputFact.objects.filter(
+                    project=project,
+                    pk__in=ids,
+                    work_date__range=(report.week_start, item["week_end"]),
+                )
+            }
+            if can_output
+            else {}
+        )
+        job_ids = {reason["job_id"] for reason in item["reasons"] if reason["job_id"]}
+        jobs = (
+            {
+                job.pk: job
+                for job in ProjectOutputSyncJob.objects.filter(project=project, pk__in=job_ids)
+            }
+            if can_output
+            else {}
+        )
+        for reason in item["reasons"]:
+            source_ids = reason.pop("source_ids")
+            reason["record_count"] = len(source_ids)
+            reason["records"] = [
+                {
+                    "id": records[pk].pk,
+                    "person_name": records[pk].person_name,
+                    "employee_no": records[pk].employee_no,
+                    "date": records[pk].work_date,
+                    "external_category": str(source_field_value(records[pk], "外部人员类型") or ""),
+                }
+                for pk in source_ids[:20]
+                if pk in records
+            ]
+            reason["records_note"] = (
+                "无产出查看权限，仅显示原因概要"
+                if source_ids and not can_output
+                else "仅显示前20条，完整记录请查看周报来源核对"
+                if len(source_ids) > 20
+                else "部分来源记录已变化或移除，请查看历史同步任务"
+                if len(reason["records"]) < len(source_ids)
+                else ""
+            )
+            job = jobs.get(reason["job_id"])
+            reason["job_status"] = job.status if job else None
+            reason["can_view_job"] = job is not None
+            if job and job.pk not in error_cache:
+                error_cache[job.pk] = [
+                    {"code": row["code"], "count": row["count"]}
+                    for row in ProjectOutputError.objects.filter(job=job)
+                    .values("code")
+                    .annotate(count=Count("pk"))
+                ]
+            reason["job_errors"] = error_cache[job.pk] if job else []
+        item.update(
+            project_id=project.pk,
+            project_code=project.project_code,
+            project_name=project.project_name,
+            can_create=not report.pk
+            and report.week_start == current_week()[0]
+            and can_edit(auth, project),
+            can_view_output=can_output,
+        )
+        items.append(item)
+    return {
+        "period": asdict(period),
+        "total": len(selected),
+        "offset": offset,
+        "limit": limit,
+        "matching_project_count": len({row.project_id for row, _ in selected}),
+        **confirmation_counts([entry for _, entry in pairs]),
+        "items": items,
+        "checked_at": timezone.now(),
+    }
