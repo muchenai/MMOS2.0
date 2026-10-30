@@ -580,6 +580,31 @@ def test_reconcile_digest_covers_complete_fact_snapshot(registry, changed):
     assert changed_error.value.status_code == 409
 
 
+def test_ambiguous_legacy_source_identity_reconcile_is_conflict_without_writes(registry):
+    f = registry
+    f.sync(
+        [
+            f.row(工号="VENDOR-A", 姓名="同名", 人员类型="外部"),
+            f.row(工号="VENDOR-B", 姓名="同名", 人员类型="外部"),
+        ]
+    )
+    identity = models.ExternalSourceIdentity.objects.order_by("pk").first()
+    models.ProjectOutputFact.objects.update(
+        external_identity=identity, external_subject=identity.external_subject
+    )
+    models.ExternalSourceIdentity.objects.exclude(pk=identity.pk).delete()
+    models.ExternalSourceIdentity.objects.update(source_identity_key=None)
+    before = list(models.ProjectOutputFact.objects.order_by("pk").values())
+    before_audit = BusinessOperation.objects.count()
+    with pytest.raises(HttpError) as ambiguous:
+        services.reconcile_external_people(f.actor, f.project.pk, {"apply": False})
+    assert ambiguous.value.status_code == 409
+    assert "人工核对" in str(ambiguous.value)
+    assert list(models.ProjectOutputFact.objects.order_by("pk").values()) == before
+    assert models.ExternalSourceIdentity.objects.get().source_identity_key is None
+    assert BusinessOperation.objects.count() == before_audit
+
+
 def test_verify_http_contract_permission_validation_success_and_conflict(registry):
     f = registry
     subject = models.ExternalWorkSubject.objects.get()

@@ -42,6 +42,7 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
         else calculate_report(report, include_calculation_rows=include_rows)
     )
     details = result.get("details", {})
+    reconciliation_only = scope.reconciliation_required and not scope.required
     return {
         "id": None,
         "project_id": project.pk,
@@ -52,7 +53,11 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
         "week_start": week_start,
         "week_end": week_start + timedelta(days=6),
         "first_submitted_at": None,
-        "confirmation_status": "UNSUBMITTED",
+        "confirmation_status": "UNSUBMITTED"
+        if scope.required
+        else "RECONCILIATION_REQUIRED"
+        if scope.reconciliation_required
+        else "NOT_REQUIRED",
         "calculation_status": "PREVIEW",
         "can_create": scope.required
         and week_start <= current_week()[0]
@@ -62,7 +67,9 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
         "baseline_version": result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
         "computed_at": result.get("computed_at"),
         **{
-            key: result.get(key)
+            key: None
+            if reconciliation_only and key not in {"quantity_unit", "reference_unit"}
+            else result.get(key)
             for key in (
                 "automatic_quantity",
                 "output_value",
@@ -85,14 +92,16 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
                 "label": label,
                 "section": section,
                 "unit": unit,
-                "value": details.get(key, {}).get("value"),
-                "complete": details.get(key, {}).get("complete", False),
-                "issues": details.get(key, {}).get("issues", []),
+                "value": None if reconciliation_only else details.get(key, {}).get("value"),
+                "complete": not reconciliation_only and details.get(key, {}).get("complete", False),
+                "issues": list(scope.issues)
+                if reconciliation_only
+                else details.get(key, {}).get("issues", []),
             }
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": details.get("lookups", {}),
-        "calculation_detail": result.get("calculation_detail"),
+        "calculation_detail": None if reconciliation_only else result.get("calculation_detail"),
     }
 
 

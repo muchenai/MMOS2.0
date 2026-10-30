@@ -7,6 +7,7 @@ class ExternalSourceIdentity(models.Model):
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     logical_source_id = models.CharField(max_length=64)
     source_name = models.CharField(max_length=128)
+    source_identity_key = models.CharField(max_length=64, null=True, blank=True)
     external_subject = models.ForeignKey("annotation.ExternalWorkSubject", on_delete=models.PROTECT)
     version = models.PositiveIntegerField(default=1)
 
@@ -14,8 +15,8 @@ class ExternalSourceIdentity(models.Model):
         db_table = "external_source_identity"
         constraints = [
             models.UniqueConstraint(
-                fields=["project", "logical_source_id", "source_name"],
-                name="external_source_name_uq",
+                fields=["project", "logical_source_id", "source_identity_key"],
+                name="external_source_identity_uq",
             )
         ]
 

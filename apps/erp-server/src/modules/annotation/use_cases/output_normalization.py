@@ -17,7 +17,7 @@ from modules.integration import services as integration
 
 from ..models import Project
 from ..project_names import NAME_WHITESPACE
-from .output_person_types import classify_output_person
+from .output_person_types import classify_output_person, external_category
 from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
@@ -209,49 +209,41 @@ def normalize_identity(project, row, *, source_kind, old=None):
             raise
         name = ""
     person_type = text(canonical.get("人员类型"))
-    classification = classify_output_person(
-        SimpleNamespace(
-            person_id=None,
-            person_type=person_type,
-            normalized_fields={"外部人员类型": text(canonical.get("外部人员类型"))},
-        )
-    )
     kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
     if kind not in {"DETAIL", "SUMMARY"}:
         raise RowError("unknown_hierarchy")
     person = None
     if kind == "SUMMARY":
         key = ""
-    elif employee:
-        person = Person.objects.filter(employee_no=employee).first()
-        if person is None and name and classification.kind == "external":
-            key = digest(["external", name])
-        elif person is None:
-            raise RowError("person_not_found")
-        else:
-            expected = {
-                "内部": "INTERNAL",
-                "外部": "EXTERNAL",
-                "INTERNAL": "INTERNAL",
-                "EXTERNAL": "EXTERNAL",
-            }.get(person_type)
-            if expected and expected != person.person_type:
-                raise RowError("identity_type_conflict")
-            verified = classify_output_person(
-                SimpleNamespace(
-                    person_id=person.pk,
-                    person_type=person_type,
-                    normalized_fields={"外部人员类型": text(canonical.get("外部人员类型"))},
-                ),
-                person.person_type,
-            )
-            if verified.reason in {"SOURCE_TYPE_CONFLICT", "IDENTITY_CONFLICT"}:
-                raise RowError("identity_type_conflict")
-            key = digest(["employee", employee])
-    elif name and classification.kind == "external":
-        key = digest(["external", name])
     else:
-        raise RowError("unidentified_person")
+        person = Person.objects.filter(employee_no=employee).first() if employee else None
+        category = text(canonical.get("外部人员类型"))
+        classification = classify_output_person(
+            SimpleNamespace(
+                person_type=person_type,
+                person_id=person.pk if person else None,
+                normalized_fields={"外部人员类型": category},
+            ),
+            person.person_type if person else None,
+        )
+        if classification.reason in {"IDENTITY_CONFLICT", "SOURCE_TYPE_CONFLICT"}:
+            raise RowError("identity_type_conflict")
+        if person is not None:
+            key = digest(["employee", employee])
+        elif classification.kind == "external" and (name or employee):
+            # New identities always prefer the source identifier. Existing generic
+            # keys are retained only through the exact historical compatibility map.
+            key = digest(
+                [
+                    "external",
+                    project.pk,
+                    external_category(person_type, category),
+                    "id" if employee else "name",
+                    employee or name,
+                ]
+            )
+        else:
+            raise RowError("person_not_found" if employee else "unidentified_person")
     work = work_type_text(canonical.get("工作类型"))
     subproject = text(canonical.get("子项目标识"))
     if subproject:
@@ -347,8 +339,58 @@ def models_query(identifier):
     )
 
 
+def legacy_external_keys(existing):
+    """Index only exact unbound generic identities from this project's current source."""
+    keys = defaultdict(lambda: defaultdict(set))
+    for fact in existing.values():
+        if (
+            fact.person_id is not None
+            or fact.record_kind != "DETAIL"
+            or fact.person_type not in {"外部", "EXTERNAL"}
+        ):
+            continue
+        # Missing source columns suppress live classification, not retained identity
+        # evidence. The same category must still resolve when that column returns.
+        retained_category = getattr(fact, "normalized_fields", {}).get(
+            "外部人员类型", getattr(fact, "raw_fields", {}).get("外部人员类型")
+        )
+        category = external_category(fact.person_type, retained_category)
+        keys[fact.employee_no, fact.person_name][category].add(fact.person_key)
+    return keys
+
+
+def preserve_legacy_external_key(project, fields, canonical, keys):
+    if fields["person"] is not None or fields["record_kind"] != "DETAIL":
+        return
+    category = external_category(fields["person_type"], text(canonical.get("外部人员类型")))
+    prior_categories = keys.get((fields["employee_no"], fields["person_name"]), {})
+    if fields["person_type"] in {"外部", "EXTERNAL"} and "外部人员类型" not in canonical:
+        # Only a missing column may reuse one uniquely established category's key.
+        # Do not restore its value into this snapshot or guess across categories.
+        if len(prior_categories) > 1:
+            raise RowError("identity_type_conflict")
+        matches = next(iter(prior_categories.values()), set())
+    else:
+        matches = prior_categories.get(category, set())
+    if len(matches) > 1:
+        raise RowError("identity_type_conflict")
+    if matches:
+        fields["person_key"] = next(iter(matches))
+        fields["business_key"] = digest(
+            [
+                project.pk,
+                fields["subproject_identifier"],
+                fields["person_key"],
+                fields["work_type"],
+                fields["work_date"].isoformat(),
+                fields["record_kind"],
+            ]
+        )
+
+
 def prepare(project, snapshot, kind, existing):
     groups, errors = defaultdict(list), []
+    external_keys = None
     # A conflicting stable source ID is unsafe even if one copy has bad identity.
     keys = Counter()
     if kind == "BASE":
@@ -375,7 +417,11 @@ def prepare(project, snapshot, kind, existing):
                 raise RowError("missing_record_key")
             old = existing.get(row.record_key) if kind == "BASE" else None
             identity = normalize_identity(project, row, source_kind=kind, old=old)
-            fields, _ = identity
+            fields, canonical = identity
+            if fields["person"] is None and fields["record_kind"] == "DETAIL":
+                if external_keys is None:
+                    external_keys = legacy_external_keys(existing)
+                preserve_legacy_external_key(project, fields, canonical, external_keys)
             groups[fields["business_key"]].append((index, row, identity))
         except RowError as error:
             errors.append((index, row, str(error)))

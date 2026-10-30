@@ -6,8 +6,15 @@ from ..pricing import PricingMethod
 
 
 class OperatingExternalRate(models.Model):
+    class WorkStage(models.TextChoices):
+        TRIAL = "TRIAL", "试标"
+        PRODUCTION = "PRODUCTION", "生产"
+
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     person_type = models.CharField(max_length=32)
+    work_stage = models.CharField(
+        max_length=16, choices=WorkStage.choices, default=WorkStage.PRODUCTION
+    )
     pricing_method = models.CharField(
         max_length=16, choices=[(v.value, v.value) for v in PricingMethod]
     )
@@ -21,8 +28,12 @@ class OperatingExternalRate(models.Model):
         db_table = "operating_external_rate"
         constraints = [
             models.UniqueConstraint(
-                fields=["project", "person_type", "pricing_method", "effective_from"],
+                fields=["project", "person_type", "work_stage", "pricing_method", "effective_from"],
                 name="op_rate_effective_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(work_stage__in=["TRIAL", "PRODUCTION"]),
+                name="op_rate_work_stage_valid",
             ),
             models.CheckConstraint(
                 condition=models.Q(unit_rate__gte=0), name="op_rate_nonnegative"

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from ninja.errors import HttpError
 from tests import test_operating_weekly_reports as weekly_tests
-from tests.test_operating_weekly_reports import payload
+from tests.test_operating_weekly_reports import add_actual_week_source, payload
 
 from modules.annotation import services
 from modules.annotation.models import OperatingWeeklyReport
@@ -48,6 +48,7 @@ def test_reason_projection_keeps_missing_details_explicit():
 def test_explanation_scope_pagination_and_counts_match_summary(setup):
     pm, _, other, _, pmo, project, foreign = setup
     for actor, selected in [(pm, project), (other, foreign)]:
+        add_actual_week_source(actor, selected)
         saved = services.create_operating_report(actor, payload(selected))
         OperatingWeeklyReport.objects.filter(pk=saved["id"]).update(
             calculation_status="FAILED", result={}, error_code="test_failure"
@@ -76,6 +77,42 @@ def test_explanation_scope_pagination_and_counts_match_summary(setup):
     assert denied.value.status_code == 403
     with pytest.raises(HttpError):
         services.operating_explanations(pm, **query, limit=101)
+
+
+@pytest.mark.django_db
+def test_source_reconciliation_is_incomplete_but_not_unconfirmed_submission(setup):
+    from modules.annotation.models import ProjectOutputConfiguration
+    from modules.annotation.use_cases.operations.access import current_week
+
+    pm, _, _, _, _, project, _ = setup
+    ProjectOutputConfiguration.objects.create(
+        project=project, updated_by=pm, logical_source_id="never-read", source_status="CONFIGURED"
+    )
+    query = dict(kind="week", selected_date=current_week()[0])
+    summary = services.operating_summary(pm, **query)
+    unconfirmed = services.operating_explanations(pm, **query, category="unconfirmed")
+    assert unconfirmed["total"] == summary["unconfirmed_week_count"] == 0
+    incomplete = services.operating_explanations(pm, **query, category="incomplete")
+    assert incomplete["total"] == summary["incomplete_project_count"] == 1
+    item = incomplete["items"][0]
+    assert item["report_status"] == "RECONCILIATION_REQUIRED"
+    assert item["can_create"] is False
+    reasons = {reason["code"] for reason in item["reasons"]}
+    assert "source_state_unverified" in reasons
+    assert "report:unsubmitted" not in reasons
+    assert "calculation:pending" not in reasons
+    from tests.test_operating_weekly_reports import http_client
+
+    client = http_client(pm)
+    url = "/api/v1/annotation-projects/operations/explanations"
+    params = {"kind": "week", "selected_date": query["selected_date"].isoformat()}
+    response = client.get(url, {**params, "category": "unconfirmed"})
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+    response = client.get(url, {**params, "category": "incomplete"})
+    assert response.status_code == 200
+    assert response.json()["items"][0]["report_status"] == "RECONCILIATION_REQUIRED"
+    assert {reason["code"] for reason in response.json()["items"][0]["reasons"]} == reasons
 
 
 def test_pending_calculation_does_not_present_old_operand_errors_as_current():

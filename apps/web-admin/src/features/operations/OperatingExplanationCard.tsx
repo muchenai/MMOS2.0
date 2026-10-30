@@ -4,6 +4,7 @@ import { jobStatuses, outputError } from '../output/presentation';
 import { explanationJobs, groupReasons, type ExplanationRow } from './explanationPresentation';
 
 const metrics: Record<string, string> = { value: '产值', cost: '成本', profit: '利润', margin: '利润率' };
+const reportStatuses: Record<string, string> = { UNSUBMITTED: '周报未提交', SUBMITTED: '周报已提交', RECONCILIATION_REQUIRED: '来源待核对', NOT_REQUIRED: '本周无需填报' };
 export function OperatingExplanationCard({ row, open }: { row: ExplanationRow; open: (path: string) => void }) {
   const groups = groupReasons(row.reasons);
   const jobs = explanationJobs(row.reasons);
@@ -12,10 +13,10 @@ export function OperatingExplanationCard({ row, open }: { row: ExplanationRow; o
   return <section className="operating-review-card" aria-label={`${row.project_name} ${row.week_start}`}>
     <header className="operating-review-heading">
       <h3>{row.project_name}</h3>
-      <Tag>{row.report_status === 'UNSUBMITTED' ? '周报未提交' : '周报已提交'}</Tag>
+      <Tag>{reportStatuses[row.report_status] ?? '周报状态待核对'}</Tag>
     </header>
     <p className="operating-review-meta">{row.project_code} · 业务周 {row.week_start} 至 {row.week_end}</p>
-    <p className="operating-review-impact">{row.affected_metrics.length ? `影响指标：${row.affected_metrics.map(key => metrics[key] ?? key).join('、')}` : row.report_status === 'UNSUBMITTED' ? '指标可计算，待提交确认' : '指标可计算'}</p>
+    <p className="operating-review-impact">{row.report_status === 'RECONCILIATION_REQUIRED' ? '先核对产出来源，当前不产生周报提交要求' : row.affected_metrics.length ? `影响指标：${row.affected_metrics.map(key => metrics[key] ?? key).join('、')}` : row.report_status === 'UNSUBMITTED' ? '指标可计算，待提交确认' : '指标可计算'}</p>
     {groups.length > 0 && <div className="operating-review-problems" aria-label="主要问题">
       {groups.map(group => {
         const job = jobs.find(item => item.id === group.jobId);

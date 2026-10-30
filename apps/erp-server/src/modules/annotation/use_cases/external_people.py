@@ -18,6 +18,7 @@ from modules.iam.services import (
     business_permissions_enabled,
     project_permission_scope,
 )
+from modules.integration.services import ProjectTableSourceError
 from modules.organization.services import lock_structure_mutation
 
 from ..models import (
@@ -405,6 +406,7 @@ def _digest(project):
             "external_subject__version",
             "logical_source_id",
             "source_name",
+            "source_identity_key",
         )
     )
     known_people = list(
@@ -437,7 +439,12 @@ def reconcile_external_people(actor, project_id, data):
             raise HttpError(409, "预览无效或已过期，请重新预览") from None
         if preview != binding:
             raise HttpError(409, "产出或身份关联已变化，请重新预览")
-    result = merge_external_output_participation(project, apply=apply)
+    try:
+        result = merge_external_output_participation(project, apply=apply)
+    except ProjectTableSourceError as error:
+        if str(error) != "external_identity_reconciliation_required":
+            raise
+        raise HttpError(409, "来源身份存在歧义，请先人工核对后重新预览") from None
     if apply:
         record_business_operation(
             actor=actor,

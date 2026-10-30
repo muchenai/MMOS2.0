@@ -16,6 +16,7 @@ const rowErrors: Record<string, string> = {
   project_name_changed: '同步期间项目名称已变更，请重新同步，历史产出已保留',
   person_not_found: '工号未匹配人员主库，请核对工号或补齐人员资料',
   unidentified_person: '无法识别人员，请填写工号；外部人员需明确人员类型和姓名',
+  identity_type_conflict: '人员类型与外部人员类型冲突，或保留的历史身份无法唯一确定；请核对源表中的工号、姓名及人员类别后重新同步。',
   duplicate_business_key: '同组记录内容完全相同、来源标识冲突或含异常字段，请在源表核对；内容可区分的同人同日多条产出允许同步',
   row_reconciliation_unverified: '无法核实多条明细的新旧替换关系，已停止本次同步并保留旧记录；请核对完整原始来源，若修改过日期，请将新旧日期都纳入同步范围后重试。',
 };

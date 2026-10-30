@@ -1,11 +1,13 @@
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from ninja import Schema
 
 
 class ExternalRateInput(Schema):
     person_type: str
+    work_stage: Literal["TRIAL", "PRODUCTION"] = "PRODUCTION"
     pricing_method: str
     effective_from: date
     unit_rate: str
@@ -16,6 +18,7 @@ class ExternalRateOut(Schema):
     id: int
     project_id: int
     person_type: str
+    work_stage: Literal["TRIAL", "PRODUCTION"]
     pricing_method: str
     effective_from: date
     unit_rate: Decimal
@@ -49,6 +52,7 @@ class OperatingSourcesOut(Schema):
     approved_quote: OperatingApprovedQuote | None
     person_types: list[str]
     pricing_methods: list[str]
+    work_stages: list[str]
     rates: list[ExternalRateOut]
     monthly_days: list[MonthDaysOut]
     logical_source_id: str | None
@@ -66,3 +70,4 @@ class OperatingSourceOptionsOut(Schema):
     companies: list[OperatingSourceOption]
     person_types: list[str]
     pricing_methods: list[str]
+    work_stages: list[str]

@@ -361,8 +361,16 @@ def execute_output_sync(job_id):
                     )
             updated = 0
             accepted_count = 0
+            from .external_output_identity import claim_legacy_source_identity_keys
             from .output_record_reconciliation import reconcile_multiline_records
 
+            if any(
+                current.date_from <= fields["work_date"] <= current.date_to
+                for _, _, _, fields in valid
+            ):
+                claim_legacy_source_identity_keys(
+                    current.project, logical_source_id=current.logical_source_id
+                )
             reconcile_multiline_records(current, snapshot, valid, scoped_errors, evidence)
             for _, row, key, fields in valid:
                 if not current.date_from <= fields["work_date"] <= current.date_to:

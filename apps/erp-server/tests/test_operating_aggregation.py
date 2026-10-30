@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
 from fractions import Fraction
@@ -193,6 +194,7 @@ def test_golden_cost_trial_once_and_name_count_per_source():
             person_type="兼职",
             qc_passed_quantity=D(1000),
             external_rate=D("0.4"),
+            external_pricing_method=P.PIECEWORK,
             trial_cost=D(50),
         ),
     ]
@@ -213,17 +215,24 @@ def test_golden_cost_trial_once_and_name_count_per_source():
     assert result.metrics["automatic_quantity"].value == 1100
 
 
-def test_scheme_two_keeps_frozen_absent_branch_but_flags_it():
+def test_unconfigured_scheme_two_never_silently_uses_only_the_trial_fee():
     result = engine.external_output_cost(
         row(source_kind="external", person_type="方案二", trial_cost=D(50)), P.PIECEWORK
     )
-    assert result.value == 50
-    assert "unmapped:scheme_two" in result.issues
+    assert result.value is None
+    assert "missing:external_rate" in result.issues
 
 
 def test_missing_qc_not_replaced_by_effective_quantity():
     result = engine.calculate_week(
-        [row(source_kind="external", person_type="兼职", external_rate=D(1))],
+        [
+            row(
+                source_kind="external",
+                person_type="兼职",
+                external_rate=D(1),
+                external_pricing_method=P.PIECEWORK,
+            )
+        ],
         pricing_method=P.PIECEWORK,
         unit_price=D(1),
         checked_quantity=None,
@@ -336,17 +345,21 @@ def test_every_frozen_role_attendance_group(role, key):
     )
 
 
-@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES - {"方案二"}))
+@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES))
 def test_each_external_class_uses_passed_pieces_or_attendance_hours(person_type):
     external = row(
         source_kind="external",
         person_type=person_type,
         external_rate=D(2),
+        external_pricing_method=P.PIECEWORK,
         qc_passed_quantity=D(100),
         trial_cost=D(3),
     )
     assert engine.external_output_cost(external, P.PIECEWORK).value == 203
-    assert engine.external_output_cost(external, P.MONTHLY).value == 19
+    assert (
+        engine.external_output_cost(replace(external, external_pricing_method=P.MONTHLY)).value
+        == 19
+    )
 
 
 def test_unknown_classification_blocks_both_source_subtotals():

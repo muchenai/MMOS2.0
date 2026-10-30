@@ -74,6 +74,31 @@ it('shows confirmation alone for calculable unsubmitted reports and retains refr
   await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(calls));
 });
 
+it('labels source-only reconciliation without implying a submitted or overdue weekly report', async () => {
+  get.mockResolvedValue({ response: new Response(), data: {
+    period: { start: '2026-10-23', end: '2026-10-29' }, total: 1, matching_project_count: 1,
+    checked_at: '2026-10-30T01:00:00Z', items: [{ ...row, report_status: 'RECONCILIATION_REQUIRED', reasons: [
+      { ...row.reasons[0], code: 'source_state_unverified', message: '产出来源尚未成功读取，请核对同步状态', job_id: null, job_errors: [] },
+    ] }],
+  } });
+  render(<OperatingExplanations query={query} category="incomplete" navigate={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByText('来源待核对')).toBeVisible();
+  expect(screen.queryByText('周报已提交')).not.toBeInTheDocument();
+  expect(screen.queryByText('周报未提交')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '填写该周周报' })).not.toBeInTheDocument();
+  expect(screen.getByText('产出来源尚未成功读取，请核对同步状态')).toBeVisible();
+});
+
+it('keeps saved-report status distinct from source-only reconciliation', async () => {
+  get.mockResolvedValue({ response: new Response(), data: {
+    period: { start: '2026-10-23', end: '2026-10-29' }, total: 1, matching_project_count: 1,
+    checked_at: '2026-10-30T01:00:00Z', items: [{ ...row, report_id: 4, report_status: 'SUBMITTED' }],
+  } });
+  render(<OperatingExplanations query={query} category="incomplete" navigate={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByText('周报已提交')).toBeVisible();
+  expect(screen.queryByText('周报状态待核对')).not.toBeInTheDocument();
+});
+
 it('clears explanation details when access is revoked', async () => {
   render(<OperatingExplanations query={query} category="all" navigate={vi.fn()} onClose={vi.fn()} />);
   await screen.findByText('待核对项目');

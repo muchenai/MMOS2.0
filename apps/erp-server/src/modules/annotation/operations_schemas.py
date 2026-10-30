@@ -152,6 +152,15 @@ class OperatingCalculationRow(Schema):
     quantity: str | None
     unit_price: str | None
     hourly_cost: str | None
+    external_rate: str | None = None
+    external_trial_fee: str | None = Field(
+        default=None,
+        description="来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。",
+    )
+    external_cost_quantity: str | None = None
+    external_pricing_method: str | None = None
+    external_rate_date: date | None = None
+    external_person_type: str | None = None
     cost_effective_month: str | None = None
     value: str | None
     cost: str | None
@@ -171,6 +180,7 @@ class OperatingPositionAttendance(Schema):
 
 class OperatingCalculationDetail(Schema):
     trial_only: bool = False
+    cost_only: bool = False
     status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
     cutoff: date
     pricing_method: str | None

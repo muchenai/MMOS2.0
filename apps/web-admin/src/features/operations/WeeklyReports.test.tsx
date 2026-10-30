@@ -25,6 +25,15 @@ const report = {
   quantity_unit: '件', reference_unit: '件', issues: [{ code: 'missing:price', message: '缺少报价' }], audit: [], metrics: [], lookups: {}, financial_summary: null,
 };
 
+it.each([['NOT_REQUIRED', '本周无需填报'], ['RECONCILIATION_REQUIRED', '来源待核对']])('does not label %s source-only preview as an overdue report', async (status, label) => {
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: status, calculation_status: 'PREVIEW', warnings: [], issues: [], can_create: false });
+  render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText(label, { exact: true })).toBeVisible();
+  expect(screen.queryByText('本项目周尚未提交')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '周补充' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /填写本周|补报该周/ })).not.toBeInTheDocument();
+});
+
 it('backfills the displayed historical week and explains inclusion without changing the week', async () => {
   previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null,
     confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', warnings: [],
@@ -117,7 +126,7 @@ it('shows five detail groups and unknown values without granting write actions t
   mocks.detail.mockResolvedValue({ ...report, can_edit: false, can_comment: false });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   await screen.findByText('甲项目');
-  for (const name of ['经营数据', '人员与出勤', '周补充', '开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+  for (const name of ['经营数据', '内部岗位与出勤', '周补充', '开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '填写周补充' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '保存批注' })).not.toBeInTheDocument();
   expect(screen.getByText('缺少报价')).toBeInTheDocument();
@@ -328,7 +337,7 @@ it('keeps authorized report detail when its raw sync task is forbidden', async (
 });
 
 it('preserves nonblocking source warnings alongside detail without repeating an existing issue', async () => {
-  previewMocks.detail.mockResolvedValue({ ...report, can_create: false, calculation_detail: partialCalculation, warnings: [{ code: 'intern', message: '线上实习生尚无目标数据' }, { code: 'attendance', message: '缺少出勤工时' }] });
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, calculation_detail: partialCalculation, warnings: [{ code: 'intern', message: '线上实习生尚无目标数据' }, { code: 'attendance', message: '缺少出勤工时' }] });
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('线上实习生尚无目标数据')).toBeVisible();
   expect(screen.getByText('缺少出勤工时 · 13项')).toBeVisible();
@@ -339,15 +348,15 @@ it('preserves nonblocking source warnings alongside detail without repeating an 
 it.each(['submitted', 'preview'])('shows known staffing days with missing count in %s detail', async mode => {
   const fixture = { ...report, can_create: false, warnings: [], metrics: [{ key: 'full_time_days', label: '全职岗位出勤', section: 'staffing', unit: '人天', value: null, complete: false, issues: ['缺少出勤工时'] }], calculation_detail: { ...partialCalculation, metrics: [...partialCalculation.metrics, { key: 'full_time_days', label: '全职岗位出勤', unit: '人天', value: null, subtotal: '41.625', complete: false, known_count: 48, missing_count: 13, issues: [{ code: 'attendance', message: '缺少出勤工时' }] }] } };
   mocks.detail.mockResolvedValue(fixture);
-  previewMocks.detail.mockResolvedValue(fixture);
+  previewMocks.detail.mockResolvedValue({ ...fixture, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW' });
   render(<AppProviders>{mode === 'submitted' ? <WeeklyReportDetail id={1} navigate={vi.fn()} /> : <WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} />}</AppProviders>);
   expect(await screen.findByText('41.625')).toBeVisible();
-  const staffing = screen.getByRole('heading', { name: '人员与出勤' }).closest('section')!;
+  const staffing = screen.getByRole('heading', { name: '内部岗位与出勤' }).closest('section')!;
   expect(within(staffing).getByText('已知小计 · 缺13项')).toBeVisible();
 });
 
 it('keeps preview subtotal context in the creation drawer without treating preview as submitted input', async () => {
-  previewMocks.detail.mockResolvedValue({ ...report, can_create: true, warnings: [], calculation_detail: partialCalculation });
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: true, warnings: [], calculation_detail: partialCalculation });
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '填写本周周补充' }));
   const drawer = screen.getByRole('dialog');
@@ -385,7 +394,7 @@ it.each(['submitted', 'preview'])('groups daily attendance by actual HR position
   ];
   const fixture = { ...report, can_create: false, warnings: [], metrics: [{ key: 'assistant_days', label: '项目助理出勤', section: 'staffing', unit: '人天', value: '2.5', complete: true, issues: [] }], calculation_detail: { ...partialCalculation, position_attendance: positions } };
   mocks.detail.mockResolvedValue(fixture);
-  previewMocks.detail.mockResolvedValue(fixture);
+  previewMocks.detail.mockResolvedValue({ ...fixture, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW' });
   render(<AppProviders>{mode === 'submitted' ? <WeeklyReportDetail id={1} navigate={vi.fn()} /> : <WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} />}</AppProviders>);
   const position = await screen.findByText('代理PM', { exact: true });
   const staffing = position.closest('section')!;
