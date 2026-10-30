@@ -10,6 +10,7 @@ import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
 import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
 import { calculationDetail, formatWeeklyNumber } from './weeklyCalculationModel';
+import { WeeklyBillingBasis, WeeklyCheckedQuantity, WeeklySystemQuantity } from './WeeklyBillingQuantities';
 
 const statuses: Record<string, string> = { PENDING: '待重算', RUNNING: '计算中', SUCCEEDED: '已计算', FAILED: '计算失败' };
 const financeStatuses: Record<string, string> = { NOT_APPLICABLE: '不适用', UNPAID: '未回款', PAID: '已回款', PARTIAL: '部分完成', INVOICED: '已开票', UNINVOICED: '未开票', ADJUSTMENT_PENDING: '差额待处理', PENDING: '待开票', COMPLETED: '开票已完成' };
@@ -56,15 +57,15 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'method', label: '计价方式', children: pricingNames[report.lookups.pricing_method ?? ''] ?? '—' },
       { key: 'pm', label: '项目经理', children: report.pm_name || '未指定' },
       { key: 'mentor', label: '带教PM', children: report.lookups.mentor_pm_name ?? '未指定' },
-      { key: 'auto', label: '自动参考量', children: <WeeklyAmount report={report} metricKey="automatic_quantity" /> },
-      { key: 'checked', label: '核对有效量', children: `${formatWeeklyNumber(report.checked_quantity, 'quantity')} ${report.quantity_unit ?? ''}` },
+      { key: 'auto', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
+      { key: 'checked', label: '人工核定计费量', children: <WeeklyCheckedQuantity report={report} /> },
       { key: 'price', label: '报价单价（元）', children: display(report.lookups.unit_price) },
       { key: 'value', label: '产值（元）', children: <WeeklyAmount report={report} metricKey="value" /> },
       { key: 'cost', label: '成本（元）', children: <WeeklyAmount report={report} metricKey="cost" /> },
       { key: 'profit', label: '利润（元）', children: <WeeklyAmount report={report} metricKey="profit" /> },
       { key: 'margin', label: '利润率', children: <WeeklyAmount report={report} metricKey="margin" /> },
       ...metricItems('operating'),
-    ]} /><WeeklyCostBreakdown report={report} /></section>
+    ]} /><WeeklyBillingBasis report={report} pending={report.calculated_version !== report.input_version} /><WeeklyCostBreakdown report={report} /></section>
     <WeeklyCalculationTables detail={detail} />
     <WeeklyStaffing report={report} />
     <section className="weekly-report-section"><h3>周补充</h3><Descriptions size="small" column={1} items={[

@@ -6,6 +6,7 @@ from modules.annotation.pricing import PricingMethod
 
 from ..output_trial_scope import is_trial_work
 from .aggregation import ROLE_GROUPS, automatic_quantity, number
+from .cost_basis import cost_basis_projection
 from .formulas import FormulaResult, weekly_value
 from .position_attendance import position_attendance
 from .recalculation import issue_message
@@ -185,8 +186,8 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
     internal = [costs[row.source_id] for row in rows if row.source_kind == "internal"]
     external = [costs[row.source_id] for row in rows if row.source_kind == "external"]
-    quantity_unit = "件" if method == PricingMethod.PIECEWORK else "小时"
-    add("automatic_quantity", "自动参考量", quantity_unit, list(quantities.values()))
+    quantity_unit = "件" if not trial_only and method == PricingMethod.PIECEWORK else "小时"
+    add("automatic_quantity", "系统产值计费量", quantity_unit, list(quantities.values()))
     value_subtotal = (
         metrics["value"].value if checked is not None else subtotal(list(row_values.values()))
     )
@@ -294,6 +295,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
                     "attendance_hours": render(row.attendance_hours, "attendance_hours"),
                     "settlement_hours": render(row.settlement_hours, "settlement_hours"),
                     "effective_quantity": render(row.effective_quantity, "effective_quantity"),
+                    **cost_basis_projection(row),
                     "quantity": amount_text(quantities[row.source_id].value),
                     "unit_price": amount_text(metrics["formula_price"].value),
                     "hourly_cost": render(row.hourly_cost, "hourly_cost"),

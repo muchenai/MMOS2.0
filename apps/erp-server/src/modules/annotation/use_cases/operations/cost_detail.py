@@ -5,6 +5,7 @@ from fractions import Fraction
 
 from ..output_trial_scope import is_trial_work
 from .aggregation import number, summed
+from .cost_basis import cost_basis_projection
 from .formulas import FormulaResult
 
 COMPONENTS = ("internal_cost", "external_cost", "external_trial_cost", "subsidy", "extra_cost")
@@ -71,6 +72,7 @@ def project_cost_detail(report, source, calculated, metrics, charges):
                 "person_name": fact.person_name,
                 "position_name": row.role,
                 "source_kind": row.source_kind,
+                **cost_basis_projection(row),
                 "attendance_hours": amount_text(
                     number(row.attendance_hours, "attendance_hours").value
                 ),

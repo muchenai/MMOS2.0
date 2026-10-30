@@ -27,6 +27,13 @@ class ProjectCostLine(Schema):
     hourly_cost: str | None
     cost_month: str | None
     external_rate: str | None
+    output_quantity: str | None = None
+    cost_pricing_method: str | None = None
+    cost_quantity_field: str | None = None
+    cost_quantity: str | None = None
+    cost_quantity_unit: str | None = None
+    cost_unit_price: str | None = None
+    additional_trial_cost: str | None = None
     amount: str | None
     trial_cost: str | None
     source_version: int

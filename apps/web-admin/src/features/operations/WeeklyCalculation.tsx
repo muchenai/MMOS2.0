@@ -3,6 +3,7 @@ import { Button, Descriptions, Space, Table, Tag, Tooltip, type TableColumnsType
 import { outputApi } from '../output/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import type { WeeklyReport } from './reportApi';
+import { CostMethod, CostQuantity, CostQuantitySource, CostUnitPrice } from './costBasisPresentation';
 import { calculationDetail, formatWeeklyNumber, type CalculatedReport, type CalculationDetail, type CalculationMetric, type CalculationRow } from './weeklyCalculationModel';
 
 const scalarKeys = { automatic_quantity: 'automatic_quantity', value: 'output_value', cost: 'total_cost', profit: 'profit', margin: 'profit_margin' } as const;
@@ -39,7 +40,7 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
     { title: '人员', key: 'person', width: 150, render: (_, row) => <>{row.person_name || '未识别人员'}<div className="weekly-note">{row.employee_no || '无员工编号'}</div></> },
   ];
   const issueColumn: TableColumnsType<CalculationRow>[number] = { title: '核对项', key: 'issues', width: 200, render: (_, row) => row.issues.map(issue => issue.message).join('；') || '—' };
-  const numberColumn = (title: string, field: 'quantity' | 'settlement_hours' | 'attendance_hours' | 'unit_price' | 'hourly_cost' | 'value' | 'cost', kind: 'money' | 'quantity' = 'money'): TableColumnsType<CalculationRow>[number] => ({
+  const numberColumn = (title: string, field: 'quantity' | 'settlement_hours' | 'attendance_hours' | 'unit_price' | 'hourly_cost' | 'value' | 'cost' | 'additional_trial_cost', kind: 'money' | 'quantity' = 'money'): TableColumnsType<CalculationRow>[number] => ({
     title, key: field, align: 'right', width: 130,
     render: (_, row) => {
       const value = row[field];
@@ -51,8 +52,8 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
   const timeBased = ['包时', '包天', '包月', 'HOURLY', 'DAILY', 'MONTHLY'].includes(detail?.pricing_method ?? '');
   const table = (columns: TableColumnsType<CalculationRow>) => detail?.rows.length ? <Table<CalculationRow> rowKey="source_id" size="small" dataSource={detail.rows} columns={columns} scroll={{ x: 1050 }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
   return <>
-    <section className="weekly-report-section"><h3>产值明细</h3><p className="weekly-note">{detail?.trial_only ? '试标阶段产值为0；成本按出勤工时乘岗位小时成本计算。' : '自动行产值按来源数量或结算工时计算；核对有效量会影响周汇总，因此行小计可能与人工核对后的周产值不同。'}</p>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : piecework ? '数量（件）' : timeBased ? '结算工时（小时）' : '数量', detail?.trial_only ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</section>
-    <section className="weekly-report-section"><h3>成本明细</h3>{table([...common, { title: '职位', dataIndex: 'position_name', width: 130, render: value => value ?? '—' }, numberColumn('出勤工时', 'attendance_hours', 'quantity'), { title: '成本生效月份', dataIndex: 'cost_effective_month', width: 130, render: (value: string | null | undefined) => value ?? '—' }, numberColumn('小时成本（元）', 'hourly_cost'), numberColumn('行成本（元）', 'cost'), issueColumn])}</section>
+    <section className="weekly-report-section"><h3>产值明细</h3><p className="weekly-note">{detail?.trial_only ? '试标阶段产值为0；成本按出勤工时乘岗位小时成本计算。' : '自动行产值按有效产量或结算工时计算；采用人工核定计费量时，周产值使用人工核定值，不向明细行分摊，行产值显示“—”。成本仍按每行出勤工时或产出量独立计算。'}</p>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', detail?.trial_only ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</section>
+    <section className="weekly-report-section"><h3>成本明细</h3><p className="weekly-note">内部人员按出勤工时计算岗位成本；外部人员按已配置的成本结算方式，使用出勤工时或产出量。每条记录只采用一种成本方式；行成本已包含该行附加试标费用，不重复计入合计。</p>{table([...common, { title: '职位', dataIndex: 'position_name', width: 130, render: value => value ?? '—' }, { title: '成本结算方式', key: 'cost_method', width: 160, render: (_, row) => <CostMethod row={row} /> }, { title: '来源字段', key: 'cost_source', width: 110, render: (_, row) => <CostQuantitySource row={row} /> }, { title: '成本计费量', key: 'cost_quantity', width: 130, align: 'right', render: (_, row) => <CostQuantity row={row} /> }, { title: '成本生效月份', dataIndex: 'cost_effective_month', width: 130, render: (value: string | null | undefined) => value ?? '—' }, { title: '成本单价', key: 'cost_unit_price', width: 150, align: 'right', render: (_, row) => <CostUnitPrice row={row} /> }, numberColumn('附加试标费用（已含）', 'additional_trial_cost'), numberColumn('行成本（元）', 'cost'), issueColumn])}</section>
   </>;
 }
 

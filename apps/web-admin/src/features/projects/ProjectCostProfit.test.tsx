@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ProjectCostProfit } from './ProjectCostProfit';
 import { PERMISSIONS_CHANGED_EVENT } from './permissions';
@@ -60,4 +60,27 @@ it('does not render personnel rates for summary-only access', async () => {
   await screen.findByText('1,000.00');
   expect(screen.queryByText('岗位小时成本')).not.toBeInTheDocument();
   expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+});
+
+
+it('shows actual piecework cost operands independently of attendance hours', async () => {
+  get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '120', cost_quantity_unit: '件', cost_unit_price: '2', amount: '240' }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = (await screen.findByText('测试甲')).closest('tr')!;
+  expect(within(row).getByText('产出量')).toBeVisible();
+  expect(within(row).getByText('120 件')).toBeVisible();
+  expect(within(row).getByText('2.00 元/件')).toBeVisible();
+  expect(within(row).getByText('240.00')).toBeVisible();
+});
+
+
+it('includes the separate trial fee in the displayed final line amount without summing it twice', async () => {
+  get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '12', cost_quantity_unit: '件', cost_unit_price: '2', additional_trial_cost: '5', amount: '29' }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = (await screen.findByText('测试甲')).closest('tr')!;
+  expect(within(row).getByText('12 件')).toBeVisible();
+  expect(within(row).getByText('2.00 元/件')).toBeVisible();
+  expect(within(row).getByText('5.00')).toBeVisible();
+  expect(within(row).getByText('29.00')).toBeVisible();
+  expect(within(row).queryByText('34.00')).not.toBeInTheDocument();
 });

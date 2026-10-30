@@ -54,10 +54,13 @@ class OutputInput:
     person_type: str | None = None
     attendance_hours: Decimal | MissingSourceColumn | None = None
     settlement_hours: Decimal | MissingSourceColumn | None = None
+    output_quantity: Decimal | MissingSourceColumn | None = None
     effective_quantity: Decimal | MissingSourceColumn | None = None
     qc_passed_quantity: Decimal | MissingSourceColumn | None = None
     hourly_cost: Decimal | None = None
     external_rate: Decimal | None = None
+    cost_pricing_method: str | None = None
+    cost_rate_issue: str | None = None
     trial_cost: Decimal | MissingSourceColumn | None = None
     issues: tuple[str, ...] = ()
     person_key: str = ""
@@ -93,32 +96,30 @@ def summed(results):
     return FormulaResult(value, issues)
 
 
-def external_rate_key(person_type, pricing_method):
-    if person_type == "方案一" and pricing_method == PricingMethod.PIECEWORK:
-        return "台湾晶赞"
-    return person_type
-
-
-def external_output_cost(row, pricing_method):
+def external_output_cost(row):
     if is_trial_work(row.work_type):
         return internal_output_cost(row)
     trial = number(row.trial_cost, "trial_cost")
-    if row.person_type == "方案二":
-        return FormulaResult(trial.value, trial.issues + ("unmapped:scheme_two",))
     if row.person_type not in EXTERNAL_TYPES:
         return FormulaResult(None, ("unknown:external_person_type",) + trial.issues)
+    pricing_method = row.cost_pricing_method
+    selection_issues = (row.cost_rate_issue,) if row.cost_rate_issue else ()
+    if pricing_method is None:
+        selection_issues += ("missing:cost_pricing_method",)
+    elif pricing_method not in tuple(PricingMethod):
+        selection_issues += ("invalid:cost_pricing_method",)
     rate = number(row.external_rate, "external_rate")
+    if selection_issues:
+        return FormulaResult(
+            None, tuple(dict.fromkeys(trial.issues + selection_issues + rate.issues))
+        )
+    # Existing daily/monthly external rates were stored as hourly amounts.
+    # Keep those amounts unchanged; new rates support piecework and hourly only.
     quantity = number(
-        row.qc_passed_quantity
-        if pricing_method == PricingMethod.PIECEWORK
-        else row.attendance_hours,
-        "qc_passed_quantity" if pricing_method == PricingMethod.PIECEWORK else "attendance_hours",
+        row.output_quantity if pricing_method == PricingMethod.PIECEWORK else row.attendance_hours,
+        "output_quantity" if pricing_method == PricingMethod.PIECEWORK else "attendance_hours",
     )
-    if quantity.value == 0 and not quantity.issues and pricing_method in tuple(PricingMethod):
-        return trial
     issues = trial.issues + rate.issues + quantity.issues
-    if pricing_method not in tuple(PricingMethod):
-        issues += ("invalid:pricing_method",)
     if issues:
         return FormulaResult(None, issues)
     return FormulaResult(rate.value * quantity.value + trial.value)
@@ -148,14 +149,7 @@ def automatic_quantity(rows, pricing_method, *, trial_only=False):
         elif pricing_method != PricingMethod.PIECEWORK:
             values.append(number(row.settlement_hours, "settlement_hours"))
         elif row.work_type not in {"内部质检", "质检", "检查"}:
-            values.append(
-                number(
-                    row.effective_quantity
-                    if row.source_kind == "internal"
-                    else row.qc_passed_quantity,
-                    "effective_quantity" if row.source_kind == "internal" else "qc_passed_quantity",
-                )
-            )
+            values.append(number(row.effective_quantity, "effective_quantity"))
     return summed(values)
 
 
@@ -202,7 +196,7 @@ def calculate_week(
     costs = {
         row.source_id: internal_output_cost(row)
         if row.source_kind == "internal"
-        else external_output_cost(row, pricing_method)
+        else external_output_cost(row)
         if row.source_kind == "external"
         else FormulaResult(None, ("unknown:source_kind",))
         for row in rows

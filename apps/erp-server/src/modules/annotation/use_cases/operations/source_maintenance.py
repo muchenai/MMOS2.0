@@ -17,6 +17,8 @@ from modules.audit.services import record_business_operation
 
 from .aggregation import EXTERNAL_TYPES
 
+NEW_COST_PRICING_METHODS = (PricingMethod.PIECEWORK, PricingMethod.HOURLY)
+
 
 def source_amount(value):
     try:
@@ -80,15 +82,26 @@ def save_external_rate(
     type(project).objects.select_for_update().get(pk=project.pk)
     if person_type not in EXTERNAL_TYPES or pricing_method not in tuple(PricingMethod):
         raise HttpError(422, "人员类型或计价方式不在冻结公式范围内")
+    lookup = {
+        "person_type": person_type,
+        "pricing_method": pricing_method,
+        "effective_from": effective_from,
+    }
+    existing = OperatingExternalRate.objects.filter(project=project, **lookup).first()
+    if existing is None:
+        if pricing_method not in NEW_COST_PRICING_METHODS:
+            raise HttpError(422, "新成本费率仅支持计件或包时；历史费率只能修改原记录金额")
+        if OperatingExternalRate.objects.filter(
+            project=project, person_type=person_type, effective_from=effective_from
+        ).exists():
+            raise HttpError(
+                409, "该人员类型在同一生效日期已有成本方式，请修改原记录或选择新的生效日期"
+            )
     return _save(
         OperatingExternalRate,
         actor=actor,
         project=project,
-        lookup={
-            "person_type": person_type,
-            "pricing_method": pricing_method,
-            "effective_from": effective_from,
-        },
+        lookup=lookup,
         values={"unit_rate": source_amount(unit_rate)},
         version=version,
         kind="external_rate",
@@ -136,7 +149,7 @@ def list_operating_sources(actor, project_id):
         if quote
         else None,
         "person_types": sorted(EXTERNAL_TYPES),
-        "pricing_methods": [item.value for item in PricingMethod],
+        "pricing_methods": [item.value for item in NEW_COST_PRICING_METHODS],
         "rates": list(
             OperatingExternalRate.objects.filter(project=project).order_by(
                 "person_type", "pricing_method", "-effective_from"
@@ -164,5 +177,5 @@ def operating_source_options(actor):
         ],
         "companies": operating_calendar_companies(actor),
         "person_types": sorted(EXTERNAL_TYPES),
-        "pricing_methods": [item.value for item in PricingMethod],
+        "pricing_methods": [item.value for item in NEW_COST_PRICING_METHODS],
     }

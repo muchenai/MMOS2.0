@@ -9828,12 +9828,24 @@ export interface components {
         };
         /** OperatingCalculationRow */
         OperatingCalculationRow: {
+            /** Additional Trial Cost */
+            additional_trial_cost?: string | null;
             /** Attendance Hours */
             attendance_hours: string | null;
             /** Cost */
             cost: string | null;
             /** Cost Effective Month */
             cost_effective_month?: string | null;
+            /** Cost Pricing Method */
+            cost_pricing_method?: string | null;
+            /** Cost Quantity */
+            cost_quantity?: string | null;
+            /** Cost Quantity Field */
+            cost_quantity_field?: string | null;
+            /** Cost Quantity Unit */
+            cost_quantity_unit?: string | null;
+            /** Cost Unit Price */
+            cost_unit_price?: string | null;
             /**
              * Date
              * Format: date
@@ -9849,6 +9861,8 @@ export interface components {
             issues: components["schemas"]["OperatingIssue"][];
             /** Job Id */
             job_id: number;
+            /** Output Quantity */
+            output_quantity?: string | null;
             /** Person Name */
             person_name: string;
             /** Position Name */
@@ -12330,12 +12344,24 @@ export interface components {
         };
         /** ProjectCostLine */
         ProjectCostLine: {
+            /** Additional Trial Cost */
+            additional_trial_cost?: string | null;
             /** Amount */
             amount: string | null;
             /** Attendance Hours */
             attendance_hours: string | null;
             /** Cost Month */
             cost_month: string | null;
+            /** Cost Pricing Method */
+            cost_pricing_method?: string | null;
+            /** Cost Quantity */
+            cost_quantity?: string | null;
+            /** Cost Quantity Field */
+            cost_quantity_field?: string | null;
+            /** Cost Quantity Unit */
+            cost_quantity_unit?: string | null;
+            /** Cost Unit Price */
+            cost_unit_price?: string | null;
             /** Employee No */
             employee_no: string;
             /** External Rate */
@@ -12348,6 +12374,8 @@ export interface components {
             issues: string[];
             /** Job Id */
             job_id: number;
+            /** Output Quantity */
+            output_quantity?: string | null;
             /** Person Name */
             person_name: string;
             /** Position Name */
