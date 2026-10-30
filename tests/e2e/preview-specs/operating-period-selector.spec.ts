@@ -27,7 +27,7 @@ test('custom range sends both endpoints and presets remove the picker', async ({
     return params.get('selected_date') === '2026-10-03' && params.get('custom_end') === '2026-10-20';
   })).toBe(true);
   await page.getByRole('combobox', { name: '经营统计周期' }).click();
-  await page.getByText('周', { exact: true }).last().click();
+  await page.getByText('当周', { exact: true }).last().click();
   await expect(page.getByPlaceholder('开始日期', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('实际统计范围')).toBeVisible();
   await expect.poll(() => new URLSearchParams(queries.at(-1)).get('kind')).toBe('week');
