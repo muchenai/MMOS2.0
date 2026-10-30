@@ -271,7 +271,8 @@ def test_position_attendance_cache_upgrade_does_not_repeat(report):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "old_baseline", ["MMOS1.0-WEEKLY-20261023-V1", "MMOS1.0-WEEKLY-20261029-V3"]
+    "old_baseline",
+    ["MMOS1.0-WEEKLY-20261023-V1", "MMOS1.0-WEEKLY-20261029-V3", "MMOS1.0-WEEKLY-20261030-V4"],
 )
 def test_empty_value_formula_upgrade_keeps_human_fields_and_does_not_repeat(report, old_baseline):
     from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations

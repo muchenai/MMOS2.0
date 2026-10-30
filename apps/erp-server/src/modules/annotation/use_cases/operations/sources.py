@@ -470,10 +470,10 @@ def calculate_report(
         day = report.week_start + timedelta(days=offset)
         share = shares.get(day)
         day_costs = costs_by_day.get(day, [])
-        known_cost = (
-            day.isoformat() <= source["snapshot"]["cutoff"]
-            and not source["issues"]
-            and all(cost.value is not None and not cost.issues for cost in day_costs)
+        # Inputs are already bounded by cutoff. An empty day contributes zero;
+        # absence (including future dates) is not a failed or unreadable record.
+        known_cost = not source["issues"] and all(
+            cost.value is not None and not cost.issues for cost in day_costs
         )
         charge = charge_shares.get(day)
         manual = charge.subsidy + charge.extra_cost if charge else Fraction(0)
@@ -497,13 +497,7 @@ def calculate_report(
                 formula_unit_price=metrics["formula_price"].value,
                 automatic_quantity=reference.value,
             )
-            value = (
-                day_value.value
-                if not source["issues"]
-                and not reference.issues
-                and day.isoformat() <= source["snapshot"]["cutoff"]
-                else None
-            )
+            value = day_value.value if not source["issues"] and not reference.issues else None
         daily.append(
             {
                 "day": day.isoformat(),

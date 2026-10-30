@@ -427,7 +427,7 @@ def test_calendar_api_requires_existing_source_manager(data, client):
     assert len(response.json()["missing_days"]) == 7
 
 
-def test_future_daily_cost_is_not_claimed_known_zero(data):
+def test_future_day_without_source_rows_contributes_zero_cost(data):
     from types import SimpleNamespace
     from zoneinfo import ZoneInfo
 
@@ -462,7 +462,7 @@ def test_future_daily_cost_is_not_claimed_known_zero(data):
     )
     result = calculate_report(report)
     assert next(row for row in result["daily"] if row["day"] == today.isoformat())["cost"] == "0"
-    assert next(row for row in result["daily"] if row["day"] > today.isoformat())["cost"] is None
+    assert next(row for row in result["daily"] if row["day"] > today.isoformat())["cost"] == "0"
 
 
 def test_inactive_project_is_excluded_but_manual_report_is_retained(data):

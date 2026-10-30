@@ -31,9 +31,9 @@ def project_cost_detail(report, source, calculated, metrics, charges):
     for offset in range(7):
         day = report.week_start + timedelta(days=offset)
         inputs = [row for row in source["inputs"] if row.day == day]
-        issues = source["issues"] or (
-            ("future:business_date",) if day.isoformat() > source["snapshot"]["cutoff"] else ()
-        )
+        # No source rows on a day means zero source cost, not incomplete cost.
+        # Keep actual source errors and recorded manual charges intact.
+        issues = source["issues"]
         if any(row.source_kind not in {"internal", "external"} for row in inputs):
             issues = tuple(dict.fromkeys((*issues, "unknown:source_kind")))
         parts = {}
