@@ -66,7 +66,7 @@ def _issue_contexts(report, entry):
         )
         dates = "、".join(coverage.get("dates", []))
         result["incomplete:output_date_coverage"] = (
-            f"{week}，未覆盖日期：{dates}" if dates else week
+            f"{week}，读取异常日期：{dates}" if dates else week
         )
         if coverage.get("job_id"):
             result["incomplete:output_date_coverage"] += f"，关联任务 #{coverage['job_id']}"
@@ -148,6 +148,9 @@ def _enrich(report):
 
 
 def _component(report, period, key, ready):
+    if not ready:
+        state = "failed" if report.calculation_status == "FAILED" else "pending"
+        return None, False, ["calculation:" + state]
     detail = report.result.get("cost_detail", {})
     whole = period.start <= report.week_start and period.end >= report.week_start + timedelta(
         days=6

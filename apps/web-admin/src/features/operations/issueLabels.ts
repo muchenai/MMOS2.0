@@ -1,6 +1,6 @@
 const fields: Record<string, string> = {
   approved_quote: '有效报价', formula_unit_price: '计算单价', unit_price: '报价单价', pricing_method: '计价方式',
-  configured_output_source: '产出表配置', output_date_coverage: '产出日期覆盖', latest_output_sync: '最新产出同步',
+  configured_output_source: '产出表配置', output_date_coverage: '部分产出未成功导入', latest_output_sync: '最新产出同步',
   source_mapping: '产出表映射版本', output_fact: '产出记录版本', business_date: '当前日期的计算结果',
   project_week_source: '该项目本周来源数据', current_role: '人员当前岗位', hourly_cost: '岗位小时成本',
   external_rate: '外部人员单价', external_person_type: '外部人员类别', source_kind: '内外部人员身份',

@@ -215,7 +215,9 @@ def load_report_sources(report, *, coverage_start=None):
         required_start + timedelta(days=i)
         for i in range(max(0, (cutoff - required_start).days + 1))
     }
-    uncovered = required - coverage
+    # Empty dates need no output and no sync proof. Only actual attempted reads
+    # that failed remain blocking; never confuse an unreadable row with no work.
+    uncovered = (required & latest_by_day.keys()) - coverage
     uncovered_jobs = {latest_by_day[day].pk for day in uncovered if day in latest_by_day}
     coverage_context = {
         "count": len(uncovered),
@@ -226,7 +228,7 @@ def load_report_sources(report, *, coverage_start=None):
         issues.append("incomplete:output_date_coverage")
     warnings = []
     if jobs and jobs[-1].status != "SUCCEEDED":
-        (issues if required - coverage else warnings).append("incomplete:latest_output_sync")
+        (issues if uncovered else warnings).append("incomplete:latest_output_sync")
     roles = operating_position_projection([fact.person_id for fact in facts if fact.person_id])
     rates = list(
         OperatingExternalRate.objects.filter(project=project).order_by("-effective_from", "-pk")

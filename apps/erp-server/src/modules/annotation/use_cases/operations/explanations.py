@@ -15,6 +15,9 @@ from .dashboard import KEYS, _entry, _period, _period_reports, _projects, confir
 from .recalculation import issue_message
 
 MESSAGES = {
+    "incomplete:output_date_coverage": (
+        "部分产出未成功导入，请核对下列日期的同步异常记录；无产出的日期不要求补齐。"
+    ),
     "unknown:external_person_type": "无法识别外部计费类别，请核对产出表的外部人员类型及费率。",
     "unknown:source_kind": "人员内外部身份缺失或与人员主库冲突，请核对人员绑定与来源身份。",
     "unmapped:scheme_two": "外部人员方案二尚无可用计算分支，不能作为完整成本计入。",

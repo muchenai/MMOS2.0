@@ -28,7 +28,7 @@ def _check_week(week_start):
 
 def _preview(actor, project, week_start, auth, *, include_rows=False):
     report = _period_reports(
-        [project], DateRange(week_start, week_start + timedelta(days=6)), include_inactive=True
+        [project], DateRange(week_start, week_start + timedelta(days=6)), include_empty=True
     )[0]
     if report.pk is not None:
         raise HttpError(409, f"该周已提交，请打开周报{report.pk}")

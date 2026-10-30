@@ -204,10 +204,35 @@ def test_pending_or_changed_source_does_not_mix_old_totals_with_new_lines(costs)
     assert not result["rows"]
 
 
+def test_old_coverage_cache_is_not_presented_as_a_current_import_failure(costs):
+    report = costs[4]
+    report.result = json.loads(
+        json.dumps(calculate_report(report, include_cost_detail=True), default=str)
+    )
+    report.result["baseline_version"] = "MMOS1.0-WEEKLY-20261029-V3"
+    report.result["issues"] = ["incomplete:output_date_coverage"]
+    report.result["input_fingerprint"] = "old-formula"
+    report.result["cost_detail"]["components"]["internal_cost"]["issues"] = [
+        "incomplete:output_date_coverage"
+    ]
+    report.save()
+    result = query(costs)
+    codes = {item["code"] for item in result["issues"]}
+    assert "incomplete:output_date_coverage" not in codes
+    assert "calculation:pending" in codes
+    assert result["totals"]["cost"]["value"] is None
+
+
 def test_all_period_is_not_truncated_to_one_year_and_ignores_other_project(costs):
     project = costs[2]
     project.started_on = date(2024, 1, 1)
     project.save()
+    report = costs[4]
+    report.refresh_from_db()
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.calculation_status = "SUCCEEDED"
+    report.calculation_version = report.desired_version
+    report.save()
     Project.objects.create(
         project_code="OTHER-COST",
         project_name="其他项目",
@@ -217,8 +242,9 @@ def test_all_period_is_not_truncated_to_one_year_and_ignores_other_project(costs
     )
     result = query(costs)
     assert result["date_from"] == date(2024, 1, 1)
-    assert result["totals"]["value"]["value"] is None
-    assert result["missing_week_count"] > 52
+    assert result["totals"]["value"]["value"] == "160"
+    assert result["totals"]["cost"]["value"] == "312"
+    assert result["missing_week_count"] == 0
 
 
 def test_scoped_reader_cannot_see_person_costs_or_other_project(costs, settings):
@@ -370,14 +396,17 @@ def test_lifetime_first_partial_week_does_not_require_pre_project_sync(costs):
     assert "incomplete:output_date_coverage" not in [i["code"] for i in result["issues"]]
 
 
-def test_custom_filter_cannot_hide_missing_coverage_inside_project_lifetime(costs):
+@pytest.mark.parametrize("single_day", [True, False])
+def test_days_without_output_or_sync_do_not_block_actual_output_totals(costs, single_day):
     costs[4].delete()
     day = date(2026, 10, 22)
     ProjectOutputFact.objects.filter(project=costs[2]).update(work_date=day)
     ProjectOutputSyncJob.objects.filter(project=costs[2]).update(date_from=day, date_to=day)
-    result = query(costs, date_from=day, date_to=day)
-    assert result["totals"]["cost"]["value"] is None
-    assert "incomplete:output_date_coverage" in [i["code"] for i in result["issues"]]
+    result = query(costs, date_from=day if single_day else date(2026, 10, 16), date_to=day)
+    assert result["totals"]["cost"]["value"] == "282"
+    assert result["totals"]["value"]["value"] == "160"
+    assert result["totals"]["profit"]["value"] == "-122"
+    assert "incomplete:output_date_coverage" not in [i["code"] for i in result["issues"]]
 
 
 def test_sync_warning_identifies_affected_week_and_task(costs):
@@ -392,6 +421,17 @@ def test_sync_warning_identifies_affected_week_and_task(costs):
     assert f"#{job.pk}" in issue["message"] and "部分成功" in issue["message"]
     coverage = next(i for i in result["issues"] if i["code"] == "incomplete:output_date_coverage")
     assert "2026-10-16" in coverage["message"]
+
+
+def test_failed_sync_without_any_imported_rows_is_not_skipped_as_empty_week(costs):
+    costs[4].delete()
+    ProjectOutputFact.objects.filter(project=costs[2]).delete()
+    job = ProjectOutputSyncJob.objects.get(project=costs[2])
+    job.status = "FAILED"
+    job.save()
+    result = query(costs)
+    assert result["totals"]["cost"]["value"] is None
+    assert "incomplete:output_date_coverage" in [item["code"] for item in result["issues"]]
 
 
 def test_partial_attempt_before_first_valid_fact_is_not_outside_lifetime(costs):

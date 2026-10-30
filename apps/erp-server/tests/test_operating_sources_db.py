@@ -17,6 +17,7 @@ from modules.annotation.models import (
     ProjectTrial,
     ProjectTrialResultRevision,
 )
+from modules.annotation.use_cases.operations.numeric_policy import BASELINE
 from modules.annotation.use_cases.operations.source_maintenance import (
     save_external_rate,
     save_month_days,
@@ -493,6 +494,7 @@ def test_inactive_project_is_excluded_but_manual_report_is_retained(data):
         calculation_version=1,
         calculation_status="SUCCEEDED",
         result={
+            "baseline_version": BASELINE,
             "output_value": "100",
             "total_cost": "50",
             "profit": "50",

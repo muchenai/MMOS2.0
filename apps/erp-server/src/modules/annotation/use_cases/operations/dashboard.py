@@ -161,6 +161,8 @@ def _fraction(value, exact=None):
 
 
 def _entry(report, period):
+    from .numeric_policy import BASELINE
+
     result = report.result
     state = (
         "success"
@@ -171,11 +173,13 @@ def _entry(report, period):
         if report.calculation_status == "FAILED"
         else "pending"
     )
+    if report.pk and result.get("baseline_version") != BASELINE and state == "success":
+        state = "pending"
     entry = {
         "project_id": report.project_id,
         "project_name": report.project.project_name,
         "confirmed": bool(report.pk),
-        "issues": list(result.get("issues", [])),
+        "issues": list(result.get("issues", [])) if state == "success" else [],
         "calculation_state": state,
         "computed_at": result.get("computed_at"),
         "report_id": report.pk,
@@ -209,14 +213,16 @@ def _entry(report, period):
             values = [_fraction(row.get(key), row.get(key + "_exact")) for row in days]
             complete = len(days) == expected and all(value is not None for value in values)
             value = sum(values, Fraction(0)) if complete else None
-            if not complete:
+            if not complete and state == "success":
                 reasons = result.get("details", {}).get("allocation", {}).get("issues", [])
                 entry["issues"].extend(reasons or ["incomplete:daily_" + key])
         entry[key], entry[key + "_complete"] = value, complete and state == "success"
     return entry
 
 
-def _period_reports(projects, period, *, calculator=None, include_inactive=False):
+def _period_reports(
+    projects, period, *, calculator=None, include_inactive=False, include_empty=False
+):
     calculator = calculator or calculate_report
     ids = [project.pk for project in projects]
     reports = list(
@@ -245,31 +251,33 @@ def _period_reports(projects, period, *, calculator=None, include_inactive=False
     }
     # Reports retain manual-only costs. Preview only project-weeks with actual
     # detail facts; successful empty syncs and inactive weeks add no placeholders.
-    if include_inactive:
-        covered_jobs = ProjectOutputSyncJob.objects.filter(
-            project_id__in=ids,
-            logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
-            source_version=F("project__projectoutputconfiguration__version"),
-            status="SUCCEEDED",
-            error_count=0,
-            date_from__lte=period.end,
-            date_to__gte=period.start,
-        ).values_list("project_id", "date_from", "date_to")
-        for project_id, lo, hi in covered_jobs:
-            anchor = max(lo, period.start)
-            week = anchor - timedelta(days=(anchor.weekday() - 4) % 7)
-            while week <= min(hi, period.end):
-                auto_keys.add((project_id, week))
-                week += timedelta(days=7)
+    candidates = set(auto_keys)
+    if include_empty:
+        # Explicit weekly-report forms still need an editable empty preview.
         first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
-        all_keys = {
+        candidates.update(
             (project.pk, first_week + timedelta(days=7 * offset))
             for project in projects
             for offset in range((period.end - first_week).days // 7 + 1)
-        }
-        candidates = all_keys
-    else:
-        candidates = auto_keys
+        )
+    if include_inactive:
+        problem_jobs = (
+            ProjectOutputSyncJob.objects.filter(
+                project_id__in=ids,
+                logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
+                source_version=F("project__projectoutputconfiguration__version"),
+                date_from__lte=period.end,
+                date_to__gte=period.start,
+            )
+            .exclude(status="SUCCEEDED", error_count=0)
+            .values_list("project_id", "date_from", "date_to")
+        )
+        for project_id, lo, hi in problem_jobs:
+            anchor = max(lo, period.start)
+            week = anchor - timedelta(days=(anchor.weekday() - 4) % 7)
+            while week <= min(hi, period.end):
+                candidates.add((project_id, week))
+                week += timedelta(days=7)
     for project_id, start in sorted(candidates - existing):
         report = SimpleNamespace(
             pk=None,
@@ -283,20 +291,15 @@ def _period_reports(projects, period, *, calculator=None, include_inactive=False
             version=0,
             desired_version=0,
         )
-        report.result = (
-            calculator(report)
-            if (project_id, start) in auto_keys
-            else {
-                "output_value": None,
-                "total_cost": None,
-                "profit": None,
-                "value_complete": False,
-                "cost_complete": False,
-                "profit_complete": False,
-                "issues": ["missing:project_week_source"],
-                "daily": [],
-            }
-        )
+        report.result = calculator(report)
+        # No facts and no unresolved read failure: this is an empty week, not a
+        # missing-data placeholder. Later successful reads may resolve old jobs.
+        if (
+            not include_empty
+            and (project_id, start) not in auto_keys
+            and "incomplete:output_date_coverage" not in (report.result.get("issues", []))
+        ):
+            continue
         reports.append(report)
     return reports
 

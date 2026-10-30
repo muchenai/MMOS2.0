@@ -253,6 +253,7 @@ def test_normal_recovery_dispatches_legacy_detail_recalculation_once(report, mon
 
 @pytest.mark.django_db
 def test_position_attendance_cache_upgrade_does_not_repeat(report):
+    from modules.annotation.use_cases.operations.numeric_policy import BASELINE
     from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
 
     old = {"calculation_detail": {"metrics": [], "rows": []}}
@@ -261,7 +262,7 @@ def test_position_attendance_cache_upgrade_does_not_repeat(report):
     report.refresh_from_db()
     assert report.result == old
     current = {
-        "baseline_version": "MMOS1.0-WEEKLY-20261029-V3",
+        "baseline_version": BASELINE,
         "calculation_detail": {"position_attendance": []},
     }
     type(report).objects.filter(pk=report.pk).update(calculation_status="SUCCEEDED", result=current)
@@ -269,11 +270,14 @@ def test_position_attendance_cache_upgrade_does_not_repeat(report):
 
 
 @pytest.mark.django_db
-def test_empty_value_formula_upgrade_keeps_human_fields_and_does_not_repeat(report):
+@pytest.mark.parametrize(
+    "old_baseline", ["MMOS1.0-WEEKLY-20261023-V1", "MMOS1.0-WEEKLY-20261029-V3"]
+)
+def test_empty_value_formula_upgrade_keeps_human_fields_and_does_not_repeat(report, old_baseline):
     from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
 
     old = {
-        "baseline_version": "MMOS1.0-WEEKLY-20261023-V1",
+        "baseline_version": old_baseline,
         "calculation_detail": {"position_attendance": []},
     }
     type(report).objects.filter(pk=report.pk).update(result=old, calculation_status="SUCCEEDED")

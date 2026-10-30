@@ -46,6 +46,32 @@ def test_empty_authorized_scope_returns_zero():
     assert result["value"]["issues"] == []
 
 
+def test_old_coverage_snapshot_is_pending_instead_of_relabelled_as_import_failure():
+    from datetime import date
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.operations.explanations import explain_report
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    report = SimpleNamespace(
+        pk=1,
+        project_id=1,
+        project=SimpleNamespace(project_name="P"),
+        week_start=date(2026, 10, 16),
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        desired_version=1,
+        result={
+            "baseline_version": "MMOS1.0-WEEKLY-20261029-V3",
+            "issues": ["incomplete:output_date_coverage"],
+        },
+    )
+    row = dashboard._entry(report, DateRange(date(2026, 10, 16), date(2026, 10, 22)))
+    assert row["calculation_state"] == "pending"
+    reasons = explain_report(report, row)["reasons"]
+    assert [item["code"] for item in reasons] == ["calculation:pending"]
+
+
 def test_current_range_does_not_claim_complete_when_saved_cutoff_is_yesterday(monkeypatch):
     from datetime import date
     from types import SimpleNamespace

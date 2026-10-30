@@ -251,7 +251,7 @@ def issue_message(code):
     labels = {
         "approved_quote": "有效报价",
         "configured_output_source": "已配置的产出表",
-        "output_date_coverage": "产出日期覆盖不完整",
+        "output_date_coverage": "部分产出未成功导入，请核对同步异常记录",
         "latest_output_sync": "最近产出同步未成功",
         "source_mapping": "产出字段映射已失效",
         "calendar": "公司工作日历",
