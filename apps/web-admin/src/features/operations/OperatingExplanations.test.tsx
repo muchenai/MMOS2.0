@@ -24,6 +24,9 @@ it('locates the project, week, person and sync error without inventing edit perm
   const navigate = vi.fn();
   render(<OperatingExplanations query={query} category="incomplete" metric="cost" navigate={navigate} onClose={vi.fn()} />);
   await screen.findByText('待核对项目');
+  expect(screen.queryByText(/李四.*E002/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /展开明细/ }));
+  await waitFor(() => expect(screen.getByText(/李四.*E002/)).toBeVisible());
   expect(screen.getByText(/李四.*E002/)).toBeVisible();
   expect(screen.getByText(/项目名称为空.*7/)).toBeVisible();
   expect(screen.queryByRole('button', { name: '填写该周周报' })).not.toBeInTheDocument();
@@ -35,6 +38,42 @@ it('locates the project, week, person and sync error without inventing edit perm
   })));
 });
 
+it('groups repeated sync evidence once without adding task-wide counts or treating unsubmitted as a fault', async () => {
+  get.mockResolvedValue({ response: new Response(), data: {
+    period: { start: '2026-10-23', end: '2026-10-29' }, total: 1, matching_project_count: 1,
+    checked_at: '2026-10-30T01:00:00Z', items: [{ ...row, reasons: [
+      { ...row.reasons[0], code: 'report:unsubmitted', message: '未提交说明', job_id: null, job_errors: [] },
+      { ...row.reasons[0], code: 'incomplete:output_date_coverage', message: '部分产出未导入' },
+      { ...row.reasons[0], code: 'incomplete:latest_output_sync', message: '同步未全部成功' },
+    ] }],
+  } });
+  render(<OperatingExplanations query={query} category="incomplete" navigate={vi.fn()} onClose={vi.fn()} />);
+  await screen.findByText('待核对项目');
+  expect(screen.getAllByRole('button', { name: '查看同步任务 #47' })).toHaveLength(1);
+  expect(screen.queryByText('未提交说明')).not.toBeInTheDocument();
+  expect(screen.queryByText('7 条')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /展开明细/ }));
+  await waitFor(() => expect(screen.getByText(/项目名称为空.*7 条/)).toBeVisible());
+  expect(screen.getAllByText(/项目名称为空.*7 条/)).toHaveLength(1);
+  expect(screen.getByText('整个同步任务，非仅本周')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: '查看同步任务 #47' })).toHaveLength(1);
+});
+
+it('shows confirmation alone for calculable unsubmitted reports and retains refresh', async () => {
+  get.mockResolvedValue({ response: new Response(), data: {
+    period: { start: '2026-10-23', end: '2026-10-29' }, total: 1, matching_project_count: 1,
+    checked_at: '2026-10-30T01:00:00Z', items: [{ ...row, affected_metrics: [], reasons: [
+      { ...row.reasons[0], code: 'report:unsubmitted', job_id: null, job_errors: [] },
+    ] }],
+  } });
+  render(<OperatingExplanations query={query} category="unconfirmed" navigate={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByText('指标可计算，待提交确认')).toBeVisible();
+  expect(screen.queryByText('主要问题')).not.toBeInTheDocument();
+  const calls = get.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: '刷新原因' }));
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(calls));
+});
+
 it('clears explanation details when access is revoked', async () => {
   render(<OperatingExplanations query={query} category="all" navigate={vi.fn()} onClose={vi.fn()} />);
   await screen.findByText('待核对项目');
@@ -42,6 +81,21 @@ it('clears explanation details when access is revoked', async () => {
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   await waitFor(() => expect(screen.queryByText('待核对项目')).not.toBeInTheDocument());
   await screen.findByText('权限已撤销');
+});
+
+it('does not expose task, output or create actions without the corresponding permission', async () => {
+  get.mockResolvedValue({ response: new Response(), data: {
+    period: { start: '2026-10-23', end: '2026-10-29' }, total: 1, matching_project_count: 1,
+    checked_at: '2026-10-30T01:00:00Z', items: [{ ...row, can_view_output: false, can_create: false, reasons: [
+      { ...row.reasons[0], code: 'incomplete:latest_output_sync', can_view_job: false, job_errors: [], records: [] },
+      { ...row.reasons[0], code: 'missing:configured_output_source', job_id: null, can_view_job: false, job_errors: [], records: [] },
+    ] }],
+  } });
+  render(<OperatingExplanations query={query} category="incomplete" navigate={vi.fn()} onClose={vi.fn()} />);
+  await waitFor(() => expect(screen.getByText('无任务查看权限')).toBeVisible());
+  expect(screen.queryByRole('button', { name: /查看同步任务/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看项目产出' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '填写该周周报' })).not.toBeInTheDocument();
 });
 
 it('explains a missing endpoint without presenting an empty successful result', async () => {
