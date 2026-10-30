@@ -15067,6 +15067,18 @@
             "maxLength": 256,
             "title": "Subsidy",
             "type": "string"
+          },
+          "week_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Start"
           }
         },
         "required": [
@@ -15178,6 +15190,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "inclusion_reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Inclusion Reasons",
+            "type": "array"
           },
           "input_version": {
             "title": "Input Version",
@@ -15304,6 +15324,14 @@
           "remarks": {
             "title": "Remarks",
             "type": "string"
+          },
+          "scope_issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Scope Issues",
+            "type": "array"
           },
           "staffing_plan": {
             "title": "Staffing Plan",
@@ -15964,6 +15992,19 @@
             "title": "Id",
             "type": "null"
           },
+          "inclusion_reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Inclusion Reasons",
+            "type": "array"
+          },
+          "is_backfill": {
+            "default": false,
+            "title": "Is Backfill",
+            "type": "boolean"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/OperatingIssue"
@@ -16062,6 +16103,14 @@
               }
             ],
             "title": "Reference Unit"
+          },
+          "scope_issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Scope Issues",
+            "type": "array"
           },
           "total_cost": {
             "anyOf": [

@@ -24,9 +24,11 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
   }
   return <article className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
-    <div className="weekly-report-toolbar"><Space><Button onClick={back}>返回</Button><h2>{row.project_name}</h2><Tag>未提交</Tag><Tag>来源预览</Tag><WeeklyQuality report={row} issues={row.issues} /></Space><Space><Button onClick={state.reload}>刷新</Button>{row.can_create && <Button type="primary" onClick={() => setCreating(true)}>填写本周周补充</Button>}</Space></div>
+    <div className="weekly-report-toolbar"><Space><Button onClick={back}>返回</Button><h2>{row.project_name}</h2><Tag>未提交</Tag><Tag>来源预览</Tag><WeeklyQuality report={row} issues={row.issues} /></Space><Space><Button onClick={state.reload}>刷新</Button>{row.can_create && <Button type="primary" onClick={() => setCreating(true)}>{row.is_backfill ? '补报该周周报' : '填写本周周补充'}</Button>}</Space></div>
     <p>{row.week_start} 至 {row.week_end} · {row.pm_name || '未指定PM'}</p>
-    <Alert type="info" showIcon title="本项目周尚未提交" description={row.can_create ? '以下仅为系统来源预览，首次提交时间将在成功保存时记录。' : '本页为来源预览。目前不开放新建历史周报，也不会改为提交本周。'} />
+    <Space wrap>{row.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}</Space>
+    {row.scope_issues?.map(issue => <Alert key={issue.code} type="warning" showIcon title={issue.message} />)}
+    <Alert type="info" showIcon title="本项目周尚未提交" description={row.can_create ? '以下仅为系统来源预览，保存到页面所示业务周，首次提交时间记录实际保存时间。' : '本页仅为来源预览；当前无提交权限或该周不符合纳入规则，不会自动提交到其他业务周。'} />
     <section className="weekly-report-section"><h3>经营数据预览</h3><Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'automatic', label: '自动参考量', children: <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
       { key: 'value', label: '产值（元）', children: <WeeklyAmount report={row} metricKey="value" /> },

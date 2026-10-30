@@ -12,6 +12,9 @@ const fields: Record<string, string> = {
   daily_value: '日度产值分摊', daily_cost: '日度成本分摊', daily_profit: '日度利润',
 };
 export function operatingIssueLabel(code: string) {
+  if (code === 'output_after_pause_or_end') return '暂停或结束后仍有产出，请核对业务日期';
+  if (code === 'status_time_unknown') return '项目状态时间记录不完整，请核对';
+  if (code === 'status_date_conflict') return '结束日期与状态记录不一致，请核对';
   if (code === 'no_records') return '当前范围没有可核对的数据';
   if (code === 'day_not_ended') return '当日尚未结束';
   if (code === 'future_period') return '统计期间尚未开始';

@@ -239,6 +239,14 @@ def calculate_week(
     )
     metrics["external_cost"] = summed(costs[row.source_id] for row in external)
     metrics["internal_cost"] = summed(costs[row.source_id] for row in internal)
+    trial_rows = [row for row in rows if is_trial_work(row.work_type)]
+    metrics["trial_hours"] = summed(
+        number(row.attendance_hours, "attendance_hours") for row in trial_rows
+    )
+    metrics["trial_cost_total"] = summed(costs[row.source_id] for row in trial_rows)
+    metrics["production_cost"] = summed(
+        costs[row.source_id] for row in rows if not is_trial_work(row.work_type)
+    )
     if unknown:
         for key in ("internal_cost", "external_cost", "external_hours", "external_trial_cost"):
             metrics[key] = FormulaResult(None, ("unknown:source_kind",))

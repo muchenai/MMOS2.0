@@ -45,6 +45,8 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }));
   return <article className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
+    <Space wrap>{report.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}</Space>
+    {report.scope_issues?.map(issue => <Alert key={issue.code} type="warning" showIcon title={issue.message} />)}
     <div className="weekly-report-toolbar"><Space><Button onClick={() => navigate(returnPath())}>返回</Button><h2>{report.project_name}</h2></Space><Space><Button disabled={commentDirty} onClick={state.reload}>刷新</Button>{report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}</Space></div>
     <div><span>{report.project_code} · {report.pm_name || '未指定PM'} · {report.week_start} 至 {report.week_end}</span><Tag color="success" style={{ marginLeft: 12 }}>已确认</Tag><WeeklyQuality report={report} issues={report.issues} /><Tag>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></div>
     {report.calculated_version !== report.input_version && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}

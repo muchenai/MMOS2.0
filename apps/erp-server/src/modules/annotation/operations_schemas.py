@@ -58,6 +58,7 @@ class WeeklyFields(StrictSchema):
 class OperatingReportCreate(WeeklyFields):
     project_id: PositiveId
     idempotency_key: Annotated[NonEmpty, Field(max_length=200)]
+    week_start: date | None = None
 
 
 class OperatingReportUpdate(StrictSchema):
@@ -228,6 +229,8 @@ class OperatingFinancialSummary(Schema):
 
 class OperatingReportOut(Schema):
     id: int
+    inclusion_reasons: list[str] = []
+    scope_issues: list[OperatingIssue] = []
     project_id: int
     project_name: str
     project_code: str

@@ -19,6 +19,7 @@ from .periods import DateRange
 from .recalculation import issue_message
 from .report_queries import DETAIL_METRICS
 from .sources import calculate_report
+from .week_scope import project_week_scope, project_week_scopes
 
 
 def _check_week(week_start):
@@ -26,7 +27,8 @@ def _check_week(week_start):
         raise HttpError(422, "业务周必须从周五开始")
 
 
-def _preview(actor, project, week_start, auth, *, include_rows=False):
+def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None):
+    scope = scope or project_week_scope(project, week_start)
     report = _period_reports(
         [project], DateRange(week_start, week_start + timedelta(days=6)), include_empty=True
     )[0]
@@ -52,7 +54,11 @@ def _preview(actor, project, week_start, auth, *, include_rows=False):
         "first_submitted_at": None,
         "confirmation_status": "UNSUBMITTED",
         "calculation_status": "PREVIEW",
-        "can_create": week_start == current_week()[0] and can_edit(auth, project),
+        "can_create": scope.required
+        and week_start <= current_week()[0]
+        and can_edit(auth, project),
+        "is_backfill": week_start < current_week()[0],
+        **scope.projection(),
         "baseline_version": result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
         "computed_at": result.get("computed_at"),
         **{
@@ -149,15 +155,17 @@ def operating_unsubmitted(
             project__in=projects, week_start__in=weeks
         ).values_list("project_id", "week_start")
     )
+    scopes = project_week_scopes(projects, weeks)
     keys = [
         (project, week)
         for week in reversed(weeks)
         for project in projects
-        if (project.pk, week) not in existing
+        if (project.pk, week) not in existing and scopes[project.pk, week].required
     ]
     return {
         "items": [
-            _preview(actor, project, week, auth) for project, week in keys[offset : offset + limit]
+            _preview(actor, project, week, auth, scope=scopes[project.pk, week])
+            for project, week in keys[offset : offset + limit]
         ],
         "total": len(keys),
     }

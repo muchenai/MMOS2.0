@@ -22,6 +22,7 @@ from ...operations_schemas import (
 )
 from .access import authorization, can_comment, current_week, require_project
 from .report_queries import FIELD_NAMES, report_result, scoped_reports
+from .week_scope import project_week_scope
 
 
 def record_failure(actor, *, operation, reason_code, project_id=None, report_id=None):
@@ -115,8 +116,11 @@ def create(actor, data):
     data = validated(OperatingReportCreate, data)
     auth = authorization(actor)
     project = require_project(actor, data["project_id"], write=True, auth=auth, lock=True)
+    digest_data = {
+        key: value for key, value in data.items() if key != "week_start" or value is not None
+    }
     digest = hashlib.sha256(
-        json.dumps(data, sort_keys=True, ensure_ascii=False).encode()
+        json.dumps(digest_data, sort_keys=True, ensure_ascii=False, default=str).encode()
     ).hexdigest()
     existing = OperatingWeeklyReport.objects.filter(
         created_by=actor, idempotency_key=data["idempotency_key"]
@@ -125,7 +129,12 @@ def create(actor, data):
         if existing.request_digest != digest:
             raise HttpError(409, "幂等键已用于其他提交")
         return report_result(actor, existing, auth=auth)
-    week_start, _ = current_week()
+    current, _ = current_week()
+    week_start = data.get("week_start") or current
+    if week_start.weekday() != 4 or week_start > current:
+        raise HttpError(422, "请选择当前或历史业务周的周五")
+    if not project_week_scope(project, week_start).required:
+        raise HttpError(422, "该项目在所选业务周没有应报状态或有效产出记录，请先核对来源")
     if OperatingWeeklyReport.objects.filter(project=project, week_start=week_start).exists():
         raise HttpError(409, "项目本周已有周报，请打开已有记录修改")
     try:

@@ -138,11 +138,12 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
   }
   return <section className="weekly-report-list" aria-label="未提交项目周">
     <div className="weekly-report-toolbar"><Space wrap><h3 style={{ margin: 0 }}>未提交项目周（{state.data?.total ?? '—'}）</h3><Input aria-label="搜索未提交项目周" placeholder="项目、经理或业务周" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Button onClick={state.reload}>刷新未提交周</Button></div>
-    <p className="weekly-note">尚未产生正式周报，只读展示来源预览；仅本周可以首次提交。</p>
+    <p className="weekly-note">按该业务周内的项目状态与实际产出纳入；符合条件且有提交权限时，可提交本周或补报历史周。</p>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
       { title: '项目 / PM', key: 'project', width: 180, fixed: 'left', render: (_, row) => <>{row.project_name}<div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 200, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
+      { title: '纳入原因', key: 'inclusion', width: 180, render: (_, row) => <Space wrap>{row.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}{row.scope_issues?.map(issue => <Tooltip key={issue.code} title={issue.message}><Tag color="warning">需核对</Tag></Tooltip>)}</Space> },
       { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="warning">未提交</Tag><Tag>来源预览</Tag>{row.calculation_detail?.status !== 'COMPLETE' && <WeeklyQuality report={row} issues={row.issues} />}</Space> },
       { title: '自动参考量', key: 'automatic_quantity', align: 'right', width: 150, render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
       { title: '核对有效量', key: 'checked_quantity', align: 'right', width: 130, render: () => <span className="weekly-note">待填写</span> },

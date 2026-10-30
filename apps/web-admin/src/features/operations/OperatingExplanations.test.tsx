@@ -26,7 +26,7 @@ it('locates the project, week, person and sync error without inventing edit perm
   await screen.findByText('待核对项目');
   expect(screen.getByText(/李四.*E002/)).toBeVisible();
   expect(screen.getByText(/项目名称为空.*7/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: '填写本周周报' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '填写该周周报' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看同步任务 #47' }));
   expect(navigate).toHaveBeenCalledWith('/outputs/jobs/47');
   fireEvent.click(screen.getByTitle('2'));

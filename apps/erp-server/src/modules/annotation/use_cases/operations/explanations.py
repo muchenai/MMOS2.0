@@ -13,8 +13,12 @@ from ..output_person_types import source_field_value
 from .access import authorization, can_edit, current_week
 from .dashboard import KEYS, _entry, _period, _period_reports, _projects, confirmation_counts
 from .recalculation import issue_message
+from .week_scope import project_week_scope
 
 MESSAGES = {
+    "output_after_pause_or_end": "暂停或结束后仍有产出记录，已保留数据，请核对业务日期。",
+    "status_time_unknown": "状态时间记录不完整，请核对；未按最后编辑时间推算。",
+    "status_date_conflict": "基础资料结束日期与状态记录不一致，请核对。",
     "incomplete:output_date_coverage": (
         "部分产出未成功导入，请核对下列日期的同步异常记录；无产出的日期不要求补齐。"
     ),
@@ -181,7 +185,8 @@ def explanations(
             project_code=project.project_code,
             project_name=project.project_name,
             can_create=not report.pk
-            and report.week_start == current_week()[0]
+            and report.week_start <= current_week()[0]
+            and project_week_scope(project, report.week_start).required
             and can_edit(auth, project),
             can_view_output=can_output,
         )

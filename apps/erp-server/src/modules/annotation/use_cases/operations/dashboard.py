@@ -179,7 +179,12 @@ def _entry(report, period):
         "project_id": report.project_id,
         "project_name": report.project.project_name,
         "confirmed": bool(report.pk),
-        "issues": list(result.get("issues", [])) if state == "success" else [],
+        "issues": list(
+            dict.fromkeys(
+                (list(result.get("issues", [])) if state == "success" else [])
+                + list(getattr(report, "scope_issues", ()))
+            )
+        ),
         "calculation_state": state,
         "computed_at": result.get("computed_at"),
         "report_id": report.pk,
@@ -252,6 +257,15 @@ def _period_reports(
     # Reports retain manual-only costs. Preview only project-weeks with actual
     # detail facts; successful empty syncs and inactive weeks add no placeholders.
     candidates = set(auto_keys)
+    from .week_scope import project_week_scopes
+
+    first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
+    weeks = [
+        first_week + timedelta(days=7 * i) for i in range((period.end - first_week).days // 7 + 1)
+    ]
+    scopes = project_week_scopes(projects, weeks)
+    required_keys = {key for key, scope in scopes.items() if scope.required}
+    candidates.update(required_keys)
     if include_empty:
         # Explicit weekly-report forms still need an editable empty preview.
         first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
@@ -297,10 +311,14 @@ def _period_reports(
         if (
             not include_empty
             and (project_id, start) not in auto_keys
+            and (project_id, start) not in required_keys
             and "incomplete:output_date_coverage" not in (report.result.get("issues", []))
         ):
             continue
         reports.append(report)
+    for report in reports:
+        scope = scopes.get((report.project_id, report.week_start))
+        report.scope_issues = scope.issues if scope else ()
     return reports
 
 

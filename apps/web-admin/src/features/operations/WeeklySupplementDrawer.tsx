@@ -10,7 +10,7 @@ import { refreshTodos } from '../todos/api';
 import { WeeklyAmount, WeeklyQuality } from './WeeklyCalculation';
 import type { UnsubmittedReport } from './previewApi';
 
-type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key'>;
+type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key' | 'week_start'>;
 const fieldKeys = ['checked_quantity', 'subsidy', 'extra_cost', 'deviation', 'measures', 'plan_quantity', 'staffing_plan', 'remarks'] as const;
 const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && (!value.trim() || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
 
@@ -58,10 +58,10 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       const changes: Schema['OperatingReportUpdate'] = { version };
       for (const key of fieldKeys) if (fields[key] !== initial[key]) changes[key] = fields[key];
       void mutation.run(() => reportApi.update(report.id, changes), saved);
-    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey }), saved);
+    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey, ...(preview ? { week_start: preview.week_start } : {}) }), saved);
   }
   if (closed || report && !report.can_edit) return null;
-  return <Drawer open title={report ? '修改周补充' : '填写本周周补充'} size={600} onClose={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} destroyOnHidden className="weekly-supplement">
+  return <Drawer open title={report ? '修改周补充' : preview?.is_backfill ? '补报该周周报' : '填写本周周补充'} size={600} onClose={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} destroyOnHidden className="weekly-supplement">
     {report && <Descriptions size="small" column={1} items={[
       { key: 'project', label: '项目', children: report.project_name },
       { key: 'week', label: '业务周', children: `${report.week_start} 至 ${report.week_end}` },
@@ -76,7 +76,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       { key: 'cost', label: '成本预览（元）', children: <WeeklyAmount report={preview} metricKey="cost" /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={preview} issues={preview.issues} /> },
     ]} />}
-    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">首次保存归入当前业务周（周五至周四）。核对有效量留空使用自动参考量；补贴和额外成本留空按0计算。</p></>}
+    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">{preview ? `本次保存归入 ${preview.week_start} 至 ${preview.week_end}，不会改为其他业务周。` : '首次保存归入当前业务周（周五至周四）。'}核对有效量留空使用自动参考量；补贴和额外成本留空按0计算。</p></>}
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} description={mutation.error instanceof ApiError && mutation.error.status === 409 ? '已保留表单内容。确认最新版本后，再保存您实际修改的字段。' : undefined} />}
     {refreshError && <Alert showIcon type="error" title={refreshError} />}
     {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}

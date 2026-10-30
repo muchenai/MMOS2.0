@@ -24,6 +24,9 @@ class OperatingUnsubmittedOut(Schema):
     confirmation_status: Literal["UNSUBMITTED"]
     calculation_status: Literal["PREVIEW"]
     can_create: bool
+    is_backfill: bool = False
+    inclusion_reasons: list[str] = []
+    scope_issues: list[OperatingIssue] = []
     baseline_version: str
     computed_at: datetime | None
     automatic_quantity: str | None
