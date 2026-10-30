@@ -134,7 +134,7 @@ def create(actor, data):
     if week_start.weekday() != 4 or week_start > current:
         raise HttpError(422, "请选择当前或历史业务周的周五")
     if not project_week_scope(project, week_start).required:
-        raise HttpError(422, "该项目在所选业务周没有应报状态或有效产出记录，请先核对来源")
+        raise HttpError(422, "该项目在所选业务周没有当前来源的明细记录，请先核对来源")
     if OperatingWeeklyReport.objects.filter(project=project, week_start=week_start).exists():
         raise HttpError(409, "项目本周已有周报，请打开已有记录修改")
     try:

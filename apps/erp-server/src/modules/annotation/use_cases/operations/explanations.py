@@ -29,6 +29,7 @@ MESSAGES = {
     "calculation:pending": "当前输入版本尚未完成计算，请在周报中查看计算进度。",
     "calculation:failed": "当前输入版本计算失败，请在周报中查看失败原因。",
     "incomplete:latest_output_sync": "该业务周对应的产出同步未全部成功。",
+    "source_state_unverified": "当前来源尚未完成读取核对，暂不要求提交空周报。",
     "detail:unavailable": "指标不完整，但当前计算结果未保存具体原因，请进入周报来源核对。",
     "incomplete:daily_value": "所选日期内的逐日产值不完整。",
     "incomplete:daily_cost": "所选日期内的逐日成本不完整。",
@@ -38,13 +39,20 @@ MESSAGES = {
 
 def explain_report(report, entry):
     current = entry["calculation_state"] == "success"
+    reconciliation_only = not entry["confirmed"] and not entry.get("submission_required", True)
     detail = (report.result.get("calculation_detail") or {}) if current else {}
     grouped = {}
-    if not entry["confirmed"]:
+    if not entry["confirmed"] and not reconciliation_only:
         grouped["report:unsubmitted"] = {}
     for reason in detail.get("issues", []):
         grouped[reason["code"]] = reason
-    for code in entry["issues"] if current else ["calculation:" + entry["calculation_state"]]:
+    for code in (
+        entry["issues"]
+        if current or reconciliation_only
+        else ["calculation:" + entry["calculation_state"]]
+    ):
+        if reconciliation_only and code == "calculation:pending":
+            continue
         grouped.setdefault(code, {})
     affected = [key for key in KEYS if not entry[key + "_complete"]]
     if "value" in affected or "profit" in affected:
@@ -55,7 +63,11 @@ def explain_report(report, entry):
         "week_start": report.week_start,
         "week_end": report.week_start + timedelta(days=6),
         "report_id": report.pk,
-        "report_status": "SUBMITTED" if entry["confirmed"] else "UNSUBMITTED",
+        "report_status": "SUBMITTED"
+        if entry["confirmed"]
+        else "RECONCILIATION_REQUIRED"
+        if reconciliation_only
+        else "UNSUBMITTED",
         "calculation_state": entry["calculation_state"],
         "computed_at": entry.get("computed_at"),
         "affected_metrics": affected,
@@ -102,17 +114,18 @@ def explanations(
     pairs = [(report, _entry(report, period)) for report in reports]
     selected = []
     for report, entry in pairs:
+        unconfirmed = not entry["confirmed"] and entry.get("submission_required", True)
         incomplete = (
             not entry[metric + "_complete"]
             if metric
             else any(not entry[key + "_complete"] for key in KEYS)
         )
         matches = (
-            not entry["confirmed"]
+            unconfirmed
             if category == "unconfirmed"
             else incomplete
             if category == "incomplete"
-            else not entry["confirmed"] or incomplete
+            else unconfirmed or incomplete
         )
         if matches:
             selected.append((report, entry))

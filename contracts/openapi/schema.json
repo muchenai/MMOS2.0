@@ -11176,6 +11176,15 @@
               }
             ],
             "title": "Version"
+          },
+          "work_stage": {
+            "default": "PRODUCTION",
+            "enum": [
+              "TRIAL",
+              "PRODUCTION"
+            ],
+            "title": "Work Stage",
+            "type": "string"
           }
         },
         "required": [
@@ -11218,12 +11227,21 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "work_stage": {
+            "enum": [
+              "TRIAL",
+              "PRODUCTION"
+            ],
+            "title": "Work Stage",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "project_id",
           "person_type",
+          "work_stage",
           "pricing_method",
           "effective_from",
           "unit_rate",
@@ -13559,6 +13577,11 @@
       },
       "OperatingCalculationDetail": {
         "properties": {
+          "cost_only": {
+            "default": false,
+            "title": "Cost Only",
+            "type": "boolean"
+          },
           "cutoff": {
             "format": "date",
             "title": "Cutoff",
@@ -13841,6 +13864,74 @@
           "employee_no": {
             "title": "Employee No",
             "type": "string"
+          },
+          "external_cost_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Cost Quantity"
+          },
+          "external_person_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Person Type"
+          },
+          "external_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Pricing Method"
+          },
+          "external_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Rate"
+          },
+          "external_rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Rate Date"
+          },
+          "external_trial_fee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。",
+            "title": "External Trial Fee"
           },
           "hourly_cost": {
             "anyOf": [
@@ -15593,13 +15684,21 @@
             },
             "title": "Projects",
             "type": "array"
+          },
+          "work_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Stages",
+            "type": "array"
           }
         },
         "required": [
           "projects",
           "companies",
           "person_types",
-          "pricing_methods"
+          "pricing_methods",
+          "work_stages"
         ],
         "title": "OperatingSourceOptionsOut",
         "type": "object"
@@ -15718,6 +15817,13 @@
               }
             ],
             "title": "Source Version"
+          },
+          "work_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Stages",
+            "type": "array"
           }
         },
         "required": [
@@ -15727,6 +15833,7 @@
           "approved_quote",
           "person_types",
           "pricing_methods",
+          "work_stages",
           "rates",
           "monthly_days",
           "logical_source_id",
@@ -15980,7 +16087,11 @@
             "title": "Computed At"
           },
           "confirmation_status": {
-            "const": "UNSUBMITTED",
+            "enum": [
+              "UNSUBMITTED",
+              "RECONCILIATION_REQUIRED",
+              "NOT_REQUIRED"
+            ],
             "title": "Confirmation Status",
             "type": "string"
           },

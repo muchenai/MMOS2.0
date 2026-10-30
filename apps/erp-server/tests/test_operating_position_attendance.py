@@ -19,7 +19,7 @@ def row(pk, role, hours, **kwargs):
     return OutputInput(
         pk,
         date(2026, 10, 23),
-        "internal",
+        kwargs.pop("source_kind", "internal"),
         role=role,
         attendance_hours=Decimal(hours) if hours is not None else None,
         **kwargs,
@@ -71,3 +71,30 @@ def test_sync_coverage_marks_known_attendance_partial_but_does_not_hide_it():
     assert item["attendance_days"] == "1"
     assert item["complete"] is False
     assert item["missing_count"] == 0
+
+
+def test_known_external_rows_do_not_require_or_contribute_to_internal_hr_positions():
+    result = grouped(
+        [
+            row(1, None, "8", source_kind="external"),
+            row(2, "标注员", "8", source_kind="external"),
+            row(3, "项目经理", "4"),
+        ],
+        [None, 10, 11],
+    )
+
+    assert len(result) == 1
+    assert result[0]["position_name"] == "项目经理"
+    assert result[0]["person_count"] == 1
+    assert result[0]["attendance_hours"] == "4"
+    assert result[0]["complete"] is True
+
+
+def test_unknown_unlinked_people_keep_hr_position_diagnostics():
+    item = grouped([row(1, None, "8", source_kind="unknown")], [None])[0]
+
+    assert item["complete"] is False
+    assert {issue["code"] for issue in item["issues"]} == {
+        "missing:current_role",
+        "unknown:source_kind",
+    }

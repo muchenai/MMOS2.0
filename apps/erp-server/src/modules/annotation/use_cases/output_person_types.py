@@ -5,6 +5,7 @@ from dataclasses import dataclass
 EXTERNAL_TYPES = frozenset(
     {
         "兼职",
+        "外包",
         "旌渝",
         "学校",
         "大地",
@@ -18,6 +19,13 @@ EXTERNAL_TYPES = frozenset(
         "方案二",
     }
 )
+
+
+def external_category(person_type, category=None):
+    """Keep literal source categories; billing aliases belong to rate selection."""
+    if isinstance(category, str) and category.strip():
+        return category.strip()
+    return person_type if person_type in EXTERNAL_TYPES else ""
 
 
 def source_field_value(fact, column):
@@ -42,7 +50,9 @@ def classify_output_person(fact, verified_person_type=None):
     explicit = "external" if fact.person_type in EXTERNAL_TYPES else kinds.get(fact.person_type)
     category = source_field_value(fact, "外部人员类型")
     if isinstance(category, str) and category.strip():
-        if explicit == "internal":
+        if explicit == "internal" or (
+            fact.person_type in EXTERNAL_TYPES and fact.person_type != category.strip()
+        ):
             return PersonClassification("unknown", "SOURCE_TYPE_CONFLICT")
         if verified == "internal":
             return PersonClassification("unknown", "IDENTITY_CONFLICT")

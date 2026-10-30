@@ -8884,6 +8884,12 @@ export interface components {
             unit_rate: string;
             /** Version */
             version?: number | null;
+            /**
+             * Work Stage
+             * @default PRODUCTION
+             * @enum {string}
+             */
+            work_stage: "TRIAL" | "PRODUCTION";
         };
         /** ExternalRateOut */
         ExternalRateOut: {
@@ -8904,6 +8910,11 @@ export interface components {
             unit_rate: string;
             /** Version */
             version: number;
+            /**
+             * Work Stage
+             * @enum {string}
+             */
+            work_stage: "TRIAL" | "PRODUCTION";
         };
         /** FileOut */
         FileOut: {
@@ -9759,6 +9770,11 @@ export interface components {
         /** OperatingCalculationDetail */
         OperatingCalculationDetail: {
             /**
+             * Cost Only
+             * @default false
+             */
+            cost_only: boolean;
+            /**
              * Cutoff
              * Format: date
              */
@@ -9843,6 +9859,21 @@ export interface components {
             effective_quantity: string | null;
             /** Employee No */
             employee_no: string;
+            /** External Cost Quantity */
+            external_cost_quantity?: string | null;
+            /** External Person Type */
+            external_person_type?: string | null;
+            /** External Pricing Method */
+            external_pricing_method?: string | null;
+            /** External Rate */
+            external_rate?: string | null;
+            /** External Rate Date */
+            external_rate_date?: string | null;
+            /**
+             * External Trial Fee
+             * @description 来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。
+             */
+            external_trial_fee?: string | null;
             /** Hourly Cost */
             hourly_cost: string | null;
             /** Issues */
@@ -10395,6 +10426,8 @@ export interface components {
             pricing_methods: string[];
             /** Projects */
             projects: components["schemas"]["OperatingSourceOption"][];
+            /** Work Stages */
+            work_stages: string[];
         };
         /** OperatingSourceReference */
         OperatingSourceReference: {
@@ -10438,6 +10471,8 @@ export interface components {
             rates: components["schemas"]["ExternalRateOut"][];
             /** Source Version */
             source_version: number | null;
+            /** Work Stages */
+            work_stages: string[];
         };
         /** OperatingSummaryOut */
         OperatingSummaryOut: {
@@ -10530,9 +10565,9 @@ export interface components {
             computed_at: string | null;
             /**
              * Confirmation Status
-             * @constant
+             * @enum {string}
              */
-            confirmation_status: "UNSUBMITTED";
+            confirmation_status: "UNSUBMITTED" | "RECONCILIATION_REQUIRED" | "NOT_REQUIRED";
             /** First Submitted At */
             first_submitted_at?: null;
             /** Id */

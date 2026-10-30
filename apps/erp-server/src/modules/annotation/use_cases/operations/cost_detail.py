@@ -4,7 +4,7 @@ from datetime import timedelta
 from fractions import Fraction
 
 from ..output_trial_scope import is_trial_work
-from .aggregation import number, summed
+from .aggregation import external_trial_fee, number, summed
 from .formulas import FormulaResult
 
 COMPONENTS = ("internal_cost", "external_cost", "external_trial_cost", "subsidy", "extra_cost")
@@ -45,7 +45,7 @@ def project_cost_detail(report, source, calculated, metrics, charges):
         trial = summed(
             calculated.source_costs[row.source_id]
             if is_trial_work(row.work_type)
-            else number(row.trial_cost, "trial_cost")
+            else external_trial_fee(row)
             for row in inputs
             if row.source_kind == "external"
         )
@@ -83,9 +83,7 @@ def project_cost_detail(report, source, calculated, metrics, charges):
                 else None,
                 "amount": amount_text(value.value) if not issues else None,
                 "trial_cost": amount_text(
-                    value.value
-                    if is_trial_work(row.work_type)
-                    else number(row.trial_cost, "trial_cost").value
+                    value.value if is_trial_work(row.work_type) else external_trial_fee(row).value
                 ),
                 "source_version": fact.source_version,
                 "job_id": fact.last_job_id,

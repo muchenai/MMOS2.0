@@ -423,15 +423,21 @@ def test_sync_warning_identifies_affected_week_and_task(costs):
     assert "2026-10-16" in coverage["message"]
 
 
-def test_failed_sync_without_any_imported_rows_is_not_skipped_as_empty_week(costs):
+@pytest.mark.parametrize("status", ["FAILED", "PARTIAL", "QUEUED"])
+def test_failed_sync_without_any_imported_rows_is_not_skipped_as_empty_week(costs, status):
     costs[4].delete()
     ProjectOutputFact.objects.filter(project=costs[2]).delete()
     job = ProjectOutputSyncJob.objects.get(project=costs[2])
-    job.status = "FAILED"
+    job.status = status
+    job.error_count = 1 if status == "PARTIAL" else 0
     job.save()
     result = query(costs)
     assert result["totals"]["cost"]["value"] is None
     assert "incomplete:output_date_coverage" in [item["code"] for item in result["issues"]]
+    for key in ("internal_cost", "external_cost", "external_trial_cost"):
+        assert result["components"][key]["value"] is None
+        assert result["components"][key]["complete"] is False
+        assert "incomplete:output_date_coverage" in result["components"][key]["issues"]
 
 
 def test_partial_attempt_before_first_valid_fact_is_not_outside_lifetime(costs):
