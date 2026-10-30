@@ -450,5 +450,5 @@ it("keeps conflict input and displays refresh guidance", async () => {
   await open(); await screen.findByLabelText("单价"); await fillPrice();
   fireEvent.change(screen.getByLabelText("项目计划"), { target: { value: "冲突时保留" } });
   fireEvent.click(dialogButton("提交项目报价"));
-  await screen.findByText(/数据已更新，请刷新后重新编辑/); expect(screen.getByLabelText("项目计划")).toHaveValue("冲突时保留");
+  await screen.findByText(/版本冲突/); expect(screen.getByLabelText("项目计划")).toHaveValue("冲突时保留");
 });

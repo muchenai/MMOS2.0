@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
@@ -30,6 +30,7 @@ it("shows three document fields and a single save action for both edited documen
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
   expect(changed).toHaveBeenCalledTimes(1);
   expect(put).not.toHaveBeenCalled();
+  expect(document.querySelector(".ant-message-notice")).toBeNull();
 });
 it("retains both drafts and reuses the command after a failed request", async () => {
   post.mockResolvedValue({ error: { detail: "来源暂时不可用" }, response: new Response(null, { status: 422 }) });
@@ -73,8 +74,24 @@ it("closes successful saves even when asynchronous progression fails", async () 
   await screen.findByLabelText("飞书产出表格链接");
   fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
-  await waitFor(() => expect(screen.getByText("资料已保存，流程更新未完成，可稍后重试更新，无需重新填写资料。")).toBeVisible());
+  expect(await screen.findByText("资料已保存，流程更新未完成")).toBeVisible();
+  expect(screen.getByRole("button", { name: "重试更新" })).toBeEnabled();
+  expect(document.querySelector(".ant-message-notice")).toBeNull();
   expect(changed).toHaveBeenCalledTimes(1);
+});
+it("prevents opening an editor while a page-level progression retry may reload the project", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : { ...detail, progression_status: "FAILED", can_retry: true }, response: new Response() }));
+  let finish!: (value: unknown) => void;
+  post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const changed = show({ focusKind: undefined });
+  fireEvent.click(await screen.findByRole("button", { name: "重试更新" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(screen.getByRole("button", { name: "维护文档" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "维护文档" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await act(async () => finish({ data: detail, response: new Response() }));
+  expect(changed).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "维护文档" })).toBeEnabled();
 });
 it("refreshes conflicting versions without replacing either edited document", async () => {
   post.mockResolvedValueOnce({ error: { detail: "配置已更新" }, response: new Response(null, { status: 409 }) });

@@ -57,7 +57,7 @@ export function ProjectStartup({ projectId, onChanged, onDenied, focusKind }: {
   return <Card title="启动资料" size="small" style={{ marginBottom: 16 }}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
       {detail.project_status === "WAITING_START" && <Typography.Text>报价与启动资料齐全后自动启动</Typography.Text>}
-      {detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，状态或待办更新暂未完成，请稍后刷新查看修复结果。" />}
+      {detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，流程更新未完成" description="无需重新填写资料，可重试更新。" />}
       {repair.error && <Alert type="error" title={repair.error.message} />}
       {detail.progression_status === "FAILED" && (detail.can_retry || detail.can_submit) && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}
       {detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Text type="secondary">待完成：{detail.missing_conditions.map(key => conditionLabels[key] ?? key).join("、")}</Typography.Text>}

@@ -19,6 +19,8 @@ it("saves the project-specific source with its version without presenting collec
   await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
     params: { path: { project_id: 12 } }, body: { version: 3, mapping_confirmed: false, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" },
   })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(document.querySelector(".ant-message-notice")).toBeNull();
 });
 
 it("renders a disabled source and no save action for read-only users", async () => {

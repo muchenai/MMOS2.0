@@ -37,8 +37,8 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
   const row = state.data;
   return <div className="hr-detail-page"><ObjectDetailPage title="人事审批详情" actions={<Button onClick={() => navigate(row ? approvalSectionForType(row.approval_type)?.path ?? '/hr-approvals' : '/hr-approvals')}>返回审批列表</Button>}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      {row.erp_status === 'OBSERVED' && <Alert type="info" showIcon title="仅观察未产生人事业务变更。" />}
-      {row.erp_status === 'PROCESSED' && <Alert type="info" showIcon title="事件处理完成不代表人员异动已生效，请以真实异动结果为准。" />}
+      {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">仅观察，未变更人事资料。</p>}
+      {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
       {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'serial', label: '审批编号', children: row.serial_number ?? '待读取' }, { key: 'type', label: '审批类型', children: <EnumTag domain="hrApprovalType" value={row.approval_type} /> },

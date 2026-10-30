@@ -78,6 +78,7 @@ it("does not resurrect a preview that finishes after permission invalidation", a
 it("shows a cancelled authorization as cancelled rather than running", async () => {
   get.mockResolvedValue(ok({ ...policy, year_status: { "2026": { status: "CANCELLED", error_code: "AUTHORIZATION_CHANGED", checked_at: "2026-10-27T09:00:00Z", attempts: 1 } } }));
   render(<CompanyCalendarAutomation companyId={1} year={2026} onApplied={vi.fn()} onDenied={vi.fn()} />);
-  expect(await screen.findByText("2026 年：已取消（自动刷新授权已变更）")).toBeInTheDocument();
+  expect(await screen.findByText("2026 年：已取消（自动刷新授权已变更） · 待确认 0 天")).toBeInTheDocument();
+  expect(screen.getByText("同步详情").closest("details")).not.toHaveAttribute("open");
   expect(screen.queryByText(/正在刷新/)).not.toBeInTheDocument();
 });
