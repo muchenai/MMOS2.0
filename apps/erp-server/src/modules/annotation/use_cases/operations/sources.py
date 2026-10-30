@@ -412,6 +412,9 @@ def calculate_report(
             "profit",
             "margin",
             "automatic_quantity",
+            "trial_hours",
+            "trial_cost_total",
+            "production_cost",
         ):
             metrics[key] = FormulaResult(None, metrics[key].issues + source["issues"])
         if not trial_only and _decimal(report.checked_quantity) is None:

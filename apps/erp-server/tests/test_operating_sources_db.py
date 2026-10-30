@@ -44,6 +44,7 @@ def data(settings):
     project = Project.objects.create(
         project_code="SRC",
         project_name="Sources",
+        status="OPERATING",
         customer=customer,
         is_legacy=False,
         project_origin="HISTORICAL_IMPORT",
@@ -687,6 +688,17 @@ def test_unsubmitted_search_matches_explicit_historical_week_dates(data):
     from modules.annotation.use_cases.operations.unsubmitted import operating_unsubmitted
 
     actor, _, project, _ = data
+    from datetime import UTC, datetime
+
+    from modules.annotation.models import ProjectStatusHistory
+
+    Project.objects.filter(pk=project.pk).update(created_at=datetime(2026, 10, 1, tzinfo=UTC))
+    event = ProjectStatusHistory.objects.create(
+        project=project, from_status="OPERATING", to_status="OPERATING"
+    )
+    ProjectStatusHistory.objects.filter(pk=event.pk).update(
+        changed_at=datetime(2026, 10, 16, tzinfo=UTC)
+    )
     result = operating_unsubmitted(actor, project_id=project.pk, search="2026-10-16 ~ 2026-10-22")
     assert result["total"] == 1
     assert result["items"][0]["week_start"] == date(2026, 10, 16)
@@ -779,7 +791,7 @@ def test_source_event_creates_historical_unsubmitted_issue_after_commit_only(
     assert item.status == "OPEN"
     assert OperatingWeeklyReport.objects.count() == 0
     issue = next(row for row in operating_issues(actor)["items"] if row["id"] == item.pk)
-    assert issue["can_create"] is False
+    assert issue["can_create"] is True
     assert issue["target_url"] == f"/workbench/projects/{project.pk}/weeks/2025-01-03"
     with django_capture_on_commit_callbacks(execute=True):
         job.deleted_count = 1

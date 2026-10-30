@@ -10241,6 +10241,8 @@ export interface components {
              * @default 0
              */
             subsidy: string;
+            /** Week Start */
+            week_start?: string | null;
         };
         /** OperatingReportOut */
         OperatingReportOut: {
@@ -10279,6 +10281,11 @@ export interface components {
             first_submitted_at: string;
             /** Id */
             id: number;
+            /**
+             * Inclusion Reasons
+             * @default []
+             */
+            inclusion_reasons: string[];
             /** Input Version */
             input_version: number;
             /** Issues */
@@ -10314,6 +10321,11 @@ export interface components {
             reference_unit?: string | null;
             /** Remarks */
             remarks: string;
+            /**
+             * Scope Issues
+             * @default []
+             */
+            scope_issues: components["schemas"]["OperatingIssue"][];
             /** Staffing Plan */
             staffing_plan: string;
             /** Subsidy */
@@ -10525,6 +10537,16 @@ export interface components {
             first_submitted_at?: null;
             /** Id */
             id?: null;
+            /**
+             * Inclusion Reasons
+             * @default []
+             */
+            inclusion_reasons: string[];
+            /**
+             * Is Backfill
+             * @default false
+             */
+            is_backfill: boolean;
             /** Issues */
             issues: components["schemas"]["OperatingIssue"][];
             lookups: components["schemas"]["OperatingLookups"];
@@ -10550,6 +10572,11 @@ export interface components {
             quantity_unit: string | null;
             /** Reference Unit */
             reference_unit: string | null;
+            /**
+             * Scope Issues
+             * @default []
+             */
+            scope_issues: components["schemas"]["OperatingIssue"][];
             /** Total Cost */
             total_cost: string | null;
             /** Warnings */

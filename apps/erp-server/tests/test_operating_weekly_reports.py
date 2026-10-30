@@ -34,6 +34,7 @@ def setup(settings):
     project = Project.objects.create(
         project_code="OW1",
         project_name="周报项目一",
+        status="OPERATING",
         customer=customer,
         pm=person,
         is_legacy=False,
@@ -42,6 +43,7 @@ def setup(settings):
     foreign = Project.objects.create(
         project_code="OW2",
         project_name="周报项目二",
+        status="OPERATING",
         customer=customer,
         pm=other_person,
         is_legacy=False,

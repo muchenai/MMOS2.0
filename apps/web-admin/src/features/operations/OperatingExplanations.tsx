@@ -41,7 +41,7 @@ export function OperatingExplanations({ query, category, metric, navigate, onClo
         </li>)}</ul>
         <Space wrap>
           <Button onClick={() => open(row.report_id ? `/workbench/reports/${row.report_id}` : `/workbench/projects/${row.project_id}/weeks/${row.week_start}`)}>{row.report_id ? '查看周报及来源核对' : '查看周报预览及来源核对'}</Button>
-          {row.can_create && <Button type="primary" onClick={() => open(`/workbench/projects/${row.project_id}/weeks/${row.week_start}`)}>填写本周周报</Button>}
+          {row.can_create && <Button type="primary" onClick={() => open(`/workbench/projects/${row.project_id}/weeks/${row.week_start}`)}>填写该周周报</Button>}
         </Space>
       </section>)}
       <Pagination current={page} pageSize={20} total={data.total} showSizeChanger={false} onChange={setPage} />

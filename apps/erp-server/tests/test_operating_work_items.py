@@ -70,6 +70,9 @@ def test_friday_reminders_idempotent_and_existing_optional_plan_not_overwritten(
     )
 
     pm, _, _, _, _, project, _ = setup
+    foreign = setup[-1]
+    foreign.status = "WAITING_START"
+    foreign.save(update_fields=["status"])
     # Real historical imports participate; old JSON skeletons do not.
     project.status = "OPERATING"
     project.save(update_fields=["status"])

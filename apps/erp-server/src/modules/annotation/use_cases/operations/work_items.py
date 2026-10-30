@@ -29,6 +29,7 @@ from ...models import (
     ProjectWorkItem,
 )
 from ..output_trial_scope import trial_output_filter
+from .week_scope import project_week_scope, project_week_scopes
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,7 @@ def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
     week = now.date() - timedelta(days=(now.weekday() - 4) % 7)
     if now < datetime.combine(week, time(10), tzinfo=ZoneInfo("Asia/Shanghai")):
         return 0
-    projects = Project.objects.filter(is_legacy=False, status="OPERATING", pm__isnull=False)
+    projects = Project.objects.filter(is_legacy=False, pm__isnull=False)
     if project_id is not None:
         projects = projects.filter(pk=project_id)
     projects = (
@@ -225,15 +226,18 @@ def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
         .exclude(has_staffing=True, has_reconcile=True)
         .order_by("pk")
     )
+    candidates = list(projects)
+    scopes = project_week_scopes(candidates, [week], now=now)
+    eligible_ids = [p.pk for p in candidates if scopes[p.pk, week].required]
     created = 0
-    for pk in projects.values_list("pk", flat=True)[:limit]:
+    for pk in eligible_ids[:limit]:
         with transaction.atomic():
             project = (
                 Project.objects.select_for_update()
-                .filter(pk=pk, is_legacy=False, status="OPERATING", pm__isnull=False)
+                .filter(pk=pk, is_legacy=False, pm__isnull=False)
                 .first()
             )
-            if project is None:
+            if project is None or not project_week_scope(project, week, now=now).required:
                 continue
             report = OperatingWeeklyReport.objects.filter(project=project, week_start=week).first()
             for prefix, kind, title in (
@@ -340,7 +344,8 @@ def issue_result(row, *, can_write=False):
     week = row.evidence.get("week_start")
     report_id = row.evidence.get("report_id")
     current = week == current_week()[0].isoformat()
-    can_create = can_write and not report_id and current
+    scope = project_week_scope(row.project, date.fromisoformat(week)) if week else None
+    can_create = can_write and not report_id and scope is not None and scope.required
     raw_issues = row.evidence.get("issues", [])
     issues = [
         item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
@@ -352,7 +357,7 @@ def issue_result(row, *, can_write=False):
                 "code": "UNSUBMITTED" if current else "HISTORICAL_UNSUBMITTED",
                 "message": "本周尚未提交"
                 if current
-                else "历史周尚未提交，目前仅支持修改已有历史周报",
+                else "历史周尚未提交，可在有权限且符合纳入规则时补报该周",
             }
         )
     elif row.evidence.get("calculation_status") == "FAILED":
@@ -374,7 +379,7 @@ def issue_result(row, *, can_write=False):
         "title": row.title,
         "week_start": week,
         "report_id": report_id,
-        "issues": issues,
+        "issues": issues + (scope.projection()["scope_issues"] if scope else []),
         "created_at": row.created_at,
         "can_create": can_create,
         "target_url": f"/workbench/reports/{report_id}"

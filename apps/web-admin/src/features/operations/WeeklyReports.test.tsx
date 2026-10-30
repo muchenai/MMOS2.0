@@ -15,6 +15,7 @@ vi.mock('../output/api', () => ({ outputApi: outputMocks }));
 const previewMocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock('./previewApi', () => ({ previewApi: previewMocks }));
 const report = {
+  inclusion_reasons: [], scope_issues: [],
   id: 1, project_id: 7, project_name: '甲项目', project_code: 'P07', pm_id: 3, pm_name: '张经理',
   week_start: '2026-10-23', week_end: '2026-10-29', first_submitted_at: '2026-10-26T08:00:00Z', updated_at: '2026-10-26T08:00:00Z',
   version: 1, comment_version: 0, checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '-2.5', deviation: '无偏差', measures: '持续核对',
@@ -23,6 +24,23 @@ const report = {
   automatic_quantity: null, output_value: null, total_cost: null, profit: null, profit_margin: null,
   quantity_unit: '件', reference_unit: '件', issues: [{ code: 'missing:price', message: '缺少报价' }], audit: [], metrics: [], lookups: {}, financial_summary: null,
 };
+
+it('backfills the displayed historical week and explains inclusion without changing the week', async () => {
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null,
+    confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', warnings: [],
+    can_create: true, is_backfill: true, inclusion_reasons: ['本周结束', '本周有试标记录'],
+    scope_issues: [{ code: 'output_after_pause_or_end', message: '暂停或结束后仍有产出记录，已保留数据，请核对业务日期。' }],
+  });
+  const navigate = vi.fn();
+  render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText('本周结束')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '补报该周周报' }));
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '补录试标周' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '核对源表' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, week_start: '2026-10-23' })));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workbench/reports/1'));
+});
 
 beforeEach(() => {
   vi.resetAllMocks();

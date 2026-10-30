@@ -24,6 +24,9 @@ DETAIL_METRICS = (
     ("internal_cost", "内部人员成本", "operating", "元"),
     ("external_cost", "外部人员费用（已含试标）", "operating", "元"),
     ("external_trial_cost", "外部试标费用", "operating", "元"),
+    ("trial_hours", "试标出勤工时", "operating", "小时"),
+    ("trial_cost_total", "试标成本（已计入总成本）", "operating", "元"),
+    ("production_cost", "非试标人员成本", "operating", "元"),
     ("senior_pm_days", "中级项目经理出勤", "staffing", "人天"),
     ("pm_days", "项目经理出勤", "staffing", "人天"),
     ("assistant_days", "项目助理出勤", "staffing", "人天"),
@@ -100,6 +103,8 @@ def calculation_detail_projection(report, computed, *, include_rows):
 
 
 def report_result(actor, report, *, auth=None, include_audit=True):
+    from .week_scope import project_week_scope
+
     auth = auth or authorization(actor)
     project = report.project
     computed = computation_projection(report)
@@ -117,6 +122,7 @@ def report_result(actor, report, *, auth=None, include_audit=True):
         "pm_name": project.pm.name if project.pm else "",
         "week_start": report.week_start,
         "week_end": report.week_start + timedelta(days=6),
+        **project_week_scope(project, report.week_start).projection(),
         "first_submitted_at": report.first_submitted_at,
         "updated_at": report.updated_at,
         "version": report.version,

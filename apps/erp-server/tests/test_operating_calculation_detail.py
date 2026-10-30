@@ -79,7 +79,7 @@ def calculation(
         },
         coverage_context=coverage_context,
     )
-    monkeypatch.setattr(sources, "load_report_sources", lambda _: source)
+    monkeypatch.setattr(sources, "load_report_sources", lambda _, *, coverage_start=None: source)
     return sources.calculate_report(report, include_calculation_rows=True)
 
 

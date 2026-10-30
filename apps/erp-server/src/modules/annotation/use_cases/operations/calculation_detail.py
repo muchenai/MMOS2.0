@@ -204,6 +204,25 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         extra_codes=metrics["formula_price"].issues,
     )
     add("internal_cost", "内部人员成本", "元", internal, additional_missing=len(unknown))
+    trial_rows = [row for row in rows if is_trial_work(row.work_type)]
+    add(
+        "trial_hours",
+        "试标出勤工时",
+        "小时",
+        [number(row.attendance_hours, "attendance_hours") for row in trial_rows],
+    )
+    add(
+        "trial_cost_total",
+        "试标成本（已计入总成本）",
+        "元",
+        [costs[row.source_id] for row in trial_rows],
+    )
+    add(
+        "production_cost",
+        "非试标人员成本",
+        "元",
+        [costs[row.source_id] for row in rows if not is_trial_work(row.work_type)],
+    )
     add("external_cost", "外部人员费用（含试标）", "元", external, additional_missing=len(unknown))
     add(
         "external_trial_cost",

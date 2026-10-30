@@ -74,6 +74,41 @@ def test_split_support_rows_sum_cost_and_output_without_inflating_people():
     assert result.metrics["pm_days"].value == 1
 
 
+@pytest.mark.parametrize("formal", [False, True])
+def test_trial_cost_breakdown_counts_hours_once_and_never_adds_trial_to_value(formal):
+    rows = [
+        row(
+            source_id=1,
+            work_type="试标",
+            attendance_hours=D(4),
+            effective_quantity=D(12),
+            trial_cost=D(999),
+        ),
+        row(
+            source_id=2,
+            work_type="试标",
+            attendance_hours=D(4),
+            effective_quantity=D(1),
+            trial_cost=D(999),
+        ),
+    ]
+    if formal:
+        rows.append(row(source_id=3, attendance_hours=D(2), effective_quantity=D(5)))
+    result = engine.calculate_week(
+        rows,
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["trial_hours"].value == 8
+    assert result.metrics["trial_cost_total"].value == 240
+    assert result.metrics["production_cost"].value == (60 if formal else 0)
+    assert result.metrics["cost"].value == (300 if formal else 240)
+    assert result.metrics["value"].value == (5 if formal else 0)
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_person_day_totals_preserve_daily_rates_and_deduplicate_people(reverse):
     first = date(2026, 10, 30)
