@@ -43,6 +43,33 @@ def receipt_data(ctx, **changes):
     )
 
 
+def grant_cash(ctx):
+    return grant(
+        ctx,
+        "view_settlement_receipt",
+        "view_cash_journal",
+        "manage_cash_journal",
+        "view_settlement_invoice",
+        "view_settlement_receivable",
+        "create_settlement_receipt",
+        "allocate_settlement_receipt",
+    )
+
+
+def cash_data(due, **changes):
+    return (
+        dict(
+            business_date=timezone.localdate(),
+            payer="客户",
+            summary="实际收款",
+            income="10.00",
+            idempotency_key="cash",
+            allocations=[dict(receivable_id=due.pk, amount="10.00")],
+        )
+        | changes
+    )
+
+
 def invoice_data(ctx, **changes):
     return (
         dict(
@@ -116,10 +143,8 @@ def test_create_only_receipt_cannot_smuggle_allocation(settings):
     with pytest.raises(PermissionDenied):
         services.settlement_create_receipt(ctx.actor, data)
     assert counts() == before
-    assert (
-        services.settlement_create_receipt(ctx.actor, data | {"allocations": []})["status"]
-        == "POSTED"
-    )
+    with pytest.raises(PermissionDenied):
+        services.settlement_create_receipt(ctx.actor, data | {"allocations": []})
 
 
 READS = (
@@ -172,15 +197,42 @@ def test_summary_batch_history_requires_separate_read(settings):
 
 def test_all_read_self_write_and_current_pm_recheck(settings):
     ctx = create_settlement_context(settings)
-    grant(ctx, "view_settlement_receipt")
-    grant(ctx, "create_settlement_receipt", scope="self")
-    receipt = services.settlement_create_receipt(ctx.actor, receipt_data(ctx))
+    grant(
+        ctx,
+        "view_cash_journal",
+        "manage_cash_journal",
+        "view_settlement_invoice",
+        "view_settlement_receivable",
+        "view_settlement_receipt",
+    )
+    grant(ctx, "create_settlement_receipt", "allocate_settlement_receipt", scope="self")
+    _, due, _, _ = facts(ctx)
+    entry = services.cash_create_entry(ctx.actor, cash_data(due))
     ctx.project.pm = ctx.other_person
     ctx.project.save(update_fields=["pm"])
-    assert services.settlement_receipts(ctx.actor)["count"] == 1
+    assert services.settlement_receipts(ctx.actor)["count"] == 2
+    with pytest.raises((PermissionDenied, Http404)):
+        services.cash_create_entry(ctx.actor, cash_data(due))
+    assert services.cash_entry(ctx.actor, entry["id"])["version"] == 1
+
+
+def test_invoice_receipt_button_requires_same_receivable_read_as_command(settings):
+    ctx = create_settlement_context(settings)
+    invoice, due, _, _ = facts(ctx)
+    grant(
+        ctx,
+        "view_cash_journal",
+        "manage_cash_journal",
+        "view_settlement_invoice",
+        "view_settlement_receipt",
+        "create_settlement_receipt",
+        "allocate_settlement_receipt",
+    )
+    assert services.settlement_invoice_detail(ctx.actor, invoice.pk)["can_record_receipt"] is False
     with pytest.raises(PermissionDenied):
-        services.settlement_create_receipt(ctx.actor, receipt_data(ctx))
-    assert SettlementReceipt.objects.get(pk=receipt["id"]).version == 1
+        services.cash_create_entry(ctx.actor, cash_data(due))
+    grant(ctx, "view_settlement_receivable")
+    assert services.settlement_invoice_detail(ctx.actor, invoice.pk)["can_record_receipt"] is True
 
 
 def test_all_except_self_filters_before_search_count_and_page(settings):
@@ -197,8 +249,9 @@ def test_all_except_self_filters_before_search_count_and_page(settings):
 @pytest.mark.parametrize("change", ["expired", "person", "user", "revoked"])
 def test_current_authorization_blocks_read_and_idempotent_replay(settings, change):
     ctx = create_settlement_context(settings)
-    grants = grant(ctx, "view_settlement_receipt", "create_settlement_receipt")
-    services.settlement_create_receipt(ctx.actor, receipt_data(ctx))
+    grants = grant_cash(ctx)
+    _, due, _, _ = facts(ctx)
+    services.cash_create_entry(ctx.actor, cash_data(due))
     before = counts()
     if change == "expired":
         grants[0].valid_until = timezone.now() - timedelta(seconds=1)
@@ -214,7 +267,7 @@ def test_current_authorization_blocks_read_and_idempotent_replay(settings, chang
     with pytest.raises(PermissionDenied):
         services.settlement_receipts(ctx.actor)
     with pytest.raises(PermissionDenied):
-        services.settlement_create_receipt(ctx.actor, receipt_data(ctx))
+        services.cash_create_entry(ctx.actor, cash_data(due))
     assert counts() == before
 
 
@@ -251,41 +304,34 @@ def test_precise_flags_and_reversal_business_blockers(settings):
         "reverse_settlement_allocation",
         "reverse_settlement_invoice",
         "reverse_settlement_receipt",
+        "view_cash_journal",
+        "manage_cash_journal",
     )
     assert services.settlement_invoices(ctx.actor)["items"][0]["can_reverse"] is False
     output = services.settlement_receipts(ctx.actor)["items"][0]
-    assert output["can_allocate"] is True
+    assert output["can_allocate"] is False
     assert output["can_reverse"] is False
-    assert output["allocations"][0]["can_reverse"] is True
+    assert output["allocations"][0]["can_reverse"] is False
     for name, row in (("invoice", invoice), ("receipt", receipt)):
         with pytest.raises(HttpError) as error:
             getattr(services, "settlement_reverse_" + name)(ctx.actor, row.pk, reverse_data())
         assert error.value.status_code == 409
-    services.settlement_reverse_allocation(ctx.actor, allocation.pk, reverse_data())
-    assert (
-        services.settlement_reverse_invoice(ctx.actor, invoice.pk, reverse_data())["status"]
-        == "REVERSED"
-    )
-    assert (
-        services.settlement_reverse_receipt(ctx.actor, receipt.pk, reverse_data() | {"version": 2})[
-            "status"
-        ]
-        == "REVERSED"
-    )
+    with pytest.raises(HttpError):
+        services.settlement_reverse_allocation(ctx.actor, allocation.pk, reverse_data())
+    allocation.refresh_from_db()
+    assert allocation.status == "POSTED"
 
 
 def test_nested_allocation_rolls_back_all_facts_and_audit(settings):
     ctx = create_settlement_context(settings)
     _, due, _, _ = facts(ctx)
-    grant(
-        ctx, "view_settlement_receipt", "create_settlement_receipt", "allocate_settlement_receipt"
-    )
+    grant_cash(ctx)
     before = counts()
     with pytest.raises(Http404):
-        services.settlement_create_receipt(
+        services.cash_create_entry(
             ctx.actor,
-            receipt_data(
-                ctx,
+            cash_data(
+                due,
                 allocations=[
                     dict(receivable_id=due.pk, amount="5.00"),
                     dict(receivable_id=999999, amount="5.00"),
@@ -298,16 +344,24 @@ def test_nested_allocation_rolls_back_all_facts_and_audit(settings):
 def test_nested_replay_rechecks_allocate_grant_before_return(settings):
     ctx = create_settlement_context(settings)
     _, due, _, _ = facts(ctx)
-    grant(ctx, "view_settlement_receipt", "create_settlement_receipt")
+    grant(
+        ctx,
+        "view_cash_journal",
+        "manage_cash_journal",
+        "view_settlement_invoice",
+        "view_settlement_receivable",
+        "view_settlement_receipt",
+        "create_settlement_receipt",
+    )
     allocation_grant = grant(ctx, "allocate_settlement_receipt")[0]
-    data = receipt_data(ctx, allocations=[dict(receivable_id=due.pk, amount="10.00")])
-    first = services.settlement_create_receipt(ctx.actor, data)
+    data = cash_data(due)
+    first = services.cash_create_entry(ctx.actor, data)
     before = counts()
-    assert services.settlement_create_receipt(ctx.actor, data)["id"] == first["id"]
+    assert services.cash_create_entry(ctx.actor, data)["id"] == first["id"]
     assert counts() == before
     allocation_grant.delete()
     with pytest.raises(PermissionDenied):
-        services.settlement_create_receipt(ctx.actor, data)
+        services.cash_create_entry(ctx.actor, data)
     assert counts() == before
 
 
@@ -319,7 +373,7 @@ def test_invisible_write_target_does_not_disclose_existence(settings, kind, targ
     grant(ctx, "reverse_settlement_" + kind)
     row = dict(invoice=invoice, receipt=receipt, allocation=allocation)[kind]
     before = counts()
-    with pytest.raises(Http404):
+    with pytest.raises(Http404 if kind == "invoice" else PermissionDenied):
         getattr(services, "settlement_reverse_" + kind)(
             ctx.actor, row.pk if target == "real" else 999999, reverse_data()
         )
@@ -369,29 +423,33 @@ def test_concurrent_allocations_serialize_receivable_balance(settings):
     from modules.iam.models import User
 
     ctx = create_settlement_context(settings)
-    _, due, first, _ = facts(ctx)
-    second = SettlementReceipt.objects.create(
-        project=ctx.project,
-        actor=ctx.actor,
-        reference="second-bank",
-        amount="70.00",
-        received_on=timezone.localdate(),
-        evidence_url="https://example.com/receipt",
-        idempotency_key="second-bank",
-        request_hash="seed",
-    )
-    first.amount = Decimal("70.00")
-    first.save(update_fields=["amount"])
-    grant(ctx, "view_settlement_receipt", "allocate_settlement_receipt")
+    _, due, _, _ = facts(ctx)
+    grant_cash(ctx)
+    entries = [
+        services.cash_create_entry(
+            ctx.actor,
+            cash_data(
+                due,
+                income="70.00",
+                idempotency_key=f"cash-{index}",
+                allocations=[dict(receivable_id=due.pk, amount="1.00")],
+            ),
+        )
+        for index in range(2)
+    ]
 
-    def allocate(receipt_id):
+    def allocate(entry_id):
         close_old_connections()
         try:
             actor = User.objects.get(pk=ctx.actor.pk)
-            services.settlement_allocate_receipt(
+            services.cash_append_allocations(
                 actor,
-                receipt_id,
-                dict(version=1, allocations=[dict(receivable_id=due.pk, amount="60.00")]),
+                entry_id,
+                dict(
+                    version=1,
+                    idempotency_key=f"append-{entry_id}",
+                    allocations=[dict(receivable_id=due.pk, amount="60.00")],
+                ),
             )
             return 200
         except HttpError as error:
@@ -400,10 +458,10 @@ def test_concurrent_allocations_serialize_receivable_balance(settings):
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert sorted(pool.map(allocate, [first.pk, second.pk])) == [200, 409]
+        assert sorted(pool.map(allocate, [entry["id"] for entry in entries])) == [200, 409]
     assert sum(
         ReceiptAllocation.objects.filter(status="POSTED").values_list("amount", flat=True)
-    ) == Decimal("70.00")
+    ) == Decimal("72.00")
 
 
 @pytest.mark.parametrize(
@@ -422,9 +480,9 @@ def test_receipt_flags_are_independent(settings, action, flag):
         allocation.save(update_fields=["status"])
     grant(ctx, "view_settlement_receipt", action)
     row = services.settlement_receipts(ctx.actor)["items"][0]
-    assert row["can_allocate"] is (flag == "can_allocate")
-    assert row["can_reverse"] is (flag == "can_reverse")
-    assert row["allocations"][0]["can_reverse"] is (flag == "allocation_can_reverse")
+    assert row["can_allocate"] is False
+    assert row["can_reverse"] is False
+    assert row["allocations"][0]["can_reverse"] is False
 
 
 @pytest.mark.parametrize(

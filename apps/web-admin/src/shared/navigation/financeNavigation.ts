@@ -1,4 +1,4 @@
-const lists = /^\/(?:invoices|receipts|finance\/customers|finance\/approvals(?:\/(?:project-payment|expense-claim|corporate-payment|loan-request))?|projects\/[1-9]\d*(?:\/finance)?)$/;
+const lists = /^\/(?:todos|invoices|receipts|finance\/customers|finance\/approvals(?:\/(?:project-payment|expense-claim|corporate-payment|loan-request))?|projects\/[1-9]\d*(?:\/finance)?)$/;
 
 function localUrl(value: string): URL | undefined {
   if (!value.startsWith("/") || value.startsWith("//") || value.length > 4096 || Array.from(value).some(char => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127 || char.charCodeAt(0) === 92)) return undefined;

@@ -1,6 +1,9 @@
 .cash-overview { display: grid; gap: 20px; min-width: 0; }
 .cash-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .cash-heading h3 { margin: 0 !important; }
+.cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.cash-journal-toolbar h5.ant-typography { margin: 0; }
+.cash-journal-toolbar .ant-btn { min-width: 88px; }
 .cash-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 18px 20px; border: 1px solid #e3e9f2; border-radius: 10px; background: #fff; }
 .cash-filter-field { display: grid; gap: 8px; min-width: 0; flex: 1 1 160px; }
 .cash-filter-field > span:first-child { font-size: 12px; color: #64748b; font-weight: 500; }
@@ -19,6 +22,13 @@
 .cash-charts > *, .cash-overview .ant-card, .cash-overview .ant-table-wrapper { min-width: 0; }
 .cash-form-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .cash-allocation { padding: 16px; border: 1px solid #e7eff9; border-radius: 8px; margin-bottom: 12px; }
+.cash-allocation-amount { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.cash-allocation-amount .ant-form-item { flex: 1 1 180px; margin-bottom: 0; }
+.cash-allocation-total { margin: 16px 0; padding: 12px 16px; background: #f2f7ff; border-left: 3px solid #3579f6; font-variant-numeric: tabular-nums; }
+.cash-business-document { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.cash-business-document > a { width: fit-content; max-width: 100%; }
+.cash-business-document > a .anticon { margin-left: 6px; font-size: 12px; }
+.cash-business-document .ant-typography-secondary { font-size: 12px; }
 @media (max-width: 767px) { .cash-kpis, .cash-charts, .cash-form-amounts { grid-template-columns: 1fr; } .cash-kpi { padding: 16px; } .cash-filters .ant-space-item { max-width: 100%; } .cash-filters .ant-input-search { max-width: 100%; } }
 
 /* Match the workbench's quiet hierarchy without changing journal controls. */

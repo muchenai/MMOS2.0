@@ -26,6 +26,9 @@ export function buildNavigation({
   ];
 
   const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (capabilities.operations?.["annotation.view_cash_journal"] === true) {
+    financeItems.push({ key: "/workbench/cash", label: "日记账" });
+  }
   if (canViewRequirements(capabilities)) {
     projectItems.push({ key: "/requirements", label: "需求列表" });
   }
@@ -111,6 +114,7 @@ const navigationIcons = {
   "/project-group-settings": SettingOutlined,
   "/finance/customers": BankOutlined,
   "/finance/approvals": AuditOutlined,
+  "/workbench/cash": FileTextOutlined,
   "/people": TeamOutlined,
   "/external-people": TeamOutlined,
   "/organization": ApartmentOutlined,

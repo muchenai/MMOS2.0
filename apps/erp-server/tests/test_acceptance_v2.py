@@ -7,6 +7,7 @@ from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.legacy_cash_helpers import seed_receipt
 from tests.test_project_trials import _approved_trial
 
 from modules.annotation.models import (
@@ -18,7 +19,6 @@ from modules.annotation.models import (
 from modules.annotation.services import billing_requests, complete_zero_request
 from modules.annotation.use_cases.settlements import (
     settlement_create_invoice,
-    settlement_create_receipt,
     settlement_reverse_invoice,
 )
 from modules.approval.models import ApprovalTask
@@ -525,7 +525,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm(settings
         },
     )
     receivable_id = invoice["allocations"][0]["receivable_id"]
-    settlement_create_receipt(
+    seed_receipt(
         actor,
         {
             "project_id": project.pk,
@@ -571,7 +571,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm(settings
         assert Decimal(str(finance_summary["batches"][0]["received_amount"])) == Decimal(paid)
 
     projection("PARTIAL", "40.00")
-    settlement_create_receipt(
+    seed_receipt(
         actor,
         {
             "project_id": project.pk,

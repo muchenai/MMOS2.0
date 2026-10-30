@@ -121,7 +121,9 @@ def pending_startup_count(actor):
     return pending_startup_rows(actor).count()
 
 
-def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
+def project_work_items(
+    actor, *, offset=0, limit=20, pending_startup=False, category="ALL", search=""
+):
     if pending_startup:
         return _work_page(pending_startup_rows(actor), offset=offset, limit=limit, pending=True)
     projects = visible_projects(actor)
@@ -190,7 +192,42 @@ def project_work_items(actor, *, offset=0, limit=20, pending_startup=False):
         rows = rows.filter(
             ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
         )
+    # Classify before pagination; a busy project queue must not hide finance work.
+    if category == "PROJECT":
+        rows = rows.exclude(kind__in=INVOICE_WORK_KINDS)
+    elif category == "INVOICE_PENDING":
+        rows = rows.filter(kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN")
+    if search.strip():
+        rows = _search_work(rows, search.strip())
     return _work_page(rows, offset=offset, limit=limit)
+
+
+def _search_work(rows, term):
+    from django.db.models import CharField, Value
+    from django.db.models.functions import Cast, Concat
+
+    from ..models import AcceptanceBillingRequest, AcceptanceGroupHandoff
+
+    # Match canonical request snapshots, including every project of a merged group.
+    # Historical work-item JSON can be stale or empty; reading must not rewrite it.
+    requests = AcceptanceBillingRequest.objects.filter(
+        Q(project_code__icontains=term)
+        | Q(project_name__icontains=term)
+        | Q(customer_name__icontains=term)
+        | Q(acceptance_no__icontains=term)
+    )
+    group_ids = AcceptanceGroupHandoff.objects.filter(
+        group__members__batch_id__in=requests.values("batch_id")
+    ).values("finance_work_item_id")
+    single_keys = requests.annotate(
+        work_key=Concat(Value("billing-request:"), Cast("pk", CharField()), Value(":finance"))
+    ).values("work_key")
+    return rows.filter(
+        Q(project__project_code__icontains=term)
+        | Q(project__project_name__icontains=term)
+        | Q(pk__in=group_ids)
+        | Q(source_key__in=single_keys)
+    )
 
 
 def _work_page(rows, *, offset, limit, pending=False):
@@ -225,7 +262,7 @@ def _work_item_out(row, *, pending=False, evidence=None):
         "created_at": row.created_at,
         "completed_at": None if pending else row.completed_at,
         "audience": row.audience,
-        "target_url": _target_url(row),
+        "target_url": _target_url(row, evidence=evidence),
         "error_code": (getattr(row, "handoff_error", "") or "")
         if row.kind == "ACCEPTANCE_GROUP_EXCEPTION"
         else "",
@@ -242,17 +279,18 @@ def _work_item_out(row, *, pending=False, evidence=None):
     return output
 
 
-def _target_url(row):
+def _target_url(row, *, evidence=None):
+    evidence = (row.evidence or {}) if evidence is None else evidence
     if row.kind in {"OPERATING_RECONCILE", "OPERATING_STAFFING"}:
         from .operations.work_items import issue_result
 
         return issue_result(row)["target_url"]
     if row.kind == "ACCEPTANCE_GROUP_FINANCE":
-        return f"/finance-groups/{row.evidence['approval_group_id']}"
+        return f"/finance-groups/{evidence['approval_group_id']}"
     if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":
         return f"/acceptance-groups/{row.evidence['approval_group_id']}"
     if row.kind == "ACCEPTANCE_BILLING_FINANCE":
-        members = (row.evidence or {}).get("members", [])
+        members = evidence.get("members", [])
         request_id = members[0].get("billing_request_id") if members else None
         return f"/invoices?billing_request_id={request_id}" if request_id else "/invoices"
     if row.kind == "TRIAL_REVIEW":

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Pagination, Space, Table, Tag, Tabs } from "antd";
+import { Alert, Button, Input, Pagination, Space, Table, Tag, Tabs } from "antd";
 import { clickableRow, EntityListPage } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -78,22 +78,22 @@ function InvoiceRecords({ canManage, capabilities, projectId, onChanged, onDenie
 }
 export function ReceiptLedger({ capabilities, canRecord, canAllocate = false, canViewReceipts, canViewReceivables, navigate }: { capabilities?: Capabilities; canRecord: boolean; canAllocate?: boolean; canViewReceipts: boolean; canViewReceivables: boolean; navigate?: (path: string) => void }) {
   const [active, setActive] = useState(() => new URLSearchParams(window.location.search).get("receipt_tab") === "receivables" ? "receivables" : "receipts");
-  const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "收款与预收款", children: <ReceiptList navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} /> }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期", children: <ReceivableList capabilities={capabilities} /> }] : [])];
+  const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "收款记录", children: <ReceiptList navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} /> }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期", children: <ReceivableList capabilities={capabilities} /> }] : [])];
   const selected = tabs.some((tab) => tab.key === active) ? active : tabs[0]?.key;
-  return <EntityListPage title="收款台账" description="金额币种 CNY。收款与应收核销分别记录，预收款可在后续分配。"><Tabs activeKey={selected} onChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} destroyOnHidden items={tabs.map((tab) => ({ ...tab, children: tab.key === selected ? tab.children : null }))} /></EntityListPage>;
+  return <EntityListPage title="收款台账" description="金额币种 CNY。实际收入与发票回款同步，按验收归属展示各项目收到的金额。"><Tabs activeKey={selected} onChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} destroyOnHidden items={tabs.map((tab) => ({ ...tab, children: tab.key === selected ? tab.children : null }))} /></EntityListPage>;
 }
-export function ReceiptList({ canRecord, canAllocate = false, capabilities, projectId, onChanged, onDenied, navigate }: ScopeProps & { canRecord: boolean; canAllocate?: boolean }) {
+export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navigate }: ScopeProps & { canRecord: boolean; canAllocate?: boolean }) {
   const filter = useFilters(projectId, "receipt");
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.receipts({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal), [filter.search, filter.projectId, filter.page]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
-  const changed = () => { state.reload(); onChanged?.(); };
-  const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  return <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button>{canRecord && state.data && <FinanceEditor allowed={canRecord} canAllocate={canAllocate} projectId={projectId} kind="receipt" onChanged={changed} onDenied={deny} />}</Space>
+  return <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button>{canRecord && state.data && <Button onClick={() => { if (navigate) navigate("/workbench/cash"); else window.location.assign("/workbench/cash"); }}>前往日记账登记收入</Button>}</Space>
+    <Alert type="info" showIcon title="本表按项目展示回款分配" description="同一笔日记账收入可以对应多个项目的回款记录。完整实际收入和未关联金额请在日记账查看；历史独立收款保留供核对。" style={{ margin: "16px 0" }} />
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Receipt> onRow={row => clickableRow(() => openLedger("receipts", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1050 }} columns={[
-      { title: "项目", dataIndex: "project_name" }, { title: "流水号", dataIndex: "reference" }, { title: "来源", dataIndex: "source_kind", width: 112, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value === "INTERNAL_TRANSFER" ? "内部转预收" : "银行到账"}</span> }, { title: "收款日期", dataIndex: "received_on" }, { title: "原始金额（CNY）", dataIndex: "amount" }, { title: "可用未分配（CNY）", dataIndex: "unallocated_amount" }, { title: "状态", dataIndex: "status", render: status },
-      { title: "操作", fixed: "right", width: 230, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("receipts", row.id, projectId, navigate)}>查看详情</Button>{canUseObjectAction(capabilities, "annotation.allocate_settlement_receipt", row.can_allocate) && <FinanceEditor allowed={canUseObjectAction(capabilities, "annotation.allocate_settlement_receipt", row.can_allocate)} projectId={projectId} kind="receipt" receipt={row} onChanged={changed} onDenied={deny} />}{canUseObjectAction(capabilities, "annotation.reverse_settlement_receipt", row.can_reverse) && <ReverseButton kind="receipt" allowed={canUseObjectAction(capabilities, "annotation.reverse_settlement_receipt", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
+      { title: "项目", dataIndex: "project_name" }, { title: "流水号", dataIndex: "reference" }, { title: "来源", dataIndex: "source_kind", width: 112, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value === "INTERNAL_TRANSFER" ? "历史内部转预收" : "银行到账"}</span> }, { title: "收款日期", dataIndex: "received_on" }, { title: "本项目金额（CNY）", dataIndex: "amount" }, { title: "历史未分配（CNY）", dataIndex: "unallocated_amount" }, { title: "状态", dataIndex: "status", render: status },
+      { title: "关联日记账", dataIndex: "cash_entry_id", render: (value: number | null) => value ? `#${value}` : "历史独立记录" },
+      { title: "操作", fixed: "right", width: 120, render: (_, row) => <Button type="link" onClick={() => openLedger("receipts", row.id, projectId, navigate)}>查看详情</Button> },
     ]} />
       <Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}
   </>;

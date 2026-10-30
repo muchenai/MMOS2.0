@@ -24,6 +24,7 @@ from .acceptance_schemas import (
 )
 from .models.acceptance import AcceptanceStatus
 from .schemas import Limit, Offset, Options
+from .startup_schemas import InvoiceWorkMemberOut
 
 router = Router(tags=["annotation-acceptances"])
 
@@ -102,6 +103,7 @@ def acceptance_retry_billing(request, acceptance_id: PositiveId, payload: Accept
 
 
 class BillingRequestOut(Schema):
+    invoice_facts: InvoiceWorkMemberOut | None = None
     current_target_amount: Decimal | None = None
     id: int
     batch_id: int

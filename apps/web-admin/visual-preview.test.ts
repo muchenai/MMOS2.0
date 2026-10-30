@@ -90,6 +90,6 @@ describe("isolated visual preview HTTP boundary", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("视觉样板 · 合成数据 · 写入禁用");
-    for (const path of ["/projects", "/todos/5", "/todos/6"]) expect(html).toContain(`href="${path}"`);
+    for (const path of ["/projects", "/todos/5", "/projects/12/signing"]) expect(html).toContain(`href="${path}"`);
   });
 });

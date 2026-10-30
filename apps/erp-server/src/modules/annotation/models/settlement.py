@@ -150,6 +150,13 @@ class SettlementReceivable(models.Model):
 
 
 class SettlementReceipt(SettlementDocument):
+    cash_entry = models.ForeignKey(
+        "annotation.CashJournalEntry",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="receipt_projections",
+    )
     source_kind = models.CharField(
         max_length=32,
         default="BANK_RECEIPT",
@@ -167,6 +174,11 @@ class SettlementReceipt(SettlementDocument):
             ("reverse_settlement_receipt", "冲销回款"),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["cash_entry", "project"],
+                condition=models.Q(cash_entry__isnull=False),
+                name="receipt_cash_project_uq",
+            ),
             models.UniqueConstraint(
                 fields=["project", "reference"], name="settlement_receipt_reference_uq"
             ),

@@ -6,11 +6,22 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from ninja import Schema
-from pydantic import Field, model_validator
+from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import StrictSchema
 
-CashAmount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2, allow_inf_nan=False)]
+
+def cash_money(value):
+    if isinstance(value, (bool, float)) or not isinstance(value, (str, int, Decimal)):
+        raise ValueError("金额必须是十进制字符串")
+    return value
+
+
+CashAmount = Annotated[
+    Decimal,
+    BeforeValidator(cash_money),
+    Field(ge=0, max_digits=18, decimal_places=2, allow_inf_nan=False),
+]
 Version = Annotated[int, Field(gt=0)]
 
 
@@ -19,6 +30,8 @@ class CashAllocationInput(StrictSchema):
     category: str = Field(default="", max_length=200)
     object_key: str = Field(default="", max_length=300)
     amount: CashAmount
+    receivable_id: int | None = Field(default=None, gt=0)
+    finance_approval_id: int | None = Field(default=None, gt=0)
 
 
 class CashEntryCreate(StrictSchema):
@@ -34,9 +47,40 @@ class CashEntryCreate(StrictSchema):
 
     @model_validator(mode="after")
     def single_direction(self):
-        if self.income and self.expense:
-            raise ValueError("一笔流水不能同时登记收入与支出")
+        if bool(self.income) == bool(self.expense):
+            raise ValueError("一笔流水必须且只能登记一项正数收入或支出")
+        if not self.payer.strip() or not self.summary.strip():
+            raise ValueError("收付款人和摘要不能为空")
+        if self.is_opening:
+            raise ValueError("期初资料待确认，不能人工登记期初记录")
+        if not self.allocations:
+            raise ValueError("首次登记至少关联一条有效业务")
+        if not self.idempotency_key.strip():
+            raise ValueError("请求标识不能为空")
         return self
+
+
+class CashAllocationAppend(StrictSchema):
+    version: Version
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    allocations: list[CashAllocationInput] = Field(min_length=1, max_length=200)
+
+
+class CashTargetOut(Schema):
+    id: int
+    kind: Literal["RECEIVABLE", "FINANCE_APPROVAL"]
+    label: str
+    project_name: str = ""
+    invoice_id: int | None = None
+    invoice_no: str = ""
+    currency: str = "CNY"
+    available_amount: str | None = None
+    approval_type: str = ""
+
+
+class CashTargetPage(Schema):
+    items: list[CashTargetOut]
+    total: int
 
 
 class CashEntryUpdate(StrictSchema):
@@ -62,11 +106,24 @@ class CashEntryVoid(StrictSchema):
     reason: str = Field(min_length=1, max_length=1000)
 
 
+class CashAllocationBusinessOut(Schema):
+    kind: Literal["INVOICE", "FINANCE_APPROVAL"]
+    label: str
+    detail_path: str
+    project_name: str = ""
+    project_code: str = ""
+    acceptance_no: str = ""
+    approval_type: str = ""
+
+
 class CashAllocationOut(Schema):
     id: str
     category: str
     object_key: str
     amount: str
+    receivable_id: int | None = None
+    finance_approval_id: int | None = None
+    business: CashAllocationBusinessOut | None = None
 
 
 class CashSnapshot(Schema):
@@ -93,11 +150,16 @@ class CashRevisionOut(Schema):
 
 
 class CashEntryOut(CashSnapshot):
+    source_kind: str = "LEGACY"
     created_at: datetime
     updated_at: datetime
     allocation_status: str
     selected_category_amount: str | None = None
     history: list[CashRevisionOut] = Field(default_factory=list)
+    allocated_amount: str = "0.00"
+    unallocated_amount: str = "0.00"
+    balance: str | None = None
+    balance_status: str = "OPENING_UNCONFIRMED"
 
 
 class CashEntryPage(Schema):

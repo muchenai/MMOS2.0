@@ -18,7 +18,7 @@ function reply(path: string) {
   if (path.endsWith('/project-work-items')) return ok({ count: 1, items: [{ id: 3, project_id: 7, project_code: 'C007', project_name: '待启动项目', title: '提交产出表链接', status: 'OPEN', created_at: '2026-10-23T10:00:00+08:00', completed_at: null, target_url: '/projects/7/startup/OUTPUT' }] });
   return ok({ count: 21, items: [approval] });
 }
-beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); get.mockImplementation(async (path: string) => reply(path)); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, '', '/todos'); get.mockImplementation(async (path: string) => reply(path)); });
 function mount() { return render(<AppProviders><TodoList navigate={vi.fn()} canViewOutputTasks={false} /></AppProviders>); }
 
 it('keeps operating and startup queues out of the default approval list and loads them on selection', async () => {

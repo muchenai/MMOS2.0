@@ -416,25 +416,28 @@ it("a delayed project response cannot restore data after navigation", async () =
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("lifecycle permission loss clears the entire parent project detail", async () => {
-  window.history.replaceState(null, "", "/projects/1/stages/execution");
   const base = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, ...args: unknown[]) => {
     const response = await base(path, ...args);
-    return path.endsWith("{project_id}") ? ok({ ...response.data, status: "ESTABLISHED", version: 7, lifecycle_actions: ["START"] }) : response;
+    return path.endsWith("{project_id}") ? ok({ ...response.data, status: "OPERATING", flow_revision: 7, version: 7, lifecycle_actions: ["PAUSE"] }) : response;
   });
   post.mockResolvedValue({ error: { detail: "失去项目权限" }, response: new Response(null, { status: 403 }) });
   mount();
-  fireEvent.click(await screen.findByRole("tab", { name: /生命周期与风险/ }));
-  fireEvent.click(await findPageButton("开始执行"));
-  fireEvent.change(screen.getByLabelText("操作说明"), { target: { value: "客户确认完毕" } });
+  await findPageButton("更多操作");
+  fireEvent.click(screen.getByRole("tab", { name: /生命周期与风险/ }));
+  expect(screen.getByText("内部备注")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "项目暂停" }));
+  fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "等待客户确认" } });
   fireEvent.click(screen.getByRole("button", { name: "确 定" }));
   await screen.findByText(/已清除页面资料/);
   expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument();
   expect(screen.queryByText("内部备注")).not.toBeInTheDocument();
-  expect(screen.queryByText("开始执行")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "项目暂停" })).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: {
-    action: "START", version: 7, reason: "客户确认完毕", internal_approval_url: "", customer_confirmation_url: "",
-    archive_url: "", scope_complete: false, project_plan: "", idempotency_key: "",
+    action: "PAUSE", version: 7, reason: "等待客户确认", internal_approval_url: "", customer_confirmation_url: "",
+    archive_url: "", scope_complete: false, project_plan: "", idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/),
   } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);
 

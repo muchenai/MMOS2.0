@@ -15,6 +15,25 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it.each(["LEGACY", "GRANULAR"] as const)("shows the finance journal only with its explicit read operation in %s", permissions_mode => {
+  const cashOnly: Capabilities = { ...base, permissions_mode, can_view_projects: false, operations: { "annotation.view_cash_journal": true } };
+  const items = buildNavigation({ capabilities: cashOnly, canReadAudit: false });
+  expect(items.find(item => item.key === "finance-management")?.children).toContainEqual(expect.objectContaining({ key: "/workbench/cash", label: "日记账" }));
+  expect(findNavigationLabel(items, "/workbench/cash")).toBe("日记账");
+  expect(items.find(item => item.key === "/")?.label).toBe("工作台");
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...cashOnly, operations: { "annotation.view_cash_journal": false } }, canReadAudit: false }))).not.toContain("/workbench/cash");
+});
+
+const deniedCashOperations: Record<string, boolean>[] = [
+  { "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.create_settlement_receipt": true },
+  { "annotation.manage_cash_journal": true },
+  {},
+];
+it.each(deniedCashOperations)("does not infer journal read access from project, billing or maintenance rights %j", operations => {
+  const items = buildNavigation({ capabilities: { ...base, can_view_settlement: true, can_record_receipt: true, manage_all_projects: true, manage_customers: true, operations }, canReadAudit: false });
+  expect(JSON.stringify(items)).not.toContain("/workbench/cash");
+});
+
 it("places scoped external people under HR for project readers without granting full HR access", () => {
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "hr-management")?.children).toContainEqual(expect.objectContaining({ key: "/external-people", label: "外部人员库" }));

@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
 import { buildBreadcrumbs } from "./breadcrumbs";
+
+it("places the authorized journal under finance while keeping operating breadcrumbs intact", () => {
+  const navigation = [{ key: "finance-management", label: "财务", children: [{ key: "/workbench/cash", label: "日记账" }] }];
+  expect(buildBreadcrumbs("/workbench/cash", "MMOS", navigation)).toEqual([{ label: "MMOS", href: "/" }, { label: "财务" }, { label: "日记账" }]);
+  expect(buildBreadcrumbs("/workbench/cash/", "MMOS", navigation).map(item => item.label)).toEqual(["MMOS", "财务", "日记账"]);
+  expect(buildBreadcrumbs("/workbench/cash", "MMOS", []).map(item => item.label)).toEqual(["MMOS", "页面不存在或无权访问"]);
+  expect(buildBreadcrumbs("/workbench/reports/7", "MMOS", []).map(item => item.label)).toEqual(["MMOS", "工作台", "经营周报详情"]);
+});
 it.each([
   ["/acceptance-groups/7", "/acceptances", "验收管理", "合并验收详情"],
   ["/finance-groups/7", "/invoices", "开票管理", "合并开票事项"],

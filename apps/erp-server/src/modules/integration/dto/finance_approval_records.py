@@ -72,9 +72,10 @@ class FinanceApprovalRecordOut(Schema):
     can_retry: bool
     created_at: datetime
     updated_at: datetime
-    paid_amount: None = None
-    unpaid_amount: None = None
-    payment_status: None = None
+    paid_amount: str | None = None
+    unpaid_amount: str | None = None
+    payment_difference: str | None = None
+    payment_status: str | None = None
     cost_status: None = None
 
 

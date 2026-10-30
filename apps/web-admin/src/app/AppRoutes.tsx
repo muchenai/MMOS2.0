@@ -46,7 +46,13 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
   }
-  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage path={path} navigate={navigate} canManageSigning={capabilities?.can_manage_project_signing === true} canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))} />;
+  if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
+    path={path} navigate={navigate}
+    canManageSigning={capabilities?.can_manage_project_signing === true}
+    canViewInvoiceTasks={Boolean(capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
+    canProcessInvoices={Boolean(capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
+    canViewOutputTasks={Boolean(capabilities && (hasBusinessAccess(capabilities, "annotation.view_project_output") || hasBusinessAccess(capabilities, "annotation.sync_project_output")))}
+  />;
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
   if (path === '/company-calendar') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

@@ -12,6 +12,7 @@ from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
 from tests.granular_helpers import grant_operation
+from tests.legacy_cash_helpers import seed_allocation, seed_receipt, seed_reversed_allocation
 from tests.test_quotation_adjustments import invoice_data
 from tests.test_settlements import reverse_payload
 
@@ -326,10 +327,20 @@ def test_child_history_changes_need_separate_permission_and_leave_unselected_bat
 
 def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_resolution(
     review_fixture,
+    settings,
+    tmp_path,
 ):
     f = review_fixture
     project, quote, application = child(f)
     actor = f.reviewer
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
+    project.test_invoice_actor = actor
+    project.test_invoice_files = {}
+    customer = project.customer
+    customer.customer_full_name = customer.customer_full_name or "合成客户有限公司"
+    customer.taxpayer_id = customer.taxpayer_id or "SYNTHETIC-TAX"
+    customer.save(update_fields=["customer_full_name", "taxpayer_id"])
     batch = AcceptanceBatch.objects.create(
         project=project,
         sequence=1,
@@ -354,6 +365,8 @@ def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_r
         project_code=project.project_code,
         project_name=project.project_name,
         customer_name=project.customer.customer_name,
+        customer_full_name=customer.customer_full_name,
+        taxpayer_id=customer.taxpayer_id,
         pm_name=project.pm.name,
         acceptance_no="2610160001",
         amount="100.00",
@@ -364,7 +377,7 @@ def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_r
     invoice = services.settlement_create_invoice(
         actor, invoice_data(project, batch, "100.00", "old")
     )
-    receipt = services.settlement_create_receipt(
+    receipt = seed_receipt(
         actor,
         {
             "project_id": project.pk,
@@ -412,15 +425,13 @@ def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_r
     with pytest.raises(HttpError) as error:
         services.quotation_adjustment_resolve(actor, difference["id"], resolution)
     assert error.value.status_code == 409
-    services.settlement_reverse_allocation(
-        actor, receipt["allocations"][0]["id"], reverse_payload()
-    )
+    seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     services.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
     replacement = services.settlement_create_invoice(
         actor, invoice_data(project, batch, "80.00", "new")
     )
     receipt_row = SettlementReceipt.objects.get(pk=receipt["id"])
-    services.settlement_allocate_receipt(
+    seed_allocation(
         actor,
         receipt_row.pk,
         {

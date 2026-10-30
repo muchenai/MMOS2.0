@@ -28,9 +28,7 @@ from ..models.settlement import (
 )
 from ..project_status import ProjectStatus
 from ..settlement_schemas import (
-    SettlementAllocate,
     SettlementInvoiceCreate,
-    SettlementReceiptCreate,
     SettlementReverse,
 )
 from .access import check_url, project_for_actor, visible_projects
@@ -189,6 +187,19 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names
         "net_amount": str(row.net_amount) if row.net_amount is not None else None,
         "tax_amount": str(row.tax_amount) if row.tax_amount is not None else None,
         "confirmed_at": row.confirmed_at,
+        "can_record_receipt": row.status == "ISSUED"
+        and authorization.scopes.get("annotation.view_cash_journal") == "all"
+        and authorization.scopes.get("annotation.manage_cash_journal") == "all"
+        and bool(lines)
+        and all(
+            operation_allowed(actor, line.batch.project, code, authorization=authorization)
+            for line in lines
+            for code in (
+                "annotation.view_settlement_receivable",
+                "annotation.create_settlement_receipt",
+                "annotation.allocate_settlement_receipt",
+            )
+        ),
         "can_reverse": row.status == "ISSUED"
         and not paid
         and (
@@ -203,6 +214,7 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names
 
 
 def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None):
+    authorization = authorization or ProjectReadAuthorization(actor)
     posted = row.status == "POSTED"
     if lines is None:
         lines = list(
@@ -211,24 +223,18 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
             ).order_by("pk")
         )
     return _document(row) | {
+        "cash_entry_id": row.cash_entry_id,
+        "cash_amount": str(row.cash_entry.income)
+        if row.cash_entry_id and authorization.scopes.get("annotation.view_cash_journal") == "all"
+        else None,
         "reference": row.reference,
         "source_kind": row.source_kind,
         "received_on": row.received_on,
         "unallocated_amount": str(
             (_unallocated(row) if posted else ZERO) if unallocated is None else unallocated
         ),
-        "can_allocate": posted
-        and (_unallocated(row) if unallocated is None else unallocated) > 0
-        and _editable(
-            actor, row, "annotation.allocate_settlement_receipt", authorization=authorization
-        ),
-        "can_reverse": posted
-        and row.source_kind != "INTERNAL_TRANSFER"
-        and not row.outgoing_adjustments.exists()
-        and not any(line.status == "POSTED" for line in lines)
-        and _editable(
-            actor, row, "annotation.reverse_settlement_receipt", authorization=authorization
-        ),
+        "can_allocate": False,
+        "can_reverse": False,
         "allocations": [
             {
                 "id": line.pk,
@@ -240,14 +246,7 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
                 "version": line.version,
                 "reason": line.reason,
                 "evidence_url": line.evidence_url,
-                "can_reverse": posted
-                and line.status == "POSTED"
-                and _editable(
-                    actor,
-                    row,
-                    "annotation.reverse_settlement_allocation",
-                    authorization=authorization,
-                ),
+                "can_reverse": False,
             }
             for line in lines
         ],
@@ -620,70 +619,20 @@ def settlement_create_invoice(actor, data):
     return _invoice_write_result(actor, row)
 
 
-def _allocate(actor, receipt, lines):
-    if len({line["receivable_id"] for line in lines}) != len(lines):
-        raise HttpError(422, "一次分配不能重复指定应收")
-    if sum((line["amount"] for line in lines), ZERO) > _unallocated(receipt):
-        raise HttpError(409, "分配金额超过未分配到账金额")
-    for line in sorted(lines, key=lambda item: item["receivable_id"]):
-        receivable = get_object_or_404(
-            SettlementReceivable.objects.select_for_update(),
-            pk=line["receivable_id"],
-            project_id=receipt.project_id,
-        )
-        if receivable.invoice_allocation.invoice.status != "ISSUED":
-            raise HttpError(409, "发票已冲销")
-        if line["amount"] + _received(receivable) > receivable.amount:
-            raise HttpError(409, "分配金额超过应收未收余额")
-        ReceiptAllocation.objects.create(
-            receipt=receipt, receivable=receivable, amount=line["amount"], actor=actor
-        )
-
-
 @transaction.atomic
 def settlement_create_receipt(actor, data):
-    actor = _actor(actor)
-    data = validated(SettlementReceiptCreate, data)
-    if data["received_on"] > timezone.localdate():
-        raise HttpError(422, "到账日期不能晚于今天")
-    project = _project(actor, data["project_id"], "annotation.create_settlement_receipt")
-    if data["allocations"]:
-        require_operation(actor, project, "annotation.allocate_settlement_receipt")
-    check_url(data["evidence_url"])
-    replay = _replay(SettlementReceipt, actor, data)
-    if replay:
-        return _receipt_write_result(actor, replay)
-    if SettlementReceipt.objects.filter(project=project, reference=data["reference"]).exists():
-        raise HttpError(409, "该项目银行流水号已登记")
-    row = SettlementReceipt.objects.create(
-        project=project,
-        actor=actor,
-        request_hash=_hash(data),
-        **{
-            key: data[key]
-            for key in ("received_on", "amount", "reference", "evidence_url", "idempotency_key")
-        },
-    )
-    _allocate(actor, row, data["allocations"])
-    _audit(actor, row, "settlement.receipt_created")
-    return _receipt_write_result(actor, row)
+    from .operations.cash_queries import _authorize
+
+    _authorize(actor, write=True)
+    raise HttpError(409, "请从发票台账登记累计回款，或从日记账登记实际收入并关联发票")
 
 
 @transaction.atomic
 def settlement_allocate_receipt(actor, receipt_id, data):
-    actor = _actor(actor)
-    data = validated(SettlementAllocate, data)
-    reference = _write_reference(
-        actor, SettlementReceipt, receipt_id, "annotation.view_settlement_receipt"
-    )
-    _project(actor, reference.project_id, "annotation.allocate_settlement_receipt")
-    row = SettlementReceipt.objects.select_for_update().get(pk=receipt_id)
-    _version(row, data["version"])
-    _allocate(actor, row, data["allocations"])
-    row.version += 1
-    row.save(update_fields=["version"])
-    _audit(actor, row, "settlement.receipt_allocated")
-    return _receipt_write_result(actor, row)
+    from .operations.cash_queries import _authorize
+
+    _authorize(actor, write=True)
+    raise HttpError(409, "请在来源日记账详情追加业务关联；历史独立收款须先核对来源")
 
 
 def _write_reference(actor, model, pk, read_code):
@@ -743,44 +692,18 @@ def settlement_reverse_invoice(actor, invoice_id, data):
 
 @transaction.atomic
 def settlement_reverse_receipt(actor, receipt_id, data):
-    actor = _actor(actor)
-    data = validated(SettlementReverse, data)
-    reference = _write_reference(
-        actor, SettlementReceipt, receipt_id, "annotation.view_settlement_receipt"
-    )
-    _project(actor, reference.project_id, "annotation.reverse_settlement_receipt")
-    row = SettlementReceipt.objects.select_for_update().get(pk=receipt_id)
-    if row.source_kind == "INTERNAL_TRANSFER" or row.outgoing_adjustments.exists():
-        raise HttpError(409, "已有资金处理或内部转入记录，不可冲销原到账事实")
-    if row.allocations.filter(status="POSTED").exists():
-        raise HttpError(409, "请先冲销到账分配")
-    _reverse_document(actor, row, data)
-    return _receipt_write_result(actor, row)
+    from .operations.cash_queries import _authorize
+
+    _authorize(actor, write=True)
+    raise HttpError(409, "本期不开放独立冲销回款；回款更正须由统一资金入口处理")
 
 
 @transaction.atomic
 def settlement_reverse_allocation(actor, allocation_id, data):
-    actor = _actor(actor)
-    data = validated(SettlementReverse, data)
-    reference = _write_reference(
-        actor, ReceiptAllocation, allocation_id, "annotation.view_settlement_receipt"
-    )
-    _project(actor, reference.receipt.project_id, "annotation.reverse_settlement_allocation")
-    receipt = SettlementReceipt.objects.select_for_update().get(pk=reference.receipt_id)
-    row = ReceiptAllocation.objects.select_for_update().get(pk=allocation_id)
-    _version(row, data["version"])
-    check_url(data["evidence_url"])
-    row.status = "REVERSED"
-    row.version += 1
-    row.reason = data["reason"]
-    row.evidence_url = data["evidence_url"]
-    row.reversed_by = actor
-    row.reversed_at = timezone.now()
-    row.save()
-    receipt.version += 1
-    receipt.save(update_fields=["version"])
-    _audit(actor, receipt, "settlement.allocation_reversed", data["reason"])
-    return _receipt_write_result(actor, receipt)
+    from .operations.cash_queries import _authorize
+
+    _authorize(actor, write=True)
+    raise HttpError(409, "本期不开放移除已保存回款关联；请使用后续统一回款更正流程")
 
 
 def settlement_batch_totals(project):

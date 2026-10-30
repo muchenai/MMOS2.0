@@ -7,12 +7,14 @@ from erp_server.business import ERRORS, PositiveId
 
 from . import services
 from .cash_schemas import (
+    CashAllocationAppend,
     CashEntryCreate,
     CashEntryOut,
     CashEntryPage,
     CashEntryUpdate,
     CashEntryVoid,
     CashOverviewOut,
+    CashTargetPage,
 )
 from .schemas import Limit, Offset
 
@@ -60,6 +62,24 @@ def entries(
 @router.post("cash-journal", response={200: CashEntryOut, **ERRORS})
 def create(request, payload: CashEntryCreate):
     return services.cash_create_entry(request.auth, payload.model_dump())
+
+
+@router.get("cash-journal/targets", response={200: CashTargetPage, **ERRORS})
+def targets(
+    request,
+    direction: Literal["income", "expense"],
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.cash_targets(
+        request.auth, direction=direction, search=search, offset=offset, limit=limit
+    )
+
+
+@router.post("cash-journal/{entry_id}/allocations", response={200: CashEntryOut, **ERRORS})
+def append_allocations(request, entry_id: PositiveId, payload: CashAllocationAppend):
+    return services.cash_append_allocations(request.auth, entry_id, payload.model_dump())
 
 
 @router.get("cash-journal/{entry_id}", response={200: CashEntryOut, **ERRORS})

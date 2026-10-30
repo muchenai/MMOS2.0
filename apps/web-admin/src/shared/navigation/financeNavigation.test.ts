@@ -3,6 +3,13 @@ import { financePage, financeReturnTo, updateFinanceQuery, withFinanceReturnTo }
 import { activeNavigationKey } from "../../app/router";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
+it("returns a finance task to the expressly allowed inbox with its filters", () => {
+  const source = "/todos?todo_category=INVOICE&invoice_todo_page=2&invoice_todo_search=P7";
+  const detail = withFinanceReturnTo("/finance-groups/7", source);
+  window.history.replaceState(null, "", detail);
+  expect(financeReturnTo("/invoices", ["/invoices", "/todos"])).toBe(source);
+  expect(financeReturnTo("/invoices")).toBe("/invoices");
+});
 it("retains the source list query in a copyable detail URL", () => {
   window.history.replaceState(null, "", "/invoices?invoice_tab=invoices&invoice_page=3&invoice_search=INV");
   const detail = new URL(withFinanceReturnTo("/invoices/91"), window.location.origin);

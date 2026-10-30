@@ -505,3 +505,27 @@ def check_finance_approval_readiness():
 
 
 __all__ += ["initialize_finance_approval_config", "check_finance_approval_readiness"]
+
+
+def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
+    from .use_cases.finance_payment_targets import list_finance_payment_targets as execute
+
+    return execute(actor, search=search, offset=offset, limit=limit)
+
+
+def finance_payment_target(actor, record_id, *, lock=False):
+    from .use_cases.finance_payment_targets import finance_payment_target as execute
+
+    return execute(actor, record_id, lock=lock)
+
+
+__all__ += ["list_finance_payment_targets", "finance_payment_target"]
+
+
+def finance_approval_link_facts(actor, record_ids):
+    from .use_cases.finance_approval_links import finance_approval_link_facts as execute
+
+    return execute(actor, record_ids)
+
+
+__all__ += ["finance_approval_link_facts"]

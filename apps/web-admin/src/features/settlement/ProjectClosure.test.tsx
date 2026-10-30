@@ -19,7 +19,7 @@ const invoice: Invoice = {
   amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "",
   reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [],
   invoice_file_id: null, invoice_file_name: "", invoice_type: "", invoice_serial_number: "", unit_price_source: "", is_tax_inclusive: true,
-  tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null, can_view_receipts: false, confirmed_by_name: "",
+  tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null, can_record_receipt: false, can_view_receipts: false, confirmed_by_name: "",
 };
 const request: Schema["BillingRequestOut"] = {
   id: 7, project_id: 7, project_code: "P7", project_name: "项目", customer_name: "客户", pm_name: "PM",
@@ -124,17 +124,13 @@ it("allows finance to invoice from the pending billing request and refreshes pro
   expect(await screen.findByText("项目结束")).toBeVisible();
 });
 
-it("keeps authorized receipts available after a V2 project has ended", async () => {
+it("keeps the unified cash entry available after a V2 project has ended", async () => {
   mount("CLOSED");
   fireEvent.click(await screen.findByRole("tab", { name: "收款台账" }));
-  fireEvent.click(await screen.findByRole("button", { name: "登记收款" }));
-  fireEvent.change(screen.getByLabelText("收款流水号"), { target: { value: "R7" } });
-  fillDateInput(screen.getByLabelText("收款日期"), "2026-10-22");
-  fireEvent.change(screen.getByLabelText("收款金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/receipt" } });
-  fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/receipts"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, reference: "R7", amount: "10.00" }) })));
+  expect(await screen.findByRole("button", { name: "前往日记账登记收入" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
   expect(screen.getByText("项目结束")).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("refreshes project closure without leaving the selected quotation difference tab", async () => {

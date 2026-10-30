@@ -1,56 +1,55 @@
-"""Versioned cash maintenance; no automatic import of legacy receipts."""
+"""Atomic cash facts; saved business links are append-only and idempotent."""
 
 import hashlib
 import json
+from decimal import Decimal
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
 from modules.audit.services import record_business_operation
+from modules.organization.services import lock_structure_mutation
 
-from ...cash_schemas import CashEntryCreate, CashEntryUpdate, CashEntryVoid
-from ...models.cash_journal import CashJournalAllocation, CashJournalEntry, CashJournalRevision
+from ...cash_schemas import CashAllocationAppend, CashEntryCreate
+from ...models.cash_journal import CashJournalEntry, CashJournalOperation, CashJournalRevision
+from .cash_business_links import resolve_links, write_links
 from .cash_queries import _authorize, entry_snapshot, serialize_entry
 
-FIELDS = ("business_date", "payer", "summary", "income", "expense", "is_opening", "remarks")
+ZERO = Decimal("0.00")
+FIELDS = ("business_date", "payer", "summary", "income", "expense", "remarks")
 
 
-def _validate(schema, data, *, partial=False):
+def _validate(schema, data):
     try:
-        return schema.model_validate(data).model_dump(exclude_unset=partial)
+        return schema.model_validate(data).model_dump()
     except ValidationError:
-        raise HttpError(422, "日记账日期、金额或字段值不合法") from None
+        raise HttpError(422, "日记账日期、金额、收付款人或业务关联无效") from None
 
 
-def _allocations(entry, allocations):
-    existing = {str(item.pk): item for item in entry.allocations.all()}
-    retained = set()
-    for allocation in allocations:
-        identity = str(allocation["id"]) if allocation.get("id") else None
-        if identity and (identity not in existing or identity in retained):
-            raise HttpError(422, "业务分配标识不属于当前日记账或重复")
-        values = {key: allocation[key] for key in ("category", "object_key", "amount")}
-        if identity:
-            row = existing[identity]
-            for field, value in values.items():
-                setattr(row, field, value)
-            row.save(update_fields=list(values))
-        else:
-            row = CashJournalAllocation.objects.create(entry=entry, **values)
-        retained.add(str(row.pk))
-    entry.allocations.exclude(pk__in=retained).delete()
+def command_hash(data):
+    return hashlib.sha256(
+        json.dumps(data, cls=DjangoJSONEncoder, sort_keys=True).encode()
+    ).hexdigest()
 
 
-def _revision(entry, actor, action, *, reason="", before=None):
+def command_replay(actor, key, digest):
+    previous = CashJournalOperation.objects.filter(actor=actor, idempotency_key=key).first()
+    if previous and previous.request_hash != digest:
+        raise HttpError(409, "请求标识已用于另一项财务操作")
+    return previous
+
+
+def _revision(entry, actor, action, *, before=None):
     CashJournalRevision.objects.create(
         entry=entry,
         version=entry.version,
         actor=actor,
         action=action,
-        reason=reason,
         snapshot=entry_snapshot(entry),
     )
     record_business_operation(
@@ -63,68 +62,85 @@ def _revision(entry, actor, action, *, reason="", before=None):
     )
 
 
-def _check_version(entry, version):
-    if entry.version != version:
-        raise HttpError(409, "日记账已被修改，请重新读取后再保存")
-    if entry.status != "ACTIVE":
-        raise HttpError(409, "已作废日记账不能再修改")
+def _date_and_total(data, *, amount):
+    if data.get("business_date", timezone.localdate()) > timezone.localdate():
+        raise HttpError(422, "实际收付款日期不能晚于今天")
+    total = sum((line["amount"] for line in data["allocations"]), ZERO)
+    if total <= ZERO or any(line["amount"] <= ZERO for line in data["allocations"]):
+        raise HttpError(422, "每条关联金额必须大于零")
+    if total > amount:
+        raise HttpError(422, "关联合计不能超过本条实际收付或剩余未关联金额")
 
 
 @transaction.atomic
-def cash_create_entry(actor, data):
+def cash_create_entry(actor, data, *, source_kind="MANUAL"):
+    lock_structure_mutation()
     actor = _authorize(actor, write=True, lock=True)
     data = _validate(CashEntryCreate, data)
-    digest = hashlib.sha256(
-        json.dumps(data, cls=DjangoJSONEncoder, sort_keys=True).encode()
-    ).hexdigest()
-    existing = CashJournalEntry.objects.filter(
+    digest = command_hash({"operation": "create", **data})
+    targets = resolve_links(actor, data["allocations"], income=data["income"] > ZERO)
+    previous = command_replay(actor, data["idempotency_key"], digest)
+    if previous:
+        return serialize_entry(previous.entry, history=True, actor=actor)
+    if CashJournalEntry.objects.filter(
         created_by=actor, idempotency_key=data["idempotency_key"]
-    ).first()
-    if existing:
-        if existing.request_hash != digest:
-            raise HttpError(409, "幂等标识已用于不同的日记账内容")
-        return serialize_entry(existing, history=True)
+    ).exists():
+        raise HttpError(409, "该请求标识已用于历史日记账，请使用新的请求标识")
+    _date_and_total(data, amount=data["income"] or data["expense"])
     entry = CashJournalEntry.objects.create(
         **{field: data[field] for field in FIELDS},
         created_by=actor,
         idempotency_key=data["idempotency_key"],
         request_hash=digest,
+        source_kind=source_kind,
     )
-    _allocations(entry, data["allocations"])
+    write_links(actor, entry, targets)
     _revision(entry, actor, "created")
-    return serialize_entry(entry, history=True)
+    CashJournalOperation.objects.create(
+        actor=actor,
+        idempotency_key=data["idempotency_key"],
+        request_hash=digest,
+        entry=entry,
+    )
+    return serialize_entry(entry, history=True, actor=actor)
 
 
 @transaction.atomic
+def cash_append_allocations(actor, entry_id, data):
+    lock_structure_mutation()
+    actor = _authorize(actor, write=True, lock=True)
+    data = _validate(CashAllocationAppend, data)
+    entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
+    if entry.source_kind == "LEGACY":
+        raise HttpError(409, "历史日记账的来源与业务关联尚未核对，当前仅保留查询")
+    digest = command_hash({"operation": "append", "entry_id": entry_id, **data})
+    targets = resolve_links(actor, data["allocations"], income=entry.income > ZERO)
+    previous = command_replay(actor, data["idempotency_key"], digest)
+    if previous:
+        return serialize_entry(entry, history=True, actor=actor)
+    if entry.version != data["version"] or entry.status != "ACTIVE" or entry.is_opening:
+        raise HttpError(409, "日记账已变更或不能追加关联，请刷新后重试")
+    allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
+    _date_and_total(data, amount=(entry.income or entry.expense) - allocated)
+    before = {"version": entry.version, "status": entry.status}
+    write_links(actor, entry, targets)
+    entry.version += 1
+    entry.save(update_fields=["version", "updated_at"])
+    _revision(entry, actor, "allocated", before=before)
+    CashJournalOperation.objects.create(
+        actor=actor,
+        idempotency_key=data["idempotency_key"],
+        request_hash=digest,
+        entry=entry,
+    )
+    return serialize_entry(entry, history=True, actor=actor)
+
+
 def cash_update_entry(actor, entry_id, data):
-    actor = _authorize(actor, write=True, lock=True)
-    patch = _validate(CashEntryUpdate, data, partial=True)
-    entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
-    _check_version(entry, patch["version"])
-    before = {"version": entry.version, "status": entry.status}
-    combined = {field: patch.get(field, getattr(entry, field)) for field in FIELDS}
-    _validate(CashEntryCreate, {**combined, "idempotency_key": entry.idempotency_key})
-    for field, value in combined.items():
-        setattr(entry, field, value)
-    if "allocations" in patch:
-        # Partial dumps retain only supplied fields; each allocation still gets its defaults.
-        full_allocations = CashEntryUpdate.model_validate(data).model_dump()["allocations"]
-        _allocations(entry, full_allocations)
-    entry.version += 1
-    entry.save(update_fields=[*FIELDS, "version", "updated_at"])
-    _revision(entry, actor, "updated", before=before)
-    return serialize_entry(entry, history=True)
+    _authorize(actor, write=True)
+    raise HttpError(409, "本期不开放日记账整行更改，请使用已确认的业务更正入口")
 
 
-@transaction.atomic
 def cash_void_entry(actor, entry_id, data):
-    actor = _authorize(actor, write=True, lock=True)
-    data = _validate(CashEntryVoid, data)
-    entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
-    _check_version(entry, data["version"])
-    before = {"version": entry.version, "status": entry.status}
-    entry.status = "VOIDED"
-    entry.version += 1
-    entry.save(update_fields=["status", "version", "updated_at"])
-    _revision(entry, actor, "voided", reason=data["reason"], before=before)
-    return serialize_entry(entry, history=True)
+    _authorize(actor, write=True)
+    raise HttpError(409, "本期不开放日记账独立作废，请使用已确认的业务更正入口")

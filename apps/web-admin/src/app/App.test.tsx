@@ -1,4 +1,5 @@
 import { legacyCapabilities } from "../test/fixtures";
+import { invoiceWorkFixture } from "../test/invoiceWorkFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -386,10 +387,11 @@ it("opens a customer detail deep link and returns through the finance breadcrumb
 it("navigates from an actual finance todo click to its billing request", async () => {
   window.history.replaceState(null, "", "/todos");
   const row = {
-    id: 9, project_id: 12, project_code: "P12", project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE",
+    ...invoiceWorkFixture, id: 9, project_id: 12, project_code: "P12", project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE",
     title: "验收开票 · 2610000001", status: "OPEN", created_at: "2026-10-23T10:00:00Z",
     completed_at: null, target_url: "/invoices?billing_request_id=7", acceptance_task: true,
-    total_amount: "0.00", member_count: 1, members: [],
+    total_amount: "0.00", current_target_total_amount: "0.00", member_count: 1,
+    members: [{ ...invoiceWorkFixture.members[0], billing_request_id: 7, project_code: "P12", project_name: "项目", acceptance_no: "2610000001", customer_name: "客户", amount: "0.00", current_target_amount: "0.00" }],
   };
   const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
   get.mockImplementation((path: string) => Promise.resolve({
@@ -401,11 +403,14 @@ it("navigates from an actual finance todo click to its billing request", async (
     response: new Response(null, { status: 200 }),
   }));
   renderApp();
-  fireEvent.click(await screen.findByRole("tab", { name: "项目事项" }));
-  const todo = await screen.findByRole("row", { name: /验收开票/ });
-  fireEvent.click(within(todo).getByRole("button", { name: "前往处理" }));
+  expect(await screen.findByRole("tab", { name: "待我处理" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(await screen.findByRole("tab", { name: "开票待办" }));
+  const table = await screen.findByRole("table", { name: "待开票事项" });
+  const todo = within(table).getByRole("row", { name: /单条验收/ });
+  fireEvent.click(within(todo).getByText("项目"));
   expect(await screen.findByRole("region", { name: "开票事项详情" }, { timeout: 10000 })).toBeInTheDocument();
   expect(screen.getByText("2610000001")).toBeInTheDocument();
-  expect(window.location.pathname + window.location.search).toBe("/invoices?billing_request_id=7");
+  expect(window.location.pathname).toBe("/invoices/requests/7");
+  expect(new URLSearchParams(window.location.search).get("return_to")).toBe("/todos?todo_category=INVOICE");
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: expect.objectContaining({ billing_request_id: 7 }) } }));
 });

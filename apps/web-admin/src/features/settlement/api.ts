@@ -22,6 +22,7 @@ export const settlementApi = {
   completeZero: (request_id: number, reason: string) => result(erpApi.POST("/api/v1/annotation-projects/billing-requests/{request_id}/complete-zero", { params: { path: { request_id } }, body: { reason } })),
   summary: (project_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/settlement-summary", { params: { path: { project_id } }, signal })),
   invoiceDetail: (invoice_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/invoices/{invoice_id}", { params: { path: { invoice_id } }, signal })),
+  registerInvoiceReceipt: (invoice_id: number, body: Schema["InvoiceReceiptRegister"]) => result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts", { params: { path: { invoice_id } }, body })),
   receiptDetail: (receipt_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receipts/{receipt_id}", { params: { path: { receipt_id } }, signal })),
   invoices: (query: ListQuery, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/invoices", { params: { query }, signal })),
   receipts: (query: ListQuery, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receipts", { params: { query }, signal })),

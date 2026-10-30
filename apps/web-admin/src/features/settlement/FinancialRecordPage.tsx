@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { Space } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
@@ -9,7 +8,7 @@ import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { settlementApi } from "./api";
 import { InvoiceDetail } from "./InvoiceDetail";
 import { ReceiptDetail } from "./ReceiptDetail";
-import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./FinanceEditor";
 
 type Props = { id: number; capabilities?: Capabilities; navigate: (path: string) => void };
 function backTarget(fallback: string): string {
@@ -23,9 +22,10 @@ function InvoiceRecord({ id, capabilities, navigate }: Props) {
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
+  const [initialTab, setInitialTab] = useState<"invoice" | "receipts">("invoice");
   const back = backTarget("/invoices?invoice_tab=invoices");
   return <ObjectDetailPage title={row ? `发票详情 · ${row.invoice_no}` : "发票详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回发票列表", onClick: () => navigate(back) }} actions={row && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed id={row.id} version={row.version} onChanged={state.reload} onDenied={state.deny} />}>
-    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <InvoiceDetail key={`${row.id}:${row.version}`} invoice={row} initialTab="invoice" />}
+    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <InvoiceDetail key={`${row.id}:${row.version}`} invoice={row} initialTab={initialTab} canRecordReceipt={canUseObjectAction(capabilities, "annotation.create_settlement_receipt", row.can_record_receipt === true)} onReceiptChanged={() => { setInitialTab("receipts"); state.reload(); }} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }
 export function ReceiptRecordPage(props: Props) { return <ReceiptRecord key={props.id} {...props} />; }
@@ -35,11 +35,7 @@ function ReceiptRecord({ id, capabilities, navigate }: Props) {
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
   const back = backTarget("/receipts?receipt_tab=receipts");
-  const canAllocate = Boolean(row && canUseObjectAction(capabilities, "annotation.allocate_settlement_receipt", row.can_allocate));
-  return <ObjectDetailPage title={row ? `收款详情 · ${row.reference}` : "收款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回收款列表", onClick: () => navigate(back) }} actions={row && <Space>
-    {canAllocate && <FinanceEditor kind="receipt" receipt={row} allowed canAllocate projectId={row.project_id} onChanged={state.reload} onDenied={state.deny} />}
-    {canUseObjectAction(capabilities, "annotation.reverse_settlement_receipt", row.can_reverse) && <ReverseButton kind="receipt" allowed id={row.id} version={row.version} onChanged={state.reload} onDenied={state.deny} />}
-  </Space>}>
+  return <ObjectDetailPage title={row ? `收款详情 · ${row.reference}` : "收款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回收款列表", onClick: () => navigate(back) }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }

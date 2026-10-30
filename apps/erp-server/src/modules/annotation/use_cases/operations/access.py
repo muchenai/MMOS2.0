@@ -153,11 +153,20 @@ def require_source_project(actor, project_id, write=False):
     return require_project(actor, project_id)
 
 
+def cash_operation_capabilities(scopes):
+    """Cash entry points require their explicit all-scope read and write grants."""
+    view = scopes.get("annotation.view_cash_journal") == "all"
+    return {
+        "annotation.view_cash_journal": view,
+        "annotation.manage_cash_journal": view
+        and scopes.get("annotation.manage_cash_journal") == "all",
+    }
+
+
 def require_cash_permission(actor, write=False):
-    auth = authorization(actor)
-    if _scope(auth, "view_cash_journal") != "all" or (
-        write and _scope(auth, "manage_cash_journal") != "all"
-    ):
+    operations = cash_operation_capabilities(authorization(actor)["scopes"])
+    code = "annotation.manage_cash_journal" if write else "annotation.view_cash_journal"
+    if not operations[code]:
         raise PermissionDenied
 
 
@@ -196,7 +205,7 @@ def capabilities(actor):
         & _permission_parts(auth, ("comment_operating_reports",), ("manage_all_projects",))
     )
     start, end = current_week()
-    cash = _scope(auth, "view_cash_journal") == "all"
+    cash_operations = cash_operation_capabilities(auth["scopes"])
     return {
         "can_view": scope != "none",
         "can_submit": scope != "none" and submit,
@@ -204,8 +213,8 @@ def capabilities(actor):
         "can_supervise": _can_supervise(auth),
         "is_finance": _scope(auth, "view_operating_finance") == "all",
         "can_manage_sources": _scope(auth, "manage_operating_sources") == "all",
-        "can_view_cash": cash,
-        "can_manage_cash": cash and _scope(auth, "manage_cash_journal") == "all",
+        "can_view_cash": cash_operations["annotation.view_cash_journal"],
+        "can_manage_cash": cash_operations["annotation.manage_cash_journal"],
         "scope": scope,
         "current_week_start": start,
         "current_week_end": end,
