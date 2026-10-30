@@ -199,6 +199,47 @@ describe("App", () => {
     expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/settlement/"))).toBe(false);
   });
 
+  it.each([
+    ["/external-people", "外部人员库", "/api/v1/annotation-projects/external-people"],
+    ["/external-people/3", "外部张三", "/api/v1/annotation-projects/external-people/{subject_id}"],
+  ])("loads external people route %s with project viewing permission", async (path, title, endpoint) => {
+    window.history.replaceState(null, "", path);
+    const person = {
+      id: 3, subject_code: "EXT0003", display_name: "外部张三", identity_status: "UNVERIFIED",
+      version: 1, projects: [], sources: [], facts: [], fact_count: 0,
+      first_work_date: null, last_work_date: null, can_manage: false,
+    };
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized
+        : requestPath.endsWith("/capabilities") ? {
+          ...pmCapabilities, permissions_mode: "GRANULAR",
+          operations: { "annotation.view_project": true, "annotation.manage_external_people": false },
+        }
+          : requestPath.endsWith("/{subject_id}") ? person : { count: 0, items: [] },
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+    expect(await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith(endpoint, expect.any(Object)));
+    expect(screen.queryByRole("button", { name: "核实身份" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "关联档案" })).not.toBeInTheDocument();
+    expect(screen.queryByText("对象不存在或当前账号无权访问")).not.toBeInTheDocument();
+  });
+
+  it.each(["/external-people", "/external-people/3"])("denies external people route %s without project viewing permission", async (path) => {
+    window.history.replaceState(null, "", path);
+    get.mockImplementation((requestPath: string) => Promise.resolve({
+      data: requestPath === "/api/v1/iam/session" ? authorized : {
+        ...pmCapabilities, permissions_mode: "GRANULAR",
+        operations: { "annotation.view_project": false, "annotation.manage_external_people": true },
+      },
+      response: new Response(null, { status: 200 }),
+    }));
+    renderApp();
+    await screen.findByText("对象不存在或当前账号无权访问");
+    expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/external-people"))).toBe(false);
+  });
+
   it("loads quotation aggregates using the dedicated quotation contract", async () => {
     window.history.replaceState(null, "", "/quotations");
     get.mockImplementation((requestPath: string) => Promise.resolve({
