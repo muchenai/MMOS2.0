@@ -124,8 +124,6 @@ def test_revision7_pause_rejects_blank_reason(reason):
     "action,target",
     [
         ("PAUSE", "PAUSED"),
-        ("STAGE_DELIVER", "STAGE_DELIVERED"),
-        ("FINAL_DELIVER", "FINAL_DELIVERED"),
     ],
 )
 def test_maintenance_records_fact_and_finishes_month_item(action, target):
@@ -212,7 +210,7 @@ def test_activity_uses_active_source_and_summary_precedence():
     assert services.get_project_output_activity(project.pk)["business_date"] == day
 
 
-@pytest.mark.parametrize("action", ["PAUSE", "STAGE_DELIVER", "FINAL_DELIVER"])
+@pytest.mark.parametrize("action", ["PAUSE"])
 def test_only_strictly_later_business_day_restores_once(action):
     user, _, project = operating()
     day = timezone.now().astimezone(BJ).date()
@@ -309,7 +307,7 @@ def test_only_paused_owner_may_manually_resume():
     with pytest.raises(PermissionDenied):
         maintain(manager, project, "RESUME")
     maintain(user, project, "RESUME")
-    maintain(user, project, "FINAL_DELIVER")
+    Project.objects.filter(pk=project.pk).update(status="FINAL_DELIVERED")
     with pytest.raises(HttpError):
         maintain(user, project, "RESUME")
 
@@ -394,8 +392,6 @@ def test_granular_owner_actions_and_pending_acceptance_do_not_lock_maintenance(s
     grant = grant_operation(ctx.person, "annotation.edit_project_basics", "self")
     detail = services.project_detail(ctx.actor, ctx.project.pk)
     assert set(detail["lifecycle_actions"]) == {
-        "STAGE_DELIVER",
-        "FINAL_DELIVER",
         "CONFIRM_OPERATING",
     }
     PermissionScope.objects.filter(pk=grant.pk).update(is_active=False)
@@ -432,7 +428,7 @@ def test_concurrent_final_close_wins_over_waiting_output_recovery():
         "modules.annotation.use_cases.project_maintenance.timezone.now",
         return_value=datetime.combine(day - timedelta(days=1), datetime.min.time(), BJ),
     ):
-        maintain(user, project, "FINAL_DELIVER")
+        maintain(user, project, "PAUSE", reason="等待最终验收")
     fact(user, project, day)
     ready = Event()
 
@@ -483,7 +479,7 @@ def test_old_failed_followup_remains_visible_after_many_successful_syncs():
     }
 
 
-@pytest.mark.parametrize("action", ["PAUSE", "STAGE_DELIVER", "FINAL_DELIVER"])
+@pytest.mark.parametrize("action", ["PAUSE"])
 def test_inactivity_work_stops_after_status_maintenance_and_keeps_basis(action):
     user, _, project = operating()
     now = timezone.now().astimezone(BJ)

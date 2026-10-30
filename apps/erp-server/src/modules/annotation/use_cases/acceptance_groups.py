@@ -374,6 +374,10 @@ def approve_acceptance_group(actor, data, *, task_id=None, single_period=None):
                     "最终验收通过，项目结束",
                     {"acceptance_id": batch.pk, "approval_group_id": group.pk},
                 )
+        from .stage_invoice_lifecycle import sync_stage_invoice_status
+
+        for project_id in sorted({batch.project_id for batch in batches}):
+            sync_stage_invoice_status(actor, project_id)
         AcceptanceGroupHandoff.objects.create(group=group)
         from .acceptance_group_handoff import enqueue_group_handoff
 

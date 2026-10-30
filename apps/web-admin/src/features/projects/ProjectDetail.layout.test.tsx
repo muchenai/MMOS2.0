@@ -100,8 +100,8 @@ it("loads startup documents and lifecycle tools in their categories and discards
   fireEvent.click(await screen.findByRole("button", { name: "放弃修改" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("tab", { name: "生命周期与风险" }));
-  expect(await screen.findByRole("button", { name: "补充执行计划" })).toBeVisible();
-  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(true));
+  expect(screen.queryByRole("button", { name: "补充执行计划" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
   expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "文档与附件" }));
   fireEvent.click(screen.getByRole("button", { name: "维护文档" }));

@@ -9,7 +9,7 @@ const labels: Record<Command, string> = {
   ESTABLISH: "", START: "开始执行", FINAL_REVIEW: "发起最终验收",
   REOPEN: "退回执行", SETTLE: "进入结算", CLOSE: "确认结项",
   PAUSE: "项目暂停", RESUME: "项目恢复", UPDATE_PLAN: "补充执行计划",
-  STAGE_DELIVER: "阶段交付", FINAL_DELIVER: "最终交付", CONFIRM_OPERATING: "确认仍进行中",
+  STAGE_DELIVER: "", FINAL_DELIVER: "", CONFIRM_OPERATING: "确认仍进行中",
 };
 const urlRules = [{ required: true, message: "请填写资料链接" }, { type: "url" as const, message: "请填写有效的 HTTP(S) 链接" }];
 

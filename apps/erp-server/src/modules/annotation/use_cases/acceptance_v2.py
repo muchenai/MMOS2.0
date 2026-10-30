@@ -337,16 +337,6 @@ def acceptance_submit_v2(actor, acceptance_id, data):
     batch.submission_number += 1
     batch.submitted_by = actor
     batch.submitted_at = timezone.now()
-    if (
-        batch.project.flow_revision >= 7
-        and batch.project.status != "CLOSED"
-        and batch.project.status != "OPERATING"
-    ):
-        from .delivery import _transition
-
-        _transition(
-            actor, batch.project, "OPERATING", "提交独立验收申请", {"acceptance_id": batch.pk}
-        )
     result = _save(actor, batch, "SUBMIT", before)
     open_business_task(
         approval_type="PROJECT_ACCEPTANCE",

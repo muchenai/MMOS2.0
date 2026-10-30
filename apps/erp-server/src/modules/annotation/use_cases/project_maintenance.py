@@ -34,15 +34,11 @@ BJ = ZoneInfo("Asia/Shanghai")
 PERMISSIONS = {
     "PAUSE": "annotation.pause_project_execution",
     "RESUME": "annotation.resume_project_execution",
-    "STAGE_DELIVER": "annotation.edit_project_basics",
-    "FINAL_DELIVER": "annotation.edit_project_basics",
     "CONFIRM_OPERATING": "annotation.edit_project_basics",
 }
 TARGETS = {
     "PAUSE": "PAUSED",
     "RESUME": "OPERATING",
-    "STAGE_DELIVER": "STAGE_DELIVERED",
-    "FINAL_DELIVER": "FINAL_DELIVERED",
     "CONFIRM_OPERATING": "OPERATING",
 }
 
@@ -55,7 +51,7 @@ def maintenance_allowed(actor, project, action, *, authorization=None):
     granular = authorization.granular if authorization else business_permissions_enabled()
     if action == "RESUME" and not own:
         return False
-    if action in {"STAGE_DELIVER", "FINAL_DELIVER", "CONFIRM_OPERATING"}:
+    if action == "CONFIRM_OPERATING":
         if not own:
             return False
         code = PERMISSIONS[action] if granular else "annotation.change_project"
@@ -75,7 +71,8 @@ def maintenance_allowed(actor, project, action, *, authorization=None):
 
 def maintenance_actions(actor, project, *, authorization=None):
     states = {
-        "OPERATING": ["PAUSE", "STAGE_DELIVER", "FINAL_DELIVER", "CONFIRM_OPERATING"],
+        "OPERATING": ["PAUSE", "CONFIRM_OPERATING"],
+        "STAGE_DELIVERED": ["PAUSE"],
         "PAUSED": ["RESUME"],
     }
     return [
@@ -146,6 +143,11 @@ def record_project_maintenance(actor, project_id, data):
     now = timezone.now()
     before = project.status
     target = TARGETS[action]
+    if action in {"RESUME", "CONFIRM_OPERATING"}:
+        from .stage_invoice_lifecycle import outstanding_stage_acceptances
+
+        if outstanding_stage_acceptances(project).exists():
+            target = "STAGE_DELIVERED"
     _transition(
         actor,
         project,
@@ -153,8 +155,6 @@ def record_project_maintenance(actor, project_id, data):
         reason
         or {
             "RESUME": "项目恢复",
-            "STAGE_DELIVER": "阶段交付",
-            "FINAL_DELIVER": "最终交付",
             "CONFIRM_OPERATING": "确认仍进行中",
         }[action],
         {"maintenance_action": action},

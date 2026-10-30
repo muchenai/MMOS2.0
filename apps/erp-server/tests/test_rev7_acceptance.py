@@ -25,7 +25,7 @@ def ready():
 
 
 @pytest.mark.parametrize("state", ["OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"])
-def test_submit_from_each_business_state_enters_operating_then_review_preserves_pause(state):
+def test_submit_preserves_business_state_and_review_preserves_pause(state):
     pmo, pm, project, _, payload = ready()
     Project.objects.filter(pk=project.pk).update(status=state)
     options = pm.get(BASE + "/project-options", {"search": project.project_code})
@@ -38,7 +38,7 @@ def test_submit_from_each_business_state_enters_operating_then_review_preserves_
     submitted = action(pm, created.json(), "submit")
     assert submitted.status_code == 200, submitted.content
     project.refresh_from_db()
-    assert project.status == "OPERATING"
+    assert project.status == state
     Project.objects.filter(pk=project.pk).update(status="PAUSED")
     approved = action(pmo, submitted.json(), "review", approve=True)
     assert approved.status_code == 200, approved.content

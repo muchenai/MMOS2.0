@@ -10,7 +10,7 @@ beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
 it.each([
   ["WAITING_START", "待启动"],
-  ["STAGE_DELIVERED", "阶段交付"],
+  ["STAGE_DELIVERED", "阶段验收"],
   ["FINAL_DELIVERED", "最终交付"],
 ])("filters the revision7 %s state through the server", async (status, label) => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
