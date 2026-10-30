@@ -32,6 +32,8 @@
 .operating-filter-field > span { color: var(--wb-muted); font-size: 12px; font-weight: 500; }
 .operating-filter-field .ant-select, .operating-filter-field .ant-picker { width: 100%; min-width: 0; height: 36px; }
 .operating-filter-date { flex: 0 1 164px; }
+.operating-filter-range { flex: 1.5 1 280px; }
+.operating-filter-range .operating-period-range { min-height: 36px; display: flex; align-items: center; color: var(--wb-text); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .operating-filter-project { flex: 2 1 240px; }
 .operating-filter-action { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--wb-border); }
 .operating-filter-action .ant-btn { height: 36px; }

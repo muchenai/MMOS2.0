@@ -1,0 +1,49 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import OperationsWorkbench from './OperationsWorkbench';
+
+vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: () => null }));
+vi.mock('./CashOverview', () => ({ CashOverview: () => null }));
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T04:00:00Z'));
+  window.history.replaceState({}, '', '/workbench');
+  get.mockImplementation(async (path: string) => ({ response: new Response(), data: path.endsWith('capabilities')
+    ? { can_view: true, can_view_cash: false, scope: 'self', can_submit: false }
+    : { total: 0, items: [] } }));
+});
+afterEach(() => vi.useRealTimers());
+
+it('uses automatic periods without a date picker and displays the actual range', async () => {
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  await screen.findByRole('combobox', { name: '经营统计周期' });
+  expect(screen.queryByLabelText('经营统计日期')).not.toBeInTheDocument();
+  expect(screen.queryByPlaceholderText('开始日期')).not.toBeInTheDocument();
+  expect(screen.getByText(/周五至周四/)).toBeVisible();
+  expect(screen.getByLabelText('实际统计范围')).toHaveTextContent('2026-10-30 至 2026-11-05');
+});
+
+it('uses this month after a saved preset URL and preserves project and manager filters', async () => {
+  window.history.replaceState({}, '', '/workbench?kind=month&date=2025-01-01&project=7&pm=9');
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  expect(await screen.findByLabelText('实际统计范围')).toHaveTextContent('2026-10-01 至 2026-10-31');
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('date')).toBe('2026-10-30'));
+  expect(new URLSearchParams(window.location.search).get('project')).toBe('7');
+  expect(new URLSearchParams(window.location.search).get('pm')).toBe('9');
+});
+
+it('shows a range only for custom and resets its anchor when switching to day', async () => {
+  window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-01-01&end=2026-01-31');
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  expect(await screen.findByPlaceholderText('开始日期')).toHaveValue('2026-01-01');
+  expect(screen.getByPlaceholderText('结束日期')).toHaveValue('2026-01-31');
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营统计周期' }));
+  fireEvent.click(await screen.findByText('天', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('kind')).toBe('day'));
+  const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+  expect(new URLSearchParams(window.location.search).get('date')).toBe(now);
+  expect(screen.queryByPlaceholderText('开始日期')).not.toBeInTheDocument();
+  expect(screen.queryByPlaceholderText('结束日期')).not.toBeInTheDocument();
+});
