@@ -4,6 +4,7 @@ import { previewProjectResponses } from "./preview/projects";
 import { previewFinanceResponses } from "./preview/finance";
 import { previewHrResponses } from "./preview/hr";
 import { previewOrganizationSystemResponses } from "./preview/organization-system";
+import { previewTodoResponses } from "./preview/todos";
 
 // Synthetic HTTP data shared by browser acceptance and the isolated visual preview.
 // Keep browser tooling and production behavior out of this module.
@@ -57,4 +58,5 @@ export const nexerpPreviewResponses: Record<string, unknown> = {
   ...previewFinanceResponses,
   ...previewHrResponses,
   ...previewOrganizationSystemResponses,
+  ...previewTodoResponses,
 };
