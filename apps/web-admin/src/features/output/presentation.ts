@@ -18,7 +18,7 @@ const rowErrors: Record<string, string> = {
   duplicate_business_key: '同组记录内容完全相同、来源标识冲突或含异常字段，请在源表核对；内容可区分的同人同日多条产出允许同步',
   row_reconciliation_unverified: '无法核实多条明细的新旧替换关系，已停止本次同步并保留旧记录；请核对完整原始来源，若修改过日期，请将新旧日期都纳入同步范围后重试。',
 };
-export function outputError(code: string): string { return code ? rowErrors[code] || errors[code] || '来源记录无法处理，请核对字段或联系管理员。' : '—'; }
+export function outputError(code: string): string { return code ? rowErrors[code] || errors[code] || '来源处理异常，原因未识别，请联系管理员核查任务记录。' : '—'; }
 
 const outputTotalLabels: Record<string, string> = {
   attendance_hours: '出勤工时', settlement_hours: '项目结算工时', target_quantity: '目标产量',

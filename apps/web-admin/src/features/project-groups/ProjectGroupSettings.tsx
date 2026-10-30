@@ -2,7 +2,7 @@ import { ApprovalRoutingSettings } from "../approval-routing/ApprovalRoutingSett
 import { QuotationPolicySettings } from "../approval-routing/QuotationPolicySettings";
 import { RoutingTaskQueue } from "../approval-routing/RoutingAssignment";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
+import { Alert, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
 import { PageState } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
@@ -46,7 +46,6 @@ function ConfigurationPage() {
   </div>;
 }
 function ConfigurationEditor({ config, onSaved, onDenied }: { config: GroupConfiguration; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [error, setError] = useState<Error>();
   const [pending, setPending] = useState(false);
@@ -68,7 +67,7 @@ function ConfigurationEditor({ config, onSaved, onDenied }: { config: GroupConfi
       const payload = JSON.stringify(body);
       if (replay.current?.payload !== payload) replay.current = { payload, key: createIdempotencyKey() };
       await groupApi.save(config.sync_config_id, { ...body, idempotency_key: replay.current.key });
-      if (active.current) { void message.success('配置已保存'); onSaved(); }
+      if (active.current) onSaved();
     } catch (cause) {
       if (!active.current || (cause && typeof cause === 'object' && 'errorFields' in cause)) return;
       const failure = cause instanceof Error ? cause : new Error('保存失败，请重试');

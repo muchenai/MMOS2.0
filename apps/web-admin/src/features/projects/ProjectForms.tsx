@@ -1,5 +1,5 @@
-import { useCallback, useRef } from "react";
-import { Alert, App, Button, Form, Input, Space } from "antd";
+import { useCallback, useRef, useState } from "react";
+import { Alert, Button, Form, Input, Space } from "antd";
 import { api, type Project, type Schema, type OptionKind, type Query } from "./api";
 import { FieldInputs } from "./Fields";
 import { pickFields, progressFields, projectFields, type Field } from "./fieldDefinitions";
@@ -22,7 +22,7 @@ export function ProjectEdit({
   onCancel: () => void;
 }) {
   const mutation = useMutation(onDenied);
-  const { message } = App.useApp();
+  const [dirty, setDirty] = useState(false);
   const basics: Field[] = [
     ...projectFields.filter((field) => field.name !== "purpose"),
     { name: "terminal", label: "终端", max: 200 },
@@ -33,17 +33,21 @@ export function ProjectEdit({
     ] },
   ];
   const fields = [...basics, ...(allowProgress ? progressFields : [])];
+  const changesFor = (values: Record<string, unknown>) => {
+    const submitted = pickFields(fields, values);
+    const original = pickFields(fields, project);
+    return { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...applicationRoleChanges(values, project) };
+  };
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) =>
     api.projectPeople(project.project_id, query, signal), [project.project_id]);
   return (
     <Form
       layout="vertical"
       initialValues={{ ...project, ...applicationBusinessValues(project) }}
+      onValuesChange={(_, values: Record<string, unknown>) => setDirty(Object.keys(changesFor(values)).length > 0)}
       onFinish={(values: Record<string, unknown>) => {
-        const submitted = pickFields(fields, values);
-        const original = pickFields(fields, project);
-        const changed = { ...Object.fromEntries(Object.entries(submitted).filter(([key, value]) => value !== original[key])), ...applicationRoleChanges(values, project) };
-        if (!Object.keys(changed).length) { void message?.info("没有修改内容"); return; }
+        const changed = changesFor(values);
+        if (!Object.keys(changed).length) return;
         void mutation.run(() => api.update(project.project_id, { ...changed, version: project.version }), onSaved);
       }}
     >
@@ -60,9 +64,9 @@ export function ProjectEdit({
           type="primary"
           loading={mutation.pending}
           disabled={
-            !!mutation.error &&
+            !dirty || (!!mutation.error &&
             "status" in mutation.error &&
-            mutation.error.status === 409
+            mutation.error.status === 409)
           }
         >
           保存项目

@@ -36,7 +36,7 @@ it('preserves draft settings on conflict', async () => {
   page(); await screen.findByText('测试公司');
   fireEvent.click(screen.getByRole('checkbox', { name: '转正' }));
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
-  await screen.findByText(/数据已更新/);
+  await screen.findByText(/版本已更新/);
   expect(screen.getByRole('checkbox', { name: '转正' })).toBeChecked();
   expect(screen.getByText('测试公司')).toBeInTheDocument();
 });

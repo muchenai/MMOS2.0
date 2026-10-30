@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Alert, App, Button, Form, Input, Modal, Typography } from "antd";
+import { Alert, Button, Form, Input, Modal, Typography } from "antd";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { startupApi } from "./startupApi";
 import { useMutation, useResource } from "./useResource";
@@ -86,7 +86,7 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
 
 export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind, onAutoOpenConsumed }: { projectId: number; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; onAutoOpenConsumed?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
-  const { message } = App.useApp();
+  const repair = useMutation(error => { state.deny(error); onDenied(error); });
   const [open, setOpen] = useState(Boolean(focusKind));
   const [saved, setSaved] = useState<Schema["ProjectStartupOut"]>();
   const refreshAfterClose = useRef(false);
@@ -101,11 +101,12 @@ export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind, on
     setSaved(next);
     refreshAfterClose.current = true;
     setOpen(false);
-    if (next.progression_status === "FAILED") void message.warning("资料已保存，流程更新未完成，可稍后重试更新，无需重新填写资料。");
-    else void message.success(next.missing_conditions.length ? `资料已保存，仍待完成：${next.missing_conditions.map(key => conditions[key] ?? key).join("、")}` : "资料已保存");
   };
   return <section aria-label="项目文档">
-    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button onClick={() => setOpen(true)}>维护文档</Button></div>
+    {!open && detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，流程更新未完成" description="无需重新填写资料。" action={detail.can_retry ? <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), next => { setSaved(next); refreshTodos(); onChanged(); })}>重试更新</Button> : undefined} />}
+    {!open && repair.error && <Alert type="error" showIcon title={repair.error.message} />}
+    {!open && detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Paragraph type="secondary">待完成：{detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}</Typography.Paragraph>}
+    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button disabled={repair.pending} onClick={() => { if (!repair.pending) setOpen(true); }}>维护文档</Button></div>
     <dl className="pd-field-grid">
       <div className="pd-field"><dt>管理文档</dt><dd>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">打开管理文档</a> : "—"}</dd></div>
       <div className="pd-field"><dt>激励方案</dt><dd>暂未接入</dd></div>

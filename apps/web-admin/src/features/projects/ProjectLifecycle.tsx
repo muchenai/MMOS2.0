@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Alert, App, Button, Checkbox, Form, Input, Modal, Space } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Modal, Space } from "antd";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { erpApi } from "../../shared/api/client";
 import { ApiError, result, type Schema } from "./api";
@@ -20,7 +20,6 @@ export function ProjectLifecycle({ projectId, projectVersion, flowRevision = 1, 
   const requestKey = useRef(createIdempotencyKey());
   const [error, setError] = useState("");
   const [form] = Form.useForm<Schema["DeliveryAction"]>();
-  const { message } = App.useApp();
   if (command && !actions.includes(command)) setCommand(null);
   const submit = async (values: Partial<Schema["DeliveryAction"]>, action = command) => {
     if (!action || !actions.includes(action) || pending.current) return;
@@ -31,7 +30,7 @@ export function ProjectLifecycle({ projectId, projectVersion, flowRevision = 1, 
         params: { path: { project_id: projectId } },
         body: { reason: "", internal_approval_url: "", customer_confirmation_url: "", archive_url: "", scope_complete: false, project_plan: "", ...values, action, version: projectVersion, idempotency_key: flowRevision >= 7 ? requestKey.current : "" },
       }));
-      message.success("项目状态已更新"); setCommand(null); onChanged();
+      setCommand(null); onChanged();
     } catch (caught) {
       if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) { onDenied(caught); setCommand(null); }
       else setError(caught instanceof Error ? caught.message : "操作失败，请重试");

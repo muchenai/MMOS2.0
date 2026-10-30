@@ -21,7 +21,7 @@ export function operatingIssueLabel(code: string) {
   if (code === 'custom_range') return '自定义区间不计算环比';
   const [kind, field] = code.split(':');
   if (kind === 'calculation') return field === 'failed' ? '计算失败' : '最新数据尚未完成计算';
-  if (!fields[field]) return /[\u4e00-\u9fff]/.test(code) ? code : '数据条件尚未满足，请检查来源配置';
+  if (!fields[field]) return /[\u4e00-\u9fff]/.test(code) ? code : '存在未识别的数据异常，请查看异常详情';
   const prefix: Record<string, string> = { missing: '缺少', invalid: '格式无效：', incomplete: '需要核对：', stale: '需要更新：', unknown: '无法确定', unconfirmed: '尚待确认：', ambiguous: '存在多条匹配：', zero: '当前为零，不能计算比例：', unit_conflict: '单位不一致：' };
   return (prefix[kind] ?? '需核对：') + fields[field];
 }
