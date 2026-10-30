@@ -74,6 +74,81 @@ def test_split_support_rows_sum_cost_and_output_without_inflating_people():
     assert result.metrics["pm_days"].value == 1
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_person_day_totals_preserve_daily_rates_and_deduplicate_people(reverse):
+    first = date(2026, 10, 30)
+    second = date(2026, 10, 31)
+    rows = [
+        row(
+            source_id=1,
+            person_key="p1",
+            day=first,
+            attendance_hours=D(2),
+            settlement_hours=D(2),
+            hourly_cost=D("10.01"),
+        ),
+        row(
+            source_id=2,
+            person_key="p1",
+            day=first,
+            attendance_hours=D(3),
+            settlement_hours=D(3),
+            hourly_cost=D("10.01"),
+        ),
+        row(
+            source_id=3,
+            person_key="p2",
+            day=first,
+            attendance_hours=D(4),
+            settlement_hours=D(4),
+            hourly_cost=D(20),
+        ),
+        row(
+            source_id=4,
+            person_key="p1",
+            day=second,
+            attendance_hours=D(1),
+            settlement_hours=D(1),
+            hourly_cost=D(30),
+        ),
+    ]
+    if reverse:
+        rows.reverse()
+    options = dict(
+        pricing_method=P.HOURLY,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    # Same display name, distinct people. Rates can differ between dates.
+    for day, expected_hours, expected_cost in [(first, 9, D("130.05")), (second, 1, D(30))]:
+        result = engine.calculate_week([r for r in rows if r.day == day], **options)
+        assert result.metrics["automatic_quantity"].value == expected_hours
+        assert result.metrics["cost"].value == expected_cost
+    result = engine.calculate_week(rows, **options)
+    assert result.metrics["operator_count"].value == 2
+    assert result.metrics["automatic_quantity"].value == 10
+    assert result.metrics["value"].value == 10
+    assert result.metrics["cost"].value == D("160.05")
+    assert result.metrics["profit"].value == D("-150.05")
+
+
+def test_no_output_still_keeps_attendance_and_manual_costs():
+    result = engine.calculate_week(
+        [row(person_key="p1", attendance_hours=D(2), effective_quantity=D(0))],
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(5),
+        extra_cost=D(7),
+    )
+    assert result.metrics["value"].value == 0
+    assert result.metrics["cost"].value == 72
+    assert result.metrics["profit"].value == -72
+    assert result.metrics["margin"].value is None
+
+
 def test_golden_cost_trial_once_and_name_count_per_source():
     rows = [
         row(),
