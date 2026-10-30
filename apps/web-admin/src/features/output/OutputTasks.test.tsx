@@ -1,13 +1,13 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { outputJobFixture } from "../../test/outputFixtures";
 import type { Schema } from "../projects/api";
-import { OutputJobDetail } from "./OutputTasks";
-const { job } = vi.hoisted(() => ({ job: vi.fn() }));
+import { OutputJobDetail, OutputTasks } from "./OutputTasks";
+const { job, jobs } = vi.hoisted(() => ({ job: vi.fn(), jobs: vi.fn() }));
 vi.mock("./api", async (original) => ({
   ...(await original<object>()),
-  outputApi: { job },
+  outputApi: { job, jobs },
 }));
 it("shows operator, immutable dates and paginated source anomalies without raw job snapshots", async () => {
   const detail: Schema["OutputJobDetail"] = {
@@ -68,9 +68,37 @@ it("shows actual headers for a failed schema attempt while distinguishing saved 
     schema_attempts: [{ attempt: 1, status: "FAILED", actual_columns: ["日期", "工号", "新产量"], field_mapping: { 产出量: "旧产量" } }],
   });
   render(<AppProviders><OutputJobDetail jobId={3} navigate={vi.fn()} /></AppProviders>);
-  expect(await screen.findByText("实际表头：日期、工号、新产量")).toBeVisible();
-  expect(screen.getByText("保存的映射：产出量 ← 旧产量")).toBeVisible();
-  expect(screen.getByText("第 1 次字段校验失败，历史产出保留")).toBeVisible();
+  expect(await screen.findByText("字段校验失败，历史产出保留")).toBeVisible();
+  expect(screen.queryByText("新产量")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /同步诊断信息/ }));
+  await waitFor(() => expect(screen.getByText("新产量")).toBeVisible());
+  expect(screen.getByText("旧产量")).toBeVisible();
+});
+
+it("keeps completed results compact and returns to project output", async () => {
+  job.mockReset();
+  job.mockResolvedValue({ job: { ...outputJobFixture, status: "SUCCEEDED", error_count: 0 }, errors: [], error_count: 0,
+    schema_attempts: [{ attempt: 1, status: "VALIDATED", actual_columns: ["日期", "工号"], field_mapping: {}, missing_columns: ["优秀绩效"] }],
+  });
+  const navigate = vi.fn();
+  render(<AppProviders><OutputJobDetail jobId={3} navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText("无异常记录")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "异常记录" })).queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.queryByText("来源版本")).not.toBeInTheDocument();
+  expect(screen.queryByText(/本次缺失列/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /返回项目产出/ }));
+  expect(navigate).toHaveBeenCalledWith("/outputs/projects/12");
+});
+
+it("opens jobs by task number and preserves server pagination", async () => {
+  jobs.mockResolvedValue({ items: [outputJobFixture], count: 21 });
+  const navigate = vi.fn();
+  render(<AppProviders><OutputTasks projectId={12} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "#3" }));
+  expect(navigate).toHaveBeenCalledWith("/outputs/jobs/3");
+  expect(screen.queryByRole("columnheader", { name: "来源版本" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(jobs).toHaveBeenLastCalledWith(12, { offset: 20, limit: 20 }, expect.any(AbortSignal)));
 });
 
 it("distinguishes unmatched staff, unidentified people and duplicate rows", async () => {

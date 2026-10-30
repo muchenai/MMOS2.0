@@ -2,14 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
-  Card,
+  Collapse,
   Descriptions,
   Modal,
-  Space,
   Table,
   Tag,
   Typography,
 } from "antd";
+import { LeftOutlined, ReloadOutlined } from "@ant-design/icons";
+import type { Schema } from "../projects/api";
+import "./OutputTasks.css";
 import { useOutputPolling } from "./useOutputPolling";
 import { outputApi } from "./api";
 import { outputValue } from "./presentation";
@@ -18,6 +20,23 @@ import { ResourceState } from "../projects/ResourceState";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { jobStatuses, outputError } from "./presentation";
+function JobStatus({ status }: { status: string }) {
+  const color = status === "FAILED" || status === "REJECTED" ? "error"
+    : status === "PARTIAL" || status === "PENDING_APPROVAL" ? "warning"
+    : status === "SUCCEEDED" ? "success"
+    : status === "CANCELED" ? "default" : "processing";
+  return <Tag color={color}>{jobStatuses[status] || status}</Tag>;
+}
+function JobCounts({ job, compact = false }: { job: Schema["OutputJobOut"]; compact?: boolean }) {
+  return <dl className={compact ? "output-job-counts output-job-counts--compact" : "output-job-counts"}>
+    {([
+      ["处理", job.processed_count], ["更新", job.updated_count],
+      ["异常", job.error_count], ["删除", job.deleted_count],
+    ] as const).map(([label, count]) => <div key={label} className={label === "异常" && count > 0 ? "output-job-count--error" : undefined}>
+      <dt>{label}</dt><dd>{count.toLocaleString()}</dd>
+    </div>)}
+  </dl>;
+}
 export function OutputTasks({
   projectId,
   navigate,
@@ -46,68 +65,44 @@ export function OutputTasks({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Table
+      className="output-job-list"
       size="small"
       rowKey="id"
-      scroll={{ x: 1200 }}
+      scroll={{ x: 930 }}
       dataSource={state.data.items}
       pagination={{
         current: page,
         total: state.data.count,
         pageSize: 20,
         showSizeChanger: false,
+        hideOnSinglePage: true,
+        showTotal: (total) => `共 ${total} 个任务`,
         onChange: setPage,
       }}
       columns={[
         {
+          title: "任务", width: 86,
+          render: (_, job) => <Button type="link" onClick={() => navigate(`/outputs/jobs/${job.id}`)}>#{job.id}</Button>,
+        },
+        {
           title: "状态",
+          width: 106,
           dataIndex: "status",
-          render: (value) => (
-            <Tag
-              color={
-                value === "FAILED"
-                  ? "error"
-                  : value === "PARTIAL"
-                    ? "warning"
-                    : value === "SUCCEEDED"
-                      ? "success"
-                      : "processing"
-              }
-            >
-              {jobStatuses[value]}
-            </Tag>
-          ),
+          render: (value) => <JobStatus status={value} />,
         },
         {
-          title: "日期范围",
-          render: (_, job) => `${job.date_from} 至 ${job.date_to}`,
+          title: "同步日期", width: 208,
+          render: (_, job) => <span className="output-job-date">{job.date_from} 至 {job.date_to}</span>,
         },
-        { title: "操作人", dataIndex: "actor_name", render: outputValue },
-        { title: "来源版本", dataIndex: "source_version" },
         {
-          title: "处理 / 更新 / 异常 / 删除",
-          render: (_, job) =>
-            `${job.processed_count} / ${job.updated_count} / ${job.error_count} / ${job.deleted_count}`,
+          title: "同步结果", width: 240,
+          render: (_, job) => <JobCounts job={job} compact />,
         },
-        { title: "执行次数", dataIndex: "attempt" },
+        { title: "操作人", dataIndex: "actor_name", width: 140, render: outputValue },
         {
-          title: "删除校验",
-          dataIndex: "deletion_status",
-          render: (value) =>
-            value === "VERIFIED" ? "已核实" : "待核实，保留记录",
-        },
-        { title: "失败说明", dataIndex: "error_code", render: outputError },
-        {
-          title: "申请时间",
+          title: "发起时间", width: 150,
           dataIndex: "requested_at",
-          render: formatDateTime,
-        },
-        {
-          title: "操作",
-          render: (_, job) => (
-            <Button onClick={() => navigate(`/outputs/jobs/${job.id}`)}>
-              任务详情
-            </Button>
-          ),
+          render: (value) => <span className="output-job-time">{formatDateTime(value)}</span>,
         },
       ]}
     />
@@ -143,59 +138,33 @@ export function OutputJobDetail({
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const { job, errors, error_count } = state.data;
+  const attempts = state.data.schema_attempts || [];
+  const latestAttempt = [...attempts].sort((a, b) => b.attempt - a.attempt)[0];
+  const schemaFailed = latestAttempt?.status === "FAILED";
   return (
-    <Card
-      title={`${job.project_name} · 同步任务 #${job.id}`}
-      extra={
-        <Space wrap>
-          <Button onClick={state.reload}>刷新状态</Button>
-          <Button
-            onClick={() => navigate(`/outputs/projects/${job.project_id}`)}
-          >
-            返回项目产出
-          </Button>
-        </Space>
-      }
-    >
+    <section className="output-job-detail" aria-label="同步任务详情">
+      <header className="output-job-header">
+        <div className="output-job-heading">
+          <Button type="text" icon={<LeftOutlined aria-hidden />} onClick={() => navigate(`/outputs/projects/${job.project_id}`)}>返回项目产出</Button>
+          <div><div className="output-job-title"><h1>同步任务 #{job.id}</h1><JobStatus status={job.status} /></div>
+            <div className="output-job-project">{job.project_name}</div></div>
+        </div>
+        <Button icon={<ReloadOutlined aria-hidden />} onClick={state.reload}>刷新状态</Button>
+      </header>
       <Descriptions
-        bordered
+        className="output-job-meta"
         size="small"
-        column={2}
+        column={{ xs: 1, sm: 2, lg: 4 }}
         items={[
           {
-            key: "status",
-            label: "状态",
-            children: <Tag>{jobStatuses[job.status]}</Tag>,
-          },
-          { key: "actor", label: "操作人", children: job.actor_name },
-          {
             key: "dates",
-            label: "日期范围",
+            label: "同步日期",
             children: `${job.date_from} 至 ${job.date_to}`,
           },
-          { key: "source", label: "来源版本", children: job.source_version },
-          {
-            key: "counts",
-            label: "处理 / 更新 / 异常 / 删除",
-            children: `${job.processed_count} / ${job.updated_count} / ${job.error_count} / ${job.deleted_count}`,
-          },
-          { key: "attempt", label: "执行次数", children: job.attempt },
-          {
-            key: "delete",
-            label: "删除校验",
-            children:
-              job.deletion_status === "VERIFIED"
-                ? "已核实，确认删除的历史事实已移除"
-                : "待核实，原记录保留",
-          },
-          {
-            key: "error",
-            label: "失败说明",
-            children: outputError(job.error_code),
-          },
+          { key: "actor", label: "操作人", children: outputValue(job.actor_name) },
           {
             key: "requested",
-            label: "申请时间",
+            label: "发起时间",
             children: formatDateTime(job.requested_at),
           },
           {
@@ -205,25 +174,19 @@ export function OutputJobDetail({
           },
         ]}
       />
-      {job.status === "FAILED" && (
+      <JobCounts job={job} />
+      {(job.error_code || job.status === "FAILED" || schemaFailed) && (
         <Alert
-          type="error"
-          title="请检查来源授权与字段后，在项目产出页重新发起同步。"
+          className="output-job-alert" showIcon
+          type={job.status === "FAILED" ? "error" : "warning"}
+          title={schemaFailed ? "字段校验失败，历史产出保留" : job.error_code ? outputError(job.error_code) : "同步失败，请检查来源授权与字段后重新同步。"}
+          description={schemaFailed && job.error_code ? outputError(job.error_code) : undefined}
         />
       )}
-      {state.data.schema_attempts?.map(attempt => (
-        <Alert key={attempt.attempt} style={{ marginTop: 12 }} showIcon
-          type={attempt.status === "FAILED" ? "error" : attempt.status === "VALIDATED" ? "success" : "info"}
-          title={`第 ${attempt.attempt} 次字段校验${attempt.status === "FAILED" ? "失败，历史产出保留" : attempt.status === "VALIDATED" ? "通过" : "读取中"}`}
-          description={<>
-            {attempt.read_mode === "CALCULATED" && <p>读取方式：当前子表计算结果 · 版本 {attempt.source_revision || "未知"} · 不自动删除缺失记录</p>}
-            <p>实际表头：{attempt.actual_columns?.join("、") || "尚未读取到有效表头"}</p>
-            <p>保存的映射：{Object.entries(attempt.field_mapping).map(([target, source]) => `${target} ← ${source}`).join("；") || "使用标准原名列"}</p>
-            {Boolean(attempt.missing_columns?.length) && <p>本次缺失列：{attempt.missing_columns?.join("、")}</p>}
-          </>} />
-      ))}
-      <Typography.Title level={5}>异常记录</Typography.Title>
-      <Table
+      {schemaFailed && Boolean(latestAttempt?.missing_columns?.length) && <Alert className="output-job-alert" showIcon type="warning" title={`本次缺失列：${latestAttempt.missing_columns?.join("、")}`} />}
+      <section className="output-job-errors" aria-label="异常记录">
+      <h2>异常记录 <span>{error_count}</span></h2>
+      {error_count === 0 ? <div className="output-job-empty">无异常记录</div> : <Table
         rowKey="id"
         size="small"
         scroll={{ x: 600 }}
@@ -233,26 +196,49 @@ export function OutputJobDetail({
           total: error_count,
           pageSize: 20,
           showSizeChanger: false,
+          hideOnSinglePage: true,
+          showTotal: (total) => `共 ${total} 条`,
           onChange: setPage,
         }}
         columns={[
-          { title: "行号", dataIndex: "row_index" },
+          { title: "行号", dataIndex: "row_index", width: 72 },
           {
             title: "来源记录",
             dataIndex: "source_record_key",
+            width: 200,
             render: outputValue,
           },
           { title: "原因", dataIndex: "code", render: outputError },
           {
             title: "操作",
+            width: 100,
             render: (_, row) => (
-              <Button onClick={() => setFields(row.raw_fields)}>
+              <Button type="link" onClick={() => setFields(row.raw_fields)}>
                 来源字段
               </Button>
             ),
           },
         ]}
-      />
+      />}
+      </section>
+      <Collapse className="output-job-diagnostics" ghost items={[{
+        key: "diagnostics", label: "同步诊断信息", children: <>
+          <Descriptions size="small" column={{ xs: 1, sm: 3 }} items={[
+            { key: "source", label: "来源版本", children: job.source_version },
+            { key: "attempt", label: "执行次数", children: job.attempt },
+            { key: "delete", label: "删除校验", children: job.deletion_status === "VERIFIED" ? "删除已核实" : "删除待核实，原记录保留" },
+          ]} />
+          {attempts.map(attempt => <section key={attempt.attempt} className="output-job-attempt">
+            <h3>第 {attempt.attempt} 次字段校验 <Tag color={attempt.status === "FAILED" ? "error" : attempt.status === "VALIDATED" ? "success" : "processing"}>{attempt.status === "FAILED" ? "失败" : attempt.status === "VALIDATED" ? "通过" : "读取中"}</Tag></h3>
+            {attempt.read_mode === "CALCULATED" && <p className="output-job-note">计算结果读取 · 版本 {attempt.source_revision || "未知"} · 不自动删除缺失记录</p>}
+            <div className="output-job-schema">
+              <div><h4>实际表头</h4><div className="output-job-columns">{attempt.actual_columns?.length ? attempt.actual_columns.map((column, index) => <Tag key={`${index}-${column}`}>{column}</Tag>) : <Typography.Text type="secondary">尚未读取到有效表头</Typography.Text>}</div></div>
+              <div><h4>字段映射</h4>{Object.keys(attempt.field_mapping).length ? <Table size="small" pagination={false} rowKey="target" dataSource={Object.entries(attempt.field_mapping).map(([target, source]) => ({ target, source }))} columns={[{ title: "系统字段", dataIndex: "target" }, { title: "源表字段", dataIndex: "source" }]} /> : <Typography.Text type="secondary">使用标准原名列</Typography.Text>}</div>
+            </div>
+            {Boolean(attempt.missing_columns?.length) && <p className="output-job-note">缺失列：{attempt.missing_columns?.join("、")}</p>}
+          </section>)}
+        </>,
+      }]} />
       <Modal
         title="异常来源字段"
         open={Boolean(fields)}
@@ -274,6 +260,6 @@ export function OutputJobDetail({
           }))}
         />
       </Modal>
-    </Card>
+    </section>
   );
 }
