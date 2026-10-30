@@ -2,9 +2,11 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.legacy_cash_helpers import seed_receipt
 from tests.test_acceptance_v2 import BASE, action, post, setup_v2
 
 from modules.annotation.models import (
@@ -74,6 +76,12 @@ def invoice(actor, project, batch_id, amount, key):
 def test_final_acceptance_closes_before_invoices_and_receipts():
     pmo, pm, project, phase, payload = setup_v2()
     actor = actor_for(pmo)
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="annotation",
+            codename__in=["view_cash_journal", "manage_cash_journal"],
+        )
+    )
     final = post(pm, BASE, {**payload, "is_final": True, "idempotency_key": "final"}).json()
     approve(pmo, pm, phase)
     approve(pmo, pm, final)
@@ -99,24 +107,16 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
     assert project.version == version
     candidates = settlement_allocation_options(actor, project_id=project.pk)["items"]
     assert candidates
-    receipt = ledger.settlement_create_receipt(
+    from modules.annotation.services import cash_create_entry
+
+    paid = cash_create_entry(
         actor,
         dict(
-            project_id=project.pk,
-            received_on=timezone.localdate(),
-            amount="30",
-            reference="post-close-payment",
-            evidence_url="https://example.com/bank",
-            idempotency_key="receipt",
-            allocations=[],
-        ),
-    )
-    assert receipt["can_allocate"]
-    paid = ledger.settlement_allocate_receipt(
-        actor,
-        receipt["id"],
-        dict(
-            version=receipt["version"],
+            business_date=timezone.localdate(),
+            payer="合成客户",
+            summary="项目结束后实际回款",
+            income="30.00",
+            idempotency_key="post-close-payment",
             allocations=[
                 dict(
                     receivable_id=last["allocations"][0]["receivable_id"],
@@ -221,14 +221,21 @@ def test_invoice_reversal_and_rebilling_keep_project_closed():
     assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
 
 
-def test_closed_v1_still_rejects_financial_writes():
+def test_closed_v1_still_rejects_deprecated_receipt_writes():
     pmo, _, project, _, _ = setup_v2()
     project.commercial_workflow_version = 1
     project.status = "CLOSED"
     project.save(update_fields=["commercial_workflow_version", "status"])
+    actor = actor_for(pmo)
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="annotation",
+            codename__in=["view_cash_journal", "manage_cash_journal"],
+        )
+    )
     with pytest.raises(HttpError):
         ledger.settlement_create_receipt(
-            actor_for(pmo),
+            actor,
             dict(
                 project_id=project.pk,
                 received_on=timezone.localdate(),
@@ -370,7 +377,7 @@ def test_open_receipt_adjustment_does_not_block_invoiced_closure_and_can_resolve
     )
     with pytest.raises(HttpError):
         quotation_adjustment_resolve(actor, adjustment.pk, payload)
-    ledger.settlement_create_receipt(
+    seed_receipt(
         actor,
         dict(
             project_id=project.pk,

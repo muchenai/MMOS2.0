@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 
 from ..models import FinanceApprovalReadJob, FinanceApprovalRecord
 from .finance_approval_access import actor_for_finance, finance_configs, finance_record_rows
+from .finance_payment_targets import finance_payment_projection, finance_payment_totals
 
 _FIELDS = (
     "id",
@@ -59,7 +60,11 @@ def _can_retry(actor):
         return False
 
 
-def finance_record_out(record, *, can_retry=False):
+def finance_record_out(record, *, can_retry=False, paid=None):
+    if paid is None:
+        from decimal import Decimal
+
+        paid = finance_payment_totals([record.pk]).get(record.pk, Decimal("0.00"))
     bound = bool(
         record.config_id and record.app_id and record.tenant_key and record.source_instance_code
     )
@@ -72,9 +77,7 @@ def finance_record_out(record, *, can_retry=False):
         "approved_amount": str(record.approved_amount)
         if record.approved_amount is not None
         else None,
-        "paid_amount": None,
-        "unpaid_amount": None,
-        "payment_status": None,
+        **finance_payment_projection(record, paid),
         "cost_status": None,
     }
 
@@ -129,17 +132,20 @@ def finance_approval_records(
         set(finance_configs(actor).values_list("pk", flat=True)) if can_retry else set()
     )
     definitions = settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS
+    selected = list(rows.order_by("-pk")[offset : offset + limit])
+    totals = finance_payment_totals([row.pk for row in selected])
     return {
         "count": rows.count(),
         "summary": summary,
         "items": [
             finance_record_out(
                 row,
+                paid=totals.get(row.pk, 0),
                 can_retry=can_retry
                 and row.config_id in readable_configs
                 and row.source_approval_code == definitions.get(row.approval_type),
             )
-            for row in rows.order_by("-pk")[offset : offset + limit]
+            for row in selected
         ],
         "connection": finance_approval_connection(actor),
     }

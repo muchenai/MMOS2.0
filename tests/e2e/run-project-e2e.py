@@ -628,7 +628,8 @@ def main(mode, arguments, *, partition=None):
             }
         )
         if any(
-            Path(argument.replace("\\", "/")).name == "finance-approvals.spec.ts"
+            Path(argument.replace("\\", "/")).name
+            in {"finance-approvals.spec.ts", "finance-cash.spec.ts"}
             for argument in arguments
         ):
             os.environ["PROJECT_E2E_FINANCE_APPROVALS"] = "1"
@@ -764,6 +765,13 @@ def main(mode, arguments, *, partition=None):
                 from finance_approval_fixture import seed as seed_finance_approvals
 
                 seed_finance_approvals(fixtures)
+            if any(
+                Path(argument.replace("\\", "/")).name == "finance-cash.spec.ts"
+                for argument in arguments
+            ):
+                from finance_cash_fixture import seed as seed_finance_cash
+
+                seed_finance_cash(fixtures)
         connections.close_all()
         command = [
             pnpm,

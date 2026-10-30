@@ -826,6 +826,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/cash-journal/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Targets */
+        get: operations["modules_annotation_cash_api_targets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/cash-journal/{entry_id}": {
         parameters: {
             query?: never;
@@ -842,6 +859,23 @@ export interface paths {
         head?: never;
         /** Update */
         patch: operations["modules_annotation_cash_api_update"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append Allocations */
+        post: operations["modules_annotation_cash_api_append_allocations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/annotation-projects/cash-journal/{entry_id}/void": {
@@ -2642,6 +2676,23 @@ export interface paths {
         get: operations["modules_annotation_settlement_api_invoice_detail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Invoice Receipt */
+        post: operations["modules_annotation_settlement_api_register_invoice_receipt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5027,6 +5078,8 @@ export interface components {
             history: components["schemas"]["AcceptanceGroupAttemptOut"][];
             /** Id */
             id: number;
+            /** Invoice Facts */
+            invoice_facts?: components["schemas"]["InvoiceWorkMemberOut"][] | null;
             /** Members */
             members: components["schemas"]["AcceptanceGroupMemberOut"][];
             /** Total Amount */
@@ -7468,6 +7521,7 @@ export interface components {
             evidence_file_id: number | null;
             /** Id */
             id: number;
+            invoice_facts?: components["schemas"]["InvoiceWorkMemberOut"] | null;
             /**
              * Invoice Project Name
              * @default
@@ -7830,6 +7884,47 @@ export interface components {
              */
             view_permission_management: boolean;
         };
+        /** CashAllocationAppend */
+        CashAllocationAppend: {
+            /** Allocations */
+            allocations: components["schemas"]["CashAllocationInput"][];
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Version */
+            version: number;
+        };
+        /** CashAllocationBusinessOut */
+        CashAllocationBusinessOut: {
+            /**
+             * Acceptance No
+             * @default
+             */
+            acceptance_no: string;
+            /**
+             * Approval Type
+             * @default
+             */
+            approval_type: string;
+            /** Detail Path */
+            detail_path: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "INVOICE" | "FINANCE_APPROVAL";
+            /** Label */
+            label: string;
+            /**
+             * Project Code
+             * @default
+             */
+            project_code: string;
+            /**
+             * Project Name
+             * @default
+             */
+            project_name: string;
+        };
         /** CashAllocationInput */
         CashAllocationInput: {
             /** Amount */
@@ -7839,6 +7934,8 @@ export interface components {
              * @default
              */
             category: string;
+            /** Finance Approval Id */
+            finance_approval_id?: number | null;
             /** Id */
             id?: string | null;
             /**
@@ -7846,17 +7943,24 @@ export interface components {
              * @default
              */
             object_key: string;
+            /** Receivable Id */
+            receivable_id?: number | null;
         };
         /** CashAllocationOut */
         CashAllocationOut: {
             /** Amount */
             amount: string;
+            business?: components["schemas"]["CashAllocationBusinessOut"] | null;
             /** Category */
             category: string;
+            /** Finance Approval Id */
+            finance_approval_id?: number | null;
             /** Id */
             id: string;
             /** Object Key */
             object_key: string;
+            /** Receivable Id */
+            receivable_id?: number | null;
         };
         /** CashCategory */
         CashCategory: {
@@ -7906,10 +8010,22 @@ export interface components {
         };
         /** CashEntryOut */
         CashEntryOut: {
+            /**
+             * Allocated Amount
+             * @default 0.00
+             */
+            allocated_amount: string;
             /** Allocation Status */
             allocation_status: string;
             /** Allocations */
             allocations: components["schemas"]["CashAllocationOut"][];
+            /** Balance */
+            balance?: string | null;
+            /**
+             * Balance Status
+             * @default OPENING_UNCONFIRMED
+             */
+            balance_status: string;
             /**
              * Business Date
              * Format: date
@@ -7937,12 +8053,22 @@ export interface components {
             /** Selected Category Amount */
             selected_category_amount?: string | null;
             /**
+             * Source Kind
+             * @default LEGACY
+             */
+            source_kind: string;
+            /**
              * Status
              * @enum {string}
              */
             status: "ACTIVE" | "VOIDED";
             /** Summary */
             summary: string;
+            /**
+             * Unallocated Amount
+             * @default 0.00
+             */
+            unallocated_amount: string;
             /**
              * Updated At
              * Format: date-time
@@ -7965,9 +8091,9 @@ export interface components {
             /** Business Date */
             business_date?: string | null;
             /** Expense */
-            expense?: number | string | null;
+            expense?: (number | string) | null;
             /** Income */
-            income?: number | string | null;
+            income?: (number | string) | null;
             /** Is Opening */
             is_opening?: boolean | null;
             /** Payer */
@@ -8077,6 +8203,49 @@ export interface components {
             summary: string;
             /** Version */
             version: number;
+        };
+        /** CashTargetOut */
+        CashTargetOut: {
+            /**
+             * Approval Type
+             * @default
+             */
+            approval_type: string;
+            /** Available Amount */
+            available_amount?: string | null;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /** Id */
+            id: number;
+            /** Invoice Id */
+            invoice_id?: number | null;
+            /**
+             * Invoice No
+             * @default
+             */
+            invoice_no: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "RECEIVABLE" | "FINANCE_APPROVAL";
+            /** Label */
+            label: string;
+            /**
+             * Project Name
+             * @default
+             */
+            project_name: string;
+        };
+        /** CashTargetPage */
+        CashTargetPage: {
+            /** Items */
+            items: components["schemas"]["CashTargetOut"][];
+            /** Total */
+            total: number;
         };
         /** CashTrendPoint */
         CashTrendPoint: {
@@ -8935,9 +9104,11 @@ export interface components {
             /** Match Reason */
             match_reason: string;
             /** Paid Amount */
-            paid_amount?: null;
+            paid_amount?: string | null;
+            /** Payment Difference */
+            payment_difference?: string | null;
             /** Payment Status */
-            payment_status?: null;
+            payment_status?: string | null;
             /** Project Code */
             project_code: string;
             /** Project Match */
@@ -8955,7 +9126,7 @@ export interface components {
             /** Source Instance Code */
             source_instance_code: string;
             /** Unpaid Amount */
-            unpaid_amount?: null;
+            unpaid_amount?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -9065,9 +9236,11 @@ export interface components {
             /** Match Reason */
             match_reason: string;
             /** Paid Amount */
-            paid_amount?: null;
+            paid_amount?: string | null;
+            /** Payment Difference */
+            payment_difference?: string | null;
             /** Payment Status */
-            payment_status?: null;
+            payment_status?: string | null;
             /** Project Code */
             project_code: string;
             /** Project Match */
@@ -9085,7 +9258,7 @@ export interface components {
             /** Source Instance Code */
             source_instance_code: string;
             /** Unpaid Amount */
-            unpaid_amount?: null;
+            unpaid_amount?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -9431,6 +9604,29 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["InitiationApplicationOut"][];
+        };
+        /** InvoiceReceiptRegister */
+        InvoiceReceiptRegister: {
+            /** Allocations */
+            allocations?: components["schemas"]["SettlementReceiptLine"][];
+            /** Cumulative Amount */
+            cumulative_amount: number | string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Payer */
+            payer: string;
+            /**
+             * Received On
+             * Format: date
+             */
+            received_on: string;
+            /**
+             * Summary
+             * @default 发票回款
+             */
+            summary: string;
+            /** Version */
+            version: number;
         };
         /** InvoiceWorkMemberOut */
         InvoiceWorkMemberOut: {
@@ -15329,6 +15525,11 @@ export interface components {
             allocations: components["schemas"]["SettlementInvoiceLineOut"][];
             /** Amount */
             amount: string;
+            /**
+             * Can Record Receipt
+             * @default false
+             */
+            can_record_receipt: boolean;
             /** Can Reverse */
             can_reverse: boolean;
             /**
@@ -15481,6 +15682,10 @@ export interface components {
             can_allocate: boolean;
             /** Can Reverse */
             can_reverse: boolean;
+            /** Cash Amount */
+            cash_amount?: string | null;
+            /** Cash Entry Id */
+            cash_entry_id?: number | null;
             /**
              * Currency
              * @constant
@@ -20279,6 +20484,76 @@ export interface operations {
             };
         };
     };
+    modules_annotation_cash_api_targets: {
+        parameters: {
+            query: {
+                direction: "income" | "expense";
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashTargetPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_cash_api_detail: {
         parameters: {
             query?: never;
@@ -20358,6 +20633,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CashEntryUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_append_allocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashAllocationAppend"];
             };
         };
         responses: {
@@ -23744,6 +24090,8 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 pending_startup?: boolean;
+                category?: "ALL" | "PROJECT" | "INVOICE_PENDING";
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -28785,6 +29133,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_register_invoice_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceReceiptRegister"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

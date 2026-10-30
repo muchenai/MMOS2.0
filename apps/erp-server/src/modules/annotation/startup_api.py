@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS, PositiveId
@@ -35,7 +37,19 @@ def retry_startup(request, project_id: PositiveId):
 
 
 @router.get("project-work-items", response={200: ProjectWorkItemPage, **ERRORS})
-def work_items(request, offset: Offset = 0, limit: Limit = 20, pending_startup: bool = False):
+def work_items(
+    request,
+    offset: Offset = 0,
+    limit: Limit = 20,
+    pending_startup: bool = False,
+    category: Literal["ALL", "PROJECT", "INVOICE_PENDING"] = "ALL",
+    search: str = "",
+):
     return services.project_work_items(
-        request.auth, offset=offset, limit=limit, pending_startup=pending_startup
+        request.auth,
+        offset=offset,
+        limit=limit,
+        pending_startup=pending_startup,
+        category=category,
+        search=search,
     )

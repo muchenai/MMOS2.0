@@ -103,12 +103,15 @@ from .use_cases.monthly_attendance import (
     submit_monthly_attendance,
 )
 from .use_cases.operations.access import capabilities as operating_capabilities
+from .use_cases.operations.cash_business_links import cash_targets, finance_approval_cash_totals
 from .use_cases.operations.cash_commands import (
+    cash_append_allocations,
     cash_create_entry,
     cash_update_entry,
     cash_void_entry,
 )
 from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview
+from .use_cases.operations.invoice_receipts import register_invoice_receipt
 from .use_cases.operations.report_queries import detail as operating_report_detail
 from .use_cases.operations.report_queries import financial_summary as operating_finance_summary
 from .use_cases.operations.report_queries import page as operating_report_page
@@ -253,6 +256,10 @@ __all__ = [
     "operating_supervision_managers",
     "operating_supervision_business_todos",
     "cash_create_entry",
+    "register_invoice_receipt",
+    "cash_append_allocations",
+    "cash_targets",
+    "finance_approval_cash_totals",
     "cash_update_entry",
     "cash_void_entry",
     "cash_entries",

@@ -10,11 +10,13 @@ from tests import test_finance_list_performance as finance_lists
 from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
+from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch
 from modules.annotation.use_cases import acceptance_billing as billing
 from modules.annotation.use_cases import acceptance_v2, acceptances, settlement_options
 from modules.annotation.use_cases import settlements as ledger
 from modules.annotation.use_cases.acceptance_eligibility import acceptance_project_options
+from modules.annotation.use_cases.operations import cash_commands
 from modules.iam.models import LoginGrant, User
 
 pytestmark = pytest.mark.django_db
@@ -178,22 +180,23 @@ def test_acceptance_create_response_budget_and_full_output(ctx, mode, version, m
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode, monkeypatch):
     grants(ctx, mode)
+    for code in ("view_cash_journal", "manage_cash_journal"):
+        grant_operation(ctx.person, "annotation." + code, "all")
     for number in range(1, 6):
         records(ctx, number)
     lines = [
         {"receivable_id": row["id"], "amount": "1.01"}
         for row in ledger.settlement_receivables(ctx.actor)["items"]
     ]
-    queries = capture_after(monkeypatch, ledger, "_audit")
+    queries = capture_after(monkeypatch, cash_commands, "_revision")
     try:
-        result = ledger.settlement_create_receipt(
+        result = services.cash_create_entry(
             ctx.actor,
             {
-                "project_id": ctx.project.pk,
-                "reference": "NEW",
-                "received_on": timezone.localdate(),
-                "amount": "10.03",
-                "evidence_url": "https://example.com/new",
+                "business_date": timezone.localdate(),
+                "payer": "客户",
+                "summary": "实际收入",
+                "income": "10.03",
                 "idempotency_key": "new",
                 "allocations": lines,
             },
@@ -202,10 +205,9 @@ def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode,
         queries.__exit__(None, None, None)
     print(f"{mode} receipt 5-allocation response: {len(queries)} SQL")
     assert len(queries) <= 25
-    row = ledger.SettlementReceipt.objects.get(pk=result["id"])
-    assert result == ledger._receipt_out(ctx.actor, row)
+    assert result == services.cash_entry(ctx.actor, result["id"])
     assert result["unallocated_amount"] == "4.98"
-    assert all(line["can_reverse"] for line in result["allocations"])
+    assert all(line["receivable_id"] for line in result["allocations"])
 
 
 def test_acceptance_response_rechecks_permissions_after_mutation(ctx, monkeypatch):
@@ -294,26 +296,11 @@ def test_invoice_write_response_budget_and_default_output(
 
 def test_receipt_response_uses_post_mutation_operation_scope(ctx, monkeypatch):
     assigned = grants(ctx, "GRANULAR")
-    queries = capture_after(
-        monkeypatch, ledger, "_audit", assigned["allocate_settlement_receipt"].delete
-    )
-    try:
-        result = ledger.settlement_create_receipt(
-            ctx.actor,
-            {
-                "project_id": ctx.project.pk,
-                "reference": "Fresh",
-                "received_on": timezone.localdate(),
-                "amount": "10.03",
-                "evidence_url": "https://example.com/new",
-                "idempotency_key": "fresh",
-                "allocations": [],
-            },
-        )
-    finally:
-        queries.__exit__(None, None, None)
+    _, _, receipt, _ = records(ctx, 1)
+    assigned["allocate_settlement_receipt"].delete()
+    result = services.settlement_receipt_detail(ctx.actor, receipt.pk)
     assert result["can_allocate"] is False
-    assert result["can_reverse"] is True
+    assert result["can_reverse"] is False
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])

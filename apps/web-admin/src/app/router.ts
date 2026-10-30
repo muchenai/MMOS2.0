@@ -7,6 +7,7 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
+  if (path === "/workbench/cash") return "/workbench/cash";
   if (/^\/workbench(?:\/|$)/.test(path)) return '/';
   const section = approvalSection(path);
   if (section) return section.path;

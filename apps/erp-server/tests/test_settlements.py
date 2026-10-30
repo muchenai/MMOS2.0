@@ -6,7 +6,9 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
+from tests.legacy_cash_helpers import seed_receipt
 
+from modules.annotation import services
 from modules.annotation.models import Customer, Project, ProjectRequirement
 from modules.annotation.models.acceptance import AcceptanceBatch
 from modules.annotation.models.settlement import (
@@ -139,24 +141,26 @@ def reverse_payload(version=1):
     )
 
 
-def test_invoice_spans_accepted_batches_and_receipt_keeps_advance(ledger_project):
+def test_invoice_spans_accepted_batches_and_cash_keeps_unallocated_amount(ledger_project):
     user, project, batches = ledger_project
     invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
     assert len(invoice["allocations"]) == 2
-    receipt = ledger.settlement_create_receipt(user, receipt_payload(project))
-    assert receipt["unallocated_amount"] == "180.00"
-    receipt = ledger.settlement_allocate_receipt(
+    entry = services.cash_create_entry(
         user,
-        receipt["id"],
         dict(
-            version=1,
+            business_date=timezone.localdate(),
+            payer="真实客户",
+            summary="实际到账",
+            income="180.00",
+            idempotency_key="cash-receipt",
             allocations=[
                 dict(receivable_id=invoice["allocations"][0]["receivable_id"], amount="40.00"),
                 dict(receivable_id=invoice["allocations"][1]["receivable_id"], amount="50.00"),
             ],
         ),
     )
-    assert receipt["unallocated_amount"] == "90.00"
+    assert entry["unallocated_amount"] == "90.00"
+    assert SettlementReceipt.objects.get().amount == Decimal("90.00")
     rows = ledger.settlement_receivables(user, project_id=project.pk)["items"]
     assert [(r["outstanding_amount"], r["overdue_amount"]) for r in rows] == [
         ("0.00", "0.00"),
@@ -167,7 +171,7 @@ def test_invoice_spans_accepted_batches_and_receipt_keeps_advance(ledger_project
         received_amount=Decimal("90.00"),
         outstanding_amount=Decimal("60.00"),
         overdue_amount=Decimal("60.00"),
-        unallocated_amount=Decimal("90.00"),
+        unallocated_amount=Decimal("0.00"),
     )
     assert ledger.settlement_receivables(user, outstanding_only=True)["count"] == 1
 
@@ -219,7 +223,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     )
     ids = [line["receivable_id"] for line in first["allocations"]]
     ids.append(second["allocations"][0]["receivable_id"])
-    ledger.settlement_create_receipt(
+    seed_receipt(
         user,
         receipt_payload(
             project,
@@ -354,10 +358,14 @@ def test_receipt_cannot_overpay_and_allocation_rollback_is_atomic(ledger_project
     invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
     ids = [line["receivable_id"] for line in invoice["allocations"]]
     with pytest.raises(HttpError):
-        ledger.settlement_create_receipt(
+        services.cash_create_entry(
             user,
-            receipt_payload(
-                project,
+            dict(
+                business_date=timezone.localdate(),
+                payer="客户",
+                summary="实际回款",
+                income="180.00",
+                idempotency_key="overpaid",
                 allocations=[
                     dict(receivable_id=ids[0], amount="100.00"),
                     dict(receivable_id=ids[1], amount="51.00"),
@@ -366,20 +374,35 @@ def test_receipt_cannot_overpay_and_allocation_rollback_is_atomic(ledger_project
         )
     assert SettlementReceipt.objects.count() == 0
     assert ReceiptAllocation.objects.count() == 0
-    receipt = ledger.settlement_create_receipt(user, receipt_payload(project, amount="30.00"))
+    entry = services.cash_create_entry(
+        user,
+        dict(
+            business_date=timezone.localdate(),
+            payer="客户",
+            summary="实际回款",
+            income="30.00",
+            idempotency_key="partial-cash",
+            allocations=[dict(receivable_id=ids[0], amount="20.00")],
+        ),
+    )
     with pytest.raises(HttpError):
-        ledger.settlement_allocate_receipt(
+        services.cash_append_allocations(
             user,
-            receipt["id"],
-            dict(version=1, allocations=[dict(receivable_id=ids[0], amount="31.00")]),
+            entry["id"],
+            dict(
+                version=1,
+                idempotency_key="over-append",
+                allocations=[dict(receivable_id=ids[0], amount="11.00")],
+            ),
         )
-    assert ReceiptAllocation.objects.count() == 0
+    assert ReceiptAllocation.objects.count() == 1
+    assert ReceiptAllocation.objects.get().amount == Decimal("20.00")
 
 
-def test_reversal_preserves_history_and_prevents_repeated_commands(ledger_project):
+def test_saved_receipt_links_cannot_be_reversed_through_old_endpoints(ledger_project):
     user, project, batches = ledger_project
     invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
-    receipt = ledger.settlement_create_receipt(
+    receipt = seed_receipt(
         user,
         receipt_payload(
             project,
@@ -392,26 +415,17 @@ def test_reversal_preserves_history_and_prevents_repeated_commands(ledger_projec
         ledger.settlement_reverse_invoice(user, invoice["id"], reverse_payload())
     with pytest.raises(HttpError):
         ledger.settlement_reverse_receipt(user, receipt["id"], reverse_payload())
-    updated = ledger.settlement_reverse_allocation(
-        user, receipt["allocations"][0]["id"], reverse_payload()
-    )
-    assert updated["version"] == 2
-    assert updated["unallocated_amount"] == "180.00"
+    with pytest.raises(HttpError):
+        ledger.settlement_reverse_allocation(
+            user, receipt["allocations"][0]["id"], reverse_payload()
+        )
     with pytest.raises(HttpError):
         ledger.settlement_reverse_receipt(user, receipt["id"], reverse_payload())
-    assert (
-        ledger.settlement_reverse_receipt(user, receipt["id"], reverse_payload(2))["status"]
-        == "REVERSED"
-    )
-    assert (
-        ledger.settlement_reverse_invoice(user, invoice["id"], reverse_payload())["status"]
-        == "REVERSED"
-    )
-    assert ledger.settlement_receivables(user)["count"] == 0
+    assert ledger.settlement_receivables(user)["count"] == 2
     allocation = ReceiptAllocation.objects.get()
-    assert allocation.status == "REVERSED"
-    assert allocation.reason and allocation.evidence_url and allocation.reversed_by_id == user.pk
-    assert ledger.settlement_project_totals(project)["invoiced_amount"] == 0
+    assert allocation.status == "POSTED"
+    assert allocation.amount == Decimal("20.00")
+    assert ledger.settlement_project_totals(project)["invoiced_amount"] == Decimal("150.00")
 
 
 def test_financial_permissions_required_even_for_project_viewer(ledger_project):
@@ -555,13 +569,32 @@ def test_api_validates_money_and_serializes_finance_rows(ledger_project, setting
 def test_future_financial_facts_rejected(ledger_project, kind):
     user, project, batches = ledger_project
     future = timezone.localdate() + timedelta(days=1)
+    invoice = (
+        ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+        if kind == "receipt"
+        else None
+    )
     with pytest.raises(HttpError) as caught:
         if kind == "invoice":
             ledger.settlement_create_invoice(
                 user, invoice_payload(project, batches, issued_on=future)
             )
         else:
-            ledger.settlement_create_receipt(user, receipt_payload(project, received_on=future))
+            services.cash_create_entry(
+                user,
+                dict(
+                    business_date=future,
+                    payer="客户",
+                    summary="实际回款",
+                    income="1.00",
+                    idempotency_key="future-cash",
+                    allocations=[
+                        dict(
+                            receivable_id=invoice["allocations"][0]["receivable_id"], amount="1.00"
+                        )
+                    ],
+                ),
+            )
     assert caught.value.status_code == 422
 
 
@@ -594,13 +627,14 @@ def test_financial_registration_rejects_noncommercial_stages(ledger_project, sta
 
 
 @pytest.mark.parametrize("status", ["QUOTING", "ESTABLISHED", "OPERATING", "ACCEPTING", "SETTLING"])
-def test_prepayment_remains_available_in_commercial_stages(ledger_project, status):
+def test_old_prepayment_endpoint_is_blocked_in_commercial_stages(ledger_project, status):
     user, project, _ = ledger_project
     project.status = status
     project.save(update_fields=["status"])
-    row = ledger.settlement_create_receipt(user, receipt_payload(project))
-    assert row["status"] == "POSTED"
-    assert row["unallocated_amount"] == "180.00"
+    with pytest.raises(HttpError) as caught:
+        ledger.settlement_create_receipt(user, receipt_payload(project))
+    assert caught.value.status_code == 409
+    assert not SettlementReceipt.objects.exists()
 
 
 def test_legacy_projects_cannot_register_financial_documents(ledger_project):
@@ -609,8 +643,9 @@ def test_legacy_projects_cannot_register_financial_documents(ledger_project):
     user, project, batches = ledger_project
     project.is_legacy = True
     project.save(update_fields=["is_legacy"])
-    with pytest.raises(Http404):
+    with pytest.raises(HttpError) as caught:
         ledger.settlement_create_receipt(user, receipt_payload(project))
+    assert caught.value.status_code == 409
     with pytest.raises(Http404):
         ledger.settlement_create_invoice(user, invoice_payload(project, batches))
     assert not SettlementReceipt.objects.exists()

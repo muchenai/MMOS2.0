@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import Group
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -302,7 +303,7 @@ def test_lawful_nullable_legacy_project_stays_outside_public_summary_in_both_mod
 
 
 @pytest.mark.parametrize("phase", ["legacy", "converted"])
-def test_real_finance_write_requires_accepted_invoice_and_preserves_receipt_creation(
+def test_real_finance_write_requires_accepted_invoice_without_implicit_cash_authority(
     admin, ctx, phase, settings, tmp_path
 ):
     from django.core.files.uploadedfile import SimpleUploadedFile
@@ -342,7 +343,10 @@ def test_real_finance_write_requires_accepted_invoice_and_preserves_receipt_crea
     ctx.batch.status = "ACCEPTED"
     ctx.batch.save(update_fields=["status"])
     assert annotation.settlement_create_invoice(ctx.actor, invoice_data(ctx))["status"] == "ISSUED"
-    assert annotation.settlement_create_receipt(ctx.actor, receipt_data(ctx))["status"] == "POSTED"
+    # The converted historical receipt role does not grant the independent cash
+    # journal authority. Invoice authorization remains the original test scope.
+    with pytest.raises(PermissionDenied):
+        annotation.settlement_create_receipt(ctx.actor, receipt_data(ctx))
 
 
 @pytest.mark.parametrize("changed", ["actor", "revision", "expiry"])

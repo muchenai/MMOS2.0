@@ -11,6 +11,7 @@ import { settlementApi } from "./api";
 import { FinanceGroups } from "./FinanceGroups";
 import { FinanceEditor } from "./FinanceEditor";
 import { billingRequestIdFromLocation } from "./billingLocation";
+import { InvoiceWorkFacts } from "./InvoiceWorkFacts";
 
 type Row = Schema["BillingRequestOut"];
 type Props = { projectId?: number; onDenied?: (error: Error) => void; onChanged?: () => void; canManage?: boolean; navigate?: (path: string) => void; detailRequestId?: number };
@@ -90,7 +91,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ billing_page: value === 1 ? undefined : value }); }} /></>;
   const backToList = () => {
     const source = new URLSearchParams(window.location.search).get("return_to")?.split(/[?#]/, 1)[0];
-    const allowed = ["/invoices", ...(source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? [source] : [])];
+    const allowed = ["/invoices", "/todos", ...(source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? [source] : [])];
     const destination = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=single", allowed);
     if (detailRequestId != null || new URL(destination, window.location.origin).pathname !== window.location.pathname) { visit(destination); return; }
     // The legacy query uses the same pathname; clear local selection as well as the URL.
@@ -101,14 +102,15 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     setStatus(billingStatus());
     setGroups(new URLSearchParams(window.location.search).get("billing_mode") === "groups");
   };
-  const details = <section aria-label="开票事项详情"><ObjectDetailPage title="开票事项详情" back={{ label: "返回开票事项", onClick: backToList }}>
+  const fromTodos = new URLSearchParams(window.location.search).get("return_to")?.split(/[?#]/, 1)[0] === "/todos";
+  const details = <section aria-label="开票事项详情"><ObjectDetailPage title="开票事项详情" back={{ label: fromTodos ? "返回开票待办" : "返回开票事项", onClick: backToList }}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : !detail ? <Alert showIcon type="warning" title="未找到该开票事项，或当前账号无权查看。" /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}><Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
     { key: "project", label: "项目名称", children: detail.project_name }, { key: "code", label: "项目编号", children: detail.project_code }, { key: "customer", label: "开票对接方", children: detail.customer_name },
     { key: "pm", label: "项目经理", children: detail.pm_name }, { key: "no", label: "验收编号", children: detail.acceptance_no }, { key: "amount", label: "原交接金额（CNY）", children: detail.amount }, { key: "target", label: "当前开票目标（CNY）", children: detail.current_target_amount ?? detail.amount },
     { key: "type", label: "验收类型", children: detail.is_final ? "最终验收" : "阶段验收" }, { key: "period", label: "验收周期", children: `${detail.period_start} 至 ${detail.period_end}` }, { key: "time", label: "审核通过时间", children: formatDateTime(detail.approved_at) },
     { key: "invoice", label: "开票状态", children: invoiceLabels[detail.invoice_status] || "—" }, { key: "receipt", label: "到账状态", children: receiptLabels[detail.receipt_status] || "—" }, { key: "file", label: "交付依据截图", children: detail.evidence_file_id ? <a href={`/api/v1/integrations/files/${detail.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
     { key: "created", label: "事项生成时间", children: formatDateTime(detail.created_at) }, { key: "completed", label: "处理完成时间", children: formatDateTime(detail.completed_at) },
-  ]} /><Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史流程保留原开票结束规则；零金额事项由财务确认无需开票。" />{rowActions(detail)}</Space>}
+  ]} />{detail.invoice_facts && <InvoiceWorkFacts member={detail.invoice_facts} />}<Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史流程保留原开票结束规则；零金额事项由财务确认无需开票。" />{rowActions(detail)}</Space>}
   </ObjectDetailPage></section>;
   const list = projectId ? table : <CommercialWorkbench title="开票管理" description="验收生效后生成开票事项；登记真实发票，按实际核销显示到账状态。"
     stats={[{ label: "待开票", value: state.data?.summary ? state.data.summary.PENDING ?? 0 : undefined }, { label: "已处理", value: state.data?.summary ? state.data.summary.COMPLETED ?? 0 : undefined }]}

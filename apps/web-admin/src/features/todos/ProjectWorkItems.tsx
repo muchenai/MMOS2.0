@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
-import { Button, Space, Table, Tag, Typography } from "antd";
+import { Button, Table, Typography } from "antd";
 import { ValueTag } from "@mmos/ui";
-import { CheckOutlined, CopyOutlined } from "@ant-design/icons";
 import type { Schema } from "../projects/api";
 import { startupApi } from "../projects/startupApi";
 import { useResource } from "../projects/useResource";
@@ -11,20 +10,14 @@ import { handoffFailureMessage } from "../settlement/handoffMessage";
 
 type Row = Schema["ProjectWorkItemOut"];
 
-function InvoiceFact({ label, value, missing = "待补充", suffix = "" }: { label: string; value?: string | null; missing?: string; suffix?: string }) {
-  const actual = value?.trim();
-  const absent = !actual || actual === "待补充" || actual === "待识别";
-  return <span>{label}：{absent ? <Typography.Text type="secondary">{missing}</Typography.Text> : <Typography.Text copyable={{ text: actual, tooltips: ["复制", "已复制"], icon: [<CopyOutlined key="copy" aria-label={`复制${label}`} />, <CheckOutlined key="copied" aria-label={`已复制${label}`} />] }}>{actual}{suffix}</Typography.Text>}</span>;
-}
 export function ProjectWorkItems({ navigate, pendingStartup = false }: { navigate: (path: string) => void; pendingStartup?: boolean }) {
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => startupApi.work((page - 1) * 20, signal, pendingStartup), [page, pendingStartup]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => startupApi.work((page - 1) * 20, signal, pendingStartup, pendingStartup ? {} : { category: "PROJECT" }), [page, pendingStartup]), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const invoiceRows = state.data.items.filter((row: Row) => row.acceptance_task);
   return <>
     {pendingStartup && <Typography.Title level={4}>启动资料待办</Typography.Title>}
     <Typography.Paragraph type="secondary">资料、状态维护及异常事项在对应业务处理成功后自动完成。</Typography.Paragraph>
-    <Table rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
+    <Table rowKey="id" dataSource={state.data.items.filter(row => !row.acceptance_task)} scroll={{ x: 900 }}
       pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }}
       columns={[
         { title: "项目编号", dataIndex: "project_code" },
@@ -36,51 +29,5 @@ export function ProjectWorkItems({ navigate, pendingStartup = false }: { navigat
         { title: "完成时间", dataIndex: "completed_at", render: formatDateTime },
         { title: "操作", render: (_, row: Row) => <Button type="link" onClick={() => navigate(row.target_url)}>{row.status === "DONE" ? "查看记录" : pendingStartup ? "去填写" : "前往处理"}</Button> },
       ]} />
-    {invoiceRows.length > 0 && <InvoiceTodoSection rows={invoiceRows} navigate={navigate} />}
-  </>;
-}
-
-function isZeroAmount(value?: string | null) {
-  return value != null && /^0+(?:\.0+)?$/.test(value.trim());
-}
-
-function isZeroTodo(row: Row) {
-  return !!row.members?.length && row.members.every(member => isZeroAmount(member.current_target_amount));
-}
-
-function InvoiceTodoSection({ rows, navigate }: { rows: Row[]; navigate: (path: string) => void }) {
-  return <>
-    <Typography.Title level={5} style={{ marginTop: 24 }}>开票待办</Typography.Title>
-    <Typography.Paragraph type="secondary">
-      财务在同一行即可核对开票所需全部信息；长内容自动换行，仅真实值可复制。已开票时，流水号、数量及单价为整票信息，金额为本验收分项。
-    </Typography.Paragraph>
-    {rows.map(row => <div key={row.id} style={{ border: "1px solid var(--mmos-border)", borderRadius: "var(--mmos-radius-control)", padding: 12, marginBottom: 12 }}>
-      <Space wrap style={{ marginBottom: 8 }}>
-        <Tag color={row.status === "DONE" ? "green" : "orange"}>{row.status === "DONE" ? isZeroTodo(row) ? "无需开票" : "已开票" : "待开票"}</Tag>
-        <Typography.Text strong>{row.title}</Typography.Text>
-        <Typography.Text type="secondary">原交接合计 CNY {row.total_amount ?? "—"} · 当前开票合计 CNY {row.current_target_total_amount ?? "—"} · {row.member_count ?? 0} 条验收</Typography.Text>
-        <Button type="link" onClick={() => navigate(row.target_url)}>{row.status === "DONE" ? isZeroTodo(row) ? "查看事项" : "查看发票" : "前往开票"}</Button>
-      </Space>
-      {(row.members ?? []).map(member => <div key={member.billing_request_id} style={{ overflowWrap: "anywhere", lineHeight: 1.9 }}>
-        <Space wrap size={[16, 4]}>
-          <span>项目：{member.project_name}</span>
-          <span>客户：{member.customer_name}</span>
-          <span>系统验收编号：{member.acceptance_no}</span>
-          <span>开票状态：{member.status === "COMPLETED" ? isZeroAmount(member.current_target_amount) ? "无需开票" : "已开票" : "待开票"}</span>
-          <InvoiceFact label="发票流水号" value={member.invoice_serial_number} />
-          <InvoiceFact label="发票类型" value={member.invoice_type} />
-          <InvoiceFact label="是否含税" value={member.is_tax_inclusive == null ? null : member.is_tax_inclusive ? "含税" : "不含税"} />
-          <InvoiceFact label="购买方名称" value={member.customer_full_name} />
-          <InvoiceFact label="购买方税号" value={member.taxpayer_id} />
-          <InvoiceFact label="OCR备注" value={member.ocr_remark} missing="待识别" />
-          <InvoiceFact label="开票项目名称" value={member.invoice_project_name} />
-          <InvoiceFact label="税收编码" value={member.tax_classification_code} />
-          <InvoiceFact label="数量" value={member.quantity} />
-          <InvoiceFact label="单价" value={member.unit_price} />
-          <InvoiceFact label="金额" value={member.current_target_amount} suffix=" CNY" />
-          <InvoiceFact label="税率" value={member.tax_rate} suffix="%" />          <span>PM：{member.pm_name}</span>
-        </Space>
-      </div>)}
-    </div>)}
   </>;
 }

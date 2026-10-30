@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import TodoPage from "./TodoPage";
 import type { Schema } from "../projects/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { invoiceWorkFixture } from "../../test/invoiceWorkFixture";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -23,6 +24,27 @@ it("shows startup work in the default inbox and opens the exact missing field", 
   expect(navigate).toHaveBeenCalledWith("/projects/7/startup/OUTPUT");
 });
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
+
+it("places finance work in the inbox category and removes it when permission is revoked", async () => {
+  window.history.replaceState(null, "", "/todos?todo_category=INVOICE");
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items") ? { count: 1, items: [invoiceWorkFixture] } : { count: 0, items: [] })));
+  const { rerender } = render(<TodoPage path="/todos" navigate={vi.fn()} canViewInvoiceTasks canProcessInvoices />);
+  expect(await screen.findByRole("table", { name: "待开票事项" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "开票待办" })).toBeChecked();
+  expect(screen.queryByText("启动资料待办")).not.toBeInTheDocument();
+  rerender(<TodoPage path="/todos" navigate={vi.fn()} />);
+  expect(screen.queryByRole("radio", { name: "开票待办" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "待开票事项" })).not.toBeInTheDocument();
+  window.history.replaceState(null, "", "/");
+});
+
+it("does not request invoice tasks for a user without finance access", async () => {
+  get.mockResolvedValue(ok({ count: 0, items: [] }));
+  render(<TodoPage path="/todos" navigate={vi.fn()} />);
+  await screen.findByText("启动资料待办");
+  expect(screen.queryByRole("radio", { name: "开票待办" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([, options]) => options?.params?.query?.category === "INVOICE_PENDING")).toBe(false);
+});
 
 it.each([
   ["ORDINARY", "APPROVED"], ["ORDINARY", "RETURNED"],

@@ -62,7 +62,7 @@ def require_group_access(actor, members, *, finance=False, operation=None):
     return authorization
 
 
-def group_out(actor, group, *, finance=False):
+def group_out(actor, group, *, finance=False, include_invoice_facts=False):
     members = group_members(group, finance=finance)
     authorization = require_group_access(actor, members, finance=finance)
     handoff = group.handoff
@@ -131,6 +131,11 @@ def group_out(actor, group, *, finance=False):
         finance_status = (
             "COMPLETED" if completed else "ADJUSTMENT_PENDING" if active_invoice else "PENDING"
         )
+    invoice_facts = None
+    if finance and include_invoice_facts:
+        from .acceptance_group_handoff import group_work_evidence
+
+        invoice_facts = group_work_evidence(group)["members"]
     return {
         "id": group.pk,
         "customer_id": group.customer_id,
@@ -146,6 +151,7 @@ def group_out(actor, group, *, finance=False):
         "can_create_invoice": can_invoice and not completed and target > 0,
         "can_complete_zero": can_invoice and not completed and target == 0,
         "finance_status": finance_status,
+        "invoice_facts": invoice_facts,
         "members": output,
         "history": list(
             handoff.history.order_by("id").values("id", "status", "error_code", "attempted_at")
@@ -158,7 +164,7 @@ def acceptance_group_detail(actor, group_id, *, finance=False):
     group = get_object_or_404(
         AcceptanceApprovalGroup.objects.select_related("handoff"), pk=group_id
     )
-    return group_out(actor, group, finance=finance)
+    return group_out(actor, group, finance=finance, include_invoice_facts=finance)
 
 
 def scoped_group_rows(actor, *, finance=False, operation=None):

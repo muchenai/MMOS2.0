@@ -83,18 +83,12 @@ it("loads summary only initially and fixes every ledger query to the current pro
   }
   expect(get.mock.calls.some(([path]) => path.endsWith("/projects"))).toBe(false);
 });
-it("locks receipt project and submits that project without requesting the project selector", async () => {
+it("does not create independent project receipts outside the unified cash commands", () => {
   render(<FinanceEditor kind="receipt" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  fireEvent.click(screen.getByText("登记收款"));
-  expect(screen.getByLabelText("项目")).toHaveAttribute("readonly");
-  expect(screen.getByLabelText("项目")).toHaveValue("7");
-  fireEvent.change(screen.getByLabelText("收款流水号"), { target: { value: "R7" } });
-  fillDateInput(screen.getByLabelText("收款日期"), "2026-09-30");
-  fireEvent.change(screen.getByLabelText("收款金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("凭证链接"), { target: { value: "https://example.com/proof" } });
-  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/receipts"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7 }) })));
+  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
 });
 it("clears summary and propagates a denied ledger request", async () => {
   const denied = vi.fn();

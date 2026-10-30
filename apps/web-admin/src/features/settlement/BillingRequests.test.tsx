@@ -111,6 +111,15 @@ it("loads an exact standalone billing request independently of old list filters"
   expect(post).not.toHaveBeenCalled();
 });
 
+it("returns a historical finance task to its inbox category", async () => {
+  const source = "/todos?todo_category=INVOICE&invoice_todo_page=2";
+  window.history.replaceState(null, "", `/invoices/requests/7?return_to=${encodeURIComponent(source)}`);
+  const navigate = vi.fn();
+  render(<BillingRequestRecordPage id={7} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "返回开票待办" }));
+  expect(navigate).toHaveBeenCalledWith(source);
+});
+
 it("retains the project return action when the standalone request cannot be read", async () => {
   const source = "/projects/12/finance?finance_tab=requests";
   window.history.replaceState(null, "", `/invoices/requests/7?return_to=${encodeURIComponent(source)}`);

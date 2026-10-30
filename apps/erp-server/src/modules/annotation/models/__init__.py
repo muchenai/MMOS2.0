@@ -14,7 +14,12 @@ from .acceptance_groups import (
 )
 from .attendance_batch import AttendanceBatch, AttendanceBatchRow
 from .billing_requests import AcceptanceBillingRequest
-from .cash_journal import CashJournalAllocation, CashJournalEntry, CashJournalRevision
+from .cash_journal import (
+    CashJournalAllocation,
+    CashJournalEntry,
+    CashJournalOperation,
+    CashJournalRevision,
+)
 from .execution import (
     ExternalWorkSubject,
     ProjectMember,
@@ -203,7 +208,12 @@ __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttend
 __all__ += ["ProjectGroupApprovalEvent"]
 __all__ += ["OperatingWeeklyReport", "OperatingReportEvent"]
 __all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate"]
-__all__ += ["CashJournalAllocation", "CashJournalEntry", "CashJournalRevision"]
+__all__ += [
+    "CashJournalAllocation",
+    "CashJournalEntry",
+    "CashJournalRevision",
+    "CashJournalOperation",
+]
 __all__ += ["ProjectSigning", "ProjectSigningRevision"]
 
 

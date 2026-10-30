@@ -663,6 +663,11 @@ def test_single_acceptance_handoff_creates_its_own_finance_todo():
     Customer.objects.filter(pk=project.customer_id).update(status="ACTIVE")
     fresh = handoff_batch(actor, standalone.pk)
     assert fresh.status == "PENDING"
+    detail = pmo.get(
+        "/api/v1/annotation-projects/billing-requests", {"billing_request_id": fresh.pk}
+    ).json()["items"][0]
+    assert detail["invoice_facts"]["acceptance_no"] == fresh.acceptance_no
+    assert detail["invoice_facts"]["taxpayer_id"] == fresh.taxpayer_id
     todo = ProjectWorkItem.objects.get(kind="ACCEPTANCE_BILLING_FINANCE")
     assert todo.status == "OPEN"
     assert todo.audience == "FINANCE"

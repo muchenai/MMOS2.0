@@ -2,13 +2,14 @@ import { Descriptions, Image, Space, Table, Tabs, Typography } from "antd";
 import type { Invoice } from "./api";
 import { safeLink } from "../projects/fieldDefinitions";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { InvoiceReceiptEditor } from "./InvoiceReceiptEditor";
 
 type Line = Invoice["allocations"][number];
 const text = (value?: string | null, placeholder = "待补充") => value?.trim() || placeholder;
 const receiptLabels: Record<string, string> = { UNPAID: "待回款", PARTIAL: "部分回款", PAID: "已回款" };
 const fileUrl = (id: number) => `/api/v1/integrations/files/${id}/download`;
 
-export function InvoiceDetail({ invoice, initialTab = "project" }: { invoice: Invoice; initialTab?: "project" | "invoice" }) {
+export function InvoiceDetail({ invoice, initialTab = "project", canRecordReceipt = false, onReceiptChanged, onDenied }: { invoice: Invoice; initialTab?: "project" | "invoice" | "receipts"; canRecordReceipt?: boolean; onReceiptChanged?: () => void; onDenied?: (error: Error) => void }) {
   const project = <Table<Line> aria-label="发票关联项目与验收" rowKey="id" size="small" dataSource={invoice.allocations} pagination={false} scroll={{ x: 1500 }} columns={[
     { title: "项目编号", dataIndex: "project_code", render: value => text(value) },
     { title: "项目", dataIndex: "project_name", render: value => text(value) },
@@ -46,6 +47,7 @@ export function InvoiceDetail({ invoice, initialTab = "project" }: { invoice: In
     ]} />
   </>;
   const receipts = invoice.can_view_receipts ? <>
+    {onReceiptChanged && <Space style={{ marginBottom: 16 }}><InvoiceReceiptEditor invoice={invoice} allowed={canRecordReceipt && invoice.can_record_receipt === true} onChanged={onReceiptChanged} onDenied={onDenied} /></Space>}
     <Descriptions bordered items={[
       { key: "received", label: "整票已收（CNY）", children: invoice.received_amount ?? "—" },
       { key: "outstanding", label: "整票未收（CNY）", children: invoice.outstanding_amount ?? "—" },

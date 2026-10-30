@@ -21,7 +21,7 @@ it("shows the signing pool only for authorized management and opens project sign
 });
 it("never fetches signing tasks for PM", async () => {
   render(<TodoPage path="/todos" navigate={vi.fn()} />);
-  await screen.findByText("审批待办");
+  await screen.findByRole("heading", { name: "审批待办" });
   expect(screen.queryByRole("tab", { name: "签单待办" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("project-signing-todos"))).toBe(false);
 });

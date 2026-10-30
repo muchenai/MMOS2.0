@@ -23,6 +23,7 @@ class CashJournalEntry(models.Model):
     request_hash = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    source_kind = models.CharField(max_length=24, default="LEGACY")
 
     class Meta:
         constraints = [
@@ -53,6 +54,28 @@ class CashJournalAllocation(models.Model):
     category = models.CharField(max_length=200, blank=True)
     object_key = models.CharField(max_length=300, blank=True)
     amount = models.DecimalField(max_digits=18, decimal_places=2)
+    receivable = models.ForeignKey(
+        "annotation.SettlementReceivable",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cash_allocations",
+    )
+    finance_approval = models.ForeignKey(
+        "integration.FinanceApprovalRecord",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cash_allocations",
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(receivable__isnull=False, finance_approval__isnull=False),
+                name="cash_allocation_at_most_one_target",
+            ),
+        ]
 
     def __str__(self):
         return f"CashJournalAllocation:{self.pk}"
@@ -74,3 +97,28 @@ class CashJournalRevision(models.Model):
 
     def __str__(self):
         return f"CashJournalRevision:{self.entry_id}/{self.version}"
+
+
+class CashJournalOperation(models.Model):
+    """Command identities survive retries without guessing bank-payment identity."""
+
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    idempotency_key = models.CharField(max_length=128)
+    request_hash = models.CharField(max_length=64)
+    entry = models.ForeignKey(CashJournalEntry, null=True, on_delete=models.PROTECT)
+    invoice = models.ForeignKey(
+        "annotation.SettlementInvoice",
+        null=True,
+        on_delete=models.PROTECT,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["actor", "idempotency_key"], name="cash_operation_actor_key_uq"
+            ),
+        ]
+
+    def __str__(self):
+        return f"CashJournalOperation:{self.pk}"

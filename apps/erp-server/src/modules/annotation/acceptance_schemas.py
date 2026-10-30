@@ -8,6 +8,7 @@ from pydantic import Field
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
 from .models.acceptance import AcceptanceStatus
+from .startup_schemas import InvoiceWorkMemberOut
 
 Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
 V2Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
@@ -241,6 +242,7 @@ class AcceptanceGroupOut(Schema):
     can_create_invoice: bool = False
     can_complete_zero: bool = False
     finance_status: str | None = None
+    invoice_facts: list[InvoiceWorkMemberOut] | None = None
     members: list[AcceptanceGroupMemberOut]
     history: list[AcceptanceGroupAttemptOut]
 

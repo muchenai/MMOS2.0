@@ -418,6 +418,7 @@ def billing_requests(
                 row,
                 actor,
                 authorization=authorization,
+                include_invoice_facts=billing_request_id is not None,
                 amounts=(
                     invoiced.get(row.batch_id, Decimal("0.00")),
                     received.get(row.batch_id, Decimal("0.00")),
@@ -428,7 +429,9 @@ def billing_requests(
     }
 
 
-def billing_request_out(row, actor, *, authorization=None, amounts=None):
+def billing_request_out(
+    row, actor, *, authorization=None, amounts=None, include_invoice_facts=False
+):
     from .settlement_access import operation_allowed
 
     can_manage = operation_allowed(
@@ -451,6 +454,9 @@ def billing_request_out(row, actor, *, authorization=None, amounts=None):
         receipt_status = "HIDDEN"
     return {
         "id": row.pk,
+        "invoice_facts": single_billing_work_evidence(row)["members"][0]
+        if include_invoice_facts
+        else None,
         "batch_id": row.batch_id,
         "project_id": row.project_id,
         "customer_id": row.customer_id,

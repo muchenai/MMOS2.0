@@ -85,6 +85,8 @@ def require_pmo(actor):
 
 def operation_capabilities(actor, *, authorization=None, person_id=None):
     """Functional entry points; record responses additionally check ownership and state."""
+    from .operations.access import cash_operation_capabilities
+
     catalog = business_permission_catalog()
 
     if not business_permissions_enabled():
@@ -265,6 +267,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "annotation.bypass_quotation_review",
         ):
             operations[code] = scopes.get(code, "none") != "none"
+        operations.update(cash_operation_capabilities(scopes))
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]
@@ -324,6 +327,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         and scopes["annotation.view_application"] in {"self", "all"}
         and scopes["annotation.edit_application"] in {"self", "all"}
     )
+    operations.update(cash_operation_capabilities(scopes))
     return operations
 
 

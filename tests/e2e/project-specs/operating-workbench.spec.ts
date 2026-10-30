@@ -6,7 +6,7 @@ const metric = (value: string) => ({ value, complete: true, issues: [], confirme
 const totals = { value: metric("1000.00"), cost: metric("600.00"), profit: metric("400.00"), margin: metric("0.4") };
 const range = { start: "2026-10-23", end: "2026-10-29" };
 const report = { id: 11, project_id: 1, project_name: "合成项目1", project_code: "TEST-1", pm_id: 1, pm_name: "合成甲经理", week_start: range.start, week_end: range.end, first_submitted_at: "2026-10-26T08:00:00Z", updated_at: "2026-10-26T08:00:00Z", version: 1, comment_version: 0, checked_quantity: "10", subsidy: "0", extra_cost: "0", deviation: "无偏差", measures: "持续核对", plan_quantity: null, staffing_plan: "", remarks: "", pmo_comment: "", can_edit: true, can_comment: false, confirmation_status: "CONFIRMED", calculation_status: "SUCCEEDED", computed_at: "2026-10-26T08:00:00Z", input_version: 1, calculated_version: 1, baseline_version: "MMOS1.0-WEEKLY-20261023-V1", automatic_quantity: "10", output_value: "1000.00", total_cost: "600.00", profit: "400.00", profit_margin: "0.4", quantity_unit: "件", reference_unit: "件", issues: [], audit: [], metrics: [], lookups: { unit_price: "106" }, financial_summary: { available: true, reason: "", basis: "PROJECT_CUMULATIVE", accepted_amount: "1000.00", invoiced_amount: "800.00", received_amount: "600.00", outstanding_amount: "200.00", unallocated_amount: "0.00", invoice_status: "PARTIAL", receipt_status: "PARTIAL" } };
-const cashEntry = { id: 1, version: 1, business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, history: [] };
+const cashEntry = { id: 1, version: 1, source_kind: "MANUAL", business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.00", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
 
 async function fixture(page: Page, finance = false) {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
@@ -38,6 +38,7 @@ async function fixture(page: Page, finance = false) {
     if (path === `${base}operations/reports/11`) return respond({ ...report, can_edit: !finance });
     if (path === `${base}cash-overview`) return respond({ income: "1000.00", expense: "200.00", net: "800.00", count: 2, coverage: "recorded", trend: [{ period: "2026-10-01", income: "1000.00", expense: "200.00", net: "800.00" }], composition: [{ category: "合成服务", amount: "100.00" }, { category: "未关联支出", amount: "100.00" }], payers: [{ payer: "合成付款人", label: "合成付款人", amount: "1000.00" }], exclusions: [], computed_at: "2026-10-26T08:00:00Z", source_note: "独立浏览器测试数据，不自动导入旧回款记录" });
     if (path === `${base}cash-journal`) return respond({ items: [cashEntry], total: 1 });
+    if (path === `${base}cash-journal/targets`) return respond({ items: [{ id: 21, kind: "RECEIVABLE", label: "合成发票 · 合成验收", project_name: "合成项目1", invoice_id: 10, invoice_no: "TEST-INV", currency: "CNY", available_amount: "300.00", approval_type: "" }], total: 1 });
     if (path === `${base}cash-journal/1`) return respond(cashEntry);
     forbidden.push(`${request.method()} ${path}`);
     return route.fulfill({ status: 500, json: { detail: "Unmocked request blocked in isolated UI test" } });
@@ -95,15 +96,20 @@ test("finance has three real components, net drilldown and responsive journal ma
     await page.screenshot({ path: info.outputPath(`cash-${width}.png`), fullPage: true });
   }
   await page.getByRole("button", { name: "维护日记账", exact: true }).click();
-  await page.getByRole("button", { name: "新增流水", exact: true }).click();
+  await page.getByRole("button", { name: "登记收入", exact: true }).click();
   const editor = page.getByRole("dialog");
-  await editor.getByLabel("业务发生日期", { exact: true }).fill("2026-10-26");
-  await editor.getByLabel("业务发生日期", { exact: true }).press("Enter");
+  await editor.getByLabel("实际收付日期", { exact: true }).fill("2026-10-26");
+  await editor.getByLabel("实际收付日期", { exact: true }).press("Enter");
   await editor.getByLabel("摘要", { exact: true }).fill("浏览器合成流水");
-  await editor.getByLabel("收入（元）", { exact: true }).fill("100.01");
+  await editor.getByLabel("付款人", { exact: true }).fill("合成付款人");
+  await editor.getByLabel("本次实际收入（CNY）", { exact: true }).fill("100.01");
+  await editor.getByRole("combobox", { name: "关联业务", exact: true }).click();
+  await page.locator(".ant-select-dropdown:visible").getByText("合成发票 · 合成验收 · 合成项目1 · 待关联 300.00 CNY", { exact: true }).click();
+  await editor.getByLabel("本次关联金额（CNY）", { exact: true }).fill("60.01");
+  await expect(editor.getByRole("status")).toContainText("保存后未关联：40.00 CNY");
   await editor.getByRole("button", { name: "保存日记账", exact: true }).click();
   await expect.poll(() => state.writes.filter(row => row.path.endsWith("cash-journal")).length).toBe(1);
-  expect(state.writes[0].body).toMatchObject({ income: "100.01", expense: "0.00" });
+  expect(state.writes[0].body).toMatchObject({ income: "100.01", expense: "0.00", allocations: [{ receivable_id: 21, amount: "60.01" }] });
   expect(state.writes[0].body.idempotency_key).toBeTruthy();
   expect(state.forbidden).toEqual([]); expect(state.errors).toEqual([]);
 });

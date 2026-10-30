@@ -119,8 +119,8 @@ function BusinessRoute({
   if (acceptanceGroup && can("annotation.view_project") && can(acceptanceGroup[1] === "finance-groups" ? "annotation.view_settlement_invoice" : "annotation.view_acceptance")) {
     if (acceptanceGroup[1] === "finance-groups") {
       const source = new URLSearchParams(window.location.search).get("return_to")?.split("?")[0];
-      const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", source] : ["/invoices"]);
-      return <ObjectDetailPage title="合并开票事项" back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回开票事项", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
+      const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
+      return <ObjectDetailPage title="合并开票事项" back={{ label: back.startsWith("/todos") ? "返回开票待办" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票事项", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
     }
     return <Space orientation="vertical" style={{ width: "100%" }}><Button onClick={() => navigate("/acceptances")}>返回列表</Button><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></Space>;
   }

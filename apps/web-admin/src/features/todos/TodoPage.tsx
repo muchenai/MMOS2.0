@@ -2,7 +2,7 @@ import { ProjectSigningTodos } from "./ProjectSigningTodos";
 import { RoutingAssignment } from "../approval-routing/RoutingAssignment";
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Segmented, Space, Table, Tabs, Typography } from "antd";
 import { DateInput, EntityListPage, ReviewWorkspace, PageState, ValueTag } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
@@ -15,6 +15,8 @@ import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { OutputNotices } from "./OutputNotices";
 import { ProjectNotifications } from "./ProjectNotifications";
 import { ProjectWorkItems } from "./ProjectWorkItems";
+import { InvoiceTodos } from "./InvoiceTodos";
+import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { OperatingTodoPanels } from "./OperatingTodoPanels";
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
@@ -166,16 +168,28 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   </ReviewWorkspace>;
 }
 
-function TodoList({ navigate, canViewOutputTasks, canManageSigning }: { navigate: (path: string) => void; canViewOutputTasks: boolean; canManageSigning: boolean }) {
+type PendingCategory = "ALL" | "INVOICE" | "APPROVAL" | "STARTUP";
+function TodoList({ navigate, canViewOutputTasks, canManageSigning, canViewInvoiceTasks, canProcessInvoices }: { navigate: (path: string) => void; canViewOutputTasks: boolean; canManageSigning: boolean; canViewInvoiceTasks: boolean; canProcessInvoices: boolean }) {
   const [selectedTab, setTab] = useState<TodoTab | "NOTIFICATIONS" | "OUTPUT_NOTICES" | "PROJECT_WORK" | "SIGNING">("PENDING");
   const tab = selectedTab === "SIGNING" && !canManageSigning ? "PENDING" : selectedTab;
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => ["NOTIFICATIONS", "OUTPUT_NOTICES", "PROJECT_WORK", "SIGNING"].includes(tab) ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab as TodoTab, (page - 1) * 20, signal), [tab, page]), { refreshOnPermissionsChanged: true });
-  return <EntityListPage title="待办中心" description="查看立项、报价、验收审核及项目通知。">
+  const [selectedCategory, setCategory] = useState<PendingCategory>(() => {
+    const value = new URLSearchParams(window.location.search).get("todo_category");
+    return value === "INVOICE" || value === "APPROVAL" || value === "STARTUP" ? value : "ALL";
+  });
+  const category = selectedCategory === "INVOICE" && !canViewInvoiceTasks ? "ALL" : selectedCategory;
+  const showApprovals = tab !== "PENDING" || category === "ALL" || category === "APPROVAL";
+  const state = useResource(useCallback((signal: AbortSignal) => !showApprovals || ["NOTIFICATIONS", "OUTPUT_NOTICES", "PROJECT_WORK", "SIGNING"].includes(tab) ? Promise.resolve({ count: 0, items: [] }) : todoApi.list(tab as TodoTab, (page - 1) * 20, signal), [tab, page, showApprovals]), { refreshOnPermissionsChanged: true });
+  return <EntityListPage title="待办中心" description="查看并处理与你有关的业务事项。">
     <Tabs activeKey={tab} onChange={(value) => { setTab(value as typeof tab); setPage(1); }} items={[{ key: "PENDING", label: "待我处理" }, ...(canManageSigning ? [{ key: "SIGNING", label: "签单待办" }] : []), { key: "PROJECT_WORK", label: "项目事项" }, { key: "HANDLED", label: "我已处理" }, { key: "INITIATED", label: "我发起的" }, { key: "NOTIFICATIONS", label: "项目通知" }, { key: "OUTPUT_NOTICES", label: "产出通知" }]} />
     {tab === "SIGNING" ? <ProjectSigningTodos navigate={navigate} /> : tab === "PROJECT_WORK" ? <ProjectWorkItems navigate={navigate} /> : tab === "OUTPUT_NOTICES" ? <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} /> : tab === "NOTIFICATIONS" ? <ProjectNotifications navigate={navigate} /> : <>
-    {tab === "PENDING" && <><ProjectWorkItems key="pending-startup" pendingStartup navigate={navigate} /><Typography.Title level={4}>审批待办</Typography.Title></>}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+    {tab === "PENDING" && <>
+      <Segmented aria-label="待我处理分类" value={category} options={[{ label: "全部", value: "ALL" }, ...(canViewInvoiceTasks ? [{ label: "开票待办", value: "INVOICE" }] : []), { label: "审批待办", value: "APPROVAL" }, { label: "启动资料", value: "STARTUP" }]} onChange={value => { const next = value as PendingCategory; setCategory(next); setPage(1); updateFinanceQuery({ todo_category: next === "ALL" ? undefined : next }); }} />
+      {canViewInvoiceTasks && (category === "ALL" || category === "INVOICE") && <InvoiceTodos navigate={navigate} canProcess={canProcessInvoices} />}
+      {(category === "ALL" || category === "STARTUP") && <ProjectWorkItems key="pending-startup" pendingStartup navigate={navigate} />}
+      {showApprovals && <Typography.Title level={4}>审批待办</Typography.Title>}
+    </>}
+    {showApprovals && (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table onRow={(row) => clickableRow(() => navigate(`/todos/${row.id}`))} rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目名称", dataIndex: "title" },
       { title: "类型", render: (_, row) => <ValueTag label={row.type === "PROJECT_QUOTATION_AMENDMENT" ? "报价修改审核" : row.type === 'PROJECT_MONTHLY_ATTENDANCE' ? '项目出勤审核' : row.type === "PROJECT_OUTPUT_BACKFILL" ? "产出补采审核" : row.type === "PROJECT_QUOTATION" ? "报价审核" : row.type === "PROJECT_ACCEPTANCE" ? "验收审核" : "立项审核"} /> },
       { title: "客户", dataIndex: "customer_name" },
@@ -186,12 +200,12 @@ function TodoList({ navigate, canViewOutputTasks, canManageSigning }: { navigate
       { title: "提交时间", dataIndex: "created_at", render: date },
       { title: "处理时间", dataIndex: "handled_at", render: date },
       { title: "操作", render: (_, row) => <Button type="link" onClick={() => navigate(`/todos/${row.id}`)}>{row.can_review ? "处理" : "查看详情"}</Button> },
-    ]} />}</>}
+    ]} />)}</>}
   </EntityListPage>;
 }
 
-export default function TodoPage({ path, navigate, canViewOutputTasks = false, canManageSigning = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean; canManageSigning?: boolean }) {
-  if (path === "/todos") return <OperatingTodoPanels navigate={navigate}><TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} /></OperatingTodoPanels>;
+export default function TodoPage({ path, navigate, canViewOutputTasks = false, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
+  if (path === "/todos") return <OperatingTodoPanels navigate={navigate}><TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} /></OperatingTodoPanels>;
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;
 }

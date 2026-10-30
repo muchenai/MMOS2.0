@@ -612,6 +612,20 @@
             "title": "Id",
             "type": "integer"
           },
+          "invoice_facts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InvoiceWorkMemberOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Facts"
+          },
           "members": {
             "items": {
               "$ref": "#/components/schemas/AcceptanceGroupMemberOut"
@@ -7684,6 +7698,16 @@
             "title": "Id",
             "type": "integer"
           },
+          "invoice_facts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceWorkMemberOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "invoice_project_name": {
             "default": "",
             "title": "Invoice Project Name",
@@ -8466,20 +8490,101 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "CashAllocationAppend": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/CashAllocationInput"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "idempotency_key",
+          "allocations"
+        ],
+        "title": "CashAllocationAppend",
+        "type": "object"
+      },
+      "CashAllocationBusinessOut": {
+        "properties": {
+          "acceptance_no": {
+            "default": "",
+            "title": "Acceptance No",
+            "type": "string"
+          },
+          "approval_type": {
+            "default": "",
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "detail_path": {
+            "title": "Detail Path",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "INVOICE",
+              "FINANCE_APPROVAL"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "project_code": {
+            "default": "",
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "detail_path"
+        ],
+        "title": "CashAllocationBusinessOut",
+        "type": "object"
+      },
       "CashAllocationInput": {
         "additionalProperties": false,
         "properties": {
           "amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
+            "ge": 0,
+            "max_digits": 18,
             "title": "Amount"
           },
           "category": {
@@ -8487,6 +8592,18 @@
             "maxLength": 200,
             "title": "Category",
             "type": "string"
+          },
+          "finance_approval_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Approval Id"
           },
           "id": {
             "anyOf": [
@@ -8505,6 +8622,18 @@
             "maxLength": 300,
             "title": "Object Key",
             "type": "string"
+          },
+          "receivable_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivable Id"
           }
         },
         "required": [
@@ -8519,9 +8648,30 @@
             "title": "Amount",
             "type": "string"
           },
+          "business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashAllocationBusinessOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "title": "Category",
             "type": "string"
+          },
+          "finance_approval_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Approval Id"
           },
           "id": {
             "title": "Id",
@@ -8530,6 +8680,17 @@
           "object_key": {
             "title": "Object Key",
             "type": "string"
+          },
+          "receivable_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivable Id"
           }
         },
         "required": [
@@ -8578,15 +8739,17 @@
           "expense": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
             "default": "0.00",
+            "ge": 0,
+            "max_digits": 18,
             "title": "Expense"
           },
           "idempotency_key": {
@@ -8598,15 +8761,17 @@
           "income": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
             "default": "0.00",
+            "ge": 0,
+            "max_digits": 18,
             "title": "Income"
           },
           "is_opening": {
@@ -8643,6 +8808,11 @@
       },
       "CashEntryOut": {
         "properties": {
+          "allocated_amount": {
+            "default": "0.00",
+            "title": "Allocated Amount",
+            "type": "string"
+          },
           "allocation_status": {
             "title": "Allocation Status",
             "type": "string"
@@ -8653,6 +8823,22 @@
             },
             "title": "Allocations",
             "type": "array"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance"
+          },
+          "balance_status": {
+            "default": "OPENING_UNCONFIRMED",
+            "title": "Balance Status",
+            "type": "string"
           },
           "business_date": {
             "format": "date",
@@ -8706,6 +8892,11 @@
             ],
             "title": "Selected Category Amount"
           },
+          "source_kind": {
+            "default": "LEGACY",
+            "title": "Source Kind",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -8716,6 +8907,11 @@
           },
           "summary": {
             "title": "Summary",
+            "type": "string"
+          },
+          "unallocated_amount": {
+            "default": "0.00",
+            "title": "Unallocated Amount",
             "type": "string"
           },
           "updated_at": {
@@ -8801,12 +8997,18 @@
           "expense": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -8817,12 +9019,18 @@
           "income": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -9136,6 +9344,96 @@
           "allocations"
         ],
         "title": "CashSnapshot",
+        "type": "object"
+      },
+      "CashTargetOut": {
+        "properties": {
+          "approval_type": {
+            "default": "",
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "available_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Amount"
+          },
+          "currency": {
+            "default": "CNY",
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_no": {
+            "default": "",
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "RECEIVABLE",
+              "FINANCE_APPROVAL"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label"
+        ],
+        "title": "CashTargetOut",
+        "type": "object"
+      },
+      "CashTargetPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashTargetOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CashTargetPage",
         "type": "object"
       },
       "CashTrendPoint": {
@@ -11439,12 +11737,37 @@
             "type": "string"
           },
           "paid_amount": {
-            "title": "Paid Amount",
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Amount"
+          },
+          "payment_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Difference"
           },
           "payment_status": {
-            "title": "Payment Status",
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Status"
           },
           "project_code": {
             "title": "Project Code",
@@ -11487,8 +11810,15 @@
             "type": "string"
           },
           "unpaid_amount": {
-            "title": "Unpaid Amount",
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Amount"
           },
           "updated_at": {
             "format": "date-time",
@@ -11805,12 +12135,37 @@
             "type": "string"
           },
           "paid_amount": {
-            "title": "Paid Amount",
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Amount"
+          },
+          "payment_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Difference"
           },
           "payment_status": {
-            "title": "Payment Status",
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Status"
           },
           "project_code": {
             "title": "Project Code",
@@ -11853,8 +12208,15 @@
             "type": "string"
           },
           "unpaid_amount": {
-            "title": "Unpaid Amount",
-            "type": "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Amount"
           },
           "updated_at": {
             "format": "date-time",
@@ -12874,6 +13236,72 @@
           "items"
         ],
         "title": "InitiationApplicationPage",
+        "type": "object"
+      },
+      "InvoiceReceiptRegister": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementReceiptLine"
+            },
+            "maxItems": 100,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "cumulative_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "ge": 0,
+            "max_digits": 18,
+            "title": "Cumulative Amount"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "payer": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Payer",
+            "type": "string"
+          },
+          "received_on": {
+            "format": "date",
+            "title": "Received On",
+            "type": "string"
+          },
+          "summary": {
+            "default": "发票回款",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "cumulative_amount",
+          "received_on",
+          "payer",
+          "idempotency_key"
+        ],
+        "title": "InvoiceReceiptRegister",
         "type": "object"
       },
       "InvoiceWorkMemberOut": {
@@ -29801,6 +30229,11 @@
             "title": "Amount",
             "type": "string"
           },
+          "can_record_receipt": {
+            "default": false,
+            "title": "Can Record Receipt",
+            "type": "boolean"
+          },
           "can_reverse": {
             "title": "Can Reverse",
             "type": "boolean"
@@ -30231,6 +30664,28 @@
           "can_reverse": {
             "title": "Can Reverse",
             "type": "boolean"
+          },
+          "cash_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Amount"
+          },
+          "cash_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Entry Id"
           },
           "currency": {
             "const": "CNY",
@@ -38832,6 +39287,131 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/cash-journal/targets": {
+      "get": {
+        "operationId": "modules_annotation_cash_api_targets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "direction",
+            "required": true,
+            "schema": {
+              "enum": [
+                "income",
+                "expense"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashTargetPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Targets",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/cash-journal/{entry_id}": {
       "get": {
         "operationId": "modules_annotation_cash_api_detail",
@@ -39012,6 +39592,105 @@
           }
         ],
         "summary": "Update",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/allocations": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_append_allocations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashAllocationAppend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashEntryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Append Allocations",
         "tags": [
           "annotation-projects",
           "annotation-cash"
@@ -44316,6 +44995,31 @@
               "default": false,
               "title": "Pending Startup",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "PROJECT",
+                "INVOICE_PENDING"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
             }
           }
         ],
@@ -52066,6 +52770,105 @@
           }
         ],
         "summary": "Invoice Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts": {
+      "post": {
+        "operationId": "modules_annotation_settlement_api_register_invoice_receipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceReceiptRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoiceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Register Invoice Receipt",
         "tags": [
           "annotation-projects",
           "annotation-settlement"

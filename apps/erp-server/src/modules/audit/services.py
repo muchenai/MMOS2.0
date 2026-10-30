@@ -361,6 +361,7 @@ BUSINESS_ACTIONS = {
     "company_calendar.sync_policy_saved",
     "cash_journal.created",
     "cash_journal.updated",
+    "cash_journal.allocated",
     "cash_journal.voided",
     "person.employment_synced",
     "employment_sync.completed",

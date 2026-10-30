@@ -37,6 +37,7 @@ function AttachmentDownload({ recordId, index, deny }: { recordId: number; index
   </Space>;
 }
 const jobStateLabels: Record<string, string> = { PENDING: "等待处理", PROCESSING: "读取中", SUCCEEDED: "读取成功", FAILED: "读取失败", STALE: "已被较新读取替代" };
+const paymentStateLabels: Record<string, string> = { UNPAID: "未付款", PARTIAL: "部分付款", PAID: "已付款", OVERPAID: "超额付款", UNKNOWN: "待核对" };
 
 export function FinanceApprovalRecordPage({ recordId, capabilities, navigate }: { recordId: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => financeApprovalApi.detail(recordId, signal), [recordId]), { refreshOnPermissionsChanged: true });
@@ -57,7 +58,11 @@ export function FinanceApprovalRecordPage({ recordId, capabilities, navigate }: 
         { key: "read", label: "读取状态", children: readStatusLabels[row.read_status] || "待读取" }, { key: "attempt", label: "本次尝试时间", children: formatDateTime(row.last_attempt_at) },
         { key: "success", label: "最后成功读取时间", children: formatDateTime(row.last_success_at) }, { key: "updated", label: "记录更新时间", children: formatDateTime(row.updated_at) },
         { key: "invoice", label: "报销发票号码", children: row.invoice_number || "未提供" }, { key: "invoiceConfirmed", label: "发票确认", children: row.invoice_confirmed ? "已确认" : "未确认" },
-        ...["已付金额", "未付金额", "付款状态", "项目成本"].map(label => ({ key: label, label, children: "尚未接入" })),
+        { key: "paid", label: "已付金额", children: row.paid_amount == null ? "尚无可核对付款结果" : `${row.paid_amount} ${row.currency}` },
+        { key: "unpaid", label: "未付金额", children: row.unpaid_amount == null ? "尚无可核对付款结果" : `${row.unpaid_amount} ${row.currency}` },
+        { key: "payment", label: "付款状态", children: row.payment_status ? paymentStateLabels[row.payment_status] || row.payment_status : "尚无可核对付款结果" },
+        { key: "difference", label: "付款差额（实付－审批）", children: row.payment_difference == null ? "尚无可核对付款结果" : `${row.payment_difference} ${row.currency}` },
+        { key: "cost", label: "项目成本", children: "尚未接入" },
       ]} />
       <Space wrap><Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>{row.can_retry && canReadFinanceApprovals(capabilities) && <RetryRead key={`${row.id}:${row.version}`} record={row} onQueued={() => { setQueued(true); state.reload(); }} deny={state.deny} />}</Space>
       <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><SourceApplication application={row.application} /></section>
@@ -66,7 +71,9 @@ export function FinanceApprovalRecordPage({ recordId, capabilities, navigate }: 
         <Table rowKey="key" dataSource={row.attachments.map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 800 }} locale={{ emptyText: "暂无来源附件引用" }} columns={[
           { title: "附件名称", dataIndex: "name", render: value => value || "未提供" }, { title: "来源引用", dataIndex: "source_reference", render: value => <span style={{ overflowWrap: "anywhere" }}>{value || "未提供"}</span> },
           { title: "来源字段", dataIndex: "source_field_id", render: value => value || "未提供" }, { title: "访问状态", dataIndex: "status", render: value => value === "CONTROLLED" ? "受控下载" : "暂不可访问" }, { title: "原因", dataIndex: "reason", render: value => value || "尚无受控下载地址" },
-          { title: "操作", render: (_, attachment) => attachment.status === "CONTROLLED" && attachment.download_path ? <AttachmentDownload key={`${row.id}:${row.version}:${attachment.index}`} recordId={row.id} index={attachment.index} deny={state.deny} /> : "—" },
+          { title: "操作", render: (_, attachment) => attachment.status === "CONTROLLED" && attachment.download_path ? <Space wrap>
+            <AttachmentDownload key={`${row.id}:${row.version}:${attachment.index}`} recordId={row.id} index={attachment.index} deny={state.deny} />
+          </Space> : "—" },
         ]} />
       </section>
       <section aria-label="读取任务记录"><Typography.Title level={4}>读取任务记录</Typography.Title>

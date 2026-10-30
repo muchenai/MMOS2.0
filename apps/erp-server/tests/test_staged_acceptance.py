@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.legacy_cash_helpers import seed_receipt, seed_reversed_receipt
 from tests.test_project_trials import _approved_trial
 
 from modules.annotation.models.acceptance import AcceptanceBatch, AcceptanceEvent
@@ -264,14 +265,12 @@ def test_quoting_trial_correction_requires_prepayment_reversal():
     from tests.test_project_trials import _record_result
     from tests.test_settlements import receipt_payload, reverse_payload
 
-    from modules.annotation.use_cases import settlements as ledger
-
     pmo, pm, project, trial = _approved_trial()
     succeeded = _record_result(pm, trial).json()
     project.refresh_from_db()
     assert project.status == "QUOTING"
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
-    receipt = ledger.settlement_create_receipt(actor, receipt_payload(project))
+    receipt = seed_receipt(actor, receipt_payload(project))
     payload = {
         "version": succeeded["version"],
         "result": "FAILURE",
@@ -289,7 +288,7 @@ def test_quoting_trial_correction_requires_prepayment_reversal():
     assert project.status == "QUOTING"
     assert trial.result == "SUCCESS"
     assert trial.version == succeeded["version"]
-    ledger.settlement_reverse_receipt(actor, receipt["id"], reverse_payload())
+    seed_reversed_receipt(actor, receipt["id"], reverse_payload())
     corrected = pmo.post(route, payload, content_type="application/json")
     assert corrected.status_code == 200, corrected.content
     assert corrected.json()["project_status"] == "ENDED"

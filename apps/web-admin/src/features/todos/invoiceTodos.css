@@ -1,0 +1,6 @@
+.invoice-todos { margin-bottom: 24px; }
+.invoice-todo-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 18px 0 14px; }
+.invoice-todo-toolbar .ant-typography { margin: 0; }
+.invoice-todo-toolbar .ant-input-search { width: 290px; max-width: 100%; }
+.invoice-todo-projects { white-space: normal; overflow-wrap: anywhere; }
+.invoice-todo-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
