@@ -7,6 +7,8 @@ from pydantic import BeforeValidator, Field
 
 from erp_server.business import PositiveId, StrictSchema
 
+from .cash_schemas import CashAmount
+
 
 def settlement_money(value):
     if isinstance(value, (float, bool)) or not isinstance(value, (str, int, Decimal)):
@@ -96,6 +98,16 @@ class SettlementReceiptCreate(StrictSchema):
 class SettlementAllocate(StrictSchema):
     version: PositiveId
     allocations: list[SettlementReceiptLine] = Field(min_length=1, max_length=100)
+
+
+class InvoiceReceiptRegister(StrictSchema):
+    version: PositiveId
+    cumulative_amount: CashAmount
+    received_on: date
+    payer: str = Field(min_length=1, max_length=200)
+    summary: str = Field(default="发票回款", min_length=1, max_length=1000)
+    idempotency_key: SettlementText
+    allocations: list[SettlementReceiptLine] = Field(default_factory=list, max_length=100)
 
 
 class SettlementReverse(StrictSchema):
@@ -188,9 +200,12 @@ class SettlementInvoiceOut(SettlementDocumentOut):
     outstanding_amount: str | None = None
     receipt_status: str | None = None
     allocations: list[SettlementInvoiceLineOut]
+    can_record_receipt: bool = False
 
 
 class SettlementReceiptOut(SettlementDocumentOut):
+    cash_entry_id: int | None = None
+    cash_amount: str | None = None
     source_kind: str = "BANK_RECEIPT"
     reference: str
     received_on: date

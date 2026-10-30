@@ -1,0 +1,10 @@
+.invoice-work-facts { padding: 16px; border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius-control); }
+.invoice-work-facts-heading { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.invoice-work-context { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; color: var(--mmos-muted); font-size: 12px; overflow-wrap: anywhere; }
+.invoice-work-facts .ant-descriptions-view table { table-layout: fixed; }
+.invoice-work-facts .ant-descriptions-item-label { width: 17%; }
+.invoice-work-facts .ant-descriptions-item-content { overflow-wrap: anywhere; }
+.invoice-work-note.ant-typography { font-size: 12px; margin: 10px 0 0; }
+@media (max-width: 700px) {
+  .invoice-work-facts .ant-descriptions-item-label { width: 32%; }
+}

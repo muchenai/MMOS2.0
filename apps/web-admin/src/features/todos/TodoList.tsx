@@ -12,6 +12,7 @@ import { ProjectNotifications } from "./ProjectNotifications";
 import { OutputNotices } from "./OutputNotices";
 import { ProjectSigningTodos } from "./ProjectSigningTodos";
 import { ProjectWorkItems } from "./ProjectWorkItems";
+import { InvoiceTodos } from "./InvoiceTodos";
 import { ManagerTodos, OperatingIssues } from "./OperatingTodoPanels";
 import { operatingTodoApi } from "./operatingTodoApi";
 import { useTodoChoice, useTodoPageRange, useTodoPagination } from "./useTodoView";
@@ -50,25 +51,26 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   </>;
 }
 
-export function TodoList({ navigate, canViewOutputTasks, canManageSigning = false }: { navigate: (path: string) => void; canViewOutputTasks: boolean; canManageSigning?: boolean }) {
+export function TodoList({ navigate, canViewOutputTasks, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { navigate: (path: string) => void; canViewOutputTasks: boolean; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
   const permissions = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   const caps = permissions.data;
   const canOperate = !!caps?.can_view && !(caps.is_finance && !(caps.can_submit || caps.can_comment));
   const canSupervise = canOperate && !!caps?.can_supervise;
   const [scope, setScope] = useTodoChoice('scope', 'mine', ['mine', 'managers']);
-  const [category, setCategory] = useTodoChoice('category', 'APPROVAL', ['APPROVAL', 'OPERATING', 'PROJECT_WORK', 'SIGNING', 'NOTIFICATIONS']);
+  const [category, setCategory] = useTodoChoice('category', 'APPROVAL', ['APPROVAL', 'INVOICE', 'OPERATING', 'PROJECT_WORK', 'SIGNING', 'NOTIFICATIONS'], 'todo_category');
   const [tab, setTab] = useTodoChoice<TodoTab>('approval', 'PENDING', ['PENDING', 'HANDLED', 'INITIATED']);
   const [notice, setNotice] = useTodoChoice('notice', 'PROJECT', ['PROJECT', 'OUTPUT']);
   const [work, setWork] = useTodoChoice('work', 'ALL', ['ALL', 'STARTUP']);
-  const active = (category === 'SIGNING' && !canManageSigning) || (category === 'OPERATING' && !canOperate) ? 'APPROVAL' : category;
-  const supervising = scope === 'managers' && canSupervise;
-  return <div className="todo-center"><EntityListPage title="待办中心" actions={canSupervise && <Segmented aria-label="待办范围" value={supervising ? 'managers' : 'mine'} onChange={setScope} options={[{ value: 'mine', label: '我的待办' }, { value: 'managers', label: '项目经理督办' }]} />}>
+  const active = (category === 'SIGNING' && !canManageSigning) || (category === 'OPERATING' && !canOperate) || (category === 'INVOICE' && !canViewInvoiceTasks) ? 'APPROVAL' : category;
+  const supervising = scope === 'managers' && canSupervise && active !== 'INVOICE';
+  return <div className="todo-center"><EntityListPage title="待办中心" actions={canSupervise && <Segmented aria-label="待办范围" value={supervising ? 'managers' : 'mine'} onChange={value => { setScope(value === 'managers' ? 'managers' : 'mine'); if (value === 'managers') setCategory('APPROVAL'); }} options={[{ value: 'mine', label: '我的待办' }, { value: 'managers', label: '项目经理督办' }]} />}>
     {supervising ? <ManagerTodos navigate={navigate} /> : <>
       <Tabs className="todo-primary-tabs" activeKey={active} onChange={value => setCategory(value as typeof category)} items={[
-        { key: 'APPROVAL', label: '审批待办' }, ...(canOperate ? [{ key: 'OPERATING', label: '经营核对' }] : []),
+        { key: 'APPROVAL', label: '审批待办' }, ...(canViewInvoiceTasks ? [{ key: 'INVOICE', label: '开票待办' }] : []), ...(canOperate ? [{ key: 'OPERATING', label: '经营核对' }] : []),
         { key: 'PROJECT_WORK', label: '项目事项' }, ...(canManageSigning ? [{ key: 'SIGNING', label: '签单待办' }] : []), { key: 'NOTIFICATIONS', label: '通知' },
       ]} />
       {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
+      {active === 'INVOICE' && <InvoiceTodos navigate={navigate} canProcess={canProcessInvoices} />}
       {active === 'OPERATING' && <OperatingIssues navigate={navigate} compact />}
       {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '启动资料待办' }]} /><ProjectWorkItems key={work} pendingStartup={work === 'STARTUP'} navigate={navigate} compact /></>}
       {active === 'SIGNING' && <ProjectSigningTodos navigate={navigate} />}

@@ -1,62 +1,80 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Space, Typography } from "antd";
+import { Alert, Form, Input, Modal, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
 import { useMutation } from "../projects/useResource";
-import { newRequestKey } from "../settlement/validation";
+import { moneyRules, newRequestKey } from "../settlement/validation";
 import { cashApi, type CashEntry } from "./cashApi";
+import { CashBusinessAllocations } from "./CashBusinessAllocations";
+import { cashAllocationInputs, type CashAllocationValues } from "./cashAllocationInputs";
+import { allocationTotal, cashCents, cashMoney } from "./cashMoney";
 
-type Values = { business_date: string; payer: string; summary: string; income: string; expense: string; is_opening: boolean; remarks: string; allocations: { id?: string; category: string; object_key: string; amount: string }[] };
-const amountRules = [{ required: true, message: "请填写金额，无收支填0" }, { pattern: /^\d{1,16}(\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }];
+type Values = { business_date: string; payer: string; summary: string; amount: string; remarks: string; allocations: CashAllocationValues[] };
+type Props = { direction?: "income" | "expense"; entry?: CashEntry; open: boolean; onClose: () => void; onSaved: () => void; canManage: boolean; onDenied?: (error: Error) => void };
 
-export function CashJournalEditor({ entry, open, onClose, onSaved, canManage, onDenied }: { entry?: CashEntry; open: boolean; onClose: () => void; onSaved: () => void; canManage: boolean; onDenied?: (error: Error) => void }) {
+/** An existing entry is immutable here; this form can only append business links. */
+export function CashJournalEditor({ direction: selectedDirection = "income", entry, open, onClose, onSaved, canManage, onDenied }: Props) {
   const [form] = Form.useForm<Values>();
   const mutation = useMutation(onDenied);
   const [validation, setValidation] = useState("");
-  const requestKey = useRef("");
+  const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   const authority = useRef(canManage);
+  const direction = entry ? (cashCents(entry.income) ?? 0n) > 0n ? "income" : "expense" : selectedDirection;
+  const amount = Form.useWatch("amount", form) as string | undefined;
+  const allocations = Form.useWatch("allocations", form) as CashAllocationValues[] | undefined;
+  const available = cashCents(entry ? entry.unallocated_amount : amount);
+  const total = allocationTotal((allocations ?? []).map(line => line?.amount ?? ""));
   useLayoutEffect(() => { authority.current = canManage; return () => { authority.current = false; }; }, [canManage]);
   useEffect(() => {
     if (!open || !canManage) return;
-    requestKey.current = newRequestKey();
+    attempt.current = undefined;
     form.resetFields();
-    form.setFieldsValue(entry ? { ...entry } : { income: "0.00", expense: "0.00", payer: "", remarks: "", is_opening: false, allocations: [] });
-  }, [open, entry, form, canManage]);
-  if (!canManage) return null;
-  return <Drawer title={entry ? `更正日记账 #${entry.id} · 版本 ${entry.version}` : "新增现金流水"} open={open} onClose={mutation.pending ? undefined : onClose} size={640} destroyOnHidden extra={<Button type="primary" loading={mutation.pending} onClick={() => form.submit()}>保存日记账</Button>}>
-    {(mutation.error || validation) && <Alert type="error" showIcon title={mutation.error?.message ?? validation} style={{ marginBottom: 16 }} />}
-    <Form form={form} layout="vertical" onFinish={(values) => {
+    form.setFieldsValue({ payer: "", summary: "", remarks: "", allocations: [{} as CashAllocationValues] });
+  }, [open, entry?.id, form, canManage]);
+  if (!canManage || (entry && !["MANUAL", "INVOICE_LEDGER"].includes(entry.source_kind))) return null;
+  const title = entry ? `追加业务关联 · 日记账 #${entry.id}` : direction === "income" ? "登记收入" : "登记支出";
+  return <Modal
+    title={title}
+    open={open}
+    centered
+    width={760}
+    destroyOnHidden
+    okText={entry ? "保存追加关联" : "保存日记账"}
+    cancelText="取消"
+    confirmLoading={mutation.pending}
+    cancelButtonProps={{ disabled: mutation.pending }}
+    closable={!mutation.pending}
+    onOk={() => form.submit()}
+    onCancel={() => { if (!mutation.pending) onClose(); }}
+    styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}
+  >
+    {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} style={{ marginBottom: 16 }} />}
+    {entry && <Alert type="info" title={`可追加关联 ${entry.unallocated_amount ?? "待核对"} CNY`} description="追加只分配已有金额，实际收入、支出和余额不会再次增加。" style={{ marginBottom: 16 }} />}
+    <Form form={form} layout="vertical" onFinish={values => {
       if (!authority.current) return;
       setValidation("");
-      if (Number(values.income) > 0 && Number(values.expense) > 0) { setValidation("一笔流水不能同时登记收入与支出"); return; }
-      const body = { ...values, allocations: (values.allocations ?? []).map((line) => ({ ...line, category: line.category ?? "", object_key: line.object_key ?? "" })) };
-      void mutation.run(() => entry ? cashApi.update(entry.id, { ...body, version: entry.version }) : cashApi.create({ ...body, idempotency_key: requestKey.current }), () => { onSaved(); onClose(); });
+      const budget = cashCents(entry ? entry.unallocated_amount : values.amount);
+      const associated = allocationTotal((values.allocations ?? []).map(line => line.amount));
+      if (budget === null || budget <= 0n || associated === null || associated <= 0n) { setValidation("请填写正数金额，并至少添加一条有效业务关联"); return; }
+      if (associated > budget) { setValidation("关联金额合计不能超过本次可用金额"); return; }
+      try {
+        const links = cashAllocationInputs(values.allocations);
+        if (new Set(values.allocations.map(line => line.target?.value)).size !== links.length) { setValidation("同一业务请合并为一条关联"); return; }
+        const body = entry ? { version: entry.version, allocations: links } : { business_date: values.business_date, summary: values.summary.trim(), payer: values.payer.trim(), remarks: values.remarks ?? "", income: direction === "income" ? values.amount : "0.00", expense: direction === "expense" ? values.amount : "0.00", allocations: links };
+        const content = JSON.stringify(body);
+        if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
+        const idempotency_key = attempt.current.key;
+        void mutation.run(() => entry ? cashApi.append(entry.id, { version: entry.version, allocations: links, idempotency_key }) : cashApi.create({ business_date: values.business_date, summary: values.summary.trim(), payer: values.payer.trim(), remarks: values.remarks ?? "", is_opening: false, income: direction === "income" ? values.amount : "0.00", expense: direction === "expense" ? values.amount : "0.00", allocations: links, idempotency_key }), () => { onSaved(); onClose(); });
+      } catch (cause) { setValidation(cause instanceof Error ? cause.message : "关联业务无效"); }
     }}>
-      <Form.Item name="business_date" label="业务发生日期" rules={[{ required: true, message: "请选择业务发生日期" }]}><DateInput /></Form.Item>
-      <Form.Item name="summary" label="摘要" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}><Input maxLength={1000} /></Form.Item>
-      <Form.Item name="payer" label="收付款人"><Input maxLength={200} placeholder="未填写时保留独立分组" /></Form.Item>
-      <div className="cash-form-amounts"><Form.Item name="income" label="收入（元）" rules={amountRules}><Input inputMode="decimal" /></Form.Item><Form.Item name="expense" label="支出（元）" rules={amountRules}><Input inputMode="decimal" /></Form.Item></div>
-      <Form.Item name="is_opening" valuePropName="checked"><Checkbox>期初记录（不计入实际收支）</Checkbox></Form.Item>
-      <Typography.Title level={5}>业务分配</Typography.Title>
-      <Typography.Paragraph type="secondary">按关联类型和对象登记分配。超分配会将整笔支出标记为关联待核对，现金金额仍保留。</Typography.Paragraph>
-      <Form.List name="allocations">{(fields, { add, remove }) => <>{fields.map((field) => <div className="cash-allocation" key={field.key}>
-        <Form.Item name={[field.name, "id"]} hidden><Input /></Form.Item>
-        <Form.Item name={[field.name, "category"]} label="关联类型"><Input maxLength={200} /></Form.Item>
-        <Form.Item name={[field.name, "object_key"]} label="关联对象"><Input maxLength={300} /></Form.Item>
-        <Form.Item name={[field.name, "amount"]} label="分配金额（元）" rules={amountRules}><Input inputMode="decimal" /></Form.Item>
-        <Button danger onClick={() => remove(field.name)}>移除此分配</Button>
-      </div>)}<Button onClick={() => add({ category: "", object_key: "", amount: "0.00" })}>添加业务分配</Button></>}</Form.List>
-      <Form.Item name="remarks" label="备注" style={{ marginTop: 24 }}><Input.TextArea maxLength={10000} rows={3} /></Form.Item>
+      {!entry && <>
+        <Form.Item name="business_date" label="实际收付日期" rules={[{ required: true, message: "请选择实际收付日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="summary" label="摘要" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="payer" label={direction === "income" ? "付款人" : "收款人"} rules={[{ required: true, whitespace: true, message: "请填写收付款人" }]}><Input maxLength={200} disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="amount" label={direction === "income" ? "本次实际收入（CNY）" : "本次实际支出（CNY）"} rules={moneyRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
+      </>}
+      <CashBusinessAllocations direction={direction} disabled={mutation.pending} onDenied={onDenied} />
+      <Typography.Paragraph className="cash-allocation-total" role="status">本次关联：{total === null ? "待填写" : `${cashMoney(total)} CNY`}；保存后未关联：{available === null || total === null || total > available ? "待核对" : `${cashMoney(available - total)} CNY`}</Typography.Paragraph>
+      {!entry && <Form.Item name="remarks" label="备注"><Input.TextArea maxLength={10000} rows={3} disabled={mutation.pending} /></Form.Item>}
     </Form>
-  </Drawer>;
-}
-
-export function CashVoidButton({ entry, onSaved, onDenied }: { entry: CashEntry; onSaved: () => void; onDenied?: (error: Error) => void }) {
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
-  const mutation = useMutation(onDenied);
-  return <><Button danger onClick={() => setOpen(true)}>作废</Button><Modal title={`作废日记账 #${entry.id}`} open={open} onCancel={() => { if (!mutation.pending) setOpen(false); }} footer={<Space><Button disabled={mutation.pending} onClick={() => setOpen(false)}>取消</Button><Button danger type="primary" disabled={!reason.trim()} loading={mutation.pending} onClick={() => { void mutation.run(() => cashApi.void(entry.id, { version: entry.version, reason }), () => { setOpen(false); onSaved(); }); }}>确认作废</Button></Space>}>
-    <Typography.Paragraph>作废后不再计入实际收支，原记录与历史版本保留。</Typography.Paragraph>
-    {mutation.error && <Alert type="error" title={mutation.error.message} />}
-    <Input.TextArea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} placeholder="填写作废原因" />
-  </Modal></>;
+  </Modal>;
 }

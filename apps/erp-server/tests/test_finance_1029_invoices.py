@@ -30,6 +30,60 @@ from modules.annotation.models.settlement import SettlementInvoice, SettlementRe
 pytestmark = pytest.mark.django_db
 
 
+def test_invoice_inbox_filters_before_pagination_without_exposing_finance_to_pm():
+    from modules.annotation.models.project_flow import ProjectWorkItem
+
+    finance, pm, project, _, group, batches, body = approved_group()
+    work_id = group.handoff.finance_work_item_id
+    # Newer unrelated work cannot push the invoice out of a page of size one.
+    for index in range(3):
+        ProjectWorkItem.objects.create(
+            project=project,
+            kind="STARTUP_MANAGEMENT",
+            audience="PMO",
+            title=f"项目资料 {index}",
+            source_key=f"finance-inbox-test:{index}",
+        )
+    url = "/api/v1/annotation-projects/project-work-items"
+    query = {"category": "INVOICE_PENDING", "limit": 1}
+    response = finance.get(url, query)
+    assert response.status_code == 200, response.content
+    assert response.json()["count"] == 1
+    assert response.json()["items"][0]["id"] == work_id
+    assert finance.get(url, {**query, "offset": 1}).json()["items"] == []
+    assert pm.get(url, query).json() == {"count": 0, "items": []}
+    project_items = finance.get(url, {"category": "PROJECT"}).json()["items"]
+    assert all(not item["acceptance_task"] for item in project_items)
+    assert finance.get(url, {**query, "search": batches[1].acceptance_no}).json()["count"] == 1
+    assert finance.get(url, {**query, "search": "unmatched-customer"}).json()["count"] == 0
+    assert post(finance, URL, body).status_code == 200
+    assert finance.get(url, query).json() == {"count": 0, "items": []}
+    assert not SettlementReceipt.objects.exists()
+    assert not CashJournalEntry.objects.exists()
+
+
+def test_processing_details_retain_invoice_facts_without_exposing_them_to_acceptance_readers():
+    finance, pm, _, _, group, batches, body = approved_group()
+    finance_url = f"/api/v1/annotation-projects/finance-groups/{group.pk}"
+    details = finance.get(finance_url).json()
+    assert len(details["invoice_facts"]) == 2
+    assert details["invoice_facts"][0]["invoice_serial_number"] == ""
+    assert pm.get(finance_url).status_code == 403
+    acceptance = finance.get(f"/api/v1/annotation-projects/acceptance-groups/{group.pk}").json()
+    assert acceptance["invoice_facts"] is None
+    request = AcceptanceBillingRequest.objects.get(batch=batches[0])
+    single_url = "/api/v1/annotation-projects/billing-requests"
+    # Group members must still be handled through the group, never the legacy entry.
+    assert finance.get(single_url, {"billing_request_id": request.pk}).json()["items"] == []
+    body.update(invoice_serial_number="DETAIL-SERIAL", tax_rate="0")
+    assert post(finance, URL, body).status_code == 200
+    confirmed = finance.get(finance_url).json()["invoice_facts"]
+    assert confirmed[0]["invoice_serial_number"] == "DETAIL-SERIAL"
+    assert confirmed[0]["tax_rate"] == "0.00"
+    assert not SettlementReceipt.objects.exists()
+    assert not CashJournalEntry.objects.exists()
+
+
 def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_project=False):
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
     if not reuse_project:

@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Permission
 from django.utils import timezone
+from tests.legacy_cash_helpers import seed_allocation, seed_receipt, seed_reversed_allocation
 from tests.test_quotation_amendments import BASE, approved, grant, plan, post, preview, submit
 from tests.test_settlements import reverse_payload
 
@@ -91,7 +92,7 @@ def financial_project(*, paid=True):
     )
     if not paid:
         return pmo, pm, actor, project, quote, batch, request, invoice, None
-    receipt = ledger.settlement_create_receipt(
+    receipt = seed_receipt(
         actor,
         dict(
             project_id=project.pk,
@@ -171,13 +172,13 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     assert SettlementInvoice.objects.get(pk=invoice["id"]).amount == Decimal("100.00")
     assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("100.00")
     assert resolve(pmo, row).status_code == 409
-    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
     replacement = ledger.settlement_create_invoice(
         actor, invoice_data(project, batch, "80.00", "replacement")
     )
     receipt_row = SettlementReceipt.objects.get(pk=receipt["id"])
-    ledger.settlement_allocate_receipt(
+    seed_allocation(
         actor,
         receipt_row.pk,
         dict(
@@ -280,7 +281,7 @@ def test_preview_invalidated_by_financial_fact_even_when_amount_unchanged():
     payload = plan(quote)
     payload["history"] = [dict(batch_id=batch.pk, target_amount="90.00")]
     impact = preview(pmo, project, payload)
-    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     response = post(
         pmo,
         f"{BASE}/projects/{project.pk}/quotation-amendments",
@@ -312,7 +313,7 @@ def test_repeated_amendment_supersedes_difference_without_duplicate_cash():
 def test_transfer_creates_usable_same_customer_advance_and_no_fake_bank_receipt():
     pmo, _, actor, project, quote, batch, _, _, receipt = financial_project()
     row = amend(pmo, project, quote, batch, "80.00")
-    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     target = Project.objects.create(
         project_code="TRANSFER-1",
         project_name="转入项目",
@@ -343,6 +344,14 @@ def test_transfer_creates_usable_same_customer_advance_and_no_fake_bank_receipt(
     assert result["unallocated_amount"] == "20.00"
     assert result["source_kind"] == "INTERNAL_TRANSFER"
     assert result["can_reverse"] is False
+    # Current cash authority still exposes no independent receipt-reversal
+    # command. These remain real denial checks, not historical fixture writes.
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="annotation",
+            codename__in=["view_cash_journal", "manage_cash_journal"],
+        )
+    )
     from ninja.errors import HttpError
 
     with pytest.raises(HttpError):
@@ -382,7 +391,7 @@ def test_pending_adjustment_blocks_close_even_when_current_totals_match():
 def test_repeated_amendment_during_invoice_reversal_retains_refundable_bank_balance():
     pmo, _, actor, project, quote, batch, _, invoice, receipt = financial_project()
     first = amend(pmo, project, quote, batch, "80.00")
-    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
     current = ProjectQuote.objects.get(pk=quote["quote_id"])
     second = amend(pmo, project, {**quote, "version": current.version}, batch, "60.00")
@@ -424,7 +433,7 @@ def test_oversized_duplicate_or_unreleased_refund_rejected_and_source_kind_canno
     )
     path = f"{BASE}/quotation-adjustments/{row.pk}/resolve"
     assert post(pmo, path, payload).status_code == 409
-    ledger.settlement_reverse_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
+    seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     assert post(pmo, path, {**payload, "amount": "20.01"}).status_code == 409
     assert post(pmo, path, payload).status_code == 200
     row.refresh_from_db()
@@ -455,11 +464,11 @@ def test_oversized_duplicate_or_unreleased_refund_rejected_and_source_kind_canno
 def correct_invoice_and_reallocate(
     actor, project, batch, invoice, receipt_id, allocation_id, target, key
 ):
-    ledger.settlement_reverse_allocation(actor, allocation_id, reverse_payload())
+    seed_reversed_allocation(actor, allocation_id, reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
     replacement = ledger.settlement_create_invoice(actor, invoice_data(project, batch, target, key))
     receipt = SettlementReceipt.objects.get(pk=receipt_id)
-    ledger.settlement_allocate_receipt(
+    seed_allocation(
         actor,
         receipt_id,
         dict(
@@ -501,7 +510,7 @@ def test_shared_receipt_refund_is_attributed_only_to_its_own_batch():
     invoice_b = ledger.settlement_create_invoice(
         actor, invoice_data(project, batch_b, "100.00", "second")
     )
-    receipt = ledger.settlement_create_receipt(
+    receipt = seed_receipt(
         actor,
         dict(
             project_id=project.pk,
@@ -579,7 +588,7 @@ def test_receipt_after_amendment_can_refund_excess_without_rewriting_snapshot():
     row = amend(pmo, project, quote, batch, "80.00")
     frozen_before = dict(row.before)
     assert frozen_before["cash_basis"] == "0.00"
-    receipt = ledger.settlement_create_receipt(
+    receipt = seed_receipt(
         actor,
         dict(
             project_id=project.pk,
@@ -632,7 +641,7 @@ def test_receipt_after_amendment_can_refund_excess_without_rewriting_snapshot():
 def test_refund_then_increased_allocation_retains_cash_for_later_refund_and_close():
     pmo, _, actor, project, quote, batch, request, invoice, _ = financial_project(paid=False)
     original_invoice_id = invoice["id"]
-    receipt = ledger.settlement_create_receipt(
+    receipt = seed_receipt(
         actor,
         dict(
             project_id=project.pk,
@@ -748,9 +757,8 @@ def test_refund_then_increased_allocation_retains_cash_for_later_refund_and_clos
 
 def split_allocations_after_refund():
     pmo, _, actor, project, quote, batch, request, invoice, _ = financial_project(paid=False)
-    response = post(
-        pmo,
-        f"{BASE}/settlement/receipts",
+    receipt = seed_receipt(
+        actor,
         dict(
             project_id=project.pk,
             received_on=date.today(),
@@ -763,11 +771,9 @@ def split_allocations_after_refund():
             ],
         ),
     )
-    assert response.status_code == 200, response.content
-    receipt = response.json()
-    response = post(
-        pmo,
-        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+    receipt = seed_allocation(
+        actor,
+        receipt["id"],
         dict(
             version=receipt["version"],
             allocations=[
@@ -775,8 +781,6 @@ def split_allocations_after_refund():
             ],
         ),
     )
-    assert response.status_code == 200, response.content
-    receipt = response.json()
     assert [line["amount"] for line in receipt["allocations"]] == ["40.00", "60.00"]
     assert receipt["unallocated_amount"] == "100.00"
     row = amend(pmo, project, quote, batch, "50.00")
@@ -795,10 +799,7 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
     first_evidence = row.resolutions.values().get()
     maxima = []
     for allocation in receipt["allocations"]:
-        response = post(
-            pmo, f"{BASE}/settlement/allocations/{allocation['id']}/reverse", reverse_payload()
-        )
-        assert response.status_code == 200, response.content
+        seed_reversed_allocation(actor, allocation["id"], reverse_payload())
         context = pmo.get(f"{BASE}/quotation-adjustments/{row.pk}/resolution-context")
         assert context.status_code == 200, context.content
         maxima.append(context.json()["max_outgoing_amount"])
@@ -840,9 +841,9 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
     )
     assert response.status_code == 200, response.content
     replacement = response.json()
-    response = post(
-        pmo,
-        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+    seed_allocation(
+        actor,
+        receipt["id"],
         dict(
             version=SettlementReceipt.objects.get(pk=receipt["id"]).version,
             allocations=[
@@ -850,7 +851,6 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
             ],
         ),
     )
-    assert response.status_code == 200, response.content
     # The original unrelated advance100 must still be allocated, not silently refunded.
     assert resolve(pmo, row).status_code == 409
     batch_b = AcceptanceBatch.objects.create(
@@ -868,9 +868,9 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
     )
     assert response.status_code == 200, response.content
     invoice_b = response.json()
-    response = post(
-        pmo,
-        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+    seed_allocation(
+        actor,
+        receipt["id"],
         dict(
             version=SettlementReceipt.objects.get(pk=receipt["id"]).version,
             allocations=[
@@ -878,7 +878,6 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
             ],
         ),
     )
-    assert response.status_code == 200, response.content
     from modules.annotation.use_cases.quotation_cash import current_cash_by_receipt
 
     assert current_cash_by_receipt(project.pk, batch.pk) == {receipt["id"]: Decimal("50.00")}
@@ -922,16 +921,13 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
 
 
 def test_partial_reallocation_after_refund_cannot_attribute_more_than_new_amount():
-    pmo, _, _, _, _, invoice, receipt, row = split_allocations_after_refund()
+    pmo, actor, _, _, _, invoice, receipt, row = split_allocations_after_refund()
     first_evidence = row.resolutions.values().get()
     allocation = receipt["allocations"][0]
-    response = post(
-        pmo, f"{BASE}/settlement/allocations/{allocation['id']}/reverse", reverse_payload()
-    )
-    assert response.status_code == 200, response.content
-    response = post(
-        pmo,
-        f"{BASE}/settlement/receipts/{receipt['id']}/allocate",
+    seed_reversed_allocation(actor, allocation["id"], reverse_payload())
+    seed_allocation(
+        actor,
+        receipt["id"],
         dict(
             version=SettlementReceipt.objects.get(pk=receipt["id"]).version,
             allocations=[
@@ -939,7 +935,6 @@ def test_partial_reallocation_after_refund_cannot_attribute_more_than_new_amount
             ],
         ),
     )
-    assert response.status_code == 200, response.content
     context = pmo.get(f"{BASE}/quotation-adjustments/{row.pk}/resolution-context")
     assert context.status_code == 200, context.content
     assert context.json()["max_outgoing_amount"] == "40.00"  # cash50 + new40 - target50.

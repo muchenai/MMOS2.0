@@ -199,13 +199,8 @@ def test_successful_read_stores_facts_and_connection_evidence(config, actor, mon
     assert detail["attachments"][0]["source_reference"] == "opaque-file-token"
     assert detail["attachments"][0]["status"] == "UNAVAILABLE"
     assert detail["jobs"][0]["state"] == "SUCCEEDED"
-    assert (
-        detail["paid_amount"]
-        is detail["unpaid_amount"]
-        is detail["payment_status"]
-        is detail["cost_status"]
-        is None
-    )
+    assert detail["paid_amount"] == "0.00" and detail["unpaid_amount"] == "1200.00"
+    assert detail["payment_status"] == "UNPAID" and detail["cost_status"] is None
     assert services.finance_approval_records(actor)["connection"]["state"] == "READ_SUCCEEDED"
     no_money()
 

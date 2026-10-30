@@ -1,6 +1,7 @@
 """Read the independent cash journal; never derive cash from project receipts."""
 
 from collections import defaultdict
+from copy import deepcopy
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -98,6 +99,18 @@ def _select(records, *, date_from=None, date_to=None, payer=None):
     return selected, exclusions
 
 
+def allocation_totals(record, amount):
+    values = [_amount(line.get("amount")) for line in record.get("allocations", [])]
+    allocated = sum((value for value in values if value is not None), ZERO)
+    if not amount:
+        status = "not_applicable"
+    elif any(value is None or value < ZERO for value in values) or allocated > amount:
+        status = "pending_check"
+    else:
+        status = "unlinked" if allocated == ZERO else "partial" if allocated < amount else "linked"
+    return allocated, status
+
+
 def calculate_cash_overview(records, *, date_from=None, date_to=None, payer=None, grain="day"):
     if grain not in {"day", "month"}:
         raise HttpError(422, "财务趋势仅支持日或自然月")
@@ -150,7 +163,7 @@ def cash_drilldown(records, *, direction="all", category=None, **filters):
         raise HttpError(422, "收支方向不合法")
     selected, _exclusions = _select(records, **filters)
     result = []
-    for record, _business_date, income, expense, categories, status in selected:
+    for record, _business_date, income, expense, categories, _status in selected:
         if (direction == "income" and not income) or (direction == "expense" and not expense):
             continue
         if category is not None and not categories.get(category):
@@ -158,7 +171,7 @@ def cash_drilldown(records, *, direction="all", category=None, **filters):
         result.append(
             {
                 **record,
-                "allocation_status": status,
+                "allocation_status": allocation_totals(record, income or expense)[1],
                 "selected_category_amount": money(categories[category]) if category else None,
             }
         )
@@ -199,22 +212,30 @@ def entry_snapshot(entry):
                 "category": item.category,
                 "object_key": item.object_key,
                 "amount": money(item.amount),
+                "receivable_id": item.receivable_id,
+                "finance_approval_id": item.finance_approval_id,
             }
-            for item in entry.allocations.all()
+            for item in sorted(entry.allocations.all(), key=lambda item: str(item.pk))
         ],
     }
 
 
-def serialize_entry(entry, *, history=False):
+def serialize_entry(entry, *, history=False, actor=None):
     snapshot = entry_snapshot(entry)
-    _categories, status = classify_expense(snapshot, entry.expense)
+    amount = entry.income or entry.expense
+    allocated, status = allocation_totals(snapshot, amount)
     result = {
         **snapshot,
+        "source_kind": entry.source_kind,
         "created_at": entry.created_at,
         "updated_at": entry.updated_at,
         "allocation_status": status,
         "selected_category_amount": None,
         "history": [],
+        "allocated_amount": money(allocated),
+        "unallocated_amount": money(amount - allocated),
+        "balance": None,
+        "balance_status": "OPENING_UNCONFIRMED",
     }
     if history:
         result["history"] = [
@@ -224,10 +245,14 @@ def serialize_entry(entry, *, history=False):
                 "action": revision.action,
                 "reason": revision.reason,
                 "created_at": revision.created_at,
-                "snapshot": revision.snapshot,
+                "snapshot": deepcopy(revision.snapshot),
             }
             for revision in entry.revisions.order_by("version")
         ]
+    if actor is not None:
+        from .cash_link_facts import enrich_cash_links
+
+        enrich_cash_links(actor, [result])
     return result
 
 
@@ -244,8 +269,8 @@ def _rows():
 def cash_entry(actor, entry_id):
     from django.shortcuts import get_object_or_404
 
-    _authorize(actor)
-    return serialize_entry(get_object_or_404(_rows(), pk=entry_id), history=True)
+    actor = _authorize(actor)
+    return serialize_entry(get_object_or_404(_rows(), pk=entry_id), history=True, actor=actor)
 
 
 def cash_entries(
@@ -260,7 +285,9 @@ def cash_entries(
     offset=0,
     limit=50,
 ):
-    _authorize(actor)
+    from .cash_link_facts import enrich_cash_links
+
+    actor = _authorize(actor)
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
     start, end = _filter_dates(date_from, date_to)
@@ -273,13 +300,18 @@ def cash_entries(
         rows = rows.filter(payer=payer)
     if direction == "all" and category is None and not effective_only:
         return {
-            "items": [serialize_entry(entry) for entry in rows[offset : offset + limit]],
+            "items": enrich_cash_links(
+                actor, [serialize_entry(entry) for entry in rows[offset : offset + limit]]
+            ),
             "total": rows.count(),
         }
     items = cash_drilldown(
         [serialize_entry(entry) for entry in rows], direction=direction, category=category
     )
-    return {"items": items[offset : offset + limit], "total": len(items)}
+    return {
+        "items": enrich_cash_links(actor, items[offset : offset + limit]),
+        "total": len(items),
+    }
 
 
 def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day"):

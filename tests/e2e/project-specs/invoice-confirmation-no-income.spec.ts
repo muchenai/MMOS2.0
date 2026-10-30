@@ -83,3 +83,62 @@ test("finance invoice to-dos expose real buyer facts instead of placeholders", a
     await Promise.allSettled([admin].map(context => context.close()));
   }
 });
+
+test("finance inbox uses concise rows and returns from complete processing details", async ({ browser }, info) => {
+  const admin = await session(browser, "permission_admin");
+  try {
+    const members = ["A", "B"].map((suffix, index) => ({
+      billing_request_id: 501 + index, batch_id: 601 + index, project_code: `DEMO-${suffix}`,
+      project_name: `合票项目${suffix}`, acceptance_no: `DEMO-ACCEPT-${suffix}`,
+      amount: "50.00", current_target_amount: "50.00", customer_name: "合成开票客户",
+      customer_full_name: "合成开票客户有限公司", taxpayer_id: "SYNTHETIC-TAX",
+      invoice_project_name: "合成服务", tax_classification_code: "SYNTHETIC-SERVICE",
+      invoice_serial_number: "", invoice_type: "", is_tax_inclusive: null, ocr_remark: "",
+      quantity: null, unit_price: null, tax_rate: null, pm_name: "合成 PM", status: "PENDING",
+    }));
+    const item = { id: 701, project_id: 801, project_code: "DEMO-A", project_name: "合票项目A", kind: "ACCEPTANCE_GROUP_FINANCE", title: "合成开票事项", status: "OPEN", created_at: "2026-10-29T10:00:00+08:00", completed_at: null, target_url: "/finance-groups/901", audience: "FINANCE", acceptance_task: true, total_amount: "100.00", current_target_total_amount: "100.00", member_count: 2, members };
+    // Synthetic finance responses isolate presentation/navigation; server authorization and
+    // confirmation are exercised separately by the database tests, not simulated here.
+    const page = await admin.newPage();
+    await page.route(`**${base}project-work-items?**`, route => {
+      const query = new URL(route.request().url()).searchParams;
+      return route.fulfill({ json: query.get("category") === "INVOICE_PENDING" ? { count: 21, items: [item] } : { count: 0, items: [] } });
+    });
+    await page.route(`**${base}finance-groups/901`, route => route.fulfill({ json: {
+      id: 901, customer_id: 1, customer_name: "合成开票客户", total_amount: "100.00", current_target_amount: "100.00", approved_at: "2026-10-29T10:00:00+08:00", handoff_status: "READY", error_code: "", attempts: 1, can_retry: false, can_create_invoice: false, can_complete_zero: false, finance_status: "PENDING", invoice_facts: members,
+      members: members.map(member => ({ ...member, project_id: member.batch_id, is_final: false, period_start: "2026-10-01", period_end: "2026-10-29", evidence_file_id: null })), history: [],
+    } }));
+    const source = "/todos?todo_category=INVOICE&invoice_todo_page=2&invoice_todo_search=合成";
+    await page.goto(source);
+    await expect(page.getByRole("table", { name: "待开票事项" })).toBeVisible();
+    await expect(page.getByText("发票流水号", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "100.00", exact: true })).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath("concise-invoice-inbox.png"), fullPage: true });
+    await page.getByRole("cell", { name: "合票项目A、合票项目B", exact: true }).click();
+    await expect(page.getByRole("button", { name: "返回开票待办" })).toBeVisible();
+    await expect(page.getByText("发票流水号", { exact: true })).toHaveCount(2);
+    await expect(page.getByText("系统验收编号：DEMO-ACCEPT-B", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "返回开票待办" }).click();
+    await expect(page.getByRole("tab", { name: "开票待办", exact: true })).toHaveAttribute("aria-selected", "true");
+    expect(new URL(page.url()).searchParams.get("invoice_todo_page")).toBe("2");
+    expect(new URL(page.url()).searchParams.get("invoice_todo_search")).toBe("合成");
+    await page.getByRole("tab", { name: "项目事项", exact: true }).click();
+    await expect(page.getByRole("table", { name: "待开票事项" })).toHaveCount(0);
+  } finally { await admin.close(); }
+});
+
+test("a PM cannot see or request the finance inbox category", async ({ browser }) => {
+  const pm = await session(browser, "pm1");
+  try {
+    const page = await pm.newPage();
+    let financeRequests = 0;
+    page.on("request", request => { if (new URL(request.url()).searchParams.get("category") === "INVOICE_PENDING") financeRequests++; });
+    await page.goto("/todos?todo_category=INVOICE");
+    await expect(page.getByRole("heading", { name: "待办中心", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "开票待办", exact: true })).toHaveCount(0);
+    expect(financeRequests).toBe(0);
+    const response = await pm.request.get(`${base}project-work-items?category=INVOICE_PENDING`);
+    if (response.status() === 200) expect((await response.json()).items).toEqual([]);
+    else expect(response.status()).toBe(403);
+  } finally { await pm.close(); }
+});

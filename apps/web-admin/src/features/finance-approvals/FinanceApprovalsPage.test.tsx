@@ -90,6 +90,17 @@ it("keeps unavailable attachment references without treating them as download li
   expect(document.querySelector('a[href="source-file-reference"]')).toBeNull();
 });
 
+it("shows the payment projection separately from the unchanged approval amount", async () => {
+  get.mockResolvedValue(ok({ ...detail, paid_amount: "80.00", unpaid_amount: "40.50", payment_status: "PARTIAL" }));
+  page("/finance/approvals/records/7");
+  expect(await screen.findByText("80.00 CNY")).toBeInTheDocument();
+  expect(screen.getByText("40.50 CNY")).toBeInTheDocument();
+  expect(screen.getByText("部分付款")).toBeInTheDocument();
+  expect(screen.getByText("120.50 CNY")).toBeInTheDocument();
+});
+
+
+
 it("submits one versioned retry and reports queued rather than successful reading", async () => {
   page("/finance/approvals/records/7", reader);
   const retry = await screen.findByRole("button", { name: "重新读取" });

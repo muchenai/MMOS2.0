@@ -18,8 +18,8 @@ export const startupApi = {
     "/api/v1/annotation-projects/projects/{project_id}/startup/retry",
     { params: { path: { project_id: projectId } } },
   )),
-  work: (offset = 0, signal?: AbortSignal, pendingStartup = false, limit = 20) => result(erpApi.GET(
+  work: (offset = 0, signal?: AbortSignal, pendingStartup = false, filters: { category?: "ALL" | "PROJECT" | "INVOICE_PENDING"; search?: string } = {}, limit = 20) => result(erpApi.GET(
     "/api/v1/annotation-projects/project-work-items",
-    { params: { query: { offset, limit, pending_startup: pendingStartup } }, signal },
+    { params: { query: { offset, limit, pending_startup: pendingStartup, ...filters } }, signal },
   )),
 };

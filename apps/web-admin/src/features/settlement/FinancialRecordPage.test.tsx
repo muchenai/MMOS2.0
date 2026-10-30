@@ -12,7 +12,7 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const capabilities = { ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true } };
 const invoice: Invoice = {
   id: 9, project_id: 7, project_name: "合成验收项目", invoice_no: "SYNTHETIC-INV9", issued_on: "2026-10-08", amount: "10.00", status: "ISSUED", currency: "CNY", version: 2,
-  evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: false, allocations: [], invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", invoice_serial_number: "SYNTHETIC-SERIAL9", unit_price_source: "", is_tax_inclusive: true, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57", confirmed_at: null, can_view_receipts: false, confirmed_by_name: "财务甲",
+  evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: false, allocations: [], invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", invoice_serial_number: "SYNTHETIC-SERIAL9", unit_price_source: "", is_tax_inclusive: true, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57", confirmed_at: null, can_record_receipt: false, can_view_receipts: false, confirmed_by_name: "财务甲",
 };
 const receipt: Receipt = { id: 3, project_id: 7, project_name: "合成验收项目", reference: "SYNTHETIC-R3", received_on: "2026-10-08", source_kind: "BANK_RECEIPT", amount: "100.00", currency: "CNY", unallocated_amount: "100.00", status: "POSTED", version: 1, evidence_url: "合成凭证说明", reason: "", reversal_evidence_url: "", can_allocate: false, can_reverse: false, allocations: [] };
 beforeEach(() => {

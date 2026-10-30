@@ -170,8 +170,8 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   </ReviewWorkspace>;
 }
 
-export default function TodoPage({ path, navigate, canViewOutputTasks = false, canManageSigning = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean; canManageSigning?: boolean }) {
-  if (path === "/todos") return <TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} />;
+export default function TodoPage({ path, navigate, canViewOutputTasks = false, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
+  if (path === "/todos") return <TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} />;
 
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;

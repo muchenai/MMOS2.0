@@ -15,6 +15,11 @@ describe("application paths", () => {
     ["/quotations", "/quotations"],
     ["/acceptances", "/acceptances"],
     ["/invoices", "/invoices"],
+    ["/workbench/cash", "/workbench/cash"],
+    ["/workbench/cash/", "/workbench/cash"],
+    ["/workbench", "/"],
+    ["/workbench/reports/7", "/"],
+    ["/workbench/sources", "/"],
   ])("maps %s to %s", (path, expected) => {
     expect(activeNavigationKey(normalizePath(path))).toBe(expected);
   });

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 // Only presentation preferences live here, never records, capabilities or credentials.
 // Session storage keeps a return from a business detail on the same list position.
-export function useTodoChoice<T extends string>(key: string, initial: T, choices: readonly T[]) {
+export function useTodoChoice<T extends string>(key: string, initial: T, choices: readonly T[], queryKey?: string) {
   const [value, setValue] = useState<T>(() => {
+    const requested = queryKey ? new URLSearchParams(window.location.search).get(queryKey) as T : null;
+    if (requested && choices.includes(requested)) return requested;
     try {
       const stored = sessionStorage.getItem(`mmos.todo-view.${key}`) as T;
       return choices.includes(stored) ? stored : initial;
@@ -12,6 +14,11 @@ export function useTodoChoice<T extends string>(key: string, initial: T, choices
   return [value, (next: T) => {
     setValue(next);
     try { sessionStorage.setItem(`mmos.todo-view.${key}`, next); } catch { /* Storage may be disabled. */ }
+    if (queryKey) {
+      const url = new URL(window.location.href);
+      if (next === initial) url.searchParams.delete(queryKey); else url.searchParams.set(queryKey, next);
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
   }] as const;
 }
 

@@ -150,7 +150,8 @@ it("preserves original billing amount alongside current target and pending diffe
 it("distinguishes an internal transfer from bank cash in the receipt ledger", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 5, project_id: 12, source_kind: "INTERNAL_TRANSFER", amount: "30.00", unallocated_amount: "30.00", reference: "TRANSFER-1", allocations: [], status: "POSTED" }] }));
   render(<ReceiptList projectId={12} canRecord={false} />);
-  expect(await screen.findByText("内部转预收")).toBeVisible();
+  expect(await screen.findByText("历史内部转预收")).toBeVisible();
+  expect(screen.queryByText("银行到账")).not.toBeInTheDocument();
 });
 it("reuses idempotency after an uncertain submission response", async () => {
   mount(); await edit(); await impact();
