@@ -17,6 +17,7 @@ from .access import (
     require_project,
     visible_operating_projects,
 )
+from .week_scope import project_week_scope, project_week_scopes
 
 VALUE_KEYS = ("automatic_quantity", "output_value", "total_cost", "profit", "profit_margin")
 DETAIL_METRICS = (
@@ -102,9 +103,7 @@ def calculation_detail_projection(report, computed, *, include_rows):
     return detail
 
 
-def report_result(actor, report, *, auth=None, include_audit=True):
-    from .week_scope import project_week_scope
-
+def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
     auth = auth or authorization(actor)
     project = report.project
     computed = computation_projection(report)
@@ -122,7 +121,7 @@ def report_result(actor, report, *, auth=None, include_audit=True):
         "pm_name": project.pm.name if project.pm else "",
         "week_start": report.week_start,
         "week_end": report.week_start + timedelta(days=6),
-        **project_week_scope(project, report.week_start).projection(),
+        **(scope or project_week_scope(project, report.week_start)).projection(),
         "first_submitted_at": report.first_submitted_at,
         "updated_at": report.updated_at,
         "version": report.version,
@@ -276,10 +275,21 @@ def page(
             match |= Q(pk=int(number))
         rows = rows.annotate(week_label=Cast("week_start", output_field=CharField())).filter(match)
     total = rows.count()
+    selected = list(rows.order_by("-week_start", "-pk")[offset : offset + limit])
+    scopes = project_week_scopes(
+        {row.project_id: row.project for row in selected}.values(),
+        {row.week_start for row in selected},
+    )
     return {
         "items": [
-            report_result(actor, row, auth=auth, include_audit=False)
-            for row in rows.order_by("-week_start", "-pk")[offset : offset + limit]
+            report_result(
+                actor,
+                row,
+                auth=auth,
+                include_audit=False,
+                scope=scopes[row.project_id, row.week_start],
+            )
+            for row in selected
         ],
         "total": total,
     }

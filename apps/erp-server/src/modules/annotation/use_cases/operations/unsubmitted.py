@@ -14,7 +14,7 @@ from .access import (
     require_project,
     visible_operating_projects,
 )
-from .dashboard import _period_reports
+from .dashboard import _period_reports, _ReportReads
 from .periods import DateRange
 from .recalculation import issue_message
 from .report_queries import DETAIL_METRICS
@@ -27,11 +27,12 @@ def _check_week(week_start):
         raise HttpError(422, "业务周必须从周五开始")
 
 
-def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None):
+def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None, report=None):
     scope = scope or project_week_scope(project, week_start)
-    report = _period_reports(
-        [project], DateRange(week_start, week_start + timedelta(days=6)), include_empty=True
-    )[0]
+    if report is None:
+        report = _period_reports(
+            [project], DateRange(week_start, week_start + timedelta(days=6)), include_empty=True
+        )[0]
     if report.pk is not None:
         raise HttpError(409, f"该周已提交，请打开周报{report.pk}")
     # A detail preview resolves configuration even without any output fact;
@@ -171,10 +172,27 @@ def operating_unsubmitted(
         for project in projects
         if (project.pk, week) not in existing and scopes[project.pk, week].required
     ]
+    page = keys[offset : offset + limit]
+    page_projects = {project.pk: project for project, _ in page}
+    page_keys = {(project.pk, week) for project, week in page}
+    report_reads = _ReportReads(
+        list(page_projects.values()),
+        [DateRange(week, week + timedelta(days=6)) for week in {week for _, week in page}],
+        scopes={key: scopes[key] for key in page_keys},
+        report_keys=page_keys,
+    )
+    reports = {(report.project_id, report.week_start): report for report in report_reads.reports}
     return {
         "items": [
-            _preview(actor, project, week, auth, scope=scopes[project.pk, week])
-            for project, week in keys[offset : offset + limit]
+            _preview(
+                actor,
+                project,
+                week,
+                auth,
+                scope=scopes[project.pk, week],
+                report=reports[project.pk, week],
+            )
+            for project, week in page
         ],
         "total": len(keys),
     }

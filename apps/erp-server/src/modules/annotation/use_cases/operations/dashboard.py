@@ -8,6 +8,7 @@ from fractions import Fraction
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -226,66 +227,134 @@ def _entry(report, period):
     return entry
 
 
-def _period_reports(
-    projects, period, *, calculator=None, include_inactive=False, include_empty=False
-):
-    calculator = calculator or calculate_report
-    ids = [project.pk for project in projects]
-    reports = list(
-        OperatingWeeklyReport.objects.filter(
-            project_id__in=ids,
-            week_start__gte=period.start - timedelta(days=6),
-            week_start__lte=period.end,
-        ).select_related("project", "project__parent")
-    )
-    existing = {(report.project_id, report.week_start) for report in reports}
-    by_id = {project.pk: project for project in projects}
-    # Preserve saved reports; all preview consumers use the same source scope.
-    from .week_scope import project_week_scopes
-
+def _period_weeks(period):
     first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
-    weeks = [
+    return [
         first_week + timedelta(days=7 * i) for i in range((period.end - first_week).days // 7 + 1)
     ]
-    scopes = project_week_scopes(projects, weeks)
-    candidates = {
-        key for key, scope in scopes.items() if scope.required or scope.reconciliation_required
-    }
-    if include_empty:
-        # Direct previews can explain an excluded week without enabling creation.
-        first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
-        candidates.update(
-            (project.pk, first_week + timedelta(days=7 * offset))
-            for project in projects
-            for offset in range((period.end - first_week).days // 7 + 1)
-        )
-    for project_id, start in sorted(candidates - existing):
-        report = SimpleNamespace(
-            pk=None,
-            project_id=project_id,
-            project=by_id[project_id],
-            week_start=start,
-            first_submitted_at=None,
-            checked_quantity=None,
-            subsidy=None,
-            extra_cost=None,
-            version=0,
-            desired_version=0,
-        )
-        report.result = calculator(report)
-        reports.append(report)
-    for report in reports:
-        scope = scopes.get((report.project_id, report.week_start))
-        report.scope_issues = scope.issues if scope else ()
-        report.submission_required = bool(scope and scope.required)
-        report.source_reconciliation_only = bool(
-            scope and scope.reconciliation_required and not scope.required
-        )
-    return reports
 
 
-def _period_entries(projects, period):
-    return [_entry(report, period) for report in _period_reports(projects, period)]
+class _ReportReads:
+    """An explicit read lifetime shared by overlapping dashboard windows only."""
+
+    def __init__(
+        self,
+        projects,
+        periods,
+        *,
+        calculator=None,
+        include_empty=False,
+        scopes=None,
+        report_keys=None,
+        calculate_options=None,
+        enrich_saved=False,
+    ):
+        from .source_reads import ReportSourceReads
+        from .week_scope import project_week_scopes
+
+        by_id = {project.pk: project for project in projects}
+        weeks = sorted({week for period in periods for week in _period_weeks(period)})
+        query = OperatingWeeklyReport.objects.filter(project_id__in=by_id, week_start__in=weeks)
+        if report_keys is not None:
+            selected = Q(pk__in=[])
+            for project_id, week in report_keys:
+                selected |= Q(project_id=project_id, week_start=week)
+            query = query.filter(selected)
+        self.reports = list(query.select_related("project", "project__parent"))
+        # A historical selection may be far from today's quick cards. Keep
+        # scope reads bounded to the requested runs instead of loading the gap.
+        runs = []
+        for week in weeks:
+            if not runs or week != runs[-1][-1] + timedelta(days=7):
+                runs.append([])
+            runs[-1].append(week)
+        if scopes is None:
+            scopes = {}
+            for run in runs:
+                scopes.update(project_week_scopes(projects, run))
+        candidates = {
+            key for key, scope in scopes.items() if scope.required or scope.reconciliation_required
+        }
+        if include_empty:
+            # Direct previews explain excluded weeks without enabling creation.
+            candidates.update((project.pk, week) for project in projects for week in weeks)
+        if report_keys is not None:
+            candidates &= report_keys
+        existing = {(report.project_id, report.week_start) for report in self.reports}
+        previews = [
+            SimpleNamespace(
+                pk=None,
+                project_id=project_id,
+                project=by_id[project_id],
+                week_start=start,
+                first_submitted_at=None,
+                checked_quantity=None,
+                subsidy=None,
+                extra_cost=None,
+                version=0,
+                desired_version=0,
+            )
+            for project_id, start in sorted(candidates - existing)
+        ]
+        source_reports = previews + (
+            [
+                report
+                for report in self.reports
+                if report.calculation_status == "SUCCEEDED"
+                and report.calculation_version == report.desired_version
+            ]
+            if enrich_saved
+            else []
+        )
+        self.source_reads = (
+            ReportSourceReads(source_reports) if source_reports and calculator is None else None
+        )
+        for report in previews:
+            report.result = (
+                calculator(report)
+                if calculator is not None
+                else calculate_report(
+                    report, source_reads=self.source_reads, **(calculate_options or {})
+                )
+            )
+        self.reports.extend(previews)
+        for report in self.reports:
+            scope = scopes.get((report.project_id, report.week_start))
+            report.scope_issues = scope.issues if scope else ()
+            report.submission_required = bool(scope and scope.required)
+            report.source_reconciliation_only = bool(
+                scope and scope.reconciliation_required and not scope.required
+            )
+
+    def for_period(self, period):
+        return [
+            report
+            for report in self.reports
+            if period.start - timedelta(days=6) <= report.week_start <= period.end
+        ]
+
+
+def _period_reports(
+    projects,
+    period,
+    *,
+    calculator=None,
+    include_inactive=False,
+    include_empty=False,
+    report_reads=None,
+):
+    if report_reads is None:
+        report_reads = _ReportReads(
+            projects, [period], calculator=calculator, include_empty=include_empty
+        )
+    return report_reads.for_period(period)
+
+
+def _period_entries(projects, period, *, report_reads=None):
+    return [
+        _entry(report, period)
+        for report in _period_reports(projects, period, report_reads=report_reads)
+    ]
 
 
 def _project_entries(entries):
@@ -329,11 +398,13 @@ def summary(
 ):
     period = _period(kind, selected_date, custom_end)
     projects = _projects(actor, project_ids, pm_id)
-    entries = _period_entries(projects, period.query_range)
-    quick = {}
-    for key in ("day", "week", "month"):
-        window = _period(key).query_range
-        quick[key] = aggregate_entries(_period_entries(projects, window))
+    windows = {key: _period(key).query_range for key in ("day", "week", "month")}
+    report_reads = _ReportReads(projects, [period.query_range, *windows.values()])
+    entries = _period_entries(projects, period.query_range, report_reads=report_reads)
+    quick = {
+        key: aggregate_entries(_period_entries(projects, window, report_reads=report_reads))
+        for key, window in windows.items()
+    }
     return {
         "period": asdict(period.query_range),
         "totals": aggregate_entries(entries),
@@ -458,9 +529,10 @@ def comparison_periods(
                 for key in KEYS
             },
         }
+    report_reads = _ReportReads(projects, [periods.current_range, periods.previous_range])
     current_rows, previous_rows = (
-        _period_entries(projects, periods.current_range),
-        _period_entries(projects, periods.previous_range),
+        _period_entries(projects, periods.current_range, report_reads=report_reads),
+        _period_entries(projects, periods.previous_range, report_reads=report_reads),
     )
     current, previous = aggregate_entries(current_rows), aggregate_entries(previous_rows)
     metrics = {}

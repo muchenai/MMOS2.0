@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { ApiError } from '../projects/api';
 import { OperatingIssues } from './OperatingTodoPanels';
 import { TodoList } from './TodoList';
+import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { TODO_CHANGED } from './api';
 
 const api = vi.hoisted(() => ({ capabilities: vi.fn(), issues: vi.fn(), managers: vi.fn(), supervision: vi.fn() }));
 vi.mock('./operatingTodoApi', () => ({ operatingTodoApi: api }));
@@ -19,6 +21,61 @@ beforeEach(() => {
   api.supervision.mockResolvedValue({ count: 1, items: [{ id: '3:8', task_id: 8, pm_id: 3, pm_name: '张经理', title: '报价待办', type: 'PROJECT_QUOTATION', status: 'PENDING', created_at: '2026-10-23T01:00:00Z', can_review: false }] });
 });
 function mount(navigate = vi.fn()) { return render(<AppProviders><TodoList navigate={navigate} canViewOutputTasks={false} /></AppProviders>); }
+afterEach(() => vi.useRealTimers());
+
+it.each([false, true])('does not interrupt a slow operating issue refresh (compact=%s)', async compact => {
+  vi.useFakeTimers();
+  let finish!: (value: { count: number; items: typeof issue[] }) => void;
+  const pending = new Promise<{ count: number; items: typeof issue[] }>(resolve => { finish = resolve; });
+  api.issues.mockResolvedValueOnce({ count: 1, items: [issue] }).mockReturnValueOnce(pending).mockResolvedValue({ count: 1, items: [{ ...issue, project_name: '最新经营项目' }] });
+  render(<AppProviders><OperatingIssues navigate={vi.fn()} compact={compact} /></AppProviders>);
+  await act(async () => {});
+  expect(screen.getByText('经营项目')).toBeVisible();
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  const signal = api.issues.mock.calls[1][1] as AbortSignal;
+  await act(async () => { await vi.advanceTimersByTimeAsync(60000); window.dispatchEvent(new Event('focus')); });
+  expect(signal.aborted).toBe(false);
+  expect(api.issues).toHaveBeenCalledTimes(2);
+  if (compact) expect(screen.getByText('经营项目')).toBeVisible();
+  await act(async () => { finish({ count: 1, items: [{ ...issue, project_name: '最新经营项目' }] }); });
+  expect(screen.getByText('最新经营项目')).toBeVisible();
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(api.issues).toHaveBeenCalledTimes(3);
+});
+
+it('still refreshes explicit todo changes and clears denied items on permission invalidation', async () => {
+  vi.useFakeTimers();
+  api.issues.mockResolvedValueOnce({ count: 1, items: [issue] }).mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce({ count: 1, items: [{ ...issue, project_name: '变更后的经营项目' }] }).mockRejectedValue(new ApiError(403, '已撤权'));
+  render(<AppProviders><OperatingIssues navigate={vi.fn()} compact /></AppProviders>);
+  await act(async () => {});
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  const signal = api.issues.mock.calls[1][1] as AbortSignal;
+  await act(async () => { window.dispatchEvent(new Event(TODO_CHANGED)); });
+  expect(signal.aborted).toBe(true);
+  expect(screen.getByText('变更后的经营项目')).toBeVisible();
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  expect(screen.queryByText('变更后的经营项目')).not.toBeInTheDocument();
+  await act(async () => {});
+  expect(screen.getByText('当前无权访问或记录不存在，已清除页面资料。')).toBeVisible();
+  await act(async () => { await vi.advanceTimersByTimeAsync(60000); window.dispatchEvent(new Event('focus')); });
+  expect(api.issues).toHaveBeenCalledTimes(4);
+});
+
+it('does not let polling replace a pending pagination request', async () => {
+  vi.useFakeTimers();
+  let finish!: (value: { count: number; items: typeof issue[] }) => void;
+  api.issues.mockResolvedValueOnce({ count: 21, items: [issue] }).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<AppProviders><OperatingIssues navigate={vi.fn()} /></AppProviders>);
+  await act(async () => {});
+  fireEvent.click(screen.getByTitle('2'));
+  const signal = api.issues.mock.calls[1][1] as AbortSignal;
+  await act(async () => { await vi.advanceTimersByTimeAsync(60000); window.dispatchEvent(new Event('focus')); });
+  expect(signal.aborted).toBe(false);
+  expect(api.issues).toHaveBeenCalledTimes(2);
+  expect(api.issues.mock.calls[1][0]).toEqual({ offset: 20, limit: 20, pm_id: undefined });
+  await act(async () => { finish({ count: 21, items: [{ ...issue, project_name: '第二页项目' }] }); });
+  expect(screen.getByText('第二页项目')).toBeVisible();
+});
 it('shows PMO mine and manager views with read-only original approval supervision', async () => {
   mount();
   await screen.findByRole('radio', { name: '项目经理督办' });

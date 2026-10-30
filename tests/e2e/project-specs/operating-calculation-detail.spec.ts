@@ -37,7 +37,7 @@ test("partial weekly preview exposes known subtotals and auditable rows without 
   await expect(page.getByText(/14,608\.82/).first()).toBeVisible();
   await expect(page.getByText(/合成人员甲/).first()).toBeVisible();
   await expect(page.getByText(/合成人员乙/).first()).toBeVisible();
-  const staffing = page.locator('section').filter({ has: page.getByRole('heading', { name: '人员与出勤', exact: true }) });
+  const staffing = page.locator('section').filter({ has: page.getByRole('heading', { name: '内部岗位与出勤', exact: true }) });
   await expect(staffing.getByRole('cell', { name: '项目助理', exact: true })).toBeVisible();
   await expect(staffing.getByText('待补齐 · 缺1条')).toBeVisible();
   for (const width of [1440, 390]) {

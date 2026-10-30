@@ -145,11 +145,15 @@ def fact_has_current_attempt(fact, latest):
     )
 
 
-def _quote(project):
-    rows = list(
-        ProjectQuote.objects.filter(project=project, is_legacy=False, status="SUCCEEDED").order_by(
-            "-round", "-pk"
-        )[:2]
+def _quote(project, source_reads=None):
+    rows = (
+        source_reads.quotes[project.pk]
+        if source_reads is not None
+        else list(
+            ProjectQuote.objects.filter(
+                project=project, is_legacy=False, status="SUCCEEDED"
+            ).order_by("-round", "-pk")[:2]
+        )
     )
     if not rows:
         return None, ["missing:approved_quote"]
@@ -158,17 +162,30 @@ def _quote(project):
     return rows[0], []
 
 
-def load_report_sources(report, *, coverage_start=None):
+def load_report_sources(report, *, coverage_start=None, source_reads=None):
     project = report.project
     start, end = report.week_start, report.week_start + timedelta(days=6)
-    cutoff = min(end, timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")))
-    config = ProjectOutputConfiguration.objects.filter(project=project).first()
+    # A request crossing midnight must not relabel an earlier source batch as
+    # covering the new day. Dashboard projection can then mark it stale.
+    business_date = (
+        source_reads.business_date
+        if source_reads is not None
+        else timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
+    )
+    cutoff = min(end, business_date)
+    config = (
+        source_reads.configs.get(project.pk)
+        if source_reads is not None
+        else ProjectOutputConfiguration.objects.filter(project=project).first()
+    )
     issues = []
-    quote, price_issues = _quote(project)
+    quote, price_issues = _quote(project, source_reads)
     if not config or config.source_status != "CONFIGURED":
         issues.append("missing:configured_output_source")
     facts = (
-        list(
+        source_reads.facts_for(project.pk, start, cutoff)
+        if source_reads is not None
+        else list(
             ProjectOutputFact.objects.filter(
                 trial_output_filter(),
                 project=project,
@@ -181,7 +198,9 @@ def load_report_sources(report, *, coverage_start=None):
         else []
     )
     jobs = (
-        list(
+        source_reads.jobs_for(project.pk, start, cutoff)
+        if source_reads is not None
+        else list(
             ProjectOutputSyncJob.objects.filter(
                 project=project,
                 logical_source_id=config.logical_source_id,
@@ -229,9 +248,17 @@ def load_report_sources(report, *, coverage_start=None):
     warnings = []
     if jobs and jobs[-1].status != "SUCCEEDED":
         (issues if uncovered else warnings).append("incomplete:latest_output_sync")
-    roles = operating_position_projection([fact.person_id for fact in facts if fact.person_id])
-    rates = list(
-        OperatingExternalRate.objects.filter(project=project).order_by("-effective_from", "-pk")
+    roles = (
+        source_reads.roles_for(facts)
+        if source_reads is not None
+        else operating_position_projection([fact.person_id for fact in facts if fact.person_id])
+    )
+    rates = (
+        source_reads.rates[project.pk]
+        if source_reads is not None
+        else list(
+            OperatingExternalRate.objects.filter(project=project).order_by("-effective_from", "-pk")
+        )
     )
     first_month = (
         timezone.localdate(report.first_submitted_at, timezone=ZoneInfo("Asia/Shanghai")).replace(
@@ -241,7 +268,9 @@ def load_report_sources(report, *, coverage_start=None):
         else None
     )
     monthly = (
-        OperatingCustomerMonthDays.objects.filter(project=project, month=first_month).first()
+        source_reads.monthly_days.get((project.pk, first_month))
+        if source_reads is not None
+        else OperatingCustomerMonthDays.objects.filter(project=project, month=first_month).first()
         if first_month
         else None
     )
@@ -252,8 +281,10 @@ def load_report_sources(report, *, coverage_start=None):
         role = roles.get(fact.person_id, {}).get("position_name")
         cost_key = (role, fact.work_date.replace(day=1))
         if role and kind == "internal" and cost_key not in cost_cache:
-            cost_cache[cost_key] = resolve_position_cost(
-                position_name=role, business_month=fact.work_date
+            cost_cache[cost_key] = (
+                source_reads.position_cost(role, fact.work_date)
+                if source_reads is not None
+                else resolve_position_cost(position_name=role, business_month=fact.work_date)
             )
         cost = cost_cache.get(cost_key) if kind == "internal" else None
         if role and cost:
@@ -320,9 +351,13 @@ def load_report_sources(report, *, coverage_start=None):
     cost_only = quote is None and price_issues == ["missing:approved_quote"]
     if trial_only or cost_only:
         price_issues = []
-    calendar_company_id = sole_calendar_company_id()
+    calendar_company_id = (
+        source_reads.calendar_company_id if source_reads is not None else sole_calendar_company_id()
+    )
     calendar = (
-        company_calendar_projection(calendar_company_id, start, end)
+        source_reads.calendar_for(start, end)
+        if source_reads is not None
+        else company_calendar_projection(calendar_company_id, start, end)
         if calendar_company_id
         else {"days": {}, "missing_days": [], "versions": []}
     )
@@ -373,10 +408,19 @@ def load_report_sources(report, *, coverage_start=None):
 
 
 def calculate_report(
-    report, *, include_cost_detail=False, include_calculation_rows=False, coverage_start=None
+    report,
+    *,
+    include_cost_detail=False,
+    include_calculation_rows=False,
+    coverage_start=None,
+    source_reads=None,
 ):
     """Internal deterministic read calculation; never updates report or source facts."""
-    source = load_report_sources(report, coverage_start=coverage_start)
+    source = (
+        load_report_sources(report, coverage_start=coverage_start)
+        if source_reads is None
+        else load_report_sources(report, coverage_start=coverage_start, source_reads=source_reads)
+    )
     trial_only = (
         source.get("trial_only", False)
         or bool(source["inputs"])

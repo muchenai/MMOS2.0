@@ -51,7 +51,7 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   await expect(page.getByText("合计产值（元）", { exact: true })).toBeVisible();
   await expect(page.getByText(/个项目 · 最近计算/)).toHaveCount(0);
   await page.getByRole("combobox", { name: "经营统计周期", exact: true }).click();
-  await page.locator(".ant-select-dropdown:visible").getByText("自然月", { exact: true }).click();
+  await page.locator(".ant-select-dropdown:visible").getByText("当月", { exact: true }).click();
   await page.getByRole("combobox", { name: "经营项目经理", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("合成甲经理", { exact: true }).click();
   await page.getByRole("combobox", { name: "经营项目", exact: true }).click();
@@ -140,7 +140,7 @@ test("operating roles retain independent chart selections and create a versioned
   await page.locator(".ant-select-dropdown:visible").getByText("TEST-1 · 合成项目1", { exact: true }).click();
   await page.getByRole("button", { name: "填写本周周报", exact: true }).click();
   const form = page.getByRole("dialog");
-  for (const [label, value] of [["核对有效量", "10.25"], ["项目补贴（元）", "0"], ["额外成本（元）", "0"], ["关键偏差", "无偏差"], ["应对措施", "持续核对"]]) await form.getByLabel(label, { exact: true }).fill(value);
+  for (const [label, value] of [["人工核定计费量（选填）", "10.25"], ["项目补贴（元）", "0"], ["额外成本（元）", "0"], ["关键偏差", "无偏差"], ["应对措施", "持续核对"]]) await form.getByLabel(label, { exact: true }).fill(value);
   await form.getByRole("button", { name: "保存周补充", exact: true }).click();
   await expect(page.getByRole("heading", { name: "合成项目1", exact: true })).toBeVisible();
   expect(state.writes.find(row => row.path.endsWith("operations/reports"))?.body).toMatchObject({ project_id: 1, checked_quantity: "10.25", subsidy: "0", extra_cost: "0" });
@@ -184,7 +184,7 @@ test("dashboard shows known amounts and counts without turning partial ratios in
   await expect(valueCard).toContainText('可计算小计');
   await expect(valueCard).toContainText('1 个项目待核对');
   await expect(page.getByText('统计项目：2 个', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 个项目部分指标尚未计算', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '1个项目数据不完整' })).toContainText('当前金额为可计算小计');
   await expect(page.getByRole('table', { name: '当日当周当月经营概览' })).toContainText('100.00');
   expect(state.errors).toEqual([]);
 });

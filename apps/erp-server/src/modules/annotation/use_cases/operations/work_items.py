@@ -423,23 +423,39 @@ def operating_issues(actor, *, pm_id=None, offset=0, limit=20):
         .select_related("project__pm")
         .order_by("created_at", "pk")
     )
+    count = rows.count()
+    selected = list(rows[offset : offset + limit])
+    weeks = {
+        row.pk: date.fromisoformat(row.evidence["week_start"])
+        for row in selected
+        if row.evidence.get("week_start")
+    }
+    scopes = project_week_scopes(
+        {row.project_id: row.project for row in selected if row.pk in weeks}.values(),
+        set(weeks.values()),
+    )
     return {
-        "count": rows.count(),
+        "count": count,
         "items": [
-            issue_result(row, can_write=can_edit(auth, row.project))
-            for row in rows[offset : offset + limit]
+            issue_result(
+                row,
+                can_write=can_edit(auth, row.project),
+                scope=scopes.get((row.project_id, weeks.get(row.pk))),
+            )
+            for row in selected
         ],
     }
 
 
-def issue_result(row, *, can_write=False):
+def issue_result(row, *, can_write=False, scope=None):
     from .access import current_week
     from .recalculation import issue_message
 
     week = row.evidence.get("week_start")
     report_id = row.evidence.get("report_id")
     current = week == current_week()[0].isoformat()
-    scope = project_week_scope(row.project, date.fromisoformat(week)) if week else None
+    if scope is None and week:
+        scope = project_week_scope(row.project, date.fromisoformat(week))
     can_create = can_write and not report_id and scope is not None and scope.required
     raw_issues = row.evidence.get("issues", [])
     issues = [

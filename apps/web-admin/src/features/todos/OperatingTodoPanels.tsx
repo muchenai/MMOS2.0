@@ -7,15 +7,25 @@ import { operatingTodoApi } from './operatingTodoApi';
 import { TODO_CHANGED, refreshTodos } from './api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useTodoChoice, useTodoPageRange, useTodoPagination } from './useTodoView';
+import { isOperatingAuthorityError } from '../operations/useOperatingResource';
 
-function useRefresh(reload: () => void) {
+function useRefreshingResource<T>(loader: (signal: AbortSignal) => Promise<T>, preserveDataOnReload = false) {
+  const active = useRef<AbortSignal | undefined>(undefined);
+  const state = useResource(useCallback(async (signal: AbortSignal) => {
+    active.current = signal;
+    try { return await loader(signal); }
+    finally { if (active.current === signal) active.current = undefined; }
+  }, [loader]), { refreshOnPermissionsChanged: true, preserveDataOnReload });
+  const { reload, error } = state;
   useEffect(() => {
-    const visible = () => { if (!document.hidden) reload(); };
-    window.addEventListener(TODO_CHANGED, visible);
-    window.addEventListener('focus', visible);
-    const interval = window.setInterval(visible, 30000);
-    return () => { window.removeEventListener(TODO_CHANGED, visible); window.removeEventListener('focus', visible); window.clearInterval(interval); };
-  }, [reload]);
+    const changed = () => { if (!document.hidden) reload(); };
+    const poll = () => { if (!active.current && !isOperatingAuthorityError(error)) changed(); };
+    window.addEventListener(TODO_CHANGED, changed);
+    window.addEventListener('focus', poll);
+    const interval = window.setInterval(poll, 30000);
+    return () => { window.removeEventListener(TODO_CHANGED, changed); window.removeEventListener('focus', poll); window.clearInterval(interval); };
+  }, [reload, error]);
+  return state;
 }
 
 export function OperatingIssues({ navigate, pmId, compact = false }: { navigate: (path: string) => void; pmId?: number; compact?: boolean }) {
@@ -27,11 +37,10 @@ function IssueList({ navigate, pmId, compact }: { navigate: (path: string) => vo
   const paging = useTodoPagination(`operating.${pmId ?? 'mine'}`, compact);
   const offset = compact ? paging.offset : (page - 1) * 20;
   const limit = compact ? paging.pageSize : 20;
-  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.issues({ pm_id: pmId, offset, limit }, signal), [pmId, offset, limit]), { refreshOnPermissionsChanged: true, preserveDataOnReload: compact });
+  const state = useRefreshingResource(useCallback((signal: AbortSignal) => operatingTodoApi.issues({ pm_id: pmId, offset, limit }, signal), [pmId, offset, limit]), compact);
   useTodoPageRange(state.data?.count, paging, compact);
   const [selectedId, setSelectedId] = useState<number>();
   const selected = state.data?.items.find(row => row.id === selectedId);
-  useRefresh(state.reload);
   const previousCount = useRef<number | undefined>(undefined);
   const count = state.data?.count;
   useEffect(() => {
@@ -70,9 +79,8 @@ function ManagerQueues({ navigate, managers }: { navigate: (path: string) => voi
 function ManagerBusinessList({ pmId }: { pmId?: number }) {
   const paging = useTodoPagination(`supervision.${pmId ?? 'all'}`);
   const { offset, pageSize, pagination } = paging;
-  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.supervision({ pm_id: pmId, offset, limit: pageSize }, signal), [pmId, offset, pageSize]), { refreshOnPermissionsChanged: true });
+  const state = useRefreshingResource(useCallback((signal: AbortSignal) => operatingTodoApi.supervision({ pm_id: pmId, offset, limit: pageSize }, signal), [pmId, offset, pageSize]));
   useTodoPageRange(state.data?.count, paging);
-  useRefresh(state.reload);
   return <><div className="todo-list-toolbar"><span>项目经理业务待办{state.data && <span className="todo-total">共 {state.data.count} 项</span>}</span><Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button></div>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table className="todo-table" rowKey="id" dataSource={state.data.items} size="small" scroll={{ x: 650 }} pagination={{ ...pagination, total: state.data.count }} columns={[
       { title: '项目经理', dataIndex: 'pm_name' }, { title: '事项', dataIndex: 'title' },

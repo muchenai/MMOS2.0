@@ -30,7 +30,14 @@ function locationPeriod(params: URLSearchParams) {
 }
 
 export default function OperationsWorkbench({ path, navigate }: { path: string; navigate: (url: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => dashboardApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
+  // Preserve the mounted resource owners while rechecking capabilities: a scoped
+  // 403 must not reset their terminal denial or chart selections through remount.
+  const state = useResource(useCallback((signal: AbortSignal) => dashboardApi.capabilities(signal), []), { preserveDataOnReload: true });
+  const reloadCapabilities = state.reload;
+  useEffect(() => {
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, reloadCapabilities);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, reloadCapabilities);
+  }, [reloadCapabilities]);
   const go = (url: string) => { navigate(url); window.dispatchEvent(new PopStateEvent('popstate')); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const caps = state.data;

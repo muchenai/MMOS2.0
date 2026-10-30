@@ -20,7 +20,7 @@ from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
 from .access import require_project
 from .cost_detail import COMPONENTS
-from .dashboard import _entry, _fraction, _metric, _period_reports, _today, aggregate_entries
+from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
 from .periods import DateRange
 from .recalculation import issue_message
 from .sources import calculate_report
@@ -126,7 +126,7 @@ def _range(project, date_from, date_to):
     return DateRange(min(starts), max(min(starts), end))
 
 
-def _enrich(report):
+def _enrich(report, *, source_reads=None):
     if not report.pk:
         return report
     current = (
@@ -135,7 +135,7 @@ def _enrich(report):
     )
     if not current:
         return report
-    fresh = calculate_report(report, include_cost_detail=True)
+    fresh = calculate_report(report, include_cost_detail=True, source_reads=source_reads)
     report = copy(report)
     if (
         not report.result.get("input_fingerprint")
@@ -196,25 +196,25 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
     period = _range(project, date_from, date_to)
     lifetime = _range(project, None, None) if date_from is not None else period
     allowed = can_manage_position_costs(actor)
-    reports = (
-        _period_reports(
+    report_reads = (
+        _ReportReads(
             [project],
-            period,
-            calculator=lambda report: calculate_report(
-                report,
-                include_cost_detail=True,
-                coverage_start=lifetime.start if lifetime else None,
-            ),
-            include_inactive=True,
+            [period],
+            calculate_options={
+                "include_cost_detail": True,
+                "coverage_start": lifetime.start if lifetime else None,
+            },
+            enrich_saved=True,
         )
         if period
-        else []
+        else None
     )
+    reports = report_reads.reports if report_reads else []
     entries, rows, pieces = [], [], {key: [] for key in COMPONENTS}
     missing = 0
     contexts = {}
     for report in reports:
-        report = _enrich(report)
+        report = _enrich(report, source_reads=report_reads.source_reads)
         entry = _entry(report, period)
         for code, context in _issue_contexts(report, entry).items():
             contexts.setdefault(code, []).append(context)
