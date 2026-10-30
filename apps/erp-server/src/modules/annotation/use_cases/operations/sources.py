@@ -37,8 +37,8 @@ from .aggregation import (
     allocate_week,
     automatic_quantity,
     calculate_week,
-    external_rate_key,
 )
+from .external_cost_rates import ExternalCostRateSelection, select_external_cost_rate
 from .formulas import FormulaResult, weekly_value
 from .numeric_policy import BASELINE, MissingSourceColumn
 
@@ -273,18 +273,12 @@ def load_report_sources(report, *, coverage_start=None):
         raw_category = source_field_value(fact, "外部人员类型")
         if isinstance(raw_category, str) and raw_category.strip():
             category = raw_category.strip()
-        rate_key = external_rate_key(category, quote.pricing_method if quote else None)
-        rate = next(
-            (
-                rate
-                for rate in rates
-                if rate.person_type == rate_key
-                and quote
-                and rate.pricing_method == quote.pricing_method
-                and rate.effective_from <= fact.work_date
-            ),
-            None,
+        rate_selection = (
+            select_external_cost_rate(rates, person_type=category, business_date=fact.work_date)
+            if kind == "external" and not is_trial_work(fact.work_type)
+            else ExternalCostRateSelection()
         )
+        rate = rate_selection.rate
         if rate:
             rate_ids.add((rate.pk, rate.version))
         row_issues = []
@@ -314,10 +308,13 @@ def load_report_sources(report, *, coverage_start=None):
                 person_type=category,
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
+                output_quantity=_fact_number(fact, "output_quantity"),
                 effective_quantity=_fact_number(fact, "effective_quantity"),
                 qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
+                cost_pricing_method=rate.pricing_method if rate else None,
+                cost_rate_issue=rate_selection.issue,
                 trial_cost=_fact_number(fact, "trial_cost"),
                 issues=tuple(row_issues),
             )

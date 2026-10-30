@@ -33,7 +33,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? '当前数据未更新，保留上次成功结果。' : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <Card loading />}
     {data && <>
-      <Typography.Paragraph className="operating-method-note" type="secondary">含按周核对有效量均摊值，非每日实际产出；人工补贴、额外成本及包月周产值按公司工作日分摊。利润为经营测算值。</Typography.Paragraph>
+      <Typography.Paragraph className="operating-method-note" type="secondary">含按周人工核定计费量均摊值，非每日实际产出；人工补贴、额外成本及包月周产值按公司工作日分摊。利润为经营测算值。</Typography.Paragraph>
       <Typography.Text type="secondary">统计项目：{data.summary.project_count} 个</Typography.Text>
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods.metrics[key];

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
 from fractions import Fraction
@@ -191,8 +192,11 @@ def test_golden_cost_trial_once_and_name_count_per_source():
             source_id=2,
             source_kind="external",
             person_type="兼职",
+            output_quantity=D(1000),
+            effective_quantity=D(1000),
             qc_passed_quantity=D(1000),
             external_rate=D("0.4"),
+            cost_pricing_method=P.PIECEWORK,
             trial_cost=D(50),
         ),
     ]
@@ -213,15 +217,16 @@ def test_golden_cost_trial_once_and_name_count_per_source():
     assert result.metrics["automatic_quantity"].value == 1100
 
 
-def test_scheme_two_keeps_frozen_absent_branch_but_flags_it():
+def test_scheme_two_without_explicit_rate_is_incomplete_instead_of_trial_fee_only():
     result = engine.external_output_cost(
-        row(source_kind="external", person_type="方案二", trial_cost=D(50)), P.PIECEWORK
+        row(source_kind="external", person_type="方案二", trial_cost=D(50))
     )
-    assert result.value == 50
-    assert "unmapped:scheme_two" in result.issues
+    assert result.value is None
+    assert "missing:external_rate" in result.issues
+    assert "missing:cost_pricing_method" in result.issues
 
 
-def test_missing_qc_not_replaced_by_effective_quantity():
+def test_missing_qc_does_not_block_effective_quantity_revenue():
     result = engine.calculate_week(
         [row(source_kind="external", person_type="兼职", external_rate=D(1))],
         pricing_method=P.PIECEWORK,
@@ -230,8 +235,8 @@ def test_missing_qc_not_replaced_by_effective_quantity():
         subsidy=D(0),
         extra_cost=D(0),
     )
-    assert result.metrics["automatic_quantity"].value == 0
-    assert result.metrics["value"].value == 0
+    assert result.metrics["automatic_quantity"].value == 100
+    assert result.metrics["value"].value == Fraction(5000, 53)
 
 
 def test_internal_quality_rows_do_not_contribute_to_piecework():
@@ -293,18 +298,6 @@ def test_unknown_calendar_or_no_working_days_blocks_allocation(calendar):
 
 
 @pytest.mark.parametrize(
-    "person_type,method,expected",
-    [
-        ("方案一", P.PIECEWORK, "台湾晶赞"),
-        ("方案一", P.HOURLY, "方案一"),
-        ("Kol嫉俗-方案2", P.PIECEWORK, "Kol嫉俗-方案2"),
-    ],
-)
-def test_frozen_external_rate_keys(person_type, method, expected):
-    assert engine.external_rate_key(person_type, method) == expected
-
-
-@pytest.mark.parametrize(
     "role,key",
     [
         ("中级项目经理", "senior_pm_days"),
@@ -336,17 +329,19 @@ def test_every_frozen_role_attendance_group(role, key):
     )
 
 
-@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES - {"方案二"}))
-def test_each_external_class_uses_passed_pieces_or_attendance_hours(person_type):
+@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES))
+def test_each_external_class_uses_output_pieces_or_attendance_hours(person_type):
     external = row(
         source_kind="external",
         person_type=person_type,
         external_rate=D(2),
-        qc_passed_quantity=D(100),
+        output_quantity=D(100),
+        qc_passed_quantity=D(70),
+        cost_pricing_method=P.PIECEWORK,
         trial_cost=D(3),
     )
-    assert engine.external_output_cost(external, P.PIECEWORK).value == 203
-    assert engine.external_output_cost(external, P.MONTHLY).value == 19
+    assert engine.external_output_cost(external).value == 203
+    assert engine.external_output_cost(replace(external, cost_pricing_method=P.MONTHLY)).value == 19
 
 
 def test_unknown_classification_blocks_both_source_subtotals():

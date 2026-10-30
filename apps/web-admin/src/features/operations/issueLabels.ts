@@ -3,8 +3,8 @@ const fields: Record<string, string> = {
   configured_output_source: '产出表配置', output_date_coverage: '部分产出未成功导入', latest_output_sync: '最新产出同步',
   source_mapping: '产出表映射版本', output_fact: '产出记录版本', business_date: '当前日期的计算结果',
   project_week_source: '该项目本周来源数据', current_role: '人员当前岗位', hourly_cost: '岗位小时成本',
-  external_rate: '外部人员单价', external_person_type: '外部人员类别', source_kind: '内外部人员身份',
-  qc_passed_quantity: '质检通过量', effective_quantity: '有效产出量', automatic_quantity: '自动参考量',
+  external_rate: '外部人员单价', cost_pricing_method: '人员成本结算方式', external_person_type: '外部人员类别', source_kind: '内外部人员身份',
+  qc_passed_quantity: '质检通过量', effective_quantity: '有效产出量', output_quantity: '产出量', automatic_quantity: '系统产值计费量',
   attendance_hours: '出勤工时', settlement_hours: '结算工时', trial_cost: '试标成本', subsidy: '本周补贴', extra_cost: '本周额外成本',
   company_calendar: '公司工作日历', company_working_days: '本周工作日', monthly_days: '客户要求出勤天数',
   source_quantity: '产出数量单位与计价方式', first_submission_month: '首次提交月份', value: '产值', cost: '成本', profit: '利润', margin: '利润率',
@@ -22,6 +22,6 @@ export function operatingIssueLabel(code: string) {
   const [kind, field] = code.split(':');
   if (kind === 'calculation') return field === 'failed' ? '计算失败' : '最新数据尚未完成计算';
   if (!fields[field]) return /[\u4e00-\u9fff]/.test(code) ? code : '存在未识别的数据异常，请查看异常详情';
-  const prefix: Record<string, string> = { missing: '缺少', invalid: '格式无效：', incomplete: '需要核对：', stale: '需要更新：', unknown: '无法确定', unconfirmed: '尚待确认：', ambiguous: '存在多条匹配：', zero: '当前为零，不能计算比例：', unit_conflict: '单位不一致：' };
+  const prefix: Record<string, string> = { missing: '缺少', missing_column: '来源表缺少字段：', invalid: '格式无效：', incomplete: '需要核对：', stale: '需要更新：', unknown: '无法确定', unconfirmed: '尚待确认：', ambiguous: '存在多条匹配：', zero: '当前为零，不能计算比例：', unit_conflict: '单位不一致：' };
   return (prefix[kind] ?? '需核对：') + fields[field];
 }

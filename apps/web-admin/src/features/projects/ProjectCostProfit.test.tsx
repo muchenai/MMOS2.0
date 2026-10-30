@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ProjectCostProfit } from './ProjectCostProfit';
 import { PERMISSIONS_CHANGED_EVENT } from './permissions';
@@ -60,4 +60,40 @@ it('does not render personnel rates for summary-only access', async () => {
   await screen.findByText('1,000.00');
   expect(screen.queryByText('岗位小时成本')).not.toBeInTheDocument();
   expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['missing_column:output_quantity', '来源表缺少字段：产出量'],
+  ['invalid:output_quantity', '格式无效：产出量'],
+  ['missing:cost_pricing_method', '缺少人员成本结算方式'],
+  ['invalid:cost_pricing_method', '格式无效：人员成本结算方式'],
+])('identifies the cost operand needing correction for %s', async (code, message) => {
+  get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], source_kind: 'external', amount: null, issues: [code] }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = (await screen.findByText('测试甲')).closest('tr')!;
+  expect(within(row).getByText(message)).toBeVisible();
+  expect(within(row).queryByText('存在未识别的数据异常，请查看异常详情')).not.toBeInTheDocument();
+});
+
+
+it('shows actual piecework cost operands independently of attendance hours', async () => {
+  get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '120', cost_quantity_unit: '件', cost_unit_price: '2', amount: '240' }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = (await screen.findByText('测试甲')).closest('tr')!;
+  expect(within(row).getByText('产出量')).toBeVisible();
+  expect(within(row).getByText('120 件')).toBeVisible();
+  expect(within(row).getByText('2.00 元/件')).toBeVisible();
+  expect(within(row).getByText('240.00')).toBeVisible();
+});
+
+
+it('includes the separate trial fee in the displayed final line amount without summing it twice', async () => {
+  get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '12', cost_quantity_unit: '件', cost_unit_price: '2', additional_trial_cost: '5', amount: '29' }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = (await screen.findByText('测试甲')).closest('tr')!;
+  expect(within(row).getByText('12 件')).toBeVisible();
+  expect(within(row).getByText('2.00 元/件')).toBeVisible();
+  expect(within(row).getByText('5.00')).toBeVisible();
+  expect(within(row).getByText('29.00')).toBeVisible();
+  expect(within(row).queryByText('34.00')).not.toBeInTheDocument();
 });
