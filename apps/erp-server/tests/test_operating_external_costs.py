@@ -61,7 +61,9 @@ def test_external_piece_cost_is_independent_of_hourly_sales_price():
         hourly_cost=None,
         external_rate=D("2.5"),
         external_pricing_method=P.PIECEWORK,
-        qc_passed_quantity=D(12),
+        output_quantity=D(12),
+        effective_quantity=D(9),
+        qc_passed_quantity=D(7),
         attendance_hours=D(8),
         trial_cost=D(9),
     )

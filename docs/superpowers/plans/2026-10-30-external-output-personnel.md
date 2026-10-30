@@ -59,7 +59,7 @@ Consumes ProjectPersonnelOut + external API spec; use generated erpApi and share
 
 ## Handoff
 
-Implemented in `codex/external-output-personnel`, based on dbbedb3. Changes remain **uncommitted, unmerged, unpushed**. Main workspace's existing operations changes were not edited. Real database, login/accounts, formal project membership and LAN/development services were not changed; no historical backfill was performed. No remote CI is claimed.
+The initial implementation in `codex/external-output-personnel`, based on dbbedb3, was subsequently committed as 40761a9. The initial verification above describes that feature-only tree; use the combined integration evidence below for the release candidate. No remote push or CI success is claimed.
 
 Before use: review and commit, run the full migration graph including annotation0094/0095 in the approved target database, update frontend/backend/output workers together, and explicitly assign the independent external-person management permission if required. Read access continues to follow project scope. Historical reconciliation remains preview + explicit confirmation, never automatic. See the spec for source-name identity limits, formal-member read-only rules and manually split Sheets-row replacement safeguards.
 
@@ -68,3 +68,13 @@ Before use: review and commit, run the full migration graph including annotation
 User subsequently authorized separate commits of main's reviewed dirty work, backup/database upgrade and local main merge (no push). Feature commit 40761a9 is preserved; period-label and cost-basis work were committed as 258230b and d01016a. Another task advanced main to 79c3d95 and parked the runtime checkout on a preservation branch during this work; integration is performed in isolated worktrees before any runtime switch.
 
 The newer main accepts explicit external source identifiers/categories and external trial source amounts. Keep these semantics. Add nullable source_identity_key in new0097, merge migration branches with0096, and freeze old NULL mapping keys from locked pre-publication evidence so first-upgrade ID/name/category changes cannot transfer the old subject. Ambiguous evidence fails safely; no source-fact rewrite or automatic historical backfill. New discriminator and token digest behavior are covered by real isolated DB regressions and independent review. Cost integration preserves current-main rate priority/stage validation and source trial fees, adding the separately committed production operand/display improvements under a new combined calculation baseline.
+
+### Combined release verification
+
+- Focused backend integration: **522 passed / 210.35s**, fresh isolated PostgreSQL database, covering identity, registry, participation, sync, multiline, personnel, metrics, cost operands/rates, source trial amounts, weekly scope/reports and project cost/profit.
+- Focused frontend integration: **14 files / 222 passed / 68.82s**. Static checks, TypeScript, generated contract consistency and production build all passed. Existing large-chunk advisories remain.
+- External-person browser flow repeated on the combined tree: **2 passed / 8.9s**, 1440px and 390px with synthetic APIs; not real-account business acceptance.
+- Combined cost/period browser checks: **8 passed**, isolated preview port with all business APIs mocked. Existing preview services were not reused or interrupted.
+- Independent identity and combined-cost reviews approved. The latest main's exact-category/stage rate policy supersedes the earlier standalone alias-precedence change; no duplicate rate selector remains.
+- A PostgreSQL 18 backup was restored into an isolated rehearsal database. All five pending migrations completed; hashes of original columns in 17 business/authorization tables remained unchanged. Production migration and service replacement require the approved final backup/check sequence; keep actual deployment evidence in the private release directory, not credentials or database dumps in Git.
+- No automatic historical association, report recalculation, account/permission grant, or Feishu configuration change is part of this integration.

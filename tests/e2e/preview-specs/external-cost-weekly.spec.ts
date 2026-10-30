@@ -5,7 +5,7 @@ import type { components } from '../../../packages/api-client/src/generated/sche
 import { EMPTY_CAPABILITIES } from '../../../apps/web-admin/src/features/projects/permissions';
 
 type Schema = components['schemas'];
-test.use({ baseURL: 'http://127.0.0.1:4196', viewport: { width: 1440, height: 1000 } });
+test.use({ baseURL: process.env.MMOS_PREVIEW_BASE_URL ?? 'http://127.0.0.1:4196', viewport: { width: 1440, height: 1000 } });
 test.setTimeout(60000);
 const screenshots = resolve(import.meta.dirname, '../../../scratch/external-cost-ui');
 const trialScreenshots = resolve(import.meta.dirname, '../../../scratch/trial-source-cost-ui');
@@ -23,6 +23,7 @@ const calculation: Schema['OperatingCalculationDetail'] = {
   rows: [{ source_id: 41, job_id: 7, date: '2026-10-28', employee_no: '', person_name: '合成外协甲',
     source_kind: 'external', position_name: null, work_type: '标注', attendance_hours: '8', settlement_hours: '6',
     effective_quantity: '999', quantity: '8', unit_price: '0', hourly_cost: null, cost_effective_month: null,
+    output_quantity: '20', cost_pricing_method: '包时', cost_quantity_field: 'attendance_hours', cost_quantity: '8', cost_quantity_unit: '小时', cost_unit_price: '25', additional_trial_cost: '0',
     external_rate: '25', external_pricing_method: '包时', external_rate_date: '2026-10-01',
     external_person_type: '兼职', external_cost_quantity: '8', external_trial_fee: '0', value: '0', cost: '200', issues: [] }],
   issues: [],
@@ -52,7 +53,7 @@ async function syntheticApi(page: Page, options: { sources?: Schema['OperatingSo
   page.on('pageerror', error => errors.push(error.message));
   // Every API call is fulfilled locally, including rejected unexpected writes.
   // No request is fetched, continued or sent to a business backend.
-  await page.route('**/api/v1/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
     if (method !== 'GET') {
@@ -95,11 +96,11 @@ test('pre-quote rate form saves trial hourly and production piecework independen
     await dialog.getByLabel('工作阶段', { exact: true }).click();
     await page.locator('.ant-select-item-option-content').filter({ hasText: label }).click();
     if (stage === 'TRIAL') await expect(dialog.getByText(/不参与当前试标计算/)).toBeVisible();
-    await dialog.getByLabel('成本方式', { exact: true }).click();
+    await dialog.getByLabel('成本结算方式', { exact: true }).click();
     await page.locator('.ant-select-item-option-content').filter({ hasText: methodLabel }).click();
     await dialog.getByLabel('生效日期', { exact: true }).fill('2026-10-01');
     await dialog.getByLabel('生效日期', { exact: true }).press('Enter');
-    await dialog.getByLabel('外包单价', { exact: true }).fill(amount);
+    await dialog.getByLabel(`成本单价（${method === '计件' ? '元/件' : '元/小时'}）`, { exact: true }).fill(amount);
     await capture(page, `rate-editor-${stage.toLowerCase()}.png`);
     await dialog.getByRole('button', { name: '保存费率', exact: true }).click();
     await expect(dialog).toHaveCount(0);
@@ -111,10 +112,10 @@ test('pre-quote rate form saves trial hourly and production piecework independen
   await page.getByRole('row').filter({ has: page.getByRole('cell', { name: '试标 不参与当前试标计算', exact: true }) }).getByRole('button', { name: '修改费率' }).click();
   const editor = page.getByRole('dialog');
   await expect(editor.getByLabel('工作阶段', { exact: true })).toBeDisabled();
-  await expect(editor.getByLabel('成本方式', { exact: true })).toBeDisabled();
+  await expect(editor.getByLabel('成本结算方式', { exact: true })).toBeDisabled();
   await expect(editor.getByText(/不参与当前试标计算/)).toBeVisible();
   await capture(page, 'trial-retained-rate-editor.png', trialScreenshots);
-  await editor.getByLabel('外包单价', { exact: true }).fill('26');
+  await editor.getByLabel('成本单价（元/小时）', { exact: true }).fill('26');
   await editor.getByRole('button', { name: '保存费率' }).click();
   await expect(editor).toHaveCount(0);
   expect(requests.writes.at(-1)).toEqual({ person_type: '兼职', work_stage: 'TRIAL', pricing_method: '包时', effective_from: '2026-10-01', unit_rate: '26', version: 1 });
@@ -123,12 +124,13 @@ test('pre-quote rate form saves trial hourly and production piecework independen
 });
 
 test('trial source amount is the complete row cost with no rate or billing operands', async ({ page }) => {
-  const trialRow: Schema['OperatingCalculationRow'] = { ...calculation.rows[0], work_type: ' 试标 ', attendance_hours: null, effective_quantity: null, external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, external_trial_fee: '83.125', cost: '83.125' };
+  const trialRow: Schema['OperatingCalculationRow'] = { ...calculation.rows[0], work_type: ' 试标 ', attendance_hours: null, effective_quantity: null, external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, external_trial_fee: '83.125', cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity: '83.125', cost_quantity_unit: '元', cost_unit_price: null, cost: '83.125' };
   const requests = await syntheticApi(page, { week: { ...preview, total_cost: '83.125', profit: '-83.125', calculation_detail: { ...calculation, trial_only: true, rows: [trialRow] } } });
   await page.goto('/workbench/projects/3/weeks/2026-10-23');
   const costs = page.locator('section').filter({ has: page.getByRole('heading', { name: '成本明细', exact: true }) });
   const row = costs.getByRole('row').filter({ hasText: '合成外协甲' });
   await expect(row.getByText('按来源表试标成本', { exact: true })).toBeVisible();
+  await expect(row.getByText('来源表试标成本', { exact: true })).toBeVisible();
   await expect(row.getByText('不适用', { exact: true })).toHaveCount(3);
   await expect(row.getByText('83.13', { exact: true })).toHaveCount(2);
   await expect(row.getByText('本行成本＝试标成本', { exact: true })).toBeVisible();
@@ -149,9 +151,9 @@ test('trial source amount is the complete row cost with no rate or billing opera
 });
 
 test('zero trial source money stays zero while invalid money keeps its source issue', async ({ page }) => {
-  const trial = { ...calculation.rows[0], work_type: '试标', external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null };
+  const trial = { ...calculation.rows[0], work_type: '试标', external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity_unit: '元', cost_unit_price: null };
   const issue = { code: 'invalid:trial_cost', message: '试标成本格式无效' };
-  const requests = await syntheticApi(page, { week: { ...preview, total_cost: null, profit: null, calculation_detail: { ...calculation, status: 'PARTIAL', trial_only: true, rows: [{ ...trial, external_trial_fee: '0', cost: '0' }, { ...trial, source_id: 42, person_name: '合成异常试标', external_trial_fee: null, cost: null, issues: [issue] }], issues: [{ ...issue, count: 1, dates: ['2026-10-28'], source_ids: [42], job_id: null }] } } });
+  const requests = await syntheticApi(page, { week: { ...preview, total_cost: null, profit: null, calculation_detail: { ...calculation, status: 'PARTIAL', trial_only: true, rows: [{ ...trial, external_trial_fee: '0', cost_quantity: '0', cost: '0' }, { ...trial, source_id: 42, person_name: '合成异常试标', external_trial_fee: null, cost_quantity: null, cost: null, issues: [issue] }], issues: [{ ...issue, count: 1, dates: ['2026-10-28'], source_ids: [42], job_id: null }] } } });
   await page.goto('/workbench/projects/3/weeks/2026-10-23');
   const costs = page.locator('section').filter({ has: page.getByRole('heading', { name: '成本明细', exact: true }) });
   const zero = costs.getByRole('row').filter({ hasText: '合成外协甲' });
@@ -168,7 +170,7 @@ test('zero trial source money stays zero while invalid money keeps its source is
 test('read-only pricing readers retain values with no rate editing controls', async ({ page }) => {
   const requests = await syntheticApi(page, { sources: { ...source, can_manage: false, rates: [{ id: 1, project_id: 3, person_type: '兼职', work_stage: 'TRIAL', pricing_method: '包时', effective_from: '2026-10-01', unit_rate: '25', version: 1 }] } });
   await page.goto('/projects/3/pricing');
-  await expect(page.getByRole('cell', { name: '25', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '25 元/小时', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '新增费率' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '修改费率' })).toHaveCount(0);
   await capture(page, 'rate-readonly.png');

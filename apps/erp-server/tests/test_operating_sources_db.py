@@ -327,6 +327,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         work_type="标注",
         attendance_hours=8,
         settlement_hours=8,
+        output_quantity=1000,
         effective_quantity=999,
         trial_cost=50,
         raw_fields={"质检通过量": "1000", "外部人员类型": "兼职"},
@@ -373,7 +374,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert result["output_value"] == "1000"
     assert result["total_cost"] == "480"
     assert result["profit"] == "520"
-    assert result["automatic_quantity"] == "1000"
+    assert result["automatic_quantity"] == "999"
     assert result["cost_complete"] is True
     assert sum(Decimal(row["cost"]) for row in result["daily"]) == 480
     assert len(result["source_snapshot"]["facts"]) == 1

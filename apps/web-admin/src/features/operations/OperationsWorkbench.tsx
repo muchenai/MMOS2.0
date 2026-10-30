@@ -90,7 +90,7 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
   }, [tab, kind, anchor, range, project, pm]);
   const filters = <>
     <div className="operating-filters">
-      <div className="operating-filter-field"><span>统计周期</span><Select aria-label="经营统计周期" value={kind} onChange={changeKind} options={[{ value: 'day', label: '天' }, { value: 'week', label: '周' }, { value: 'month', label: '月' }, { value: 'custom', label: '自定义' }]} /></div>
+      <div className="operating-filter-field"><span>统计周期</span><Select aria-label="经营统计周期" value={kind} onChange={changeKind} options={[{ value: 'day', label: '当日' }, { value: 'week', label: '当周' }, { value: 'month', label: '当月' }, { value: 'custom', label: '自定义' }]} /></div>
       <div className="operating-filter-field operating-filter-range"><span>{kind === 'custom' ? '自定义日期范围' : kind === 'week' ? '本周范围（周五至周四）' : kind === 'month' ? '本月范围' : '今日范围'}</span>
         {kind === 'custom' ? <DatePicker.RangePicker placeholder={['开始日期', '结束日期']} value={[dayjs(anchor), dayjs(end)]} allowClear={false} onChange={values => { if (values?.[0] && values[1]) { setAnchor(values[0].format('YYYY-MM-DD')); setEnd(values[1].format('YYYY-MM-DD')); } }} />
           : <span className="operating-period-range" aria-label="实际统计范围">{range.start} 至 {range.end}</span>}

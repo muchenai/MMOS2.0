@@ -11,6 +11,7 @@ const external: CalculationRow = {
   settlement_hours: '6', effective_quantity: '999', quantity: '6', unit_price: null,
   hourly_cost: null, cost_effective_month: null, external_rate: '25',
   external_pricing_method: '包时', external_rate_date: '2026-10-01',
+  output_quantity: '20', cost_pricing_method: '包时', cost_quantity_field: 'attendance_hours', cost_quantity: '8', cost_quantity_unit: '小时', cost_unit_price: '25', additional_trial_cost: '0',
   external_person_type: '兼职', external_cost_quantity: '8', external_trial_fee: '0', value: '0', cost: '200', issues: [],
 };
 const detail: CalculationDetail = {
@@ -45,10 +46,11 @@ it('shows independent external hourly costs and zero unquoted revenue without an
 });
 
 it('uses the external piecework operand when sales quantities and methods differ', async () => {
-  render(<WeeklyCalculationTables detail={{ ...detail, cost_only: false, pricing_method: '包月', rows: [{ ...external, external_pricing_method: '计件', external_rate: '1.25', external_cost_quantity: '12.5', quantity: '6', cost: '15.625', value: '100' }] }} />);
+  render(<WeeklyCalculationTables detail={{ ...detail, cost_only: false, pricing_method: '包月', rows: [{ ...external, external_pricing_method: '计件', external_rate: '1.25', external_cost_quantity: '12.5', output_quantity: '12.5', cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '12.5', cost_quantity_unit: '件', cost_unit_price: '1.25', quantity: '6', cost: '15.625', value: '100' }] }} />);
   const cost = costSection();
   expect(cost.getByText('1.25 元/件')).toBeVisible();
   expect(cost.getByText('12.5 件')).toBeVisible();
+  expect(cost.getByText('产出量')).toBeVisible();
   expect(cost.getByText('15.63')).toBeVisible();
   expect(cost.queryByText('6 件')).not.toBeInTheDocument();
   fireEvent.mouseOver(cost.getByText('15.63'));
@@ -56,7 +58,7 @@ it('uses the external piecework operand when sales quantities and methods differ
 });
 
 it('shows trial source money without suggesting rate, hours or quantity are needed', async () => {
-  render(<WeeklyCalculationTables detail={{ ...detail, rows: [{ ...external, external_trial_fee: '50', cost: '250' }, { ...external, source_id: 43, person_name: '外协丙', work_type: ' 试标 ', attendance_hours: null, effective_quantity: null, external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, external_trial_fee: '83.125', cost: '83.125' }] }} />);
+  render(<WeeklyCalculationTables detail={{ ...detail, rows: [{ ...external, external_trial_fee: '50', additional_trial_cost: '50', cost: '250' }, { ...external, source_id: 43, person_name: '外协丙', work_type: ' 试标 ', attendance_hours: null, effective_quantity: null, external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, external_trial_fee: '83.125', cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity: '83.125', cost_quantity_unit: '元', cost_unit_price: null, cost: '83.125' }] }} />);
   const cost = costSection();
   const production = within(cost.getByText('外协甲').closest('tr')!);
   const trial = within(cost.getByText('外协丙').closest('tr')!);
@@ -64,6 +66,7 @@ it('shows trial source money without suggesting rate, hours or quantity are need
   expect(production.getByText('250.00')).toBeVisible();
   expect(production.getByText('单价 × 数量 + 独立试标成本')).toBeVisible();
   expect(trial.getByText('按来源表试标成本')).toBeVisible();
+  expect(trial.getByText('来源表试标成本')).toBeVisible();
   expect(trial.getAllByText('不适用')).toHaveLength(3);
   expect(trial.getAllByText('83.13')).toHaveLength(2);
   expect(trial.getByText('本行成本＝试标成本')).toBeVisible();
@@ -73,8 +76,8 @@ it('shows trial source money without suggesting rate, hours or quantity are need
 });
 
 it('distinguishes a zero trial source amount from a missing or invalid source amount', () => {
-  const trial = { ...external, work_type: '试标', external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null };
-  render(<WeeklyCalculationTables detail={{ ...detail, rows: [{ ...trial, external_trial_fee: '0', cost: '0' }, { ...trial, source_id: 44, person_name: '异常试标', external_trial_fee: null, cost: null, issues: [{ code: 'invalid:trial_cost', message: '试标成本格式无效' }] }] }} />);
+  const trial = { ...external, work_type: '试标', external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity_unit: '元', cost_unit_price: null };
+  render(<WeeklyCalculationTables detail={{ ...detail, rows: [{ ...trial, external_trial_fee: '0', cost_quantity: '0', cost: '0' }, { ...trial, source_id: 44, person_name: '异常试标', external_trial_fee: null, cost_quantity: null, cost: null, issues: [{ code: 'invalid:trial_cost', message: '试标成本格式无效' }] }] }} />);
   const cost = costSection();
   const zero = within(cost.getByText('外协甲').closest('tr')!);
   const invalid = within(cost.getByText('异常试标').closest('tr')!);
@@ -85,14 +88,14 @@ it('distinguishes a zero trial source amount from a missing or invalid source am
 });
 
 it('retains internal hourly lineage while distinguishing external trial and legacy hourly costs', async () => {
-  const internal: CalculationRow = { ...external, source_id: 42, person_name: '内部乙', employee_no: 'E042', source_kind: 'internal', position_name: '标注员', hourly_cost: '30.123456', cost_effective_month: '2026-09', external_rate: null, external_pricing_method: null, external_rate_date: null, external_person_type: null, external_cost_quantity: null, cost: '240.987648' };
+  const internal: CalculationRow = { ...external, source_id: 42, person_name: '内部乙', employee_no: 'E042', source_kind: 'internal', position_name: '标注员', hourly_cost: '30.123456', cost_unit_price: '30.123456', cost_effective_month: '2026-09', external_rate: null, external_pricing_method: null, external_rate_date: null, external_person_type: null, external_cost_quantity: null, cost: '240.987648' };
   render(<WeeklyCalculationTables detail={{ ...detail, trial_only: true, rows: [{ ...external, work_type: '试标', external_pricing_method: null, external_rate: null, external_rate_date: null, external_cost_quantity: null, external_trial_fee: '50', cost: '50' }, { ...external, source_id: 45, external_pricing_method: '包月' }, internal] }} />);
   const cost = costSection();
   expect(cost.getByText('试标')).toBeVisible();
   expect(cost.getByText('包月（历史按小时）')).toBeVisible();
   expect(cost.getByText('标注员')).toBeVisible();
   expect(cost.getByText('2026-09')).toBeVisible();
-  fireEvent.mouseOver(cost.getByText('30.12'));
+  fireEvent.mouseOver(cost.getByText('30.12 元/小时'));
   expect(await screen.findByRole('tooltip')).toHaveTextContent('计算使用原始精度：30.123456 元/小时');
   expect(screen.queryByText('试标阶段产值为0；成本按出勤工时乘岗位小时成本计算。')).not.toBeInTheDocument();
 });

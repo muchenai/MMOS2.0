@@ -149,6 +149,13 @@ class OperatingCalculationRow(Schema):
     attendance_hours: str | None
     settlement_hours: str | None
     effective_quantity: str | None
+    output_quantity: str | None = None
+    cost_pricing_method: str | None = None
+    cost_quantity_field: str | None = None
+    cost_quantity: str | None = None
+    cost_quantity_unit: str | None = None
+    cost_unit_price: str | None = None
+    additional_trial_cost: str | None = None
     quantity: str | None
     unit_price: str | None
     hourly_cost: str | None

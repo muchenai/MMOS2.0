@@ -14293,6 +14293,17 @@
       },
       "OperatingCalculationRow": {
         "properties": {
+          "additional_trial_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Trial Cost"
+          },
           "attendance_hours": {
             "anyOf": [
               {
@@ -14325,6 +14336,61 @@
               }
             ],
             "title": "Cost Effective Month"
+          },
+          "cost_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Pricing Method"
+          },
+          "cost_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity"
+          },
+          "cost_quantity_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Field"
+          },
+          "cost_quantity_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Unit"
+          },
+          "cost_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Unit Price"
           },
           "date": {
             "format": "date",
@@ -14435,6 +14501,17 @@
           "job_id": {
             "title": "Job Id",
             "type": "integer"
+          },
+          "output_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Quantity"
           },
           "person_name": {
             "title": "Person Name",
@@ -21813,6 +21890,17 @@
       },
       "ProjectCostLine": {
         "properties": {
+          "additional_trial_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Trial Cost"
+          },
           "amount": {
             "anyOf": [
               {
@@ -21845,6 +21933,61 @@
               }
             ],
             "title": "Cost Month"
+          },
+          "cost_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Pricing Method"
+          },
+          "cost_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity"
+          },
+          "cost_quantity_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Field"
+          },
+          "cost_quantity_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Unit"
+          },
+          "cost_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Unit Price"
           },
           "employee_no": {
             "title": "Employee No",
@@ -21886,6 +22029,17 @@
           "job_id": {
             "title": "Job Id",
             "type": "integer"
+          },
+          "output_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Quantity"
           },
           "person_name": {
             "title": "Person Name",

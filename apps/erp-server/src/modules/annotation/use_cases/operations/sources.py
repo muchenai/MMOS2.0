@@ -300,6 +300,7 @@ def load_report_sources(report, *, coverage_start=None):
                 person_type=category,
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
+                output_quantity=_fact_number(fact, "output_quantity"),
                 effective_quantity=_fact_number(fact, "effective_quantity"),
                 qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,

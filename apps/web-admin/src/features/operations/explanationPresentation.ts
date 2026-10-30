@@ -30,7 +30,7 @@ const titles: Record<string, string> = {
   'calculation:pending': '正在计算最新数据',
   'calculation:failed': '最新数据计算失败',
   'detail:unavailable': '缺少具体原因，需要查看来源核对',
-  'missing:automatic_quantity': '缺少自动参考量',
+  'missing:automatic_quantity': '缺少系统产值计费量',
 };
 const syncErrors: Record<string, string> = {
   missing_project_name: '项目名称未填写', project_name_not_found: '项目名称不匹配',

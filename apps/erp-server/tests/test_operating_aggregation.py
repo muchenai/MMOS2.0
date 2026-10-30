@@ -192,6 +192,8 @@ def test_golden_cost_trial_once_and_name_count_per_source():
             source_id=2,
             source_kind="external",
             person_type="兼职",
+            output_quantity=D(1000),
+            effective_quantity=D(1000),
             qc_passed_quantity=D(1000),
             external_rate=D("0.4"),
             external_pricing_method=P.PIECEWORK,
@@ -217,13 +219,13 @@ def test_golden_cost_trial_once_and_name_count_per_source():
 
 def test_unconfigured_scheme_two_never_silently_uses_only_the_trial_fee():
     result = engine.external_output_cost(
-        row(source_kind="external", person_type="方案二", trial_cost=D(50)), P.PIECEWORK
+        row(source_kind="external", person_type="方案二", trial_cost=D(50))
     )
     assert result.value is None
     assert "missing:external_rate" in result.issues
 
 
-def test_missing_qc_not_replaced_by_effective_quantity():
+def test_missing_qc_does_not_block_effective_quantity_revenue():
     result = engine.calculate_week(
         [
             row(
@@ -239,8 +241,8 @@ def test_missing_qc_not_replaced_by_effective_quantity():
         subsidy=D(0),
         extra_cost=D(0),
     )
-    assert result.metrics["automatic_quantity"].value == 0
-    assert result.metrics["value"].value == 0
+    assert result.metrics["automatic_quantity"].value == 100
+    assert result.metrics["value"].value == Fraction(5000, 53)
 
 
 def test_internal_quality_rows_do_not_contribute_to_piecework():
@@ -302,18 +304,6 @@ def test_unknown_calendar_or_no_working_days_blocks_allocation(calendar):
 
 
 @pytest.mark.parametrize(
-    "person_type,method,expected",
-    [
-        ("方案一", P.PIECEWORK, "台湾晶赞"),
-        ("方案一", P.HOURLY, "方案一"),
-        ("Kol嫉俗-方案2", P.PIECEWORK, "Kol嫉俗-方案2"),
-    ],
-)
-def test_frozen_external_rate_keys(person_type, method, expected):
-    assert engine.external_rate_key(person_type, method) == expected
-
-
-@pytest.mark.parametrize(
     "role,key",
     [
         ("中级项目经理", "senior_pm_days"),
@@ -346,13 +336,14 @@ def test_every_frozen_role_attendance_group(role, key):
 
 
 @pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES))
-def test_each_external_class_uses_passed_pieces_or_attendance_hours(person_type):
+def test_each_external_class_uses_output_pieces_or_attendance_hours(person_type):
     external = row(
         source_kind="external",
         person_type=person_type,
         external_rate=D(2),
         external_pricing_method=P.PIECEWORK,
-        qc_passed_quantity=D(100),
+        output_quantity=D(100),
+        qc_passed_quantity=D(70),
         trial_cost=D(3),
     )
     assert engine.external_output_cost(external, P.PIECEWORK).value == 203

@@ -176,6 +176,7 @@ def test_stage_migration_preserves_legacy_cost_rows_as_production(rate_context):
     before = [("annotation", "0093_project_metric_quantity_basis")]
     after = [("annotation", "0094_external_rate_work_stage")]
     executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
     executor.migrate(before)
     try:
         historical = executor.loader.project_state(before).apps.get_model(
@@ -196,4 +197,4 @@ def test_stage_migration_preserves_legacy_cost_rows_as_production(rate_context):
         assert preserved.updated_by_id == actor.pk
         assert preserved.project_id == project.pk
     finally:
-        MigrationExecutor(connection).migrate(after)
+        MigrationExecutor(connection).migrate(latest)

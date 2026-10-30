@@ -40,7 +40,7 @@ it('shows a range only for custom and resets its anchor when switching to day', 
   expect(await screen.findByPlaceholderText('开始日期')).toHaveValue('2026-01-01');
   expect(screen.getByPlaceholderText('结束日期')).toHaveValue('2026-01-31');
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营统计周期' }));
-  fireEvent.click(await screen.findByText('天', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByText('当日', { selector: '.ant-select-item-option-content' }));
   await waitFor(() => expect(new URLSearchParams(window.location.search).get('kind')).toBe('day'));
   const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
   expect(new URLSearchParams(window.location.search).get('date')).toBe(now);

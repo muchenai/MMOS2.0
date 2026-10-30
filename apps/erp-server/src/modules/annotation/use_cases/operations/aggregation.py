@@ -54,6 +54,7 @@ class OutputInput:
     person_type: str | None = None
     attendance_hours: Decimal | MissingSourceColumn | None = None
     settlement_hours: Decimal | MissingSourceColumn | None = None
+    output_quantity: Decimal | MissingSourceColumn | None = None
     effective_quantity: Decimal | MissingSourceColumn | None = None
     qc_passed_quantity: Decimal | MissingSourceColumn | None = None
     hourly_cost: Decimal | None = None
@@ -145,8 +146,8 @@ def external_output_cost(row, pricing_method=None):
     rate = number(row.external_rate, "external_rate")
     trial = external_trial_fee(row)
     quantity = number(
-        row.qc_passed_quantity if method == PricingMethod.PIECEWORK else row.attendance_hours,
-        "qc_passed_quantity" if method == PricingMethod.PIECEWORK else "attendance_hours",
+        row.output_quantity if method == PricingMethod.PIECEWORK else row.attendance_hours,
+        "output_quantity" if method == PricingMethod.PIECEWORK else "attendance_hours",
     )
     issues = row.external_rate_issues + rate.issues + quantity.issues + trial.issues
     if method not in tuple(PricingMethod):
@@ -185,14 +186,7 @@ def automatic_quantity(rows, pricing_method, *, trial_only=False):
         elif pricing_method != PricingMethod.PIECEWORK:
             values.append(number(row.settlement_hours, "settlement_hours"))
         elif row.work_type not in {"内部质检", "质检", "检查"}:
-            values.append(
-                number(
-                    row.effective_quantity
-                    if row.source_kind == "internal"
-                    else row.qc_passed_quantity,
-                    "effective_quantity" if row.source_kind == "internal" else "qc_passed_quantity",
-                )
-            )
+            values.append(number(row.effective_quantity, "effective_quantity"))
     return summed(values)
 
 
@@ -241,7 +235,7 @@ def calculate_week(
     costs = {
         row.source_id: internal_output_cost(row)
         if row.source_kind == "internal"
-        else external_output_cost(row, pricing_method)
+        else external_output_cost(row)
         if row.source_kind == "external"
         else FormulaResult(None, ("unknown:source_kind",))
         for row in rows
