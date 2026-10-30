@@ -20,8 +20,8 @@ def external(**changes):
         "attendance_hours": D(4),
         "settlement_hours": D(3),
         "external_rate": D(2),
-        "cost_pricing_method": P.PIECEWORK,
-        "cost_rate_issue": None,
+        "external_pricing_method": P.PIECEWORK,
+        "external_rate_issues": (),
     }
     return engine.OutputInput(**(values | changes))
 
@@ -50,20 +50,20 @@ def test_external_value_uses_effective_quantity_and_cost_uses_output_quantity():
 def test_external_cost_basis_is_independent_of_customer_quote(
     customer_method, cost_method, expected
 ):
-    result = calculate(external(cost_pricing_method=cost_method), customer_method)
+    result = calculate(external(external_pricing_method=cost_method), customer_method)
     assert result.metrics["cost"].value == expected
     assert result.metrics["cost"].issues == ()
 
 
 @pytest.mark.parametrize("legacy_method", [P.DAILY, P.MONTHLY])
 def test_legacy_cost_rates_preserve_hourly_amount_without_dividing_again(legacy_method):
-    result = calculate(external(cost_pricing_method=legacy_method, external_rate=D(160)))
+    result = calculate(external(external_pricing_method=legacy_method, external_rate=D(160)))
     assert result.metrics["cost"].value == 640
 
 
 @pytest.mark.parametrize("cost_method,expected", [(P.PIECEWORK, 29), (P.HOURLY, 13)])
 def test_each_external_row_uses_one_cost_basis_and_trial_fee_once(cost_method, expected):
-    result = calculate(external(cost_pricing_method=cost_method, trial_cost=D(5)))
+    result = calculate(external(external_pricing_method=cost_method, trial_cost=D(5)))
     assert result.metrics["external_cost"].value == expected
     assert result.metrics["external_trial_cost"].value == 5
     assert result.metrics["cost"].value == expected
@@ -71,7 +71,7 @@ def test_each_external_row_uses_one_cost_basis_and_trial_fee_once(cost_method, e
 
 @pytest.mark.parametrize("cost_method,expected", [(P.PIECEWORK, 24), (P.HOURLY, 8)])
 def test_scheme_two_uses_explicit_cost_basis_like_other_external_people(cost_method, expected):
-    result = calculate(external(person_type="方案二", cost_pricing_method=cost_method))
+    result = calculate(external(person_type="方案二", external_pricing_method=cost_method))
     assert result.metrics["cost"].value == expected
     assert result.metrics["cost"].issues == ()
 
@@ -81,13 +81,12 @@ def test_scheme_two_without_cost_configuration_reports_missing_instead_of_trial_
         external(
             person_type="方案二",
             external_rate=None,
-            cost_pricing_method=None,
-            cost_rate_issue="missing:external_rate",
+            external_pricing_method=None,
+            external_rate_issues=("missing:external_rate",),
         )
     )
     assert result.metrics["cost"].value is None
     assert "missing:external_rate" in result.metrics["cost"].issues
-    assert "missing:cost_pricing_method" in result.metrics["cost"].issues
     assert "unmapped:scheme_two" not in result.metrics["cost"].issues
 
 
@@ -97,23 +96,22 @@ def test_missing_cost_rate_does_not_block_known_revenue(quantity):
         external(
             output_quantity=quantity,
             external_rate=None,
-            cost_pricing_method=None,
-            cost_rate_issue="missing:external_rate",
+            external_pricing_method=None,
+            external_rate_issues=("missing:external_rate",),
         )
     )
     assert result.metrics["value"].value == 9
     assert result.metrics["value"].issues == ()
     assert result.metrics["cost"].value is None
     assert "missing:external_rate" in result.metrics["cost"].issues
-    assert "missing:cost_pricing_method" in result.metrics["cost"].issues
 
 
 def test_ambiguous_cost_rate_does_not_block_known_revenue():
     result = calculate(
         external(
             external_rate=None,
-            cost_pricing_method=None,
-            cost_rate_issue="ambiguous:external_rate",
+            external_pricing_method=None,
+            external_rate_issues=("ambiguous:external_rate",),
         )
     )
     assert result.metrics["value"].value == 9
@@ -136,10 +134,18 @@ def test_missing_effective_quantity_blocks_revenue_without_discarding_known_cost
     assert result.metrics["cost"].issues == ()
 
 
-def rate(pk, method=P.PIECEWORK, *, person_type="兼职", effective_from=date(2026, 10, 1)):
+def rate(
+    pk,
+    method=P.PIECEWORK,
+    *,
+    person_type="兼职",
+    effective_from=date(2026, 10, 1),
+    work_stage="PRODUCTION",
+):
     return SimpleNamespace(
         pk=pk,
         person_type=person_type,
+        work_stage=work_stage,
         pricing_method=method,
         effective_from=effective_from,
         unit_rate=D(pk),
@@ -148,11 +154,8 @@ def rate(pk, method=P.PIECEWORK, *, person_type="兼职", effective_from=date(20
 
 
 def select(rates, *, person_type="兼职", day=date(2026, 10, 30)):
-    from modules.annotation.use_cases.operations.external_cost_rates import (
-        select_external_cost_rate,
-    )
-
-    return select_external_cost_rate(rates, person_type=person_type, business_date=day)
+    selected, issues = engine.select_external_rate(rates, person_type, "PRODUCTION", day)
+    return SimpleNamespace(rate=selected, issue=issues[0] if issues else None)
 
 
 def test_external_rate_changes_basis_on_its_effective_day_regardless_of_input_order():
@@ -199,10 +202,23 @@ def test_exact_identity_wins_over_legacy_alias_on_same_effective_day():
     assert select([alias, exact], person_type="方案一").rate is exact
 
 
-def test_scheme_one_alias_and_exact_with_different_modes_on_latest_day_are_ambiguous():
+def test_scheme_one_exact_category_wins_over_same_day_alias_with_different_method():
+    exact = rate(2, P.HOURLY, person_type="方案一")
     result = select(
-        [rate(1, person_type="台湾晶赞"), rate(2, P.HOURLY, person_type="方案一")],
+        [rate(1, person_type="台湾晶赞"), exact],
         person_type="方案一",
     )
-    assert result.rate is None
-    assert result.issue == "ambiguous:external_rate"
+    assert result.rate is exact
+    assert result.issue is None
+
+
+def test_scheme_one_exact_category_wins_even_when_alias_is_newer():
+    exact = rate(1, P.HOURLY, person_type="方案一")
+    alias = rate(2, person_type="台湾晶赞", effective_from=date(2026, 10, 30))
+    assert select([alias, exact], person_type="方案一").rate is exact
+
+
+def test_scheme_one_trial_exact_rate_does_not_hide_production_alias():
+    trial = rate(1, P.HOURLY, person_type="方案一", work_stage="TRIAL")
+    production = rate(2, person_type="台湾晶赞")
+    assert select([trial, production], person_type="方案一").rate is production

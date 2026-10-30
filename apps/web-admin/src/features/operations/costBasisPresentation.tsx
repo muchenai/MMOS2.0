@@ -10,20 +10,22 @@ type CostBasis = {
 };
 
 export function CostMethod({ row }: { row: CostBasis }) {
+  if (row.cost_quantity_field === 'trial_cost') return <>按来源表试标成本</>;
   const method = row.cost_pricing_method;
   if (method === null) return <>未配置，待核对</>;
   return <>{method ? ['包天', '包月'].includes(method) ? `${method}（历史小时单价）` : method : '未记录，待重算'}</>;
 }
 
 export function CostQuantitySource({ row }: { row: CostBasis }) {
-  return <>{row.cost_quantity_field === 'output_quantity' ? '产出量' : row.cost_quantity_field === 'attendance_hours' ? '出勤工时' : '—'}</>;
+  return <>{row.cost_quantity_field === 'trial_cost' ? '来源表试标成本' : row.cost_quantity_field === 'output_quantity' ? '产出量' : row.cost_quantity_field === 'attendance_hours' ? '出勤工时' : '—'}</>;
 }
 
 export function CostQuantity({ row }: { row: CostBasis }) {
-  return <span className="weekly-number">{formatWeeklyNumber(row.cost_quantity, 'quantity')}{row.cost_quantity_unit ? ` ${row.cost_quantity_unit}` : ''}</span>;
+  return <span className="weekly-number">{formatWeeklyNumber(row.cost_quantity, row.cost_quantity_field === 'trial_cost' ? 'money' : 'quantity')}{row.cost_quantity_unit ? ` ${row.cost_quantity_unit}` : ''}</span>;
 }
 
 export function CostUnitPrice({ row }: { row: CostBasis }) {
+  if (row.cost_quantity_field === 'trial_cost') return <>不适用</>;
   if (row.cost_unit_price === null || row.cost_unit_price === undefined) return <>—</>;
   const unit = row.cost_quantity_unit ? ` 元/${row.cost_quantity_unit}` : ' 元';
   return <Tooltip title={`计算使用原始精度：${row.cost_unit_price}${unit}`}><span className="weekly-number">{formatWeeklyNumber(row.cost_unit_price)}{unit}</span></Tooltip>;

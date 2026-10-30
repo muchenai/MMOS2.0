@@ -18,7 +18,7 @@ type Metric = Schema['ProjectCostMetric'];
 const labels = { value: '产值', cost: '总成本', profit: '利润', margin: '利润率' };
 const components = [
   ['internal_cost', '内部出勤成本', '产出表人员出勤工时 × 岗位日成本 ÷ 8'],
-  ['external_cost', '外部成本', '出勤工时 × 小时单价，或产出量 × 计件单价；每条记录仅计算一种，已包含试标费用'],
+  ['external_cost', '外部成本', '试标直接取来源表试标成本；生产按出勤工时 × 小时单价，或产出量 × 计件单价，已包含独立试标费用'],
   ['subsidy', '项目补贴', '来自经营周报；非整周期间按公司工作日分摊'],
   ['extra_cost', '额外成本', '来自经营周报；非整周期间按公司工作日分摊'],
   ['external_trial_cost', '其中：试标成本', '已包含在外部成本中，不再计入一次总成本'],

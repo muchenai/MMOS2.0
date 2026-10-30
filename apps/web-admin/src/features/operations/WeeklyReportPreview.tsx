@@ -18,6 +18,9 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const row = state.data;
   const detail = calculationDetail(row);
+  const required = row.confirmation_status === 'UNSUBMITTED';
+  const reconciliation = row.confirmation_status === 'RECONCILIATION_REQUIRED';
+  const stateLabel = required ? '未提交' : reconciliation ? '来源待核对' : '本周无需填报';
   function back() {
     let query = `?tab=reports&project=${projectId}&start=${row.week_start}&end=${row.week_end}`;
     try { const raw: unknown = JSON.parse(sessionStorage.getItem('mmos:operating-report-return') ?? '{}'); if (raw && typeof raw === 'object' && 'query' in raw && typeof raw.query === 'string' && raw.query.startsWith('?')) query = raw.query; } catch { /* Direct preview links have no prior filters. */ }
@@ -25,12 +28,12 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
   }
   return <article className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
-    <div className="weekly-report-toolbar"><Space><Button onClick={back}>返回</Button><h2>{row.project_name}</h2><Tag>未提交</Tag><Tag>来源预览</Tag><WeeklyQuality report={row} issues={row.issues} /></Space><Space><Button onClick={state.reload}>刷新</Button>{row.can_create && <Button type="primary" onClick={() => setCreating(true)}>{row.is_backfill ? '补报该周周报' : '填写本周周补充'}</Button>}</Space></div>
+    <div className="weekly-report-toolbar"><Space><Button onClick={back}>返回</Button><h2>{row.project_name}</h2><Tag>{stateLabel}</Tag><Tag>来源预览</Tag>{required && <WeeklyQuality report={row} issues={row.issues} />}</Space><Space><Button onClick={state.reload}>刷新</Button>{required && row.can_create && <Button type="primary" onClick={() => setCreating(true)}>{row.is_backfill ? '补报该周周报' : '填写本周周补充'}</Button>}</Space></div>
     <p>{row.week_start} 至 {row.week_end} · {row.pm_name || '未指定PM'}</p>
     <Space wrap>{row.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}</Space>
     {row.scope_issues?.map(issue => <Alert key={issue.code} type="warning" showIcon title={issue.message} />)}
-    <Alert type="info" showIcon title="本项目周尚未提交" description={row.can_create ? '以下仅为系统来源预览，保存到页面所示业务周，首次提交时间记录实际保存时间。' : '本页仅为来源预览；当前无提交权限或该周不符合纳入规则，不会自动提交到其他业务周。'} />
-    <section className="weekly-report-section"><h3>经营数据预览</h3><Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
+    <Alert type="info" showIcon title={required ? '本项目周尚未提交' : reconciliation ? '请先核对产出来源' : '未纳入本周填报范围'} description={required ? row.can_create ? '以下仅为系统来源预览，保存到页面所示业务周，首次提交时间记录实际保存时间。' : '本页仅为来源预览；当前无提交权限，不会自动提交到其他业务周。' : reconciliation ? '同步状态尚不能确认，没有按零成本处理，也不会催交空周报。' : '本周没有应纳入的产出明细，不需要提交空周报。已有历史周报不会被删除。'} />
+    {required && <><section className="weekly-report-section"><h3>经营数据预览</h3><Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'automatic', label: '系统产值计费量', children: <WeeklySystemQuantity report={row} /> },
       { key: 'value', label: '产值（元）', children: <WeeklyAmount report={row} metricKey="value" /> },
       { key: 'cost', label: '成本（元）', children: <WeeklyAmount report={row} metricKey="cost" /> },
@@ -41,8 +44,8 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     ]} /><WeeklyBillingBasis report={{ ...row, checked_quantity: null }} /><WeeklyCostBreakdown report={row} /></section>
     <WeeklyCalculationTables detail={detail} />
     <WeeklyStaffing report={row} />
-    <section className="weekly-report-section"><h3>周补充</h3><p className="weekly-note">人工核定计费量尚未填写，产值采用系统统计；项目补贴和额外成本留空按0计算，计划说明待提交。</p></section>
+    <section className="weekly-report-section"><h3>周补充</h3><p className="weekly-note">人工核定计费量尚未填写，产值采用系统统计；项目补贴和额外成本留空按0计算，计划说明待提交。</p></section></>}
     <WeeklySourceVerification detail={detail} issues={[...row.issues, ...row.warnings]} warnings={row.warnings} projectId={projectId} navigate={navigate} />
-    {creating && row.can_create && <WeeklySupplementDrawer projectId={projectId} projectName={row.project_name} preview={row} onClose={() => setCreating(false)} onSaved={saved => { setCreating(false); navigate(`/workbench/reports/${saved.id}`); }} />}
+    {creating && required && row.can_create && <WeeklySupplementDrawer projectId={projectId} projectName={row.project_name} preview={row} onClose={() => setCreating(false)} onSaved={saved => { setCreating(false); navigate(`/workbench/reports/${saved.id}`); }} />}
   </article>;
 }

@@ -30,7 +30,7 @@ def test_cost_projection_separates_internal_attendance_from_revenue_hours():
 
 
 def test_external_piece_projection_uses_output_not_effective_or_qc_quantity():
-    data = cost_basis_projection(row("external", cost_pricing_method="计件"))
+    data = cost_basis_projection(row("external", external_pricing_method="计件"))
     assert data["cost_quantity_field"] == "output_quantity"
     assert data["cost_quantity"] == "12"
     assert data["cost_unit_price"] == "2"
@@ -38,13 +38,21 @@ def test_external_piece_projection_uses_output_not_effective_or_qc_quantity():
 
 
 def test_trial_and_unknown_cost_modes_do_not_infer_customer_pricing():
-    assert cost_basis_projection(row("external", work_type="试标"))["cost_unit_price"] == "20"
+    trial = cost_basis_projection(row("external", work_type="试标", trial_cost=Decimal("180.125")))
+    assert trial["cost_quantity_field"] == "trial_cost"
+    assert trial["cost_quantity"] == "180.125"
+    assert trial["cost_quantity_unit"] == "元"
+    assert trial["cost_unit_price"] is None
+    assert trial["cost_pricing_method"] is None
+    assert trial["additional_trial_cost"] == "0"
     assert cost_basis_projection(row("external"))["cost_quantity_field"] is None
     assert cost_basis_projection(row("unknown"))["cost_quantity"] is None
 
 
 def test_cost_projection_explains_additional_trial_cost_without_double_counting():
-    data = cost_basis_projection(row("external", cost_pricing_method="计件", trial_cost=Decimal(5)))
+    data = cost_basis_projection(
+        row("external", external_pricing_method="计件", trial_cost=Decimal(5))
+    )
     assert data["additional_trial_cost"] == "5"
     assert (
         cost_basis_projection(row(work_type="试标", trial_cost=Decimal(999)))[

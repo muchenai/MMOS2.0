@@ -5,7 +5,6 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
 from ninja.errors import HttpError
 
 from modules.annotation.models import ProjectOutputConfiguration
@@ -18,7 +17,7 @@ from modules.audit.services import record_business_operation
 
 from .aggregation import EXTERNAL_TYPES
 
-NEW_COST_PRICING_METHODS = (PricingMethod.PIECEWORK, PricingMethod.HOURLY)
+EXTERNAL_COST_METHODS = (PricingMethod.HOURLY.value, PricingMethod.PIECEWORK.value)
 
 
 def source_amount(value):
@@ -76,40 +75,41 @@ def _save(model, *, actor, project, lookup, values, version, kind):
 
 @transaction.atomic
 def save_external_rate(
-    actor, project_id, *, person_type, pricing_method, effective_from, unit_rate, version=None
+    actor,
+    project_id,
+    *,
+    person_type,
+    pricing_method,
+    effective_from,
+    unit_rate,
+    work_stage="PRODUCTION",
+    version=None,
 ):
     project = _project(actor, project_id, True)
     # Serialize absent-key creation as well as updates.
     type(project).objects.select_for_update().get(pk=project.pk)
     if person_type not in EXTERNAL_TYPES or pricing_method not in tuple(PricingMethod):
         raise HttpError(422, "人员类型或计价方式不在冻结公式范围内")
+    if work_stage not in OperatingExternalRate.WorkStage.values:
+        raise HttpError(422, "工作阶段必须为试标或生产")
     lookup = {
         "person_type": person_type,
-        "pricing_method": pricing_method,
+        "work_stage": work_stage,
         "effective_from": effective_from,
     }
-    existing = OperatingExternalRate.objects.filter(project=project, **lookup).first()
-    if existing is None:
-        if pricing_method not in NEW_COST_PRICING_METHODS:
-            raise HttpError(422, "新成本费率仅支持计件或包时；历史费率只能修改原记录金额")
-        conflicts = Q(person_type=person_type)
-        # Scheme one also selects the legacy piece alias. Equal piece bases
-        # remain valid because the exact category wins during rate selection.
-        if person_type == "方案一" and pricing_method != PricingMethod.PIECEWORK:
-            conflicts |= Q(person_type="台湾晶赞", pricing_method=PricingMethod.PIECEWORK)
-        elif person_type == "台湾晶赞" and pricing_method == PricingMethod.PIECEWORK:
-            conflicts |= Q(person_type="方案一") & ~Q(pricing_method=PricingMethod.PIECEWORK)
-        if OperatingExternalRate.objects.filter(
-            conflicts, project=project, effective_from=effective_from
-        ).exists():
-            raise HttpError(
-                409, "该人员类型在同一生效日期已有成本方式，请修改原记录或选择新的生效日期"
-            )
+    peers = OperatingExternalRate.objects.filter(project=project, **lookup)
+    existing = peers.filter(pricing_method=pricing_method).exists()
+    if not existing and pricing_method not in EXTERNAL_COST_METHODS:
+        raise HttpError(422, "新建外包费率仅支持包时或计件；历史包天、包月仅可修改已有费率")
+    if peers.exclude(pricing_method=pricing_method).exists():
+        raise HttpError(
+            409, "同一人员类型、工作阶段和生效日期存在多种成本方式，请新增更晚生效日期的费率"
+        )
     return _save(
         OperatingExternalRate,
         actor=actor,
         project=project,
-        lookup=lookup,
+        lookup={**lookup, "pricing_method": pricing_method},
         values={"unit_rate": source_amount(unit_rate)},
         version=version,
         kind="external_rate",
@@ -157,10 +157,11 @@ def list_operating_sources(actor, project_id):
         if quote
         else None,
         "person_types": sorted(EXTERNAL_TYPES),
-        "pricing_methods": [item.value for item in NEW_COST_PRICING_METHODS],
+        "pricing_methods": list(EXTERNAL_COST_METHODS),
+        "work_stages": OperatingExternalRate.WorkStage.values,
         "rates": list(
             OperatingExternalRate.objects.filter(project=project).order_by(
-                "person_type", "pricing_method", "-effective_from"
+                "person_type", "work_stage", "-effective_from", "pricing_method"
             )
         ),
         "monthly_days": list(
@@ -185,5 +186,6 @@ def operating_source_options(actor):
         ],
         "companies": operating_calendar_companies(actor),
         "person_types": sorted(EXTERNAL_TYPES),
-        "pricing_methods": [item.value for item in NEW_COST_PRICING_METHODS],
+        "pricing_methods": list(EXTERNAL_COST_METHODS),
+        "work_stages": OperatingExternalRate.WorkStage.values,
     }

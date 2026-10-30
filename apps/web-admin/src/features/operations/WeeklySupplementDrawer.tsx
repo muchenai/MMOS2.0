@@ -86,7 +86,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
     {refreshError && <Alert showIcon type="error" title={refreshError} />}
     {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}
     <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
-      <Form.Item name="checked_quantity" label="人工核定计费量（选填）" extra={<><span>留空使用系统统计；填写后优先用于本周产值，填写0按0计算，不修改源记录及成本。</span>{quantity?.monthly && <div>请填写人月数；系统统计量为小时，两者单位不同，不可直接照抄。</div>}{quantity?.trial && <div>本周仅有试标，产值固定为0，人工核定量不参与试标产值计算。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnit || '单位待确认'} /></Form.Item>
+      <Form.Item name="checked_quantity" label="人工核定计费量（选填）" extra={<><span>{quantity?.trial ? '本周仅有试标，产值固定为0，人工核定量不参与试标产值计算。' : quantity?.costOnly ? '尚未报价，产值为0，人工核定量不参与当前产值计算，不修改源记录及成本。' : '留空使用系统统计；填写后优先用于本周产值，填写0按0计算，不修改源记录及成本。'}</span>{quantity?.monthly && <div>请填写人月数；系统统计量为小时，两者单位不同，不可直接照抄。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnit || '单位待确认'} /></Form.Item>
       {context && <WeeklyBillingBasis report={context} checkedQuantity={checkedInput === undefined ? initial.checked_quantity : checkedInput} />}
       <div className="weekly-form-grid">
         <Form.Item name="subsidy" label="项目补贴（元）" extra={<Button type="link" onClick={() => form.setFieldValue('subsidy', '0')}>确认无补贴</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>

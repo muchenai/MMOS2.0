@@ -23,6 +23,8 @@ const titles: Record<string, string> = {
   'missing:current_role': '人员岗位未配置',
   'missing:hourly_cost': '岗位小时成本未配置',
   'missing:external_rate': '外部人员单价未配置',
+  'ambiguous:external_rate': '外部人员费率存在冲突',
+  'invalid:external_pricing_method': '外部成本方式无效',
   'missing:company_calendar': '公司工作日历不完整',
   'missing:monthly_days': '客户月度要求天数未配置',
   'calculation:pending': '正在计算最新数据',
@@ -39,11 +41,12 @@ const syncErrors: Record<string, string> = {
   duplicate_business_key: '存在重复或冲突记录',
 };
 export function reasonTopic(code: string): Topic {
+  if (code === 'source_state_unverified') return 'source';
   if (['incomplete:output_date_coverage', 'incomplete:latest_output_sync'].includes(code)) return 'sync';
   const field = code.split(':')[1];
   if (['approved_quote', 'formula_unit_price', 'unit_price', 'pricing_method', 'source_quantity'].includes(field)) return 'pricing';
-  if (['source_kind', 'external_person_type', 'current_role', 'hourly_cost', 'external_rate', 'internal_cost', 'external_cost', 'scheme_two'].includes(field)) return 'people';
-  if (['configured_output_source', 'source_mapping', 'output_columns', 'output_fact', 'output_date_coverage'].includes(field) || code.startsWith('missing_column:')) return 'source';
+  if (['source_kind', 'external_person_type', 'external_pricing_method', 'current_role', 'hourly_cost', 'external_rate', 'internal_cost', 'external_cost', 'scheme_two'].includes(field)) return 'people';
+  if (['configured_output_source', 'source_mapping', 'output_columns', 'output_fact', 'output_date_coverage', 'source_state_unverified'].includes(field) || code.startsWith('missing_column:')) return 'source';
   if (code.startsWith('calculation:') || ['value', 'cost', 'profit', 'margin', 'daily_value', 'daily_cost', 'daily_profit', 'automatic_quantity'].includes(field)) return 'calculation';
   return 'other';
 }

@@ -17,19 +17,19 @@ from django.db.models import (
     Value,
 )
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, Concat, ExtractIsoWeekDay, Mod
+from django.db.models.functions import Cast, Concat, ExtractIsoWeekDay, Least, Mod
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from ...models import (
     OperatingWeeklyReport,
     Project,
+    ProjectOutputConfiguration,
     ProjectOutputFact,
     ProjectOutputSyncJob,
     ProjectWorkItem,
 )
-from ..output_trial_scope import trial_output_filter
-from .week_scope import project_week_scope, project_week_scopes
+from .week_scope import current_source_detail_filter, project_week_scope, project_week_scopes
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +127,10 @@ def _ensure_unsubmitted_week(project_id, week):
             },
         )
         refreshed = not created and (
-            item.status != "OPEN" or item.evidence.get("source_absence_checked")
+            item.status != "OPEN"
+            or item.evidence.get("source_absence_checked")
+            or item.evidence.get("reconciliation_only")
+            or item.evidence.get("source") == "OUTPUT_SYNC"
         )
         if refreshed:
             item.status = "OPEN"
@@ -135,8 +138,10 @@ def _ensure_unsubmitted_week(project_id, week):
             item.assignee_id = project.pm_id
             item.evidence = {
                 **item.evidence,
+                "source": "OUTPUT_FACT",
                 "source_fact": fact,
                 "source_absence_checked": False,
+                "reconciliation_only": False,
                 "resolution": "SOURCE_PRESENT",
                 "issues": [],
             }
@@ -148,11 +153,9 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
     """Recover missing work facts in bounded progressing batches, never create reports."""
     _batch_limit(limit)
     rows = ProjectOutputFact.objects.filter(
-        trial_output_filter(),
+        current_source_detail_filter(),
         project__is_legacy=False,
         project__pm__isnull=False,
-        record_kind="DETAIL",
-        logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
         work_date__lte=timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")),
     )
     if project_id is not None:
@@ -174,11 +177,14 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
         )
         .filter(
             ~Exists(
-                ProjectWorkItem.objects.filter(
-                    source_key=OuterRef("operating_key"), status="OPEN"
-                ).filter(
+                ProjectWorkItem.objects.filter(source_key=OuterRef("operating_key"), status="OPEN")
+                .filter(
                     Q(evidence__source_absence_checked=False)
                     | Q(evidence__source_absence_checked__isnull=True)
+                )
+                .filter(
+                    Q(evidence__reconciliation_only=False)
+                    | Q(evidence__reconciliation_only__isnull=True)
                 )
             ),
             ~Exists(
@@ -251,7 +257,11 @@ def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
                         "kind": kind,
                         "assignee_id": project.pm_id,
                         "title": title,
-                        "evidence": {"week_start": str(week), "weekly_reminder": True},
+                        "evidence": {
+                            "week_start": str(week),
+                            "weekly_reminder": True,
+                            **({"source": "OUTPUT_FACT"} if report is None else {}),
+                        },
                     },
                 )
                 created += new
@@ -278,9 +288,94 @@ def schedule_operating_weekly_reminders(*, now=None):
 def source_operating_work_items(project_id=None):
     return (
         ensure_operating_source_work_items(project_id)
+        + reconcile_operating_source_state(project_id)
         + reconcile_source_work_item_absence(project_id)
         + recover_operating_weekly_reminders(project_id=project_id)
     )
+
+
+def reconcile_operating_source_state(project_id=None, *, limit=50):
+    """Persist source reconciliation, never turn an unreadable source into a report."""
+    _batch_limit(limit)
+    today = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
+    current = today - timedelta(days=(today.weekday() - 4) % 7)
+    projects = Project.objects.filter(
+        is_legacy=False,
+        pm__isnull=False,
+        projectoutputconfiguration__source_status="CONFIGURED",
+    ).exclude(projectoutputconfiguration__logical_source_id="")
+    if project_id is not None:
+        projects = projects.filter(pk=project_id)
+    projects = list(projects.order_by("pk"))
+    by_id = {project.pk: project for project in projects}
+    keys = {(project.pk, current) for project in projects}
+    for pk, start, end in ProjectOutputSyncJob.objects.filter(
+        project_id__in=by_id,
+        logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
+        source_version=F("project__projectoutputconfiguration__version"),
+        date_from__lte=today,
+    ).values_list("project_id", "date_from", "date_to"):
+        week = start - timedelta(days=(start.weekday() - 4) % 7)
+        while week <= min(end, today):
+            keys.add((pk, week))
+            week += timedelta(days=7)
+    scopes = project_week_scopes(projects, {week for _, week in keys})
+    changed = 0
+    for pk, week in sorted(keys):
+        scope = scopes[pk, week]
+        if scope.required:
+            continue
+        if (
+            not scope.reconciliation_required
+            and not ProjectWorkItem.objects.filter(
+                source_key=f"operating:{pk}:{week}", evidence__source="OUTPUT_SYNC", status="OPEN"
+            ).exists()
+        ):
+            continue
+        with transaction.atomic():
+            project = Project.objects.select_for_update().get(pk=pk)
+            scope = project_week_scope(project, week)
+            if scope.required:
+                continue
+            item = ProjectWorkItem.objects.filter(source_key=f"operating:{pk}:{week}").first()
+            if (
+                item
+                and item.evidence.get("source") != "OUTPUT_SYNC"
+                and (not scope.reconciliation_required or item.status == "OPEN")
+            ):
+                continue
+            if scope.reconciliation_required:
+                evidence = {
+                    **(item.evidence if item else {}),
+                    "week_start": str(week),
+                    "source": item.evidence.get("source", "OUTPUT_SYNC") if item else "OUTPUT_SYNC",
+                    "reconciliation_only": True,
+                    "source_absence_checked": False,
+                }
+                evidence["issues"] = scope.projection()["scope_issues"]
+                item, created = ProjectWorkItem.objects.get_or_create(
+                    source_key=f"operating:{pk}:{week}",
+                    defaults={
+                        "project": project,
+                        "kind": "OPERATING_RECONCILE",
+                        "assignee_id": project.pm_id,
+                        "title": "核对项目产出来源",
+                        "evidence": evidence,
+                    },
+                )
+                if created or item.status != "OPEN" or item.evidence != evidence:
+                    item.status, item.completed_at, item.evidence = "OPEN", None, evidence
+                    item.assignee_id = project.pm_id
+                    item.save(update_fields=["status", "completed_at", "evidence", "assignee"])
+                    changed += 1
+            elif item and item.evidence.get("source") == "OUTPUT_SYNC" and item.status == "OPEN":
+                item.status, item.completed_at = "DONE", timezone.now()
+                item.evidence = {**item.evidence, "issues": [], "resolution": "SOURCE_VERIFIED"}
+                item.save(update_fields=["status", "completed_at", "evidence"])
+                changed += 1
+        if changed >= limit:
+            break
+    return changed
 
 
 def dispatch_source_operating_work_items(project_id=None):
@@ -351,7 +446,7 @@ def issue_result(row, *, can_write=False):
         item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
         for item in raw_issues
     ]
-    if not report_id:
+    if not report_id and scope is not None and scope.required:
         issues.append(
             {
                 "code": "UNSUBMITTED" if current else "HISTORICAL_UNSUBMITTED",
@@ -406,11 +501,9 @@ def supervision_managers(actor, *, pm_id=None):
 
 def _current_source_facts(project_id, week):
     return ProjectOutputFact.objects.filter(
-        trial_output_filter(),
+        current_source_detail_filter(),
         project_id=project_id,
-        record_kind="DETAIL",
         work_date__range=(week, week + timedelta(days=6)),
-        logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
     )
 
 
@@ -429,19 +522,22 @@ def _absence_proof_jobs(project_id, start, end):
 
 
 def reconcile_source_work_item_absence(project_id=None, *, limit=50):
-    """Close only source-only obligations with verified current whole-week absence."""
+    """Retire empty obligations; unresolved source evidence remains reconciliation."""
     _batch_limit(limit)
+    today = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
     rows = (
         ProjectWorkItem.objects.filter(
             project__is_legacy=False,
-            kind="OPERATING_RECONCILE",
+            kind__in=["OPERATING_RECONCILE", "OPERATING_STAFFING"],
             status="OPEN",
-            evidence__source="OUTPUT_FACT",
         )
-        .filter(Q(evidence__weekly_reminder=False) | Q(evidence__weekly_reminder__isnull=True))
+        .filter(Q(evidence__source="OUTPUT_FACT") | Q(evidence__weekly_reminder=True))
         .annotate(source_week=Cast(KeyTextTransform("week_start", "evidence"), DateField()))
         .annotate(
-            source_end=ExpressionWrapper(F("source_week") + Value(6), output_field=DateField())
+            source_end=Least(
+                ExpressionWrapper(F("source_week") + Value(6), output_field=DateField()),
+                Value(today),
+            )
         )
     )
     if project_id is not None:
@@ -457,12 +553,10 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         .filter(
             ~Exists(
                 ProjectOutputFact.objects.filter(
-                    trial_output_filter(),
+                    current_source_detail_filter(),
                     project_id=OuterRef("project_id"),
-                    record_kind="DETAIL",
                     work_date__gte=OuterRef("source_week"),
                     work_date__lte=OuterRef("source_end"),
-                    logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
                 )
             ),
             ~Exists(
@@ -479,35 +573,48 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         .order_by("pk")
     )
     changed = 0
-    for item_id in rows.values_list("pk", flat=True)[:limit]:
+    for item_id in rows.values_list("pk", flat=True).iterator(chunk_size=limit):
         with transaction.atomic():
             initial = ProjectWorkItem.objects.get(pk=item_id)
             project = Project.objects.select_for_update().get(pk=initial.project_id)
             item = ProjectWorkItem.objects.select_for_update().get(pk=item_id)
-            if item.status != "OPEN" or item.evidence.get("source") != "OUTPUT_FACT":
+            if item.status != "OPEN":
                 continue
             week = date.fromisoformat(item.evidence["week_start"])
             report = OperatingWeeklyReport.objects.filter(project=project, week_start=week).first()
             if report:
                 sync_operating_work_item(report)
                 continue
-            if (
-                item.evidence.get("weekly_reminder")
-                or _current_source_facts(project.pk, week).exists()
-            ):
+            if _current_source_facts(project.pk, week).exists():
                 continue
+            scope = project_week_scope(project, week)
             proof = (
-                _absence_proof_jobs(project.pk, week, week + timedelta(days=6))
+                _absence_proof_jobs(project.pk, week, min(week + timedelta(days=6), today))
                 .order_by("-pk")
                 .first()
             )
             evidence = {**item.evidence, "source_absence_checked": True}
-            if proof:
+            status_only = (
+                item.evidence.get("weekly_reminder")
+                and item.evidence.get("source") not in {"OUTPUT_FACT", "OUTPUT_SYNC"}
+                and not scope.reconciliation_required
+                and not ProjectOutputConfiguration.objects.filter(
+                    project=project, source_status="CONFIGURED"
+                )
+                .exclude(logical_source_id="")
+                .exists()
+            )
+            if (
+                proof
+                and not scope.reconciliation_required
+                or status_only
+                or item.kind == "OPERATING_STAFFING"
+            ):
                 item.status = "DONE"
                 item.completed_at = timezone.now()
                 evidence.update(
                     resolution="NO_LONGER_APPLICABLE",
-                    absence_job_id=proof.pk,
+                    absence_job_id=proof.pk if proof else None,
                     last_absence_resolution="NO_LONGER_APPLICABLE",
                     issues=[],
                 )
@@ -521,7 +628,11 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
                         ),
                     }
                 ]
+            if item.status == "OPEN" and item.evidence == evidence:
+                continue
             item.evidence = evidence
             item.save(update_fields=["status", "completed_at", "evidence"])
             changed += 1
+        if changed >= limit:
+            break
     return changed

@@ -75,6 +75,22 @@ it.each([
   expect(within(row).queryByText('存在未识别的数据异常，请查看异常详情')).not.toBeInTheDocument();
 });
 
+it.each([
+  ['83.125', '83.13 元'],
+  ['0', '0.00 元'],
+  [null, '— 元'],
+])('shows the external trial source amount %s without requesting a rate', async (amount, displayed) => {
+  get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], source_kind: 'external', cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity: amount, cost_quantity_unit: '元', cost_unit_price: null, additional_trial_cost: '0', amount, issues: amount === null ? ['invalid:trial_cost'] : [] }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = within((await screen.findByText('测试甲')).closest('tr')!);
+  expect(row.getByText('按来源表试标成本')).toBeVisible();
+  expect(row.getByText('来源表试标成本')).toBeVisible();
+  expect(row.getByText(displayed)).toBeVisible();
+  expect(row.getByText('不适用')).toBeVisible();
+  expect(row.queryByText('未配置，待核对')).not.toBeInTheDocument();
+  if (amount === null) expect(row.getByText('格式无效：试标成本')).toBeVisible();
+});
+
 
 it('shows actual piecework cost operands independently of attendance hours', async () => {
   get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '120', cost_quantity_unit: '件', cost_unit_price: '2', amount: '240' }] }));

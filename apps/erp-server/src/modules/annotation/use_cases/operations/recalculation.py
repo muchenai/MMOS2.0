@@ -260,6 +260,7 @@ def issue_message(code):
         "hourly_cost": "岗位小时成本",
         "external_rate": "外部人员单价",
         "cost_pricing_method": "人员成本结算方式",
+        "external_pricing_method": "外部成本计费方式",
         "internal_cost": "内部人员成本",
         "external_cost": "外部人员成本",
         "qc_passed_quantity": "质检通过量",

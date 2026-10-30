@@ -13,6 +13,7 @@ from modules.annotation.models import (
     ProjectStatusHistory,
     ProjectWorkItem,
 )
+from modules.annotation.use_cases.operations.week_scope import project_week_scope
 from modules.annotation.use_cases.operations.work_items import recover_operating_weekly_reminders
 from test_operating_weekly_reports import payload
 from test_operating_weekly_reports import setup as weekly_setup
@@ -66,27 +67,356 @@ def fact(project, actor, day, *, work="试标", source="live", kind="DETAIL"):
     )
 
 
+@pytest.mark.parametrize("source_state", ["absent", "empty", "DISABLED", "NEEDS_VALIDATION"])
+def test_active_without_current_source_details_has_no_new_submission_obligation(
+    setup, source_state
+):
+    from modules.annotation.use_cases.operations.dashboard import _period_reports
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    pm, _, _, _, _, project, _ = setup
+    if source_state != "absent":
+        row = fact(project, pm, WEEK)
+        if source_state == "empty":
+            row.delete()
+            ProjectOutputSyncJob.objects.filter(project=project).update(
+                date_to=NOW.date(), deletion_status="VERIFIED"
+            )
+        else:
+            ProjectOutputConfiguration.objects.filter(project=project).update(
+                source_status=source_state
+            )
+    assert project_week_scope(project, WEEK).required is False
+    assert services.operating_unsubmitted(pm, project_id=project.pk)["total"] == 0
+    assert services.operating_week_preview(pm, project.pk, WEEK)["can_create"] is False
+    assert _period_reports([project], DateRange(WEEK, NOW.date())) == []
+    assert recover_operating_weekly_reminders(now=NOW, project_id=project.pk) == 0
+    with pytest.raises(HttpError) as error:
+        services.create_operating_report(pm, payload(project))
+    assert error.value.status_code == 422
+    assert not OperatingWeeklyReport.objects.exists()
+
+
+@pytest.mark.parametrize("attendance", [0, 8])
+def test_cost_only_or_zero_quantity_detail_still_requires_report(setup, attendance):
+    pm, _, _, _, _, project, _ = setup
+    row = fact(project, pm, WEEK, work="生产")
+    row.attendance_hours = attendance
+    row.output_quantity = 0
+    row.effective_quantity = 0
+    row.save()
+    assert project_week_scope(project, WEEK).required
+    page = services.operating_unsubmitted(pm, project_id=project.pk)
+    assert page["total"] == 1 and page["items"][0]["can_create"]
+    assert services.create_operating_report(pm, payload(project))["week_start"] == WEEK
+
+
+@pytest.mark.parametrize("state", ["UNKNOWN", "QUEUED", "FAILED", "PARTIAL"])
+def test_source_uncertainty_is_reconciliation_without_fabricated_submission(setup, state):
+    from modules.annotation.use_cases.operations.dashboard import _period_reports
+    from modules.annotation.use_cases.operations.periods import DateRange
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, other, _, pmo, project, _ = setup
+    ProjectOutputConfiguration.objects.create(
+        project=project, updated_by=pm, logical_source_id="live", source_status="CONFIGURED"
+    )
+    if state != "UNKNOWN":
+        ProjectOutputSyncJob.objects.create(
+            project=project,
+            actor=pm,
+            logical_source_id="live",
+            source_version=1,
+            date_from=WEEK,
+            date_to=NOW.date(),
+            status=state,
+            error_count=int(state == "PARTIAL"),
+        )
+    scope = project_week_scope(project, WEEK)
+    assert not scope.required
+    assert scope.reconciliation_required
+    assert scope.issues
+    assert services.operating_unsubmitted(pm, project_id=project.pk)["total"] == 0
+    assert services.operating_week_preview(pm, project.pk, WEEK)["can_create"] is False
+    rows = _period_reports([project], DateRange(WEEK, NOW.date()))
+    assert len(rows) == 1 and rows[0].scope_issues
+    from modules.annotation.use_cases.operations.dashboard import summary
+
+    dashboard = summary(pm, selected_date=WEEK, project_ids=str(project.pk))
+    assert dashboard["unconfirmed_week_count"] == 0
+    assert dashboard["totals"]["cost"]["complete"] is False
+    assert dashboard["totals"]["cost"]["value"] is None
+    preview = services.operating_week_preview(pm, project.pk, WEEK)
+    assert preview["total_cost"] is None
+    source_operating_work_items(project.pk)
+    for actor in (pm, pmo):
+        page = services.operating_issues(actor)
+        assert page["count"] == 1
+        item = page["items"][0]
+        assert not item["can_create"]
+        assert not {"UNSUBMITTED", "HISTORICAL_UNSUBMITTED"} & {
+            issue["code"] for issue in item["issues"]
+        }
+    assert services.operating_issues(other)["count"] == 0
+    assert not OperatingWeeklyReport.objects.exists()
+
+
+@pytest.mark.parametrize("change", ["removed", "rebound"])
+def test_saved_report_is_accessible_after_source_removed_or_rebound(setup, change):
+    from modules.annotation.use_cases.operations.dashboard import _period_reports
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    pm, _, _, _, _, project, _ = setup
+    fact(project, pm, WEEK)
+    created = services.create_operating_report(pm, payload(project))
+    config = ProjectOutputConfiguration.objects.get(project=project)
+    if change == "removed":
+        config.delete()
+    else:
+        config.logical_source_id = "rebound"
+        config.version += 1
+        config.save()
+    assert project_week_scope(project, WEEK).required
+    assert services.operating_report_detail(pm, created["id"])["id"] == created["id"]
+    reports = _period_reports([project], DateRange(WEEK, NOW.date()))
+    assert [report.pk for report in reports] == [created["id"]]
+    assert (
+        services.update_operating_report(pm, created["id"], {"version": 1, "remarks": "保留"})[
+            "remarks"
+        ]
+        == "保留"
+    )
+
+
+def test_verified_empty_does_not_close_reconciliation_after_newer_failed_read(setup):
+    from modules.annotation.use_cases.operations.work_items import (
+        reconcile_source_work_item_absence,
+    )
+
+    pm, _, _, _, _, project, _ = setup
+    row = fact(project, pm, WEEK)
+    row.delete()
+    ProjectOutputSyncJob.objects.filter(project=project).update(
+        date_to=date(2026, 11, 5), deletion_status="VERIFIED"
+    )
+    ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=pm,
+        logical_source_id="live",
+        source_version=1,
+        date_from=WEEK,
+        date_to=date(2026, 11, 5),
+        status="FAILED",
+    )
+    item = ProjectWorkItem.objects.create(
+        project=project,
+        kind="OPERATING_RECONCILE",
+        title="历史来源核对",
+        source_key=f"operating:{project.pk}:{WEEK}",
+        evidence={"week_start": str(WEEK), "source": "OUTPUT_FACT"},
+    )
+    reconcile_source_work_item_absence(project.pk)
+    item.refresh_from_db()
+    assert item.status == "OPEN"
+    assert not services.operating_issues(pm)["items"][0]["can_create"]
+
+
+def test_verified_empty_resolves_previous_status_reminders_without_reopening(setup):
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, _, _, _, project, _ = setup
+    row = fact(project, pm, WEEK)
+    recover_operating_weekly_reminders(now=NOW, project_id=project.pk)
+    row.delete()
+    ProjectOutputSyncJob.objects.filter(project=project).update(
+        date_to=date(2026, 11, 5), deletion_status="VERIFIED"
+    )
+    source_operating_work_items(project.pk)
+    assert services.operating_issues(pm)["count"] == 0
+    assert recover_operating_weekly_reminders(now=NOW, project_id=project.pk) == 0
+    assert not OperatingWeeklyReport.objects.exists()
+
+
+def test_previous_detail_reminder_remains_reconciliation_without_deletion_proof(setup):
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, _, _, _, project, _ = setup
+    row = fact(project, pm, WEEK)
+    recover_operating_weekly_reminders(now=NOW, project_id=project.pk)
+    row.delete()
+    source_operating_work_items(project.pk)
+    page = services.operating_issues(pm)
+    assert page["count"] == 1
+    assert page["items"][0]["kind"] == "OPERATING_RECONCILE"
+    assert page["items"][0]["can_create"] is False
+    assert "source_absence_unverified" in str(page["items"][0]["issues"])
+
+
+def test_absence_reconciliation_progresses_past_unchanged_failed_source(setup):
+    from modules.annotation.use_cases.operations.work_items import (
+        reconcile_source_work_item_absence,
+    )
+
+    pm, _, other, _, _, project, foreign = setup
+    items = []
+    for target, actor in [(project, pm), (foreign, other)]:
+        fact(target, actor, WEEK).delete()
+        ProjectOutputSyncJob.objects.filter(project=target).update(
+            date_to=NOW.date(), deletion_status="VERIFIED"
+        )
+        items.append(
+            ProjectWorkItem.objects.create(
+                project=target,
+                kind="OPERATING_RECONCILE",
+                title="来源核对",
+                source_key=f"operating:{target.pk}:{WEEK}",
+                evidence={"week_start": str(WEEK), "source": "OUTPUT_FACT"},
+            )
+        )
+    ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=pm,
+        logical_source_id="live",
+        source_version=1,
+        date_from=WEEK,
+        date_to=NOW.date(),
+        status="FAILED",
+    )
+    assert reconcile_source_work_item_absence(limit=1) == 1
+    assert reconcile_source_work_item_absence(limit=1) == 1
+    for item in items:
+        item.refresh_from_db()
+    assert [item.status for item in items] == ["OPEN", "DONE"]
+    assert reconcile_source_work_item_absence(limit=1) == 0
+
+
+def test_successful_empty_read_resolves_unknown_without_full_week_deletion_proof(setup):
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, _, _, _, project, _ = setup
+    ProjectOutputConfiguration.objects.create(
+        project=project, updated_by=pm, logical_source_id="live", source_status="CONFIGURED"
+    )
+    source_operating_work_items(project.pk)
+    assert services.operating_issues(pm)["count"] == 1
+    ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=pm,
+        logical_source_id="live",
+        source_version=1,
+        date_from=WEEK,
+        date_to=WEEK,
+        status="SUCCEEDED",
+    )
+    source_operating_work_items(project.pk)
+    assert services.operating_issues(pm)["count"] == 0
+    assert not project_week_scope(project, WEEK).required
+
+
+def test_new_failed_read_reopens_resolved_source_item_without_submission_obligation(setup):
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, _, _, _, project, _ = setup
+    row = fact(project, pm, WEEK)
+    row.delete()
+    ProjectOutputSyncJob.objects.filter(project=project).update(
+        date_to=NOW.date(), deletion_status="VERIFIED"
+    )
+    item = ProjectWorkItem.objects.create(
+        project=project,
+        kind="OPERATING_RECONCILE",
+        title="已核对来源",
+        source_key=f"operating:{project.pk}:{WEEK}",
+        status="DONE",
+        completed_at=NOW,
+        evidence={"week_start": str(WEEK), "source": "OUTPUT_FACT", "source_absence_checked": True},
+    )
+    ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=pm,
+        logical_source_id="live",
+        source_version=1,
+        date_from=WEEK,
+        date_to=NOW.date(),
+        status="FAILED",
+    )
+    source_operating_work_items(project.pk)
+    item.refresh_from_db()
+    assert item.status == "OPEN" and item.completed_at is None
+    assert services.operating_issues(pm)["count"] == 1
+    assert not services.operating_issues(pm)["items"][0]["can_create"]
+
+
+def test_actual_fact_replaces_resolved_sync_only_work_item_evidence(setup):
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, _, _, _, project, _ = setup
+    ProjectOutputConfiguration.objects.create(
+        project=project, updated_by=pm, logical_source_id="live", source_status="CONFIGURED"
+    )
+    source_operating_work_items(project.pk)
+    fact(project, pm, WEEK)
+    source_operating_work_items(project.pk)
+    item = ProjectWorkItem.objects.get(source_key=f"operating:{project.pk}:{WEEK}")
+    assert item.evidence["source"] == "OUTPUT_FACT"
+    assert item.evidence["issues"] == []
+    assert services.operating_issues(pm)["items"][0]["can_create"]
+
+
 @pytest.mark.parametrize(
-    "state,at,expected",
+    "ended_at,failed,expected_reconciliation",
     [
-        ("CLOSED", datetime(2026, 11, 2, 4, tzinfo=UTC), True),
-        ("PAUSED", datetime(2026, 11, 2, 4, tzinfo=UTC), True),
-        ("CLOSED", datetime(2026, 10, 29, 15, 59, tzinfo=UTC), False),
-        ("PAUSED", datetime(2026, 10, 29, 15, 59, tzinfo=UTC), False),
-        ("PAUSED", datetime(2026, 10, 29, 16, 0, tzinfo=UTC), True),
+        (datetime(2026, 10, 28, 4, tzinfo=UTC), False, False),
+        (datetime(2026, 10, 28, 4, tzinfo=UTC), True, True),
+        (datetime(2026, 11, 2, 4, tzinfo=UTC), False, True),
     ],
 )
-def test_unsubmitted_uses_business_week_transition_not_current_status(setup, state, at, expected):
+def test_terminal_history_limits_new_unknown_checks_but_keeps_attempted_failures(
+    setup, ended_at, failed, expected_reconciliation
+):
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    pm, _, _, _, _, project, _ = setup
+    transition(project, "OPERATING", "CLOSED", ended_at)
+    ProjectOutputConfiguration.objects.create(
+        project=project, updated_by=pm, logical_source_id="live", source_status="CONFIGURED"
+    )
+    if failed:
+        ProjectOutputSyncJob.objects.create(
+            project=project,
+            actor=pm,
+            logical_source_id="live",
+            source_version=1,
+            date_from=WEEK,
+            date_to=NOW.date(),
+            status="FAILED",
+        )
+    scope = project_week_scope(project, WEEK)
+    assert not scope.required
+    assert scope.reconciliation_required is expected_reconciliation
+    source_operating_work_items(project.pk)
+    assert services.operating_issues(pm)["count"] == int(expected_reconciliation)
+
+
+@pytest.mark.parametrize(
+    "state,at",
+    [
+        ("CLOSED", datetime(2026, 11, 2, 4, tzinfo=UTC)),
+        ("PAUSED", datetime(2026, 11, 2, 4, tzinfo=UTC)),
+        ("CLOSED", datetime(2026, 10, 29, 15, 59, tzinfo=UTC)),
+        ("PAUSED", datetime(2026, 10, 29, 15, 59, tzinfo=UTC)),
+        ("PAUSED", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
+    ],
+)
+def test_status_transition_alone_never_requires_empty_report(setup, state, at):
     pm, _, _, _, _, project, _ = setup
     transition(project, "OPERATING", state, at)
     result = services.operating_unsubmitted(pm, project_id=project.pk, start=WEEK, end=WEEK)
-    assert result["total"] == int(expected)
-    if expected:
-        assert result["items"][0]["inclusion_reasons"]
+    assert result["total"] == 0
     recover_operating_weekly_reminders(now=NOW, project_id=project.pk)
     assert (
         ProjectWorkItem.objects.filter(project=project, kind="OPERATING_RECONCILE").exists()
-        == expected
+        is False
     )
 
 
@@ -148,6 +478,7 @@ def test_current_status_does_not_rewrite_prior_active_week(setup):
     Project.objects.filter(pk=project.pk).update(created_at=datetime(2026, 10, 1, tzinfo=UTC))
     project.refresh_from_db()
     transition(project, "OPERATING", "PAUSED", datetime(2026, 10, 28, 4, tzinfo=UTC))
+    fact(project, pm, date(2026, 10, 26))
     row = services.operating_unsubmitted(
         pm, project_id=project.pk, start=date(2026, 10, 23), end=date(2026, 10, 29)
     )
@@ -159,8 +490,9 @@ def test_dashboard_and_unsubmitted_share_ended_week_eligibility(setup):
     from modules.annotation.use_cases.operations.dashboard import _period_reports
     from modules.annotation.use_cases.operations.periods import DateRange
 
-    _, _, _, _, _, project, _ = setup
+    pm, _, _, _, _, project, _ = setup
     transition(project, "OPERATING", "CLOSED", datetime(2026, 11, 2, 4, tzinfo=UTC))
+    fact(project, pm, WEEK)
     rows = _period_reports([project], DateRange(WEEK, date(2026, 11, 5)))
     assert len(rows) == 1 and rows[0].pk is None
 
@@ -187,6 +519,7 @@ def test_no_week_retry_matches_pre_upgrade_request_digest(setup):
 
     pm, _, _, _, _, project, _ = setup
     intent = payload(project)
+    fact(project, pm, WEEK)
     report = services.create_operating_report(pm, intent)
     old = validated(OperatingReportCreate, intent)
     old.pop("week_start")
@@ -212,6 +545,7 @@ def test_old_cache_upgrades_without_erasing_manual_input_or_published_result(set
     from modules.annotation.use_cases.operations.recalculation import invalidate_legacy_calculations
 
     pm, _, _, _, _, project, _ = setup
+    fact(project, pm, WEEK)
     created = services.create_operating_report(pm, payload(project))
     old = {
         "baseline_version": f"MMOS1.0-WEEKLY-20261030-{old_version}",

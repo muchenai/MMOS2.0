@@ -149,6 +149,15 @@ def _enrich(report):
 
 def _component(report, period, key, ready):
     if not ready:
+        if not report.pk:
+            # Source-only previews have no persisted calculation task/status.
+            # Keep the actual source failure instead of inventing a zero amount.
+            issues = list(
+                dict.fromkeys(
+                    (*report.result.get("issues", ()), *getattr(report, "scope_issues", ()))
+                )
+            )
+            return None, False, issues or ["calculation:pending"]
         state = "failed" if report.calculation_status == "FAILED" else "pending"
         return None, False, ["calculation:" + state]
     detail = report.result.get("cost_detail", {})

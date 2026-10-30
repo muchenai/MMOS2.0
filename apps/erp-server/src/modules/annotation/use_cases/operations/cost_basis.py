@@ -11,13 +11,13 @@ def cost_basis_projection(row):
 
     method = field = unit = None
     price = quantity = None
-    if row.source_kind == "internal" or (
-        row.source_kind == "external" and is_trial_work(row.work_type)
-    ):
+    if row.source_kind == "internal":
         method, field, unit = PricingMethod.HOURLY, "attendance_hours", "小时"
         price = number(row.hourly_cost, "hourly_cost").value
-    elif row.source_kind == "external" and row.cost_pricing_method in tuple(PricingMethod):
-        method = row.cost_pricing_method
+    elif row.source_kind == "external" and is_trial_work(row.work_type):
+        field, unit = "trial_cost", "元"
+    elif row.source_kind == "external" and row.external_pricing_method in tuple(PricingMethod):
+        method = row.external_pricing_method
         piece = method == PricingMethod.PIECEWORK
         field = "output_quantity" if piece else "attendance_hours"
         unit = "件" if piece else "小时"

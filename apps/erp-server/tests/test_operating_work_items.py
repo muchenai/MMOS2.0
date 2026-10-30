@@ -10,7 +10,7 @@ from modules.annotation.use_cases.operations.work_items import (
     sync_operating_work_item,
 )
 from modules.approval.services import todo_count
-from test_operating_weekly_reports import payload
+from test_operating_weekly_reports import add_actual_week_source, payload
 from test_operating_weekly_reports import setup as weekly_setup
 
 setup = weekly_setup
@@ -20,6 +20,7 @@ pytestmark = pytest.mark.django_db
 
 def test_save_creates_one_shared_open_issue_and_count_only_real_completion_resolves(setup):
     pm, _, _, _, pmo, project, _ = setup
+    add_actual_week_source(pm, project)
     created = services.create_operating_report(pm, payload(project))
     assert operating_issues(pm)["count"] == 1
     assert todo_count(pm)["count"] == 1
@@ -87,6 +88,7 @@ def test_friday_reminders_idempotent_and_existing_optional_plan_not_overwritten(
         status="OPERATING",
     )
     friday = datetime(2026, 10, 30, 2, 0, tzinfo=UTC)
+    add_actual_week_source(pm, project, day=friday.date())
     assert schedule_operating_weekly_reminders(now=friday) == 2
     assert schedule_operating_weekly_reminders(now=friday) == 0
     assert ProjectWorkItem.objects.filter(project=project).count() == 2
@@ -162,6 +164,7 @@ def test_supervision_reads_actual_manager_approval_queue_without_enabling_review
 
 def test_valid_zero_amounts_finish_once_even_when_margin_is_undefined(setup):
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     created = services.create_operating_report(
         pm, payload(project, checked_quantity="0", extra_cost="0")
     )
@@ -192,6 +195,7 @@ def test_failed_calculation_reason_is_shared_by_report_pm_and_pmo(setup, monkeyp
     from modules.annotation.use_cases.operations import recalculation
 
     pm, _, _, _, pmo, project, _ = setup
+    add_actual_week_source(pm, project)
     created = services.create_operating_report(pm, payload(project))
 
     def fail(_report):
@@ -213,6 +217,7 @@ def test_generic_work_queue_obeys_operating_deny_without_hiding_other_project_wo
     from granular_helpers import activate_granular_permissions, grant_operation
 
     pm, person, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     if granular:
         activate_granular_permissions()
         for code in ("view_project", "view_operating_reports", "submit_operating_reports"):
@@ -237,6 +242,7 @@ def test_generic_queue_hides_operating_metadata_for_finance_read_only(setup):
     from django.contrib.auth.models import Permission
 
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     services.create_operating_report(pm, payload(project))
     pm.user_permissions.remove(
         Permission.objects.get(content_type__app_label="annotation", codename="change_project")
