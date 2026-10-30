@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -117,16 +118,358 @@ def test_failure_rolls_back_participation_with_output_facts(sync_fixture, monkey
     assert not models.ProjectOutputParticipation.objects.exists()
 
 
-def test_summary_and_unidentified_external_rows_are_not_linked(sync_fixture):
+def test_summary_does_not_create_external_people(sync_fixture):
     f = sync_fixture
     job = f.sync(
         [
             f.row(人员类型="项目汇总"),
-            f.row(工号="", 人员类型="外部", 姓名="无编号外部人员"),
         ]
     )
     assert job.status == "SUCCEEDED"
     assert not models.ProjectOutputParticipation.objects.exists()
+
+
+def test_external_name_creates_stable_source_identity_without_hr_or_members(sync_fixture):
+    f = sync_fixture
+    people_before = Person.objects.count()
+    row = f.row(工号="", 人员类型="外部", 姓名=" 外部小王 ")
+    first = f.sync([row])
+    assert first.status == "SUCCEEDED"
+    subject = models.ExternalWorkSubject.objects.get()
+    assert subject.subject_code == f"EXT{subject.pk:010d}"
+    assert subject.display_name == "外部小王"
+    assert subject.identity_status == "UNVERIFIED"
+    original_code = subject.subject_code
+    fact = models.ProjectOutputFact.objects.get()
+    original_keys = (fact.person_key, fact.business_key)
+    assert fact.external_subject_id == subject.pk
+    identity = models.ExternalSourceIdentity.objects.get()
+    assert identity.source_name == "外部小王"
+    assert fact.external_identity_id == identity.pk
+    second = f.sync([row])
+    assert second.status == "SUCCEEDED"
+    assert models.ExternalWorkSubject.objects.count() == 1
+    subject.refresh_from_db()
+    fact.refresh_from_db()
+    assert subject.subject_code == original_code
+    assert (fact.person_key, fact.business_key) == original_keys
+    link = models.ProjectOutputParticipation.objects.get()
+    assert link.person_id is None
+    assert link.external_subject_id == subject.pk
+    assert link.first_job_id == first.pk
+    assert link.last_job_id == second.pk
+    assert Person.objects.count() == people_before
+    assert not models.ProjectMember.objects.exists()
+    roster = services.project_personnel(f.actor, f.project.pk)
+    external = next(row for row in roster if row["external_subject_id"] == subject.pk)
+    assert external["employee_no"] == original_code
+    assert external["member_type"] == "EXTERNAL"
+    assert external["position"] == ""
+    assert external["roles"] == []
+
+
+def test_external_same_name_is_scoped_to_logical_source(sync_fixture):
+    f = sync_fixture
+    row = f.row(工号="", 人员类型="外部", 姓名="同名")
+    f.sync([row])
+    f.config.logical_source_id = "other-source"
+    f.config.save(update_fields=["logical_source_id"])
+    f.sync([row])
+    assert models.ExternalWorkSubject.objects.count() == 2
+    assert models.ProjectOutputParticipation.objects.count() == 2
+
+
+def test_external_invalid_rows_and_known_hr_do_not_create_subjects(sync_fixture):
+    f = sync_fixture
+    external_hr = Person.objects.create(
+        employee_no="KNOWN-EXT", name="已知外部", person_type="EXTERNAL"
+    )
+    f.sync(
+        [
+            f.row(工号=external_hr.employee_no, 人员类型="外部"),
+            f.row(工号="", 人员类型="外部", 姓名="坏数据", 产出量="bad"),
+            f.row(工号="", 人员类型="项目汇总", 姓名="汇总"),
+            f.row(工号="", 人员类型="外部", 姓名="项目外", 项目名称="other"),
+        ]
+    )
+    assert not models.ExternalWorkSubject.objects.exists()
+    assert list(models.ProjectOutputParticipation.objects.values_list("person_id", flat=True)) == [
+        external_hr.pk
+    ]
+
+
+def test_external_publication_failure_rolls_back_identity(sync_fixture, monkeypatch):
+    from modules.annotation.use_cases import project_output_activity
+
+    def fail(_job):
+        raise RuntimeError("publication failure")
+
+    monkeypatch.setattr(project_output_activity, "enqueue_project_output_check", fail)
+    f = sync_fixture
+    job = f.sync([f.row(工号="", 人员类型="外部", 姓名="回滚")])
+    assert job.status == "QUEUED"
+    assert not models.ExternalWorkSubject.objects.exists()
+    assert not models.ProjectOutputFact.objects.exists()
+    assert not models.ProjectOutputParticipation.objects.exists()
+
+
+def test_shared_classifier_external_categories_are_accepted(sync_fixture):
+    f = sync_fixture
+    result = f.sync(
+        [
+            f.row(工号="", 人员类型="兼职", 姓名="分类外部"),
+            f.row(
+                工号="", 人员类型="", 外部人员类型="供应商", 姓名="供应商外部", 日期="2026-10-11"
+            ),
+            f.row(
+                工号="", 人员类型="内部", 外部人员类型="供应商", 姓名="类型冲突", 日期="2026-10-12"
+            ),
+        ]
+    )
+    assert result.status == "PARTIAL"
+    assert set(models.ExternalWorkSubject.objects.values_list("display_name", flat=True)) == {
+        "分类外部",
+        "供应商外部",
+    }
+    assert models.ProjectOutputFact.objects.count() == 2
+
+
+def test_resync_preserves_selected_fact_split_and_source_name_change_rebinds(sync_fixture):
+    from modules.annotation.use_cases.external_output_identity import (
+        create_external_subject,
+        refresh_external_participation,
+    )
+
+    f = sync_fixture
+    f.config.locator = {**f.config.locator, "kind": "BASE"}
+    f.config.save(update_fields=["locator"])
+    row = replace(f.row(工号="", 人员类型="外部", 姓名="原名"), record_key="stable-row")
+    assert f.sync([row]).status == "SUCCEEDED"
+    fact = models.ProjectOutputFact.objects.get()
+    original_identity = fact.external_identity_id
+    original_subject = fact.external_subject_id
+    selected = create_external_subject("人工拆分")
+    fact.external_subject = selected
+    fact.save(update_fields=["external_subject"])
+    refresh_external_participation(f.project)
+    assert f.sync([row]).status == "SUCCEEDED"
+    fact.refresh_from_db()
+    assert fact.external_subject_id == selected.pk
+    assert fact.external_identity_id == original_identity
+    renamed = replace(row, values={**row.values, "姓名": "新名"})
+    assert f.sync([renamed]).status == "SUCCEEDED"
+    fact.refresh_from_db()
+    assert fact.external_identity_id != original_identity
+    assert fact.external_subject_id not in {selected.pk, original_subject}
+    assert fact.external_subject.display_name == "新名"
+    assert models.ProjectOutputFact.objects.count() == 1
+    # Missing/currently rebound facts do not erase observed participation history.
+    assert models.ProjectOutputParticipation.objects.filter(
+        external_subject_id=original_subject
+    ).exists()
+    assert models.ProjectOutputParticipation.objects.filter(external_subject=selected).exists()
+
+
+def test_external_reconcile_preview_has_no_writes_and_counts_one_source_identity(sync_fixture):
+    from modules.annotation.use_cases.external_output_identity import (
+        merge_external_output_participation,
+    )
+
+    f = sync_fixture
+    f.sync(
+        [
+            f.row(工号="", 人员类型="外部", 姓名="同人"),
+            f.row(工号="", 人员类型="外部", 姓名="同人", 日期="2026-10-11"),
+        ]
+    )
+    models.ProjectOutputParticipation.objects.all().delete()
+    models.ProjectOutputFact.objects.update(external_subject=None, external_identity=None)
+    models.ExternalSourceIdentity.objects.all().delete()
+    models.ExternalWorkSubject.objects.all().delete()
+    preview = merge_external_output_participation(f.project)
+    assert preview["created"] == 1
+    assert preview["linked"] == 2
+    assert not models.ExternalWorkSubject.objects.exists()
+    assert not models.ExternalSourceIdentity.objects.exists()
+    assert not models.ProjectOutputParticipation.objects.exists()
+    applied = merge_external_output_participation(f.project, apply=True)
+    assert applied["created"] == 1
+    assert models.ExternalWorkSubject.objects.count() == 1
+    assert models.ProjectOutputParticipation.objects.count() == 1
+
+
+def test_external_source_record_reclassified_to_hr_clears_external_binding(sync_fixture):
+    f = sync_fixture
+    f.config.locator = {**f.config.locator, "kind": "BASE"}
+    f.config.save(update_fields=["locator"])
+    row = replace(f.row(工号="", 人员类型="外部", 姓名="旧外部"), record_key="stable-row")
+    f.sync([row])
+    original_subject = models.ExternalWorkSubject.objects.get()
+    internal = replace(f.row(), record_key="stable-row")
+    assert f.sync([internal]).status == "SUCCEEDED"
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.person_id == f.person.pk
+    assert fact.external_subject_id is None
+    assert fact.external_identity_id is None
+    assert models.ProjectOutputParticipation.objects.filter(
+        external_subject=original_subject
+    ).exists()
+
+
+def test_merged_external_subject_is_not_a_duplicate_roster_entry(sync_fixture):
+    from modules.annotation.use_cases.external_output_identity import (
+        create_external_subject,
+        refresh_external_participation,
+    )
+
+    f = sync_fixture
+    f.sync([f.row(工号="", 人员类型="外部", 姓名="来源档案")])
+    original = models.ExternalWorkSubject.objects.get()
+    target = create_external_subject("关联目标")
+    original.identity_status = "MERGED"
+    original.merged_into = target
+    original.save(update_fields=["identity_status", "merged_into"])
+    models.ProjectOutputFact.objects.update(external_subject=target)
+    refresh_external_participation(f.project)
+    rows = services.project_personnel(f.actor, f.project.pk)
+    assert [row["external_subject_id"] for row in rows if row["external_subject_id"]] == [target.pk]
+
+
+def test_preexisting_merged_configured_member_keeps_configured_role(sync_fixture):
+    from django.utils import timezone
+
+    f = sync_fixture
+    f.sync([f.row(工号="", 人员类型="外部", 姓名="历史配置人员")])
+    subject = models.ExternalWorkSubject.objects.get()
+    subject.identity_status = "MERGED"
+    subject.save(update_fields=["identity_status"])
+    models.ProjectMember.objects.create(
+        project=f.project,
+        member_type="EXTERNAL",
+        external_subject=subject,
+        project_role="QA",
+        work_type="质检",
+        joined_at=timezone.now(),
+        status="ACTIVE",
+        name_snapshot=subject.display_name,
+    )
+    rows = services.project_personnel(f.actor, f.project.pk)
+    configured = next((row for row in rows if row["external_subject_id"] == subject.pk), None)
+    assert configured is not None
+    assert configured["roles"] == ["QA"]
+    assert configured["sources"] == ["项目成员"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_external_reconcile_creates_only_one_source_identity(sync_fixture):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+
+    from modules.annotation.use_cases.external_output_identity import (
+        merge_external_output_participation,
+    )
+
+    f = sync_fixture
+    f.sync([f.row(工号="", 人员类型="外部", 姓名="并发来源")])
+    models.ProjectOutputParticipation.objects.all().delete()
+    models.ProjectOutputFact.objects.update(external_subject=None, external_identity=None)
+    models.ExternalSourceIdentity.objects.all().delete()
+    models.ExternalWorkSubject.objects.all().delete()
+    barrier = Barrier(2)
+
+    def apply():
+        try:
+            barrier.wait(timeout=10)
+            return merge_external_output_participation(f.project, apply=True)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: apply(), range(2)))
+    assert sorted(result["created"] for result in results) == [0, 1]
+    assert models.ExternalWorkSubject.objects.count() == 1
+    assert models.ExternalSourceIdentity.objects.count() == 1
+    assert models.ProjectOutputParticipation.objects.count() == 1
+
+
+@pytest.mark.parametrize("kind", ["QA", "全职", "标注员", ""])
+def test_unclassified_no_number_names_are_not_invented_as_external(sync_fixture, kind):
+    f = sync_fixture
+    result = f.sync([f.row(工号="", 人员类型=kind, 姓名="未分类")])
+    assert result.status == "FAILED"
+    assert not models.ExternalWorkSubject.objects.exists()
+    assert not models.ProjectOutputFact.objects.exists()
+
+
+def test_multiline_value_edit_preserves_split_override_by_rejecting_ambiguous_replacement(
+    sync_fixture,
+):
+    from modules.annotation.use_cases.external_output_identity import create_external_subject
+
+    f = sync_fixture
+    rows = [
+        f.row(工号="", 人员类型="外部", 姓名="同名外部", 产出量="10"),
+        f.row(工号="", 人员类型="外部", 姓名="同名外部", 产出量="20"),
+    ]
+    assert f.sync(rows).status == "SUCCEEDED"
+    selected = models.ProjectOutputFact.objects.get(output_quantity=10)
+    manual = create_external_subject("已拆分人员")
+    selected.external_subject = manual
+    selected.save(update_fields=["external_subject"])
+    before = list(models.ProjectOutputFact.objects.order_by("pk").values())
+    old_revisions = models.ProjectOutputRevision.objects.count()
+    edited = [f.row(工号="", 人员类型="外部", 姓名="同名外部", 产出量="11"), rows[1]]
+    job = f.sync(edited)
+    assert job.status == "FAILED"
+    assert job.error_code == "external_identity_reconciliation_required"
+    assert list(models.ProjectOutputFact.objects.order_by("pk").values()) == before
+    assert models.ProjectOutputRevision.objects.count() == old_revisions
+    assert not models.ProjectOutputDeletionLog.objects.exists()
+    assert models.ExternalWorkSubject.objects.count() == 2
+
+
+def test_allowed_external_multiline_retirement_archives_identity_association(sync_fixture):
+    f = sync_fixture
+    rows = [
+        f.row(工号="", 人员类型="外部", 姓名="外部人员", 产出量="10"),
+        f.row(工号="", 人员类型="外部", 姓名="外部人员", 产出量="20"),
+    ]
+    f.sync(rows)
+    old = models.ProjectOutputFact.objects.get(output_quantity=10)
+    edited = f.row(工号="", 人员类型="外部", 姓名="外部人员", 产出量="11")
+    job = f.sync([edited, rows[1]])
+    assert job.status == "SUCCEEDED"
+    evidence = job.deletion_evidence["replaced_records"][0]
+    assert evidence["id"] == old.pk
+    assert evidence["external_identity_id"] == old.external_identity_id
+    assert evidence["external_subject_id"] == old.external_subject_id
+    assert (
+        models.ProjectOutputFact.objects.get(output_quantity=11).external_subject_id
+        == old.external_subject_id
+    )
+
+
+def test_unchanged_split_fingerprint_survives_other_multiline_row_edit(sync_fixture):
+    from modules.annotation.use_cases.external_output_identity import create_external_subject
+
+    f = sync_fixture
+    rows = [
+        f.row(工号="", 人员类型="外部", 姓名="同名外部", 产出量="10"),
+        f.row(工号="", 人员类型="外部", 姓名="同名外部", 产出量="20"),
+    ]
+    f.sync(rows)
+    selected = models.ProjectOutputFact.objects.get(output_quantity=10)
+    manual = create_external_subject("已拆分人员")
+    selected.external_subject = manual
+    selected.save(update_fields=["external_subject"])
+    edited = f.row(工号="", 人员类型="外部", 姓名="同名外部", 产出量="21")
+    job = f.sync([rows[0], edited])
+    assert job.status == "SUCCEEDED"
+    selected.refresh_from_db()
+    assert selected.external_subject_id == manual.pk
+    assert models.ProjectOutputFact.objects.count() == 2
 
 
 def test_date_and_work_type_merge_across_sources_keeps_single_roster_row(sync_fixture):

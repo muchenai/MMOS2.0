@@ -15,6 +15,13 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("places scoped external people under HR for project readers without granting full HR access", () => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }, canReadAudit: false });
+  expect(items.find(item => item.key === "hr-management")?.children).toContainEqual(expect.objectContaining({ key: "/external-people", label: "外部人员库" }));
+  expect(JSON.stringify(items)).not.toContain('"key":"/people"');
+  expect(findNavigationLabel(items, "/external-people/3")).toBe("外部人员库");
+});
+
 it("places company calendar under organization using its existing independent permission", () => {
   const items = buildNavigation({ capabilities: { ...base, operations: { "annotation.manage_operating_sources": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "organization-management")?.children).toContainEqual(expect.objectContaining({ key: "/company-calendar", label: "公司工作日历" }));

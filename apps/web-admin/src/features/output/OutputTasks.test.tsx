@@ -133,6 +133,7 @@ it("explains why a table belonging to another project imported no rows", async (
 
 it.each([
   ["row_reconciliation_unverified", "无法核实多条明细的新旧替换关系，已停止本次同步并保留旧记录；请核对完整原始来源，若修改过日期，请将新旧日期都纳入同步范围后重试。"],
+  ["external_identity_reconciliation_required", "已拆分人员的源表明细发生变化，无法自动确定归属；旧产出已保留，请联系外部人员管理员核对后再同步。"],
   ["unsupported_source_formula", "计算结果兼容读取未启用，请联系管理员；历史数据已保留。"],
   ["calculated_source_incomplete", "公式计算结果未完整返回，已停止同步并保留历史记录。"],
   ["calculated_source_changed", "读取期间公式计算结果发生变化，将有限重试；历史记录已保留。"],

@@ -63,6 +63,7 @@ SAFE_SOURCE_ERRORS = frozenset(
         "calculated_source_incomplete",
         "calculated_source_changed",
         "row_reconciliation_unverified",
+        "external_identity_reconciliation_required",
     }
 )
 
@@ -450,6 +451,9 @@ def execute_output_sync(job_id):
 
             if current.status in {"SUCCEEDED", "PARTIAL"}:
                 merge_output_participation(current.project, job=current, apply=True)
+                from .external_output_identity import merge_external_output_participation
+
+                merge_external_output_participation(current.project, job=current, apply=True)
             enqueue_project_output_check(current)
         from .output_deletion import verify_output_source_deletions
 

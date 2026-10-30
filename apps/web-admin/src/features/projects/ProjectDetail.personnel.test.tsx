@@ -62,7 +62,7 @@ it("configures PA and QA from the personnel tab and refreshes the roster without
   await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
   expect(patch.mock.calls[1][1].body).toEqual({ version: 4, pa_ids: [], qa_lead_ids: [] });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
   expect(screen.getByRole("dialog").querySelectorAll(".ant-select-selection-item-content")).toHaveLength(0);
 });
 

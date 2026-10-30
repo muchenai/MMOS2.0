@@ -11,7 +11,7 @@ export function activeNavigationKey(path: string): string {
   const section = approvalSection(path);
   if (section) return section.path;
   if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";
-  for (const prefix of ['/people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
+  for (const prefix of ['/people', '/external-people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/(invoices|receipts)(?:\/|$)/.test(path)) return `/${path.split("/")[1]}`;
   if (/^\/finance-groups\//.test(path)) return "/invoices";
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";

@@ -14,6 +14,7 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.manage_external_people": ("维护外部产出人员", ["all"]),
     "annotation.view_project_signing": ("查看项目签单", ["self", "all"]),
     "annotation.manage_project_signing": ("维护项目签单", ["self", "all"]),
     "approval.configure_project_approval": ("配置项目审批", ["all"]),
@@ -47,6 +48,9 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.manage_external_people": PermissionDefinition(
+        "维护外部产出人员", "external_people", "manage", ("all",), "integrated"
+    ),
     "annotation.view_project_signing": PermissionDefinition(
         "查看项目签单", "project_signing", "view", ("self", "all"), "integrated"
     ),

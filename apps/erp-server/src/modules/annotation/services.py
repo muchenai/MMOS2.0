@@ -90,6 +90,16 @@ from .use_cases.execution_recruitment import (
     execution_recruitment_demands,
     retry_execution_recruitment_request,
 )
+from .use_cases.external_people import (
+    external_people,
+    external_people_reconcile_capabilities,
+    external_person_detail,
+    external_person_facts,
+    link_external_person,
+    reconcile_external_people,
+    split_external_person,
+    verify_external_person,
+)
 from .use_cases.file_access import project_file_access
 from .use_cases.historical_imports import (
     historical_project_import_capabilities,
@@ -245,6 +255,14 @@ def comment_operating_report(actor, report_id, data):
 
 
 __all__ = [
+    "external_people",
+    "external_people_reconcile_capabilities",
+    "external_person_detail",
+    "external_person_facts",
+    "link_external_person",
+    "reconcile_external_people",
+    "split_external_person",
+    "verify_external_person",
     "record_operating_report_failure",
     "operating_finance_summary",
     "operating_issue_count",

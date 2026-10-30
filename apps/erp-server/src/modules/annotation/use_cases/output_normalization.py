@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from openpyxl.utils.datetime import from_excel
@@ -16,6 +17,7 @@ from modules.integration import services as integration
 
 from ..models import Project
 from ..project_names import NAME_WHITESPACE
+from .output_person_types import classify_output_person
 from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
@@ -207,6 +209,13 @@ def normalize_identity(project, row, *, source_kind, old=None):
             raise
         name = ""
     person_type = text(canonical.get("人员类型"))
+    classification = classify_output_person(
+        SimpleNamespace(
+            person_id=None,
+            person_type=person_type,
+            normalized_fields={"外部人员类型": text(canonical.get("外部人员类型"))},
+        )
+    )
     kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
     if kind not in {"DETAIL", "SUMMARY"}:
         raise RowError("unknown_hierarchy")
@@ -215,7 +224,7 @@ def normalize_identity(project, row, *, source_kind, old=None):
         key = ""
     elif employee:
         person = Person.objects.filter(employee_no=employee).first()
-        if person is None and name and person_type in {"外部", "EXTERNAL"}:
+        if person is None and name and classification.kind == "external":
             key = digest(["external", name])
         elif person is None:
             raise RowError("person_not_found")
@@ -228,8 +237,18 @@ def normalize_identity(project, row, *, source_kind, old=None):
             }.get(person_type)
             if expected and expected != person.person_type:
                 raise RowError("identity_type_conflict")
+            verified = classify_output_person(
+                SimpleNamespace(
+                    person_id=person.pk,
+                    person_type=person_type,
+                    normalized_fields={"外部人员类型": text(canonical.get("外部人员类型"))},
+                ),
+                person.person_type,
+            )
+            if verified.reason in {"SOURCE_TYPE_CONFLICT", "IDENTITY_CONFLICT"}:
+                raise RowError("identity_type_conflict")
             key = digest(["employee", employee])
-    elif name and person_type in {"外部", "EXTERNAL"}:
+    elif name and classification.kind == "external":
         key = digest(["external", name])
     else:
         raise RowError("unidentified_person")

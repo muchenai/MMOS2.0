@@ -88,6 +88,12 @@ class ProjectOutputFact(models.Model):
     source_version = models.PositiveIntegerField()
     last_job = models.ForeignKey(ProjectOutputSyncJob, on_delete=models.PROTECT)
     person = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
+    external_subject = models.ForeignKey(
+        "annotation.ExternalWorkSubject", null=True, blank=True, on_delete=models.PROTECT
+    )
+    external_identity = models.ForeignKey(
+        "annotation.ExternalSourceIdentity", null=True, blank=True, on_delete=models.PROTECT
+    )
     person_key = models.CharField(max_length=64)
     employee_no = models.CharField(max_length=64, blank=True)
     person_name = models.CharField(max_length=128, blank=True)

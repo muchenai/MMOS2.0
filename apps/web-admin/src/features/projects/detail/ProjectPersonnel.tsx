@@ -1,14 +1,15 @@
-import { useCallback, useEffect, type ReactNode } from "react";
-import { Flex, Table, Tag, Typography, type TableColumnsType } from "antd";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Flex, Input, Select, Table, Tag, Typography, type TableColumnsType } from "antd";
 import { api, ApiError, type Schema } from "../api";
 import { useResource } from "../useResource";
 import { ResourceState } from "../ResourceState";
+import { ProjectExternalPeopleTools } from "../../external-people/ProjectExternalPeopleTools";
 
 type Person = Schema["ProjectPersonnelOut"];
 const identityColumns: TableColumnsType<Person> = [
-  { title: "员工编号", dataIndex: "employee_no", width: 160, render: (value: string) => value || "—" },
+  { title: "人员编号", dataIndex: "employee_no", width: 160, render: (value: string) => value || "—" },
   { title: "姓名", dataIndex: "name", width: 140 },
-  { title: "职位", dataIndex: "position", width: 220, render: (value: string) => value || "—" },
+  { title: "公司职位", dataIndex: "position", width: 220, render: (value: string) => value || "—" },
 ];
 const configuredColumns: TableColumnsType<Person> = [
   ...identityColumns,
@@ -17,12 +18,16 @@ const configuredColumns: TableColumnsType<Person> = [
 ];
 const outputColumns: TableColumnsType<Person> = [
   ...identityColumns,
+  { title: "人员性质", dataIndex: "member_type", width: 100, render: (value: string) => value === "EXTERNAL" ? "外部" : "内部" },
+  { title: "身份状态", dataIndex: "identity_status", width: 100, render: (value: string | null) => value === "VERIFIED" ? "已核实" : value === "UNVERIFIED" ? "未核实" : "—" },
+  { title: "项目岗位", dataIndex: "roles", width: 140, render: (values: string[]) => values.join("、") || "—" },
   { title: "产出工作类型", dataIndex: "work_types", width: 170, render: (values?: string[]) => values?.join("、") || "—" },
+  { title: "来源", dataIndex: "sources", width: 130, render: (values?: string[]) => values?.join("、") || "—" },
   { title: "首次参与日期", dataIndex: "first_work_date", width: 130, render: (value?: string | null) => value || "—" },
   { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value?: string | null) => value || "—" },
 ];
 
-function PersonnelSection({ title, rows, columns, actions, width }: { title: string; rows: Person[]; columns: TableColumnsType<Person>; actions?: ReactNode; width: number }) {
+function PersonnelSection({ title, rows, columns, actions, width, filters }: { title: string; rows: Person[]; columns: TableColumnsType<Person>; actions?: ReactNode; width: number; filters?: ReactNode }) {
   return <Flex vertical gap={12} role="group" aria-label={title}>
     <Flex align="center" justify="space-between" wrap gap={12}>
       <Flex align="center" gap={8}>
@@ -31,22 +36,29 @@ function PersonnelSection({ title, rows, columns, actions, width }: { title: str
       </Flex>
       {actions}
     </Flex>
+    {filters}
     <Table<Person> bordered rowKey="key" size="small" dataSource={rows} columns={columns}
       scroll={{ x: width }} locale={{ emptyText: `暂无${title}` }}
       pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: rows.length <= 10, showTotal: total => `共 ${total} 人` }} />
   </Flex>;
 }
 
-export function ProjectPersonnel({ projectId, onDenied, configuredActions }: { projectId: number; onDenied: (error: Error) => void; configuredActions?: ReactNode }) {
+export function ProjectPersonnel({ projectId, onDenied, configuredActions, navigate }: { projectId: number; onDenied: (error: Error) => void; configuredActions?: ReactNode; navigate?: (path: string) => void }) {
+  const [search, setSearch] = useState("");
+  const [memberType, setMemberType] = useState("ALL");
   const state = useResource(useCallback((signal: AbortSignal) => api.projectPersonnel(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
   }, [state.error, onDenied]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const configured = state.data.filter(person => !person.sources?.length || person.sources.some(source => source !== "产出同步"));
-  const output = state.data.filter(person => person.sources?.includes("产出同步"));
+  const output = state.data.filter(person => person.sources?.includes("产出同步") && (memberType === "ALL" || person.member_type === memberType)
+    && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   return <Flex vertical gap={28}>
     <PersonnelSection title="配置人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={840} />
-    <PersonnelSection title="项目成员" rows={output} columns={outputColumns} width={950} />
+    <PersonnelSection title="项目成员" rows={output} columns={outputColumns} width={1480} actions={navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />} filters={<Flex wrap gap={12}>
+      <Input aria-label="搜索项目成员" placeholder="搜索人员编号或姓名" allowClear value={search} onChange={event => setSearch(event.target.value)} style={{ maxWidth: 300 }} />
+      <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
+    </Flex>} />
   </Flex>;
 }

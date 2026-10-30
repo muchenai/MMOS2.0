@@ -70,20 +70,29 @@ def merge_output_participation(project, *, job=None, apply=False):
         if fact["work_type"]:
             item["types"].add(fact["work_type"])
 
+    result = merge_participation_candidates(
+        project, candidates, identity_field="person", apply=apply
+    )
+    result["skipped"] = skipped
+    return result
+
+
+def merge_participation_candidates(project, candidates, *, identity_field, apply):
+    identity_key = f"{identity_field}_id"
     existing = {
-        (row.person_id, row.logical_source_id): row
-        for row in ProjectOutputParticipation.objects.filter(project=project).select_related(
-            "last_job"
-        )
+        (getattr(row, identity_key), row.logical_source_id): row
+        for row in ProjectOutputParticipation.objects.filter(
+            project=project, **{f"{identity_field}__isnull": False}
+        ).select_related("first_job", "last_job")
     }
     created, updated, unchanged = [], [], 0
-    for (person_id, source), item in candidates.items():
-        row = existing.get((person_id, source))
+    for (identity_id, source), item in candidates.items():
+        row = existing.get((identity_id, source))
         if row is None:
             created.append(
                 ProjectOutputParticipation(
                     project=project,
-                    person_id=person_id,
+                    **{identity_key: identity_id},
                     logical_source_id=source,
                     first_work_date=item["first"],
                     last_work_date=item["last"],
@@ -98,6 +107,9 @@ def merge_output_participation(project, *, job=None, apply=False):
             "last_work_date": max(row.last_work_date, item["last"]),
             "work_types": sorted(set(row.work_types) | item["types"]),
             "last_job_id": max((row.last_job.requested_at, row.last_job_id), item["last_job"])[1],
+            "first_job_id": min((row.first_job.requested_at, row.first_job_id), item["first_job"])[
+                1
+            ],
         }
         if all(getattr(row, key) == value for key, value in values.items()):
             unchanged += 1
@@ -110,7 +122,14 @@ def merge_output_participation(project, *, job=None, apply=False):
         ProjectOutputParticipation.objects.bulk_create(created, batch_size=500)
         ProjectOutputParticipation.objects.bulk_update(
             updated,
-            ["first_work_date", "last_work_date", "work_types", "last_job", "updated_at"],
+            [
+                "first_work_date",
+                "last_work_date",
+                "work_types",
+                "first_job",
+                "last_job",
+                "updated_at",
+            ],
             batch_size=500,
         )
     return {
@@ -118,7 +137,7 @@ def merge_output_participation(project, *, job=None, apply=False):
         "created": len(created),
         "updated": len(updated),
         "unchanged": unchanged,
-        "skipped": skipped,
+        "skipped": 0,
         "applied": apply,
     }
 

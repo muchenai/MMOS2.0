@@ -31,7 +31,7 @@ def reconcile_multiline_records(job, snapshot, valid, errors, evidence):
             project_id=job.project_id,
             logical_source_id=job.logical_source_id,
         )
-        .select_related("last_job")
+        .select_related("last_job", "external_identity")
         .order_by("pk")
     )
     multiline = {key for key, keys in groups.items() if any(k.startswith("m2:") for k in keys)}
@@ -59,6 +59,15 @@ def reconcile_multiline_records(job, snapshot, valid, errors, evidence):
     ]
     if not retired:
         return
+    # Content fingerprints cannot identify a natural person after a selected-fact
+    # split. Never retire its explicit binding and silently use the source default.
+    if any(
+        row.external_identity_id
+        and row.external_subject_id
+        and row.external_subject_id != row.external_identity.external_subject_id
+        for row in retired
+    ):
+        raise integration.ProjectTableSourceError("external_identity_reconciliation_required")
     config = ProjectOutputConfiguration.objects.filter(project_id=job.project_id).first()
     if (
         errors
@@ -93,6 +102,8 @@ def reconcile_multiline_records(job, snapshot, valid, errors, evidence):
             "business_key": row.business_key,
             "last_job_id": row.last_job_id,
             "source_version": row.source_version,
+            "external_subject_id": row.external_subject_id,
+            "external_identity_id": row.external_identity_id,
             "normalized_fields": row.normalized_fields,
             "revisions": list(row.revisions.order_by("pk").values("job_id", "before", "after")),
         }

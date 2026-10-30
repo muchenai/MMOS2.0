@@ -41,6 +41,9 @@ def project_personnel(actor, project_id):
                 "employee_no": employee_no or "",
                 "name": name,
                 "position": position,
+                "member_type": "INTERNAL",
+                "external_subject_id": None,
+                "identity_status": None,
                 "roles": [],
                 "sources": [],
                 "work_types": [],
@@ -55,7 +58,7 @@ def project_personnel(actor, project_id):
         return rows[key]
 
     def internal(person, role, source):
-        return add(
+        row = add(
             f"person:{person.pk}",
             person.employee_no,
             person.name,
@@ -63,6 +66,19 @@ def project_personnel(actor, project_id):
             role,
             source,
         )
+        row["member_type"] = person.person_type
+        return row
+
+    def external(subject, role, source):
+        row = add(
+            f"external:{subject.pk}", subject.subject_code, subject.display_name, "", role, source
+        )
+        row.update(
+            member_type="EXTERNAL",
+            external_subject_id=subject.pk,
+            identity_status=subject.identity_status,
+        )
+        return row
 
     for pk, role in owners:
         if pk in people:
@@ -81,21 +97,20 @@ def project_personnel(actor, project_id):
         if member.person_id:
             internal(member.person, member.project_role, "项目成员")
         elif member.external_subject_id:
-            add(
-                f"external:{member.external_subject_id}",
-                "",
-                member.external_subject.display_name,
-                "",
-                member.project_role,
-                "项目成员",
-            )
+            external(member.external_subject, member.project_role, "项目成员")
     participation = (
         ProjectOutputParticipation.objects.filter(project=project)
-        .select_related("person__position")
+        .select_related("person__position", "external_subject")
         .order_by("person_id", "pk")
     )
     for link in participation:
-        row = internal(link.person, "", "产出同步")
+        if link.external_subject_id and link.external_subject.identity_status == "MERGED":
+            continue
+        row = (
+            internal(link.person, "", "产出同步")
+            if link.person_id
+            else external(link.external_subject, "", "产出同步")
+        )
         row["work_types"] = sorted(set(row["work_types"]) | set(link.work_types))
         row["first_work_date"] = min(
             row["first_work_date"] or link.first_work_date, link.first_work_date
