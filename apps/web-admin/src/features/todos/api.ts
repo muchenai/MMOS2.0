@@ -8,7 +8,7 @@ export const todoApi = {
   reviewAmendment: (task_id: number, body: Schema["QuotationAmendmentReview"]) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body })),
   reviewQuotation: (task_id: number, body: Schema["QuotationReview"]) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body })),
   count: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/count", { signal })),
-  list: (tab: TodoTab, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos", { params: { query: { tab, offset, limit: 20 } }, signal })),
+  list: (tab: TodoTab, offset: number, signal: AbortSignal, limit = 20) => result(erpApi.GET("/api/v1/approvals/todos", { params: { query: { tab, offset, limit } }, signal })),
   detail: (task_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/{task_id}", { params: { path: { task_id } }, signal })),
   review: (task_id: number, version: number, decision: "APPROVE" | "RETURN", reason: string, period: { period_start?: string | null; period_end?: string | null; idempotency_key?: string } = {}) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body: { version, decision, reason, ...period } })),
 };

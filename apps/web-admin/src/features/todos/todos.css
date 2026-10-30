@@ -1,13 +1,18 @@
-.todo-center { max-width: 1560px; margin: 0 auto; }
-.todo-center .erp-page-header { padding-bottom: 4px; }
-.todo-center .erp-table-region { padding: 0 24px 8px; box-shadow: none; border-radius: 6px; }
+.todo-center { min-width: 0; }
+.todo-center .erp-page-header { padding-bottom: 0; align-items: center; }
+.todo-center .erp-page-header h1.ant-typography { font-size: 22px; }
+.todo-center .erp-table-region { padding: 0 20px 8px; box-shadow: none; border-radius: var(--mmos-radius-control); background: var(--mmos-surface); }
 .todo-primary-tabs > .ant-tabs-nav { margin: 0; }
-.todo-primary-tabs .ant-tabs-tab { padding: 17px 0; font-size: 14px; }
-.todo-notification-tab { border-left: 1px solid var(--mmos-border); padding-left: 28px; }
-.todo-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; font-size: 13px; color: var(--mmos-muted); }
+.todo-primary-tabs .ant-tabs-tab { padding: 14px 0; font-size: 14px; }
+.todo-primary-tabs .ant-tabs-tab-active { font-weight: 600; }
+.todo-secondary-tabs > .ant-tabs-nav { margin: 0; }
+.todo-secondary-tabs > .ant-tabs-nav::before { border-bottom: 0; }
+.todo-secondary-tabs .ant-tabs-tab { padding: 10px 0 6px; font-size: 13px; }
+.todo-secondary-tabs .ant-tabs-ink-bar { display: none; }
+.todo-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; font-size: 13px; color: var(--mmos-muted); }
 .todo-total { padding-left: 16px; color: var(--mmos-text); font-variant-numeric: tabular-nums; }
-.todo-table .ant-table-thead > tr > th { background: #f6f7f9; color: #707783; font-size: 12px; font-weight: 500; }
-.todo-table .ant-table-tbody > tr > td { padding-top: 14px; padding-bottom: 14px; vertical-align: middle; }
+.todo-table .ant-table-thead > tr > th { color: var(--mmos-muted); font-size: 12px; font-weight: 500; }
+.todo-table .ant-table-tbody > tr > td { padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
 .todo-subject { min-width: 0; }
 .todo-subject-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.6; color: var(--mmos-heading); overflow-wrap: anywhere; }
 .todo-secondary { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: var(--mmos-muted); font-size: 12px; line-height: 1.5; }
@@ -15,6 +20,18 @@
 .todo-person { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .todo-muted { color: var(--mmos-muted); font-size: 12px; }
 .todo-date { color: var(--mmos-muted); font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.6; }
+.todo-manager-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 14px; font-size: 13px; }
+.todo-manager-filter .ant-select { width: 200px; }
+.todo-manager-filter .todo-muted { margin-left: auto; }
+.todo-reason-summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mmos-muted); font-size: 13px; line-height: 1.6; }
+.todo-inline-action.ant-btn { height: auto; padding: 0; font-size: 12px; }
+.todo-reason-list { padding-left: 20px; line-height: 1.8; overflow-wrap: anywhere; }
+.todo-reason-list li + li { margin-top: 12px; }
+.todo-invoice-details { padding: 6px 0; }
+.todo-invoice-facts.ant-space { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; font-size: 13px; }
+@media (max-width: 1000px) {
+  .todo-invoice-facts.ant-space { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .todo-table tr:focus-visible { outline: 2px solid var(--ant-color-primary, #65558f); outline-offset: -2px; }
 .todo-notices { padding-top: 18px; }
 .todo-notices > .ant-segmented { margin-bottom: 20px; }
@@ -35,17 +52,17 @@
   .todo-total { display: block; padding-left: 0; margin-top: 4px; }
   .todo-list-toolbar { padding-block: 8px; }
 }
-.erp-shell:has(.todo-center, .review-workspace, .attendance-todo) {
+.erp-shell:has(.review-workspace, .attendance-todo) {
   --mmos-text: #252830; --mmos-heading: #252830; --mmos-muted: #707783;
   --mmos-border: #e5e7eb; --mmos-divider: #e5e7eb; --mmos-atmosphere-line: #e5e7eb;
   --mmos-atmosphere-surface: #fff; --mmos-atmosphere-surfaceShadow: none;
 }
-.erp-shell:has(.todo-center, .review-workspace, .attendance-todo) .erp-atmosphere { background: #f5f6f8; }
-.erp-shell:has(.todo-center, .review-workspace, .attendance-todo) .erp-topbar { background: #fff; }
-.erp-shell:has(.todo-center, .review-workspace, .attendance-todo) .erp-topbar-ribbons { display: none; }
-:is(.todo-center, .review-workspace, .attendance-todo) .erp-page-header h1.ant-typography { padding-left: 0; }
-:is(.todo-center, .review-workspace, .attendance-todo) .erp-page-header h1.ant-typography::before { display: none; }
-.erp-content :is(.todo-center, .review-workspace, .attendance-todo) .ant-table-thead > tr > th { background: #f6f7f9; }
+.erp-shell:has(.review-workspace, .attendance-todo) .erp-atmosphere { background: #f5f6f8; }
+.erp-shell:has(.review-workspace, .attendance-todo) .erp-topbar { background: #fff; }
+.erp-shell:has(.review-workspace, .attendance-todo) .erp-topbar-ribbons { display: none; }
+:is(.review-workspace, .attendance-todo) .erp-page-header h1.ant-typography { padding-left: 0; }
+:is(.review-workspace, .attendance-todo) .erp-page-header h1.ant-typography::before { display: none; }
+.erp-content :is(.review-workspace, .attendance-todo) .ant-table-thead > tr > th { background: #f6f7f9; }
 .erp-content :is(.todo-center, .review-workspace, .attendance-todo) .ant-table-tbody > tr > td { background-image: none; }
 .erp-content :is(.todo-center, .review-workspace, .attendance-todo) .ant-btn-default { box-shadow: none; }
-.todo-center, .review-workspace, .attendance-todo { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.review-workspace, .attendance-todo { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }

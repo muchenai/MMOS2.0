@@ -13,7 +13,6 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList } from "./TodoList";
 import "./todos.css";
-import { OperatingTodoPanels } from "./OperatingTodoPanels";
 
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
@@ -172,7 +171,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
 }
 
 export default function TodoPage({ path, navigate, canViewOutputTasks = false, canManageSigning = false }: { path: string; navigate: (path: string) => void; canViewOutputTasks?: boolean; canManageSigning?: boolean }) {
-  if (path === "/todos") return <OperatingTodoPanels navigate={navigate}><TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} /></OperatingTodoPanels>;
+  if (path === "/todos") return <TodoList navigate={navigate} canViewOutputTasks={canViewOutputTasks} canManageSigning={canManageSigning} />;
 
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;

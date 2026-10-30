@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { TodoList } from "./TodoList";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -8,7 +8,7 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 vi.mock("./ProjectWorkItems", () => ({ ProjectWorkItems: () => null }));
 const row = { id: 8, title: "长名称多语种语音项目", type: "PROJECT_QUOTATION", customer_name: "示例客户", initiator_name: "林清", initiator_department_name: "交付一部", round: 2, status: "PENDING", can_review: true, created_at: "2026-10-29T01:00:00Z", handled_at: null };
 const ok = (data: unknown) => ({ data, response: new Response() });
-beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok({ count: 21, items: [row] })); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); get.mockResolvedValue(ok({ count: 21, items: [row] })); });
 
 it("combines context and omits redundant pending fields without duplicate row navigation", async () => {
   const navigate = vi.fn(); render(<TodoList navigate={navigate} canViewOutputTasks={false} />);
@@ -25,11 +25,11 @@ it("resets pagination and switches time and status columns for handled tasks", a
   render(<TodoList navigate={vi.fn()} canViewOutputTasks={false} />);
   await screen.findByText(row.title);
   fireEvent.click(screen.getByTitle("2"));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "PENDING", offset: 20, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "PENDING", offset: 10, limit: 10 } } })));
   fireEvent.click(screen.getByRole("tab", { name: "我已处理" }));
   await screen.findByRole("columnheader", { name: "处理结果" });
   expect(screen.getByRole("columnheader", { name: "处理时间" })).toBeVisible();
-  expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "HANDLED", offset: 0, limit: 20 } } }));
+  expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "HANDLED", offset: 0, limit: 10 } } }));
 });
 
 it("loads notifications only on demand and retains both notification channels", async () => {
@@ -49,6 +49,6 @@ it("removes loaded task names immediately when permission refresh is denied", as
   get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   await waitFor(() => expect(screen.queryByText(row.title)).not.toBeInTheDocument());
-  expect(within(screen.getByRole("tablist")).getByRole("tab", { name: "待我处理" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "待我处理" })).toBeVisible();
   expect(post).not.toHaveBeenCalled();
 });

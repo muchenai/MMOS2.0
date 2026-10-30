@@ -123,10 +123,10 @@ export const outputApi = {
         { params: { path: { project_id } }, body },
       ),
     ),
-  notices: (offset: number, signal: AbortSignal) =>
+  notices: (offset: number, signal: AbortSignal, limit = 20) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/output-notices", {
-        params: { query: { offset, limit: 20 } },
+        params: { query: { offset, limit } },
         signal,
       }),
     ),

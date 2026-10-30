@@ -12,17 +12,19 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const task: Schema["TodoDetail"] = { routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, id: 5, application_id: 9, type: "PROJECT_INITIATION", customer_name: "客户", initiator_name: "PM", initiator_department_name: "部门", title: "新立项", status: "PENDING", round: 1, initiator_id: 2, created_at: "2026-09-28T09:00:00Z", handled_at: null, can_review: true, submitted_snapshot: { project_name: "提交时名称", task_type: "标注" }, application: { ...applicationFixture, routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: false, can_view_parent_project: false, can_approve: true, can_return: true, id: 9, version: 3, snapshot: { project_name: "后来名称" }, review_history: [] } };
 const ok = (data: unknown) => ({ data, response: new Response() });
-it("shows startup work in the default inbox and opens the exact missing field", async () => {
+it("opens startup work from project items and targets the exact missing field", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items")
     ? { count: 1, items: [{ id: 3, project_id: 7, project_code: "C007", project_name: "待启动项目", kind: "STARTUP_OUTPUT", title: "提交产出表链接", status: "OPEN", created_at: "2026-10-23T10:00:00+08:00", completed_at: null, target_url: "/projects/7/startup/OUTPUT" }] }
     : { count: 0, items: [] })));
   const navigate = vi.fn();
   render(<TodoPage path="/todos" navigate={navigate} />);
+  fireEvent.click(screen.getByRole('tab', { name: '项目事项' }));
+  fireEvent.click(screen.getByRole('tab', { name: '启动资料待办' }));
   expect(await screen.findByText("提交产出表链接")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "去填写" }));
   expect(navigate).toHaveBeenCalledWith("/projects/7/startup/OUTPUT");
 });
-beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
 it.each([
   ["ORDINARY", "APPROVED"], ["ORDINARY", "RETURNED"],
@@ -161,9 +163,9 @@ it("paginates each todo tab and opens its own detail route", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "处理" }));
   expect(navigate).toHaveBeenCalledWith("/todos/5");
   fireEvent.click(screen.getByTitle("2"));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "PENDING", offset: 20, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "PENDING", offset: 10, limit: 10 } } })));
   fireEvent.click(screen.getByRole("tab", { name: "我发起的" }));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "INITIATED", offset: 0, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "INITIATED", offset: 0, limit: 10 } } })));
 });
 
 it("shows a quotation todo snapshot and reviews its quotation version", async () => {

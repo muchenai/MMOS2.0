@@ -32,7 +32,7 @@ test("compact inbox retains navigation, channel separation and narrow-screen con
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await capture(page, 'todo-notices-mobile.png');
-  await page.getByRole('tab', { name: '待我处理', exact: true }).click();
+  await page.getByRole('tab', { name: '审批待办', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: '事项', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await capture(page, 'todo-list-mobile.png');
@@ -61,15 +61,15 @@ test("review layouts expose decisions and retain return validation and collapsed
   }
 });
 
-test("long signing form stays in the reading column and requires signing evidence", async ({ page }) => {
+test("legacy signing-required quotation retains review validation without obsolete signing inputs", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/todos/6');
   const decision = page.getByRole('complementary', { name: '审核处理', exact: true });
   await expect(page.locator('.review-reading').getByRole('complementary', { name: '审核处理' })).toBeVisible();
-  await decision.getByRole('button', { name: '通过报价', exact: true }).click();
-  await expect(page.getByText('请选择确认结果', { exact: true })).toBeVisible();
-  await expect(page.getByText('请填写确认时间', { exact: true })).toBeVisible();
-  await expect(page.getByText('请上传签单凭证', { exact: true })).toBeVisible();
+  // Project signing is now maintained independently; quotation review must not collect it.
+  await expect(page.getByLabel('确认时间（北京时间）')).toHaveCount(0);
+  await decision.getByRole('button', { name: '退回报价', exact: true }).click();
+  await expect(page.getByText('请填写退回原因', { exact: true })).toBeVisible();
   await capture(page, 'todo-signing-desktop.png');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
