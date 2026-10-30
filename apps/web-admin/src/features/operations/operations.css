@@ -32,10 +32,17 @@
 .operating-filter-field > span { color: var(--wb-muted); font-size: 12px; font-weight: 500; }
 .operating-filter-field .ant-select, .operating-filter-field .ant-picker { width: 100%; min-width: 0; height: 36px; }
 .operating-filter-date { flex: 0 1 164px; }
+.operating-filter-range { flex: 1.5 1 280px; }
+.operating-filter-range .operating-period-range { min-height: 36px; display: flex; align-items: center; color: var(--wb-text); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .operating-filter-project { flex: 2 1 240px; }
 .operating-filter-action { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--wb-border); }
 .operating-filter-action .ant-btn { height: 36px; }
 .operating-dashboard { display: grid; gap: 20px; min-width: 0; }
+.operating-explanation-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.operating-explanation-item { border-top: 1px solid #e2e6ec; padding: 18px 0; overflow-wrap: anywhere; }
+.operating-explanation-item h3 { margin: 0 0 6px; font-size: 16px; }
+.operating-explanation-reasons { padding-left: 20px; line-height: 1.7; }
+.operating-explanation-reasons > li { margin-bottom: 12px; }
 .operating-method-note.ant-typography { margin: -4px 0 0; font-size: 12px; line-height: 1.7; color: var(--wb-muted); }
 .operating-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .operations-workbench .ant-card { background: var(--wb-surface); border-color: var(--wb-border); border-radius: 10px; box-shadow: none; }

@@ -167,7 +167,7 @@ def test_formula_residue_in_matched_fields_preserves_entire_snapshot(sync_fixtur
 
 def test_formula_in_unmatched_field_is_ignored(sync_fixture):
     f = sync_fixture
-    job = f.sync([f.row(备注="=IMPORTRANGE(private)")])
+    job = f.sync([f.row(未映射说明="=IMPORTRANGE(private)")])
     assert job.status == "SUCCEEDED"
     fact = models.ProjectOutputFact.objects.get()
     assert "备注" not in fact.raw_fields

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "./PageTemplates";
 
 /** Presentation only: callers retain all permission, validation and request logic. */
-export function ReviewWorkspace({ title, description, actions, status, metadata, children, decision, history, stickyDecision = false, className = "" }: {
+export function ReviewWorkspace({ title, description, actions, status, metadata, children, decision, history, stickyDecision = false, decisionLayout = "sidebar", historyExpanded = false, className = "" }: {
   title: string;
   description: string;
   actions: ReactNode;
@@ -12,6 +12,8 @@ export function ReviewWorkspace({ title, description, actions, status, metadata,
   decision: ReactNode;
   history: ReactNode;
   stickyDecision?: boolean;
+  decisionLayout?: "sidebar" | "inline" | "summary";
+  historyExpanded?: boolean;
   className?: string;
 }) {
   return <section className={`erp-workspace review-workspace${className ? ` ${className}` : ""}`}>
@@ -20,17 +22,19 @@ export function ReviewWorkspace({ title, description, actions, status, metadata,
       <div className="review-context-status"><span>待办状态</span>{status}</div>
       <dl className="review-metadata">{metadata.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
     </div>
-    <div className="review-body">
+    <div className={`review-body review-body--${decisionLayout}`}>
       <div className="review-reading">
         <section aria-label="本次提交资料" className="review-material">
           <div className="review-section-heading"><h2>本次提交资料</h2><p>保留本次提交时的内容，作为本轮审核依据。</p></div>
           {children}
         </section>
-        <section aria-label="处理记录" className="review-history"><h2>处理记录</h2>{history}</section>
+        {decisionLayout === "inline" && <aside aria-label="审核处理" className="review-decision review-decision--inline">{decision}</aside>}
+        {decisionLayout === "summary" && <aside aria-label="审核处理" className="review-outcome">{decision}</aside>}
+        <section aria-label="处理记录" className="review-history"><details open={historyExpanded}><summary>处理记录</summary><div className="review-history-content">{history}</div></details></section>
       </div>
-      <aside aria-label="审核处理" className={`review-decision${stickyDecision ? " review-decision--compact" : ""}`}>
+      {decisionLayout === "sidebar" && <aside aria-label="审核处理" className={`review-decision${stickyDecision ? " review-decision--compact" : ""}`}>
         {decision}
-      </aside>
+      </aside>}
     </div>
   </section>;
 }

@@ -30,30 +30,39 @@ export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: numbe
 export class ApiError extends Error {
   status: number;
   constructor(status: number, detail: unknown) {
-    super(
-      status === 409
-        ? `数据已更新，请刷新后重新编辑；请求也可能存在内容冲突。${errorText(detail)}`
-        : errorText(detail),
-    );
+    super(errorText(detail, status));
     this.status = status;
   }
 }
-export function errorText(detail: unknown): string {
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail))
-    return detail
-      .map((item: unknown) => {
-        if (
-          item &&
-          typeof item === "object" &&
-          "msg" in item &&
-          typeof item.msg === "string"
-        )
-          return `字段校验未通过：${item.msg}`;
-        return "字段校验未通过";
-      })
-      .join("；");
-  return "请求未完成，请检查网络后重试。";
+const validationLabels: Record<string, string> = {
+  started_on: "起始日期", ended_on: "结束日期", project_name: "项目名称",
+  customer_id: "客户", pm_id: "项目经理", pa_ids: "PA", qa_lead_ids: "QA",
+  management_url: "管理文档链接", table_url: "产出表链接", url: "链接",
+  amount: "金额", reason: "原因", employee_no: "员工编号",
+};
+export function errorText(detail: unknown, status?: number): string {
+  if (detail === "字段值不合法") return "请检查必填项及字段格式";
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length)
+    return [...new Set(detail.map((item: unknown) => {
+      if (!item || typeof item !== "object") return "请检查填写内容";
+      const value = item as { msg?: unknown; loc?: unknown; type?: unknown };
+      const label = Array.isArray(value.loc)
+        ? value.loc.filter((part): part is string => typeof part === "string").map(part => validationLabels[part]).filter(Boolean).at(-1)
+        : undefined;
+      const message = value.type === "missing" ? "必填"
+        : typeof value.msg === "string" && /[\u4e00-\u9fff]/.test(value.msg) ? value.msg
+        : "格式或取值不符合要求";
+      return label ? `${label}：${message}` : message;
+    }))].join("；");
+  const fallback: Record<number, string> = {
+    401: "登录已失效，请重新登录",
+    403: "无此操作权限，请联系管理员",
+    404: "记录不存在或不可访问",
+    409: "操作存在冲突，请查看最新状态后重试",
+    422: "请检查必填项及字段格式",
+  };
+  return (status && fallback[status]) || "未能确认操作结果，请查看当前状态后重试";
 }
 export async function result<T>(
   promise: Promise<{ data?: T; error?: unknown; response: Response }>,

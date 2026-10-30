@@ -22,6 +22,8 @@ vi.mock("./api", () => ({
   outputApi: { save, upload, preview, config: loadConfig, sourceOptions },
 }));
 const config: OutputConfig = {
+  quantity_basis: "OUTPUT",
+  metric_version: 0,
   field_mapping: {},
   collection_status: "NOT_CONNECTED",
   schema_status: "NOT_READ",
@@ -45,6 +47,11 @@ const config: OutputConfig = {
   file_name: "",
   sheet_name: "",
 };
+it("offers an independent quantity basis setting for an existing source", async () => {
+  render(<AppProviders><OutputSourceForm config={{ ...config, status: "CONFIGURED", quantity_basis: "OUTPUT", metric_version: 1 }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("combobox", { name: "产量统计口径" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "保存统计口径" })).toBeDisabled();
+});
 it("resolves a default Base view before saving and retains values after failure", async () => {
   sourceOptions.mockResolvedValue({ options: [{ label: "产出 / 默认视图", canonical_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" }] });
   save.mockRejectedValue(new Error("来源暂时不可用"));
@@ -82,7 +89,7 @@ it("explains computed preview scope and history protection", async () => {
   render(<AppProviders><OutputSourceForm config={{ ...config, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
   expect(await screen.findByText("公式引用表 · 读取当前子表计算结果")).toBeInTheDocument();
-  expect(screen.getByText(/字段预览不代表全表校验通过/)).toBeInTheDocument();
+  expect(screen.getByText(/同步时校验完整计算结果/)).toBeInTheDocument();
 });
 it("returns no output draft after a source edit is restored", async () => {
   const draft = createRef<OutputSourceDraft>();

@@ -11,6 +11,8 @@ def position_attendance(rows, facts, source_issues):
 
     groups = {}
     for row in rows:
+        if row.source_kind == "external":
+            continue
         person_id = getattr(facts[row.source_id], "person_id", None)
         position = row.role if person_id else None
         group = groups.setdefault(

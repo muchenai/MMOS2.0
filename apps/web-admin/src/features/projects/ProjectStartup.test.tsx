@@ -67,7 +67,7 @@ it("keeps saved evidence visible when startup progression failed", async () => {
     MANAGEMENT: { url: "https://example.com/saved", submitted_by_id: 4, submitted_at: "2026-10-23T10:00:00+08:00" },
   } }));
   mount();
-  expect(await screen.findByText("资料已保存，状态或待办更新暂未完成，请稍后刷新查看修复结果。")).toBeInTheDocument();
+  expect(await screen.findByText("资料已保存，流程更新未完成")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "查看项目管理表" })).toHaveAttribute("href", "https://example.com/saved");
 });
 

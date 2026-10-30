@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ConfigProvider } from "antd";
+import { AppProviders } from "../../app/AppProviders";
 import { ProjectPricingSettings } from "./ProjectPricingSettings";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const data = { can_manage: true, approved_quote: { id: 4, pricing_method: "包月", unit_price: "3000.000000" }, person_types: ["兼职"], pricing_methods: ["计件", "包月"], logical_source_id: "source", source_version: 1, present_columns: [], rates: [{ id: 2, project_id: 3, person_type: "兼职", pricing_method: "计件", effective_from: "2026-10-01", unit_rate: "1.25", version: 3 }], monthly_days: [] };
+const data = { can_manage: true, approved_quote: { id: 4, pricing_method: "包月", unit_price: "3000.000000" }, person_types: ["兼职"], pricing_methods: ["包时", "计件"], work_stages: ["TRIAL", "PRODUCTION"], logical_source_id: "source", source_version: 1, present_columns: [], rates: [{ id: 2, project_id: 3, person_type: "兼职", work_stage: "PRODUCTION", pricing_method: "计件", effective_from: "2026-10-01", unit_rate: "1.25", version: 3 }], monthly_days: [] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(data)); post.mockResolvedValue(ok(data.rates[0])); });
 
 it("loads the current project without another project selector and shows approved pricing", async () => {
@@ -18,7 +20,7 @@ it("loads the current project without another project selector and shows approve
 
 it("keeps scoped readers read-only and hides irrelevant monthly controls", async () => {
   get.mockResolvedValue(ok({ ...data, can_manage: false, approved_quote: { ...data.approved_quote, pricing_method: "计件" } }));
-  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   await screen.findByText("1.25");
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "修改费率" })).not.toBeInTheDocument();
@@ -27,26 +29,26 @@ it("keeps scoped readers read-only and hides irrelevant monthly controls", async
 
 it("shows historical monthly rows for a non-monthly project", async () => {
   get.mockResolvedValue(ok({ ...data, approved_quote: null, monthly_days: [{ id: 9, project_id: 3, month: "2026-09-01", required_days: "22", version: 1 }] }));
-  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   expect(await screen.findByText("2026-09")).toBeInTheDocument();
 });
 
 it("retains a conflicting edit and uses the current project and visible version", async () => {
   post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
-  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "修改费率" }));
-  fireEvent.change(screen.getByLabelText("外包单价"), { target: { value: "1.50" } });
+  fireEvent.change(screen.getByLabelText("成本单价（元/件）"), { target: { value: "1.50" } });
   fireEvent.click(screen.getByRole("button", { name: "保存费率" }));
   await waitFor(() => expect(post).toHaveBeenCalled());
   await screen.findByText(/版本冲突/);
-  expect(screen.getByLabelText("外包单价")).toHaveValue("1.50");
+  expect(screen.getByLabelText("成本单价（元/件）")).toHaveValue("1.50");
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ params: { path: { project_id: 3 } }, body: expect.objectContaining({ version: 3, unit_rate: "1.50" }) }));
 });
 
 it("closes editors on project change and permission revocation", async () => {
-  const view = render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  const view = render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "修改费率" }));
-  view.rerender(<ProjectPricingSettings projectId={4} navigate={vi.fn()} />);
+  view.rerender(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={4} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(await screen.findByRole("button", { name: "修改费率" }));
   get.mockResolvedValue(ok({ ...data, can_manage: false }));
@@ -54,4 +56,83 @@ it("closes editors on project change and permission revocation", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(await screen.findByText("1.25")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
+});
+
+it("offers independent cost settlement methods and preserves legacy hourly rates without converting them", async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [{ ...data.rates[0], pricing_method: "包月", unit_rate: "15" }] }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "修改费率" }));
+  expect(screen.getByLabelText("成本结算方式")).toBeDisabled();
+  expect(screen.getByLabelText("成本单价（元/小时）")).toHaveValue("15");
+  await waitFor(() => expect(screen.getByText(/历史费率按小时单价保存/)).toBeVisible());
+  fireEvent.change(screen.getByLabelText("成本单价（元/小时）"), { target: { value: "16" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存费率" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: expect.objectContaining({ pricing_method: "包月", unit_rate: "16", effective_from: "2026-10-01", version: 3 }) })));
+});
+
+it("does not offer customer monthly pricing as a new cost settlement method", async () => {
+  get.mockResolvedValue(ok({ ...data, pricing_methods: ["计件", "包时", "包天", "包月"] }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增费率" }));
+  fireEvent.mouseDown(screen.getByLabelText("成本结算方式"));
+  await waitFor(() => expect(screen.getByText("包时（元/小时）", { selector: ".ant-select-item-option-content" })).toBeVisible());
+  expect(screen.getAllByText("计件（元/件）").some(element => element.classList.contains("ant-select-item-option-content"))).toBe(true);
+  expect(screen.queryByRole("option", { name: "包月" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("包时（元/小时）", { selector: ".ant-select-item-option-content" }));
+  expect(await screen.findByLabelText("成本单价（元/小时）")).toHaveValue("");
+});
+
+it("creates a stage-specific hourly cost before any customer quote", async () => {
+  get.mockResolvedValue(ok({ ...data, approved_quote: null, rates: [] }));
+  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "新增费率" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.mouseDown(within(dialog).getByLabelText("人员类型"));
+  fireEvent.click(await screen.findByText("兼职", { selector: ".ant-select-item-option-content" }));
+  fireEvent.mouseDown(within(dialog).getByLabelText("工作阶段"));
+  fireEvent.click(await screen.findByText("试标", { selector: ".ant-select-item-option-content" }));
+  expect(within(dialog).getByText("包时（元/小时）")).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("生效日期"), { target: { value: "2026-10-30" } });
+  fireEvent.keyDown(within(dialog).getByLabelText("生效日期"), { key: "Enter", code: "Enter" });
+  fireEvent.blur(within(dialog).getByLabelText("生效日期"));
+  fireEvent.change(within(dialog).getByLabelText("成本单价（元/小时）"), { target: { value: "25" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存费率" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: { person_type: "兼职", work_stage: "TRIAL", pricing_method: "包时", effective_from: "2026-10-30", unit_rate: "25", version: null } })));
+});
+
+it("labels legacy cost methods as hourly and preserves them while editing", async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [{ ...data.rates[0], pricing_method: "包月" }] }));
+  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  expect(await screen.findByText("包月（历史小时单价）")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "修改费率" }));
+  fireEvent.change(screen.getByLabelText("成本单价（元/小时）"), { target: { value: "25" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存费率" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: expect.objectContaining({ work_stage: "PRODUCTION", pricing_method: "包月", version: 3, unit_rate: "25" }) })));
+});
+
+it("keeps stored trial rates editable while making their exclusion from current trial costs explicit", async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [{ ...data.rates[0], work_stage: "TRIAL" }] }));
+  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  expect(await screen.findByText("不参与当前试标计算")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "修改费率" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/不参与当前试标计算/)).toBeInTheDocument();
+  expect(dialog.queryByText(/费率成本 = 单价/)).not.toBeInTheDocument();
+  fireEvent.change(dialog.getByLabelText("成本单价（元/件）"), { target: { value: "2.50" } });
+  fireEvent.click(dialog.getByRole("button", { name: "保存费率" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: expect.objectContaining({ work_stage: "TRIAL", pricing_method: "计件", unit_rate: "2.50", version: 3 }) })));
+});
+
+it("surfaces conflicting same-stage effective rates and explains how to supersede them", async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [...data.rates, { ...data.rates[0], id: 5, pricing_method: "包时" }] }));
+  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  expect(await screen.findByText(/同一人员类型、工作阶段和生效日期存在多种成本方式/)).toBeInTheDocument();
+  expect(screen.getByText(/新增更晚生效日期的费率/)).toBeInTheDocument();
+});
+
+it("does not present retained trial rate conflicts as a current cost blocker", async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [{ ...data.rates[0], work_stage: "TRIAL" }, { ...data.rates[0], id: 5, work_stage: "TRIAL", pricing_method: "包时" }] }));
+  render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
+  expect(await screen.findAllByText("不参与当前试标计算")).toHaveLength(2);
+  expect(screen.queryByText(/冲突期间的成本无法确定/)).not.toBeInTheDocument();
 });

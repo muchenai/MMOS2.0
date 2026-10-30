@@ -119,7 +119,7 @@ test("finance inbox uses concise rows and returns from complete processing detai
     await expect(page.getByText("发票流水号", { exact: true })).toHaveCount(2);
     await expect(page.getByText("系统验收编号：DEMO-ACCEPT-B", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回开票待办" }).click();
-    await expect(page.getByRole("radio", { name: "开票待办", exact: true })).toBeChecked();
+    await expect(page.getByRole("tab", { name: "开票待办", exact: true })).toHaveAttribute("aria-selected", "true");
     expect(new URL(page.url()).searchParams.get("invoice_todo_page")).toBe("2");
     expect(new URL(page.url()).searchParams.get("invoice_todo_search")).toBe("合成");
     await page.getByRole("tab", { name: "项目事项", exact: true }).click();
@@ -135,7 +135,7 @@ test("a PM cannot see or request the finance inbox category", async ({ browser }
     page.on("request", request => { if (new URL(request.url()).searchParams.get("category") === "INVOICE_PENDING") financeRequests++; });
     await page.goto("/todos?todo_category=INVOICE");
     await expect(page.getByRole("heading", { name: "待办中心", exact: true })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "开票待办", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "开票待办", exact: true })).toHaveCount(0);
     expect(financeRequests).toBe(0);
     const response = await pm.request.get(`${base}project-work-items?category=INVOICE_PENDING`);
     if (response.status() === 200) expect((await response.json()).items).toEqual([]);

@@ -17,6 +17,7 @@ from modules.annotation.models import (
     ProjectTrial,
     ProjectTrialResultRevision,
 )
+from modules.annotation.use_cases.operations.numeric_policy import BASELINE
 from modules.annotation.use_cases.operations.source_maintenance import (
     save_external_rate,
     save_month_days,
@@ -27,6 +28,155 @@ from modules.organization.models import Organization
 from modules.organization.services import company_calendar_projection, save_calendar_day
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.mark.parametrize(
+    "work_type,stage,expected", [("试标", "TRIAL", "180"), ("标注", "PRODUCTION", "200")]
+)
+def test_unregistered_external_cost_before_quote_is_consistent_in_daily_and_rows(
+    data, work_type, stage, expected
+):
+    from types import SimpleNamespace
+
+    from modules.annotation.models.operating_sources import OperatingExternalRate
+
+    actor, _, project, config = data
+    project.status = "WAITING_QUOTE"
+    project.save(update_fields=["status"])
+    start = date(2026, 10, 23)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start + timedelta(days=6),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    ProjectOutputFact.objects.create(
+        project=project,
+        last_job=job,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key="external-before-quote",
+        business_key="external-before-quote",
+        person_key="external-1",
+        person_name="外部测试人员",
+        person_type="兼职",
+        work_date=start,
+        work_type=work_type,
+        attendance_hours=8,
+        trial_cost=180 if stage == "TRIAL" else 0,
+    )
+    OperatingExternalRate.objects.create(
+        project=project,
+        updated_by=actor,
+        person_type="兼职",
+        work_stage=stage,
+        pricing_method="包时",
+        effective_from=start,
+        unit_rate=25,
+    )
+    # A rate for the other stage must not override this record's cost.
+    OperatingExternalRate.objects.create(
+        project=project,
+        updated_by=actor,
+        person_type="兼职",
+        work_stage="PRODUCTION" if stage == "TRIAL" else "TRIAL",
+        pricing_method="包时",
+        effective_from=start,
+        unit_rate=99,
+    )
+    report = SimpleNamespace(
+        pk=None,
+        project=project,
+        week_start=start,
+        first_submitted_at=None,
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+        version=0,
+        desired_version=0,
+    )
+    result = calculate_report(report, include_calculation_rows=True, include_cost_detail=True)
+    assert result["output_value"] == "0"
+    assert result["total_cost"] == expected
+    assert result["profit"] == "-" + expected
+    assert result["issues"] == []
+    assert result["calculation_detail"]["cost_only"] is True
+    detail_row = result["calculation_detail"]["rows"][0]
+    assert detail_row["external_rate"] == (None if stage == "TRIAL" else "25")
+    assert detail_row["external_trial_fee"] == ("180" if stage == "TRIAL" else "0")
+    if stage == "TRIAL":
+        assert detail_row["external_pricing_method"] is None
+        assert detail_row["external_cost_quantity"] is None
+        assert detail_row["external_rate_date"] is None
+        assert result["source_snapshot"]["rates"] == []
+    assert detail_row["cost"] == expected
+    assert result["calculation_detail"]["position_attendance"] == []
+    assert result["cost_detail"]["rows"][0]["amount"] == expected
+    assert result["cost_detail"]["rows"][0]["trial_cost"] == ("180" if stage == "TRIAL" else "0")
+    assert result["daily"][0]["cost"] == expected
+    assert all(row["value"] == "0" for row in result["daily"])
+
+
+def test_generic_external_trial_sums_source_amounts_without_hr_rates_or_quantity_columns(data):
+    from types import SimpleNamespace
+
+    actor, _, project, config = data
+    start = date(2026, 10, 23)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start,
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    for index, amount in enumerate(["180.1", "69.9"]):
+        ProjectOutputFact.objects.create(
+            project=project,
+            last_job=job,
+            logical_source_id=config.logical_source_id,
+            source_version=config.version,
+            source_record_key=f"external-trial-{index}",
+            business_key="one-person-day",
+            person_key="external-one",
+            person_name="外部试标人员",
+            person_type="外部",
+            work_date=start,
+            work_type="试标",
+            trial_cost=Decimal(amount),
+            missing_columns=["出勤工时", "质检通过量"],
+        )
+    report = SimpleNamespace(
+        pk=None,
+        project=project,
+        week_start=start,
+        first_submitted_at=None,
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+        version=0,
+        desired_version=0,
+    )
+    result = calculate_report(report, include_calculation_rows=True, include_cost_detail=True)
+    assert result["output_value"] == "0"
+    assert result["total_cost"] == "250"
+    assert result["profit"] == "-250"
+    assert result["issues"] == []
+    assert result["source_snapshot"]["rates"] == []
+    assert result["cost_detail"]["components"]["external_cost"]["value"] == "250"
+    assert result["cost_detail"]["components"]["external_trial_cost"]["value"] == "250"
+    assert result["cost_detail"]["daily"][0]["components"]["external_trial_cost"]["value"] == "250"
+    assert result["daily"][0]["cost"] == "250"
+    assert all(day["cost"] == "0" for day in result["daily"][1:])
+    assert [row["external_trial_fee"] for row in result["calculation_detail"]["rows"]] == [
+        "180.1",
+        "69.9",
+    ]
+    assert [row["cost"] for row in result["calculation_detail"]["rows"]] == ["180.1", "69.9"]
 
 
 @pytest.fixture
@@ -43,6 +193,7 @@ def data(settings):
     project = Project.objects.create(
         project_code="SRC",
         project_name="Sources",
+        status="OPERATING",
         customer=customer,
         is_legacy=False,
         project_origin="HISTORICAL_IMPORT",
@@ -55,6 +206,35 @@ def data(settings):
         source_status="CONFIGURED",
     )
     return actor, company, project, config
+
+
+def add_week_detail(data, day):
+    actor, _, project, config = data
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=day,
+        date_to=day,
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    return ProjectOutputFact.objects.create(
+        project=project,
+        last_job=job,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key=f"week-{day}",
+        business_key=f"week-{day}",
+        person_key="source-member",
+        person=project.pm,
+        person_name=project.pm.name,
+        person_type="INTERNAL",
+        work_date=day,
+        work_type="标注",
+        attendance_hours=0,
+        settlement_hours=0,
+    )
 
 
 def test_source_writes_require_permission_and_optimistic_version(data):
@@ -147,6 +327,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         work_type="标注",
         attendance_hours=8,
         settlement_hours=8,
+        output_quantity=1000,
         effective_quantity=999,
         trial_cost=50,
         raw_fields={"质检通过量": "1000", "外部人员类型": "兼职"},
@@ -193,7 +374,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert result["output_value"] == "1000"
     assert result["total_cost"] == "480"
     assert result["profit"] == "520"
-    assert result["automatic_quantity"] == "1000"
+    assert result["automatic_quantity"] == "999"
     assert result["cost_complete"] is True
     assert sum(Decimal(row["cost"]) for row in result["daily"]) == 480
     assert len(result["source_snapshot"]["facts"]) == 1
@@ -319,7 +500,7 @@ def test_project_parameters_include_scoped_editor_capability_and_choices(data):
     assert result["can_manage"] is True
     assert result["approved_quote"] is None
     assert "兼职" in result["person_types"]
-    assert "包月" in result["pricing_methods"]
+    assert set(result["pricing_methods"]) == {"包时", "计件"}
 
 
 def test_project_parameter_reader_cannot_write_or_read_other_pm_project(data, settings):
@@ -426,7 +607,7 @@ def test_calendar_api_requires_existing_source_manager(data, client):
     assert len(response.json()["missing_days"]) == 7
 
 
-def test_future_daily_cost_is_not_claimed_known_zero(data):
+def test_future_day_without_source_rows_contributes_zero_cost(data):
     from types import SimpleNamespace
     from zoneinfo import ZoneInfo
 
@@ -461,7 +642,7 @@ def test_future_daily_cost_is_not_claimed_known_zero(data):
     )
     result = calculate_report(report)
     assert next(row for row in result["daily"] if row["day"] == today.isoformat())["cost"] == "0"
-    assert next(row for row in result["daily"] if row["day"] > today.isoformat())["cost"] is None
+    assert next(row for row in result["daily"] if row["day"] > today.isoformat())["cost"] == "0"
 
 
 def test_inactive_project_is_excluded_but_manual_report_is_retained(data):
@@ -493,6 +674,7 @@ def test_inactive_project_is_excluded_but_manual_report_is_retained(data):
         calculation_version=1,
         calculation_status="SUCCEEDED",
         result={
+            "baseline_version": BASELINE,
             "output_value": "100",
             "total_cost": "50",
             "profit": "50",
@@ -526,12 +708,13 @@ def test_unsubmitted_week_preview_has_no_fabricated_submission_or_database_write
 
     actor, _, project, _ = data
     week = current_week()[0]
+    add_week_detail(data, week)
     before = OperatingWeeklyReport.objects.count()
     preview = operating_week_preview(actor, project.pk, week)
     assert preview["id"] is None
     assert preview["first_submitted_at"] is None
-    assert preview["quantity_unit"] is None
-    assert preview["reference_unit"] is None
+    assert preview["quantity_unit"] == "小时"
+    assert preview["reference_unit"] == "小时"
     assert preview["can_create"] is True
     assert preview["confirmation_status"] == "UNSUBMITTED"
     assert preview["lookups"]["first_submission_month"] is None
@@ -578,6 +761,7 @@ def test_unsubmitted_api_uses_real_session_and_does_not_create_report(data, clie
     from modules.iam.models import FeishuIdentity
 
     actor, _, project, _ = data
+    add_week_detail(data, current_week()[0])
     client.force_login(actor)
     session = client.session
     session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
@@ -685,6 +869,18 @@ def test_unsubmitted_search_matches_explicit_historical_week_dates(data):
     from modules.annotation.use_cases.operations.unsubmitted import operating_unsubmitted
 
     actor, _, project, _ = data
+    add_week_detail(data, date(2026, 10, 16))
+    from datetime import UTC, datetime
+
+    from modules.annotation.models import ProjectStatusHistory
+
+    Project.objects.filter(pk=project.pk).update(created_at=datetime(2026, 10, 1, tzinfo=UTC))
+    event = ProjectStatusHistory.objects.create(
+        project=project, from_status="OPERATING", to_status="OPERATING"
+    )
+    ProjectStatusHistory.objects.filter(pk=event.pk).update(
+        changed_at=datetime(2026, 10, 16, tzinfo=UTC)
+    )
     result = operating_unsubmitted(actor, project_id=project.pk, search="2026-10-16 ~ 2026-10-22")
     assert result["total"] == 1
     assert result["items"][0]["week_start"] == date(2026, 10, 16)
@@ -777,7 +973,7 @@ def test_source_event_creates_historical_unsubmitted_issue_after_commit_only(
     assert item.status == "OPEN"
     assert OperatingWeeklyReport.objects.count() == 0
     issue = next(row for row in operating_issues(actor)["items"] if row["id"] == item.pk)
-    assert issue["can_create"] is False
+    assert issue["can_create"] is True
     assert issue["target_url"] == f"/workbench/projects/{project.pk}/weeks/2025-01-03"
     with django_capture_on_commit_callbacks(execute=True):
         job.deleted_count = 1
@@ -794,6 +990,7 @@ def test_missed_friday_reminders_recover_once_in_current_week(data):
     from modules.annotation.use_cases.operations import work_items
 
     _, _, project, _ = data
+    add_week_detail(data, date(2026, 10, 30))
     project.status = "OPERATING"
     project.save(update_fields=["status"])
     now = datetime(2026, 11, 2, 2, 0, tzinfo=UTC)
@@ -923,7 +1120,7 @@ def test_unconfigured_trial_and_legacy_project_changes_do_not_dispatch_source_wo
     assert callbacks == []
 
 
-def test_current_week_reminder_reopens_source_only_absence_closure(data):
+def test_current_week_reminder_does_not_reopen_without_actual_new_source(data):
     from datetime import UTC, datetime
 
     from modules.annotation.models import ProjectWorkItem
@@ -948,11 +1145,11 @@ def test_current_week_reminder_reopens_source_only_absence_closure(data):
             "resolution": "NO_LONGER_APPLICABLE",
         },
     )
-    assert recover_operating_weekly_reminders(now=datetime(2026, 11, 2, 2, 0, tzinfo=UTC)) == 1
+    assert recover_operating_weekly_reminders(now=datetime(2026, 11, 2, 2, 0, tzinfo=UTC)) == 0
     item.refresh_from_db()
-    assert item.status == "OPEN"
-    assert item.completed_at is None
-    assert item.evidence["weekly_reminder"] is True
+    assert item.status == "DONE"
+    assert item.completed_at is not None
+    assert not item.evidence.get("weekly_reminder")
 
 
 @pytest.mark.parametrize(

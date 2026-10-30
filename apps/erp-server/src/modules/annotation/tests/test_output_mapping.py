@@ -24,12 +24,17 @@ def test_inspected_aliases_are_suggested_without_applying_until_explicit_mapping
         "被抽检量": "被抽检量（质检填写）",
     }
     assert preview["field_mapping"] == {}
-    assert preview["mapped_columns"] == ["日期"]
+    assert preview["mapped_columns"] == ["日期", "备注"]
     assert map_snapshot(snapshot, {}) is snapshot
 
     mapped = map_snapshot(snapshot, preview["suggested_mapping"])
-    assert mapped.headers == ("日期", "产出量", "被抽检量")
-    assert mapped.rows[0].values == {"日期": "2026-10-22", "产出量": "10", "被抽检量": "3"}
+    assert mapped.headers == ("日期", "备注", "产出量", "被抽检量")
+    assert mapped.rows[0].values == {
+        "日期": "2026-10-22",
+        "备注": "说明",
+        "产出量": "10",
+        "被抽检量": "3",
+    }
 
 
 @pytest.mark.parametrize(

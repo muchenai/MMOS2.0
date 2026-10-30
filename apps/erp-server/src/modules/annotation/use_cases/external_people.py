@@ -1,0 +1,458 @@
+"""Project-scoped external registry and explicit, audited identity maintenance."""
+
+import hashlib
+import json
+
+from django.core import signing
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import F, Q
+from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
+
+from modules.audit.services import record_business_operation
+from modules.hr.models import Person
+from modules.iam.models import User
+from modules.iam.services import (
+    business_permission_scope,
+    business_permissions_enabled,
+    project_permission_scope,
+)
+from modules.integration.services import ProjectTableSourceError
+from modules.organization.services import lock_structure_mutation
+
+from ..models import (
+    ExternalSourceIdentity,
+    ExternalWorkSubject,
+    Project,
+    ProjectMember,
+    ProjectOutputFact,
+    ProjectOutputParticipation,
+)
+from .access import project_for_actor, visible_projects
+from .external_output_identity import (
+    create_external_subject,
+    merge_external_output_participation,
+    refresh_external_participation,
+)
+from .output_access import output_sync_allowed
+from .output_participation import merge_participation_candidates
+
+MANAGE = "annotation.manage_external_people"
+PREVIEW_SALT = "annotation.external-people-reconcile.v1"
+
+
+def _actor(actor):
+    fresh = User.objects.filter(
+        pk=getattr(actor, "pk", None), is_active=True, is_integration_principal=False
+    ).first()
+    if fresh is None:
+        raise PermissionDenied
+    return fresh
+
+
+def _manage(actor):
+    scope = (
+        business_permission_scope if business_permissions_enabled() else project_permission_scope
+    )
+    return scope(actor, MANAGE) == "all"
+
+
+def _page(offset, limit):
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页参数无效，limit须为1至100")
+
+
+def _subject_projects(subject_ids):
+    projects = set()
+    for model in (
+        ExternalSourceIdentity,
+        ProjectOutputFact,
+        ProjectOutputParticipation,
+        ProjectMember,
+    ):
+        projects.update(
+            model.objects.filter(external_subject_id__in=subject_ids).values_list(
+                "project_id", flat=True
+            )
+        )
+    return projects
+
+
+def _visible_subjects(projects):
+    return ExternalWorkSubject.objects.filter(
+        Q(
+            pk__in=ExternalSourceIdentity.objects.filter(project__in=projects).values(
+                "external_subject_id"
+            )
+        )
+        | Q(
+            pk__in=ProjectOutputFact.objects.filter(project__in=projects).values(
+                "external_subject_id"
+            )
+        )
+        | Q(
+            pk__in=ProjectOutputParticipation.objects.filter(project__in=projects).values(
+                "external_subject_id"
+            )
+        )
+    ).exclude(identity_status="MERGED")
+
+
+def _summary(actor, subject, visible):
+    all_projects = _subject_projects([subject.pk])
+    projects = list(visible.filter(pk__in=all_projects).order_by("pk"))
+    history = ProjectOutputParticipation.objects.filter(
+        external_subject=subject, project__in=visible
+    )
+    first = list(history.values_list("first_work_date", flat=True))
+    last = list(history.values_list("last_work_date", flat=True))
+    return dict(
+        id=subject.pk,
+        subject_code=subject.subject_code,
+        display_name=subject.display_name,
+        identity_status=subject.identity_status,
+        version=subject.version,
+        projects=[
+            dict(project_id=p.pk, project_code=p.project_code, project_name=p.project_name)
+            for p in projects
+        ],
+        first_work_date=min(first) if first else None,
+        last_work_date=max(last) if last else None,
+        can_manage=_manage(actor)
+        and all_projects <= {p.pk for p in projects}
+        and not ProjectMember.objects.filter(external_subject=subject).exists(),
+    )
+
+
+def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
+    actor = _actor(actor)
+    _page(offset, limit)
+    visible = visible_projects(actor)
+    if project_id is not None:
+        project_for_actor(actor, project_id)
+        visible = visible.filter(pk=project_id)
+    subjects = _visible_subjects(visible)
+    if search.strip():
+        subjects = subjects.filter(
+            Q(subject_code__icontains=search.strip()) | Q(display_name__icontains=search.strip())
+        )
+    return dict(
+        count=subjects.count(),
+        items=[
+            _summary(actor, row, visible_projects(actor))
+            for row in subjects.order_by("subject_code", "pk")[offset : offset + limit]
+        ],
+    )
+
+
+def _detail_subject(actor, subject_id):
+    visible = visible_projects(actor)
+    subject = get_object_or_404(_visible_subjects(visible), pk=subject_id)
+    return subject, visible
+
+
+def _fact_rows(subject, visible):
+    return (
+        ProjectOutputFact.objects.filter(external_subject=subject, project__in=visible)
+        .order_by("-work_date", "-pk")
+        .annotate(project_code=F("project__project_code"), project_name=F("project__project_name"))
+        .values(
+            "id",
+            "project_id",
+            "project_code",
+            "project_name",
+            "work_date",
+            "work_type",
+            "source_record_key",
+        )
+    )
+
+
+def external_person_facts(actor, subject_id, *, offset=0, limit=50):
+    actor = _actor(actor)
+    _page(offset, limit)
+    subject, visible = _detail_subject(actor, subject_id)
+    rows = _fact_rows(subject, visible)
+    return {"count": rows.count(), "items": list(rows[offset : offset + limit])}
+
+
+def external_person_detail(actor, subject_id):
+    actor = _actor(actor)
+    subject, visible = _detail_subject(actor, subject_id)
+    result = _summary(actor, subject, visible)
+    rows = _fact_rows(subject, visible)
+    result.update(
+        sources=[
+            dict(
+                id=s.pk,
+                project_id=s.project_id,
+                project_code=s.project.project_code,
+                project_name=s.project.project_name,
+                logical_source_id=s.logical_source_id,
+                source_name=s.source_name,
+                version=s.version,
+            )
+            for s in ExternalSourceIdentity.objects.filter(
+                external_subject=subject, project__in=visible
+            )
+            .select_related("project")
+            .order_by("pk")
+        ],
+        facts=list(rows[:50]),
+        fact_count=rows.count(),
+    )
+    return result
+
+
+def _locked_subjects(actor, subject_ids):
+    """Sync takes project then subject locks. Never acquire a new project after subjects."""
+    lock_structure_mutation()
+    project_ids = _subject_projects(subject_ids)
+    list(Project.objects.filter(pk__in=project_ids).order_by("pk").select_for_update())
+    subjects = list(
+        ExternalWorkSubject.objects.filter(pk__in=subject_ids).order_by("pk").select_for_update()
+    )
+    if len(subjects) != len(set(subject_ids)):
+        raise HttpError(404, "外部人员不存在")
+    if _subject_projects(subject_ids) != project_ids:
+        raise HttpError(409, "人员关联已更新，请刷新后重试")
+    actor = _actor(actor)
+    if not _manage(actor):
+        raise PermissionDenied
+    visible = set(visible_projects(actor).filter(pk__in=project_ids).values_list("pk", flat=True))
+    if not project_ids or project_ids != visible:
+        raise PermissionDenied
+    if any(not _subject_projects([pk]) for pk in subject_ids):
+        raise PermissionDenied
+    if ProjectMember.objects.filter(external_subject_id__in=subject_ids).exists():
+        raise HttpError(409, "该档案已有正式项目成员记录，需通过人员任职流程处理")
+    if any(s.identity_status == "MERGED" or not s.is_active for s in subjects):
+        raise HttpError(409, "已合并或停用的人员不可操作")
+    return actor, {s.pk: s for s in subjects}, project_ids
+
+
+def _validate(data, subject):
+    raw_reason = data.get("reason", "")
+    if not isinstance(raw_reason, str):
+        raise HttpError(422, "请填写有效操作原因")
+    reason = raw_reason.strip()
+    if not reason or len(reason) > 1000:
+        raise HttpError(422, "请填写有效操作原因")
+    if data.get("version") != subject.version:
+        raise HttpError(409, "记录已更新，请刷新后重试")
+    return reason
+
+
+def _audit(actor, action, subject, *, before, after, reason):
+    record_business_operation(
+        actor=actor,
+        action="external_people." + action,
+        object_type="external_people",
+        object_id=subject.pk,
+        before=before,
+        after=after,
+        reason=reason,
+    )
+
+
+@transaction.atomic
+def verify_external_person(actor, subject_id, data):
+    actor, subjects, _ = _locked_subjects(actor, [subject_id])
+    subject = subjects[subject_id]
+    reason = _validate(data, subject)
+    before = dict(version=subject.version, identity_status=subject.identity_status)
+    subject.identity_status = "VERIFIED"
+    subject.version += 1
+    subject.save(update_fields=["identity_status", "version", "updated_at"])
+    _audit(
+        actor,
+        "verified",
+        subject,
+        before=before,
+        after=dict(version=subject.version, identity_status=subject.identity_status),
+        reason=reason,
+    )
+    return external_person_detail(actor, subject.pk)
+
+
+def _transfer_history(source, target, projects):
+    for project in Project.objects.filter(pk__in=projects).order_by("pk"):
+        candidates = {}
+        for row in ProjectOutputParticipation.objects.filter(
+            project=project, external_subject=source
+        ).select_related("first_job", "last_job"):
+            candidates[(target.pk, row.logical_source_id)] = dict(
+                first=row.first_work_date,
+                last=row.last_work_date,
+                types=set(row.work_types),
+                first_job=(row.first_job.requested_at, row.first_job_id),
+                last_job=(row.last_job.requested_at, row.last_job_id),
+            )
+        merge_participation_candidates(
+            project, candidates, identity_field="external_subject", apply=True
+        )
+        refresh_external_participation(project)
+
+
+@transaction.atomic
+def link_external_person(actor, subject_id, data):
+    target_id = data.get("target_subject_id")
+    if not isinstance(target_id, int) or target_id < 1 or subject_id == target_id:
+        raise HttpError(422, "请选择不同的目标人员")
+    actor, subjects, project_ids = _locked_subjects(actor, [subject_id, target_id])
+    source, target = subjects[subject_id], subjects[target_id]
+    reason = _validate(data, source)
+    if data.get("target_version") != target.version:
+        raise HttpError(409, "目标记录已更新，请刷新后重试")
+    ProjectOutputFact.objects.filter(external_subject=source).update(external_subject=target)
+    ExternalSourceIdentity.objects.filter(external_subject=source).update(
+        external_subject=target, version=F("version") + 1
+    )
+    _transfer_history(source, target, project_ids)
+    old_version = source.version
+    source.identity_status, source.merged_into = "MERGED", target
+    source.version += 1
+    source.save(update_fields=["identity_status", "merged_into", "version", "updated_at"])
+    target.version += 1
+    target.save(update_fields=["version", "updated_at"])
+    _audit(
+        actor,
+        "linked",
+        source,
+        before={"version": old_version},
+        after={
+            "version": source.version,
+            "identity_status": "MERGED",
+            "target_subject_id": target.pk,
+            "target_version": target.version,
+            "project_ids": sorted(project_ids),
+        },
+        reason=reason,
+    )
+    return external_person_detail(actor, target.pk)
+
+
+@transaction.atomic
+def split_external_person(actor, subject_id, data):
+    actor, subjects, _ = _locked_subjects(actor, [subject_id])
+    source = subjects[subject_id]
+    reason = _validate(data, source)
+    raw_name = data.get("display_name", "")
+    name = raw_name.strip() if isinstance(raw_name, str) else ""
+    ids = data.get("fact_ids", [])
+    if (
+        not name
+        or len(name) > 128
+        or not isinstance(ids, list)
+        or not 1 <= len(ids) <= 500
+        or any(type(pk) is not int or pk < 1 for pk in ids)
+        or len(set(ids)) != len(ids)
+    ):
+        raise HttpError(422, "请填写姓名并选择1至500条不同的有效产出记录")
+    facts = list(
+        ProjectOutputFact.objects.filter(pk__in=ids, external_subject=source)
+        .order_by("pk")
+        .select_for_update()
+    )
+    if len(facts) != len(ids):
+        raise HttpError(422, "所选产出记录不属于此人员")
+    target = create_external_subject(name)
+    ProjectOutputFact.objects.filter(pk__in=ids).update(external_subject=target)
+    for project in Project.objects.filter(pk__in={f.project_id for f in facts}).order_by("pk"):
+        refresh_external_participation(project)
+    before = {"version": source.version, "identity_status": source.identity_status}
+    source.version += 1
+    source.identity_status = "UNVERIFIED"
+    source.save(update_fields=["version", "identity_status", "updated_at"])
+    _audit(
+        actor,
+        "split",
+        source,
+        before=before,
+        after={
+            "version": source.version,
+            "identity_status": source.identity_status,
+            "target_subject_id": target.pk,
+            "fact_ids": sorted(ids),
+        },
+        reason=reason,
+    )
+    return external_person_detail(actor, target.pk)
+
+
+def external_people_reconcile_capabilities(actor, project_id):
+    actor = _actor(actor)
+    project = project_for_actor(actor, project_id)
+    return {"can_reconcile": output_sync_allowed(actor, project)}
+
+
+def _digest(project):
+    # Hash the complete persisted snapshot, including raw classification evidence and
+    # amounts, without returning or auditing those sensitive fields.
+    fact_fields = [field.attname for field in ProjectOutputFact._meta.concrete_fields]
+    facts = list(
+        ProjectOutputFact.objects.filter(project=project)
+        .order_by("pk")
+        .values(*fact_fields, "last_job__status")
+    )
+    sources = list(
+        ExternalSourceIdentity.objects.filter(project=project)
+        .order_by("pk")
+        .values(
+            "id",
+            "external_subject_id",
+            "version",
+            "external_subject__version",
+            "logical_source_id",
+            "source_name",
+            "source_identity_key",
+        )
+    )
+    known_people = list(
+        Person.objects.filter(employee_no__in={f["employee_no"] for f in facts if f["employee_no"]})
+        .order_by("pk")
+        .values("person_id", "employee_no")
+    )
+    return hashlib.sha256(
+        json.dumps(
+            [project.status, facts, sources, known_people], sort_keys=True, default=str
+        ).encode()
+    ).hexdigest()
+
+
+@transaction.atomic
+def reconcile_external_people(actor, project_id, data):
+    actor = _actor(actor)
+    apply = data.get("apply", False)
+    # Preview is read-only; application rechecks fresh visibility and sync authority under lock.
+    project = project_for_actor(actor, project_id, lock=apply)
+    actor = _actor(actor)
+    if not output_sync_allowed(actor, project):
+        raise PermissionDenied
+    digest = _digest(project)
+    binding = {"actor_id": actor.pk, "project_id": project.pk, "digest": digest}
+    if apply:
+        try:
+            preview = signing.loads(data.get("preview_token") or "", salt=PREVIEW_SALT, max_age=900)
+        except signing.BadSignature:
+            raise HttpError(409, "预览无效或已过期，请重新预览") from None
+        if preview != binding:
+            raise HttpError(409, "产出或身份关联已变化，请重新预览")
+    try:
+        result = merge_external_output_participation(project, apply=apply)
+    except ProjectTableSourceError as error:
+        if str(error) != "external_identity_reconciliation_required":
+            raise
+        raise HttpError(409, "来源身份存在歧义，请先人工核对后重新预览") from None
+    if apply:
+        record_business_operation(
+            actor=actor,
+            action="external_people.reconciled",
+            object_type="external_people",
+            object_id=project.pk,
+            after={k: result[k] for k in ("project_id", "created", "linked", "skipped")},
+        )
+    return {k: result[k] for k in ("created", "linked", "skipped", "applied")} | {
+        "preview_token": None if apply else signing.dumps(binding, salt=PREVIEW_SALT, compress=True)
+    }

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
 from fractions import Fraction
@@ -6,6 +7,24 @@ import pytest
 
 from modules.annotation.pricing import PricingMethod as P
 from modules.annotation.use_cases.operations import aggregation as engine
+
+
+@pytest.mark.parametrize("second_key,second_name,expected", [("p2", "甲", 2), ("p1", "改名", 1)])
+def test_headcount_uses_person_identity_not_line_count_or_display_name(
+    second_key, second_name, expected
+):
+    result = engine.calculate_week(
+        [
+            row(source_id=1, person_key="p1"),
+            row(source_id=2, person_key=second_key, name=second_name),
+        ],
+        pricing_method=P.HOURLY,
+        unit_price=D("10"),
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+    )
+    assert result.metrics["operator_count"].value == expected
 
 
 def row(**changes):
@@ -26,6 +45,146 @@ def row(**changes):
     return engine.OutputInput(**values)
 
 
+def test_split_support_rows_sum_cost_and_output_without_inflating_people():
+    result = engine.calculate_week(
+        [
+            row(
+                source_id=1,
+                person_key="p1",
+                attendance_hours=D(4),
+                settlement_hours=D(4),
+                effective_quantity=D(12),
+            ),
+            row(
+                source_id=2,
+                person_key="p1",
+                attendance_hours=D(4),
+                settlement_hours=D(4),
+                effective_quantity=D(1),
+            ),
+        ],
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["operator_count"].value == 1
+    assert result.metrics["cost"].value == 240
+    assert result.metrics["automatic_quantity"].value == 13
+    assert result.metrics["pm_days"].value == 1
+
+
+@pytest.mark.parametrize("formal", [False, True])
+def test_trial_cost_breakdown_counts_hours_once_and_never_adds_trial_to_value(formal):
+    rows = [
+        row(
+            source_id=1,
+            work_type="试标",
+            attendance_hours=D(4),
+            effective_quantity=D(12),
+            trial_cost=D(999),
+        ),
+        row(
+            source_id=2,
+            work_type="试标",
+            attendance_hours=D(4),
+            effective_quantity=D(1),
+            trial_cost=D(999),
+        ),
+    ]
+    if formal:
+        rows.append(row(source_id=3, attendance_hours=D(2), effective_quantity=D(5)))
+    result = engine.calculate_week(
+        rows,
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    assert result.metrics["trial_hours"].value == 8
+    assert result.metrics["trial_cost_total"].value == 240
+    assert result.metrics["production_cost"].value == (60 if formal else 0)
+    assert result.metrics["cost"].value == (300 if formal else 240)
+    assert result.metrics["value"].value == (5 if formal else 0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_person_day_totals_preserve_daily_rates_and_deduplicate_people(reverse):
+    first = date(2026, 10, 30)
+    second = date(2026, 10, 31)
+    rows = [
+        row(
+            source_id=1,
+            person_key="p1",
+            day=first,
+            attendance_hours=D(2),
+            settlement_hours=D(2),
+            hourly_cost=D("10.01"),
+        ),
+        row(
+            source_id=2,
+            person_key="p1",
+            day=first,
+            attendance_hours=D(3),
+            settlement_hours=D(3),
+            hourly_cost=D("10.01"),
+        ),
+        row(
+            source_id=3,
+            person_key="p2",
+            day=first,
+            attendance_hours=D(4),
+            settlement_hours=D(4),
+            hourly_cost=D(20),
+        ),
+        row(
+            source_id=4,
+            person_key="p1",
+            day=second,
+            attendance_hours=D(1),
+            settlement_hours=D(1),
+            hourly_cost=D(30),
+        ),
+    ]
+    if reverse:
+        rows.reverse()
+    options = dict(
+        pricing_method=P.HOURLY,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(0),
+        extra_cost=D(0),
+    )
+    # Same display name, distinct people. Rates can differ between dates.
+    for day, expected_hours, expected_cost in [(first, 9, D("130.05")), (second, 1, D(30))]:
+        result = engine.calculate_week([r for r in rows if r.day == day], **options)
+        assert result.metrics["automatic_quantity"].value == expected_hours
+        assert result.metrics["cost"].value == expected_cost
+    result = engine.calculate_week(rows, **options)
+    assert result.metrics["operator_count"].value == 2
+    assert result.metrics["automatic_quantity"].value == 10
+    assert result.metrics["value"].value == 10
+    assert result.metrics["cost"].value == D("160.05")
+    assert result.metrics["profit"].value == D("-150.05")
+
+
+def test_no_output_still_keeps_attendance_and_manual_costs():
+    result = engine.calculate_week(
+        [row(person_key="p1", attendance_hours=D(2), effective_quantity=D(0))],
+        pricing_method=P.PIECEWORK,
+        unit_price=D("1.06"),
+        checked_quantity=None,
+        subsidy=D(5),
+        extra_cost=D(7),
+    )
+    assert result.metrics["value"].value == 0
+    assert result.metrics["cost"].value == 72
+    assert result.metrics["profit"].value == -72
+    assert result.metrics["margin"].value is None
+
+
 def test_golden_cost_trial_once_and_name_count_per_source():
     rows = [
         row(),
@@ -33,8 +192,11 @@ def test_golden_cost_trial_once_and_name_count_per_source():
             source_id=2,
             source_kind="external",
             person_type="兼职",
+            output_quantity=D(1000),
+            effective_quantity=D(1000),
             qc_passed_quantity=D(1000),
             external_rate=D("0.4"),
+            external_pricing_method=P.PIECEWORK,
             trial_cost=D(50),
         ),
     ]
@@ -55,25 +217,32 @@ def test_golden_cost_trial_once_and_name_count_per_source():
     assert result.metrics["automatic_quantity"].value == 1100
 
 
-def test_scheme_two_keeps_frozen_absent_branch_but_flags_it():
+def test_unconfigured_scheme_two_never_silently_uses_only_the_trial_fee():
     result = engine.external_output_cost(
-        row(source_kind="external", person_type="方案二", trial_cost=D(50)), P.PIECEWORK
+        row(source_kind="external", person_type="方案二", trial_cost=D(50))
     )
-    assert result.value == 50
-    assert "unmapped:scheme_two" in result.issues
+    assert result.value is None
+    assert "missing:external_rate" in result.issues
 
 
-def test_missing_qc_not_replaced_by_effective_quantity():
+def test_missing_qc_does_not_block_effective_quantity_revenue():
     result = engine.calculate_week(
-        [row(source_kind="external", person_type="兼职", external_rate=D(1))],
+        [
+            row(
+                source_kind="external",
+                person_type="兼职",
+                external_rate=D(1),
+                external_pricing_method=P.PIECEWORK,
+            )
+        ],
         pricing_method=P.PIECEWORK,
         unit_price=D(1),
         checked_quantity=None,
         subsidy=D(0),
         extra_cost=D(0),
     )
-    assert result.metrics["automatic_quantity"].value == 0
-    assert result.metrics["value"].value == 0
+    assert result.metrics["automatic_quantity"].value == 100
+    assert result.metrics["value"].value == Fraction(5000, 53)
 
 
 def test_internal_quality_rows_do_not_contribute_to_piecework():
@@ -135,18 +304,6 @@ def test_unknown_calendar_or_no_working_days_blocks_allocation(calendar):
 
 
 @pytest.mark.parametrize(
-    "person_type,method,expected",
-    [
-        ("方案一", P.PIECEWORK, "台湾晶赞"),
-        ("方案一", P.HOURLY, "方案一"),
-        ("Kol嫉俗-方案2", P.PIECEWORK, "Kol嫉俗-方案2"),
-    ],
-)
-def test_frozen_external_rate_keys(person_type, method, expected):
-    assert engine.external_rate_key(person_type, method) == expected
-
-
-@pytest.mark.parametrize(
     "role,key",
     [
         ("中级项目经理", "senior_pm_days"),
@@ -178,17 +335,22 @@ def test_every_frozen_role_attendance_group(role, key):
     )
 
 
-@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES - {"方案二"}))
-def test_each_external_class_uses_passed_pieces_or_attendance_hours(person_type):
+@pytest.mark.parametrize("person_type", sorted(engine.EXTERNAL_TYPES))
+def test_each_external_class_uses_output_pieces_or_attendance_hours(person_type):
     external = row(
         source_kind="external",
         person_type=person_type,
         external_rate=D(2),
-        qc_passed_quantity=D(100),
+        external_pricing_method=P.PIECEWORK,
+        output_quantity=D(100),
+        qc_passed_quantity=D(70),
         trial_cost=D(3),
     )
     assert engine.external_output_cost(external, P.PIECEWORK).value == 203
-    assert engine.external_output_cost(external, P.MONTHLY).value == 19
+    assert (
+        engine.external_output_cost(replace(external, external_pricing_method=P.MONTHLY)).value
+        == 19
+    )
 
 
 def test_unknown_classification_blocks_both_source_subtotals():

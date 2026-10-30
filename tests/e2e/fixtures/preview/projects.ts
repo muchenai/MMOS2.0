@@ -32,5 +32,4 @@ export const previewProjectResponses: Record<string, unknown> = {
     items: [{ project_id: 12, project_code: "SYNTH-P012", project_name: "合成产出项目", customer_name: "合成客户", pm_name: "合成项目经理", source_status: "UNCONFIGURED", sync_status: "NOT_STARTED", source_version: 0, logical_source_id: "", can_view_source: false, can_edit_source: false, can_sync: false, can_sync_permission: false, can_view_output: false, can_bypass_backfill: false, sync_ready: false, summary: null, latest_job: null, incomplete_metrics: null, person_entry_count: null, pending_quantity: null, last_successful_collection_at: null }],
   } satisfies PreviewRead<"/api/v1/annotation-projects/output-workspace">,
   "/api/v1/annotation-projects/attendance/submissions": { count: 0, items: [] },
-  "/api/v1/annotation-projects/output-notices": { count: 0, items: [] },
 };

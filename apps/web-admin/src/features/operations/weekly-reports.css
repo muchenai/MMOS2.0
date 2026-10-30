@@ -80,3 +80,6 @@
   .operations-workbench .weekly-report-list [class*="ant-table-cell-fix-"] { position: static !important; }
   .operations-workbench .weekly-report-list [class*="ant-table-cell-fix-"]::after { display: none; }
 }
+
+.weekly-billing-value { display: inline-flex; align-items: baseline; gap: 4px; }
+.weekly-billing-basis { padding: 12px 14px; margin-block: 12px 16px; background: #f5f8ff; border-radius: 8px; }

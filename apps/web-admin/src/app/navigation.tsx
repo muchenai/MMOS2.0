@@ -63,6 +63,7 @@ export function buildNavigation({
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
   }
+  if (can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
@@ -115,6 +116,7 @@ const navigationIcons = {
   "/finance/approvals": AuditOutlined,
   "/workbench/cash": FileTextOutlined,
   "/people": TeamOutlined,
+  "/external-people": TeamOutlined,
   "/organization": ApartmentOutlined,
   "/position-costs": WalletOutlined,
   "/directory-sync": SyncOutlined,

@@ -62,6 +62,8 @@ SAFE_SOURCE_ERRORS = frozenset(
         "source_formula_not_expanded",
         "calculated_source_incomplete",
         "calculated_source_changed",
+        "row_reconciliation_unverified",
+        "external_identity_reconciliation_required",
     }
 )
 
@@ -359,6 +361,17 @@ def execute_output_sync(job_id):
                     )
             updated = 0
             accepted_count = 0
+            from .external_output_identity import claim_legacy_source_identity_keys
+            from .output_record_reconciliation import reconcile_multiline_records
+
+            if any(
+                current.date_from <= fields["work_date"] <= current.date_to
+                for _, _, _, fields in valid
+            ):
+                claim_legacy_source_identity_keys(
+                    current.project, logical_source_id=current.logical_source_id
+                )
+            reconcile_multiline_records(current, snapshot, valid, scoped_errors, evidence)
             for _, row, key, fields in valid:
                 if not current.date_from <= fields["work_date"] <= current.date_to:
                     continue
@@ -441,8 +454,14 @@ def execute_output_sync(job_id):
             current.lease_token = ""
             current.lease_expires_at = None
             current.save()
+            from .output_participation import merge_output_participation
             from .project_output_activity import enqueue_project_output_check
 
+            if current.status in {"SUCCEEDED", "PARTIAL"}:
+                merge_output_participation(current.project, job=current, apply=True)
+                from .external_output_identity import merge_external_output_participation
+
+                merge_external_output_participation(current.project, job=current, apply=True)
             enqueue_project_output_check(current)
         from .output_deletion import verify_output_source_deletions
 

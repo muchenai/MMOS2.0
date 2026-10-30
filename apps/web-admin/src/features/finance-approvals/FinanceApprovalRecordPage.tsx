@@ -45,7 +45,7 @@ export function FinanceApprovalRecordPage({ recordId, capabilities, navigate }: 
   const row = state.data;
   return <ObjectDetailPage title="财务审批详情" back={{ label: "返回审批列表", onClick: () => navigate(financeReturnTo(row ? financeApprovalSectionPath(row.approval_type) : financeApprovalBase, [financeApprovalBase, ...financeApprovalSections.map(section => financeApprovalSectionPath(section.type))])) }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
-      <Alert showIcon type="info" title="已读取仅表示保存来源成功，不代表审批通过、实际付款或成本生效。" />
+      <p className="ant-typography-secondary">读取仅保存来源，不触发审批、付款或成本生效。</p>
       {row.read_status === "FAILED" && <Alert showIcon type="warning" title={row.last_success_at ? "本次读取失败，保留上次成功内容。" : "本次读取失败，尚无成功读取内容。"} description={sourceDiagnostic(row.failure_reason)} />}
       {row.read_status === "PENDING" && <Alert showIcon type="info" title={row.last_success_at ? "本次读取尚未完成；已有成功内容继续保留。" : "本次读取尚未完成，尚无成功读取内容。"} />}
       {queued && <Alert showIcon type="info" title="读取任务已提交，请刷新查看处理结果。" />}

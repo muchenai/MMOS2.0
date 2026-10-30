@@ -32,10 +32,15 @@ class ExternalWorkSubject(models.Model):
     source_system = models.CharField(max_length=64, blank=True)
     source_record_key = models.CharField(max_length=256, blank=True)
     is_active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    merged_into = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="merged_subjects"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        permissions = [("manage_external_people", "维护外部产出人员")]
         constraints = [
             models.UniqueConstraint(
                 fields=["supplier", "external_ref"],

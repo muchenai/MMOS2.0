@@ -159,7 +159,7 @@ it("409 preserves current edits and requires explicit refresh without automatic 
   });
   fireEvent.click(screen.getByRole("button", { name: "保存项目" }));
   expect(
-    await screen.findByText(/数据已更新，请刷新后重新编辑/),
+    await screen.findByText(/版本冲突/),
   ).toBeInTheDocument();
   expect(screen.getByLabelText("备注")).toHaveValue("我的新备注");
   expect(patch).toHaveBeenCalledTimes(1);

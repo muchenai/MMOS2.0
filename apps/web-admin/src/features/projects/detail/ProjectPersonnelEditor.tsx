@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, App, Button, Form, Modal, Space, Typography } from "antd";
+import { Alert, Button, Form, Modal, Space, Typography } from "antd";
 import { TeamOutlined } from "@ant-design/icons";
 import { api, ApiError, type OptionKind, type Project, type Query, type Schema } from "../api";
 import { RemoteSelect } from "../RemoteSelect";
@@ -11,14 +11,12 @@ type Props = { project: Project; onChanged: () => void; onDenied: (error: Error)
 
 export function ProjectPersonnelEditor({ project, onChanged, onDenied }: Props) {
   const [open, setOpen] = useState(false);
-  const { message } = App.useApp();
   const reload = () => { setOpen(false); onChanged(); };
   return <>
     <div className="pd-section-heading pd-section-heading--actions">
       <Button icon={<TeamOutlined aria-hidden />} onClick={() => setOpen(true)}>配置项目人员</Button>
     </div>
     {open && <PersonnelModal project={project} onDenied={onDenied} onCancel={() => setOpen(false)} onReload={reload} onSaved={() => {
-      void message.success("项目人员配置已保存");
       reload();
     }} />}
   </>;

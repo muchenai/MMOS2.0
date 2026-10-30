@@ -7,6 +7,7 @@ from erp_server.business import ERRORS
 
 from . import services
 from .output_schemas import (
+    MetricDataIssuePage,
     OutputConfigurationInput,
     OutputConfigurationOut,
     OutputFactPage,
@@ -15,6 +16,7 @@ from .output_schemas import (
     OutputJobOut,
     OutputJobPage,
     OutputMappingPreview,
+    OutputMetricBasisInput,
     OutputNoticePage,
     OutputNoticeRead,
     OutputProjectDetail,
@@ -27,9 +29,39 @@ from .output_schemas import (
     OutputSyncReview,
     OutputWorkspacePage,
     ProjectMetricsOut,
+    ProjectPersonTypeIssuePage,
 )
 
 router = Router(tags=["project-output-sources"])
+
+
+@router.patch(
+    "/projects/{project_id}/output-config/metric-basis",
+    response={200: OutputConfigurationOut, **ERRORS},
+)
+def update_output_metric_basis(request, project_id: int, payload: OutputMetricBasisInput):
+    return services.update_output_metric_basis(request.auth, project_id, payload.model_dump())
+
+
+@router.get(
+    "/projects/{project_id}/metrics/data-issues", response={200: MetricDataIssuePage, **ERRORS}
+)
+def project_metric_data_issues(
+    request,
+    project_id: int,
+    month: str = "",
+    confirmation_status: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.project_metric_data_issues(
+        request.auth,
+        project_id,
+        month=month,
+        confirmation_status=confirmation_status,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.post(
@@ -218,4 +250,26 @@ def preview_output_config(request, project_id: int, payload: OutputConfiguration
 def project_metrics(request, project_id: int, month: str = "", confirmation_status: str = ""):
     return services.project_metrics(
         request.auth, project_id, month=month, confirmation_status=confirmation_status
+    )
+
+
+@router.get(
+    "/projects/{project_id}/metrics/person-type-issues",
+    response={200: ProjectPersonTypeIssuePage, **ERRORS},
+)
+def project_person_type_issues(
+    request,
+    project_id: int,
+    month: str = "",
+    confirmation_status: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.project_person_type_issues(
+        request.auth,
+        project_id,
+        month=month,
+        confirmation_status=confirmation_status,
+        offset=offset,
+        limit=limit,
     )

@@ -18,58 +18,71 @@ from ..models import (
 )
 from .access import project_for_actor
 from .output_access import output_project_allowed, output_sync_allowed
-from .output_queries import summarize_output_rows
+from .output_person_types import classify_output_person, source_field_value
 from .output_trial_scope import trial_output_filter
+from .project_metric_numbers import (
+    contributing_rows,
+    fact_issues,
+    issue_summary,
+    rejected_number_issues,
+    sum_metric,
+)
 
 
 def metric(value=None, reason=""):
     return {"value": str(value) if value is not None else None, "reason": reason}
 
 
-def complete_sum(rows, field, *, empty_zero=False):
-    if not rows:
-        return metric(0) if empty_zero else metric(reason="NO_DATA")
-    if any(getattr(row, field) is None for row in rows):
-        return metric(reason="MISSING_FIELD")
-    return metric(sum((getattr(row, field) for row in rows), Decimal(0)))
+def person_classification(row):
+    person = getattr(row, "person", None) if getattr(row, "person_id", None) else None
+    return classify_output_person(row, person.person_type if person else None)
 
 
-def summarize_metrics(rows):
+def person_identity(row):
+    for field in ("person_id", "employee_no", "person_key"):
+        value = getattr(row, field, None)
+        if value:
+            return field, value
+    return "unidentified_row", row.pk
+
+
+def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
+    quantity = "effective_quantity" if quantity_basis == "EFFECTIVE" else "output_quantity"
+    rejected_keys = {item.get("_record_key") for item in rejected_issues}
+    rows = [row for row in rows if getattr(row, "source_record_key", None) not in rejected_keys]
     details = [row for row in rows if row.record_kind == "DETAIL"]
-    internal = [row for row in details if row.person_type in {"内部", "INTERNAL"}]
-    external = [row for row in details if row.person_type in {"外部", "EXTERNAL"}]
-    warnings = []
-    unknown = len(details) != len(internal) + len(external)
-    if unknown:
-        warnings.append("UNKNOWN_PERSON_TYPE")
+    groups = {"internal": [], "external": [], "unknown": []}
+    for row in details:
+        groups[person_classification(row).kind].append(row)
+    unknown = bool(groups["unknown"])
+    issues = fact_issues(rows, quantity) + list(rejected_issues)
     metrics = {}
-    for name, group in (("internal", internal), ("external", external)):
-        for suffix, field in (("output", "output_quantity"), ("hours", "attendance_hours")):
-            metrics[f"{name}_{suffix}"] = (
-                metric(reason="UNKNOWN_PERSON_TYPE")
-                if unknown
-                else complete_sum(group, field, empty_zero=bool(details))
-            )
-    summary = summarize_output_rows(0, rows, include_completeness=True)
-    total = summary["totals"].get("output_quantity")
-    reason = summary.get("error_code") or (
-        "MISSING_FIELD" if "output_quantity" in summary["incomplete_metrics"] else ""
-    )
-    metrics["total_output"] = metric(
-        total if not reason else None, reason or ("NO_DATA" if total is None else "")
-    )
-    detail_total = complete_sum(details, "output_quantity")
-    hours = complete_sum(details, "attendance_hours")
+    for name in ("internal", "external"):
+        for suffix, field in (("output", quantity), ("hours", "attendance_hours")):
+            value = sum_metric(groups[name], field, empty_zero=bool(details))
+            value["partial"] |= unknown or bool(rejected_issues)
+            metrics[f"{name}_{suffix}"] = value
+    contributing, summary = contributing_rows(rows)
+    total = sum_metric(contributing, quantity)
+    if summary.get("error_code"):
+        total = metric(reason=summary["error_code"])
+    total["partial"] = total.get("partial", False) or bool(rejected_issues)
+    metrics["total_output"] = total
+    detail_total = sum_metric(details, quantity)
+    hours = sum_metric(details, "attendance_hours")
+    warnings = ["UNKNOWN_PERSON_TYPE"] if unknown else []
     if (
-        total is not None
+        total["value"] is not None
         and detail_total["value"] is not None
-        and Decimal(total) != Decimal(detail_total["value"])
+        and not total.get("partial")
+        and not detail_total["partial"]
+        and Decimal(total["value"]) != Decimal(detail_total["value"])
     ):
         warnings.append("SUMMARY_MISMATCH")
     efficiency = metric(reason="NO_DATA")
     if details:
-        if detail_total["value"] is None or hours["value"] is None:
-            efficiency = metric(reason="MISSING_FIELD")
+        if detail_total["partial"] or hours["partial"] or rejected_issues:
+            efficiency = metric(reason="INCOMPLETE_EFFICIENCY")
         elif len({row.work_type for row in details}) != 1:
             efficiency = metric(reason="MIXED_WORK_TYPES")
         elif not details[0].work_type.strip():
@@ -89,18 +102,127 @@ def summarize_metrics(rows):
         "metrics": metrics,
         "warnings": warnings,
         "basis": summary["basis"],
+        "quantity_basis": quantity_basis,
         "detail_count": len(details),
         "summary_count": len(rows) - len(details),
+        "unknown_type_rows": len(groups["unknown"]),
+        "unknown_type_people": len({person_identity(row) for row in groups["unknown"]}),
+        "data_issue_count": len(issues),
+        "data_issue_summary": issue_summary(issues),
     }
 
 
-def project_metrics(actor, project_id, *, month="", confirmation_status=""):
-    project = project_for_actor(actor, project_id)
+def metric_period(month, confirmation_status):
     if len(confirmation_status) > 64:
         raise HttpError(422, "确认状态过长")
     today = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
     start = month_date(month or today.strftime("%Y-%m"))
-    end = start.replace(day=monthrange(start.year, start.month)[1])
+    return start, start.replace(day=monthrange(start.year, start.month)[1])
+
+
+def metric_rows(project, source, start, end):
+    return (
+        ProjectOutputFact.objects.filter(
+            trial_output_filter(),
+            project=project,
+            logical_source_id=source,
+            work_date__range=(start, end),
+        )
+        .select_related("person")
+        .only(
+            "record_kind",
+            "source_record_key",
+            "person_type",
+            "output_quantity",
+            "attendance_hours",
+            "effective_quantity",
+            "work_date",
+            "work_type",
+            "subproject_identifier",
+            "person_id",
+            "person_key",
+            "employee_no",
+            "person_name",
+            "normalized_fields",
+            "raw_fields",
+            "missing_columns",
+            "person__person_type",
+            "person__name",
+        )
+        if source
+        else ProjectOutputFact.objects.none()
+    )
+
+
+def project_person_type_issues(
+    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20
+):
+    project = project_for_actor(actor, project_id)
+    if not output_project_allowed(actor, project):
+        raise PermissionDenied
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页范围无效")
+    start, end = metric_period(month, confirmation_status)
+    config = ProjectOutputConfiguration.objects.filter(project=project).first()
+    rows = metric_rows(project, config.logical_source_id if config else "", start, end)
+    if confirmation_status:
+        rows = rows.filter(confirmation_status=confirmation_status)
+    items, count = [], 0
+    for row in (
+        rows.filter(record_kind="DETAIL").order_by("work_date", "pk").iterator(chunk_size=1000)
+    ):
+        classification = person_classification(row)
+        if classification.kind != "unknown":
+            continue
+        if offset <= count < offset + limit:
+            external_type = source_field_value(row, "外部人员类型")
+            items.append(
+                {
+                    "id": row.pk,
+                    "work_date": row.work_date,
+                    "employee_no": row.employee_no,
+                    "person_name": row.person.name if row.person_id else row.person_name,
+                    "source_person_type": row.person_type,
+                    "source_external_type": external_type if isinstance(external_type, str) else "",
+                    "master_person_type": row.person.person_type if row.person_id else "",
+                    "work_type": row.work_type,
+                    "reason": classification.reason,
+                }
+            )
+        count += 1
+    return {"count": count, "items": items}
+
+
+def project_metric_data_issues(
+    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20
+):
+    project = project_for_actor(actor, project_id)
+    if not output_project_allowed(actor, project):
+        raise PermissionDenied
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页范围无效")
+    start, end = metric_period(month, confirmation_status)
+    config = ProjectOutputConfiguration.objects.filter(project=project).first()
+    source = config.logical_source_id if config else ""
+    rows = metric_rows(project, source, start, end)
+    if confirmation_status:
+        rows = rows.filter(confirmation_status=confirmation_status)
+    rejected = rejected_number_issues(project, source, start, end, confirmation_status)
+    keys = {item["_record_key"] for item in rejected}
+    facts = [row for row in rows if row.source_record_key not in keys]
+    quantity = (
+        "effective_quantity"
+        if config and config.quantity_basis == "EFFECTIVE"
+        else "output_quantity"
+    )
+    issues = fact_issues(facts, quantity) + rejected
+    issues.sort(key=lambda item: (item["work_date"], item["key"]))
+    return {"count": len(issues), "items": issues[offset : offset + limit]}
+
+
+def project_metrics(actor, project_id, *, month="", confirmation_status=""):
+    project = project_for_actor(actor, project_id)
+    start, end = metric_period(month, confirmation_status)
     result = dict(
         project_id=project.pk,
         month=start.strftime("%Y-%m"),
@@ -112,16 +234,7 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
     if output_project_allowed(actor, project):
         config = ProjectOutputConfiguration.objects.filter(project=project).first()
         source = config.logical_source_id if config else ""
-        rows = (
-            ProjectOutputFact.objects.filter(
-                trial_output_filter(),
-                project=project,
-                logical_source_id=source,
-                work_date__range=(start, end),
-            )
-            if source
-            else ProjectOutputFact.objects.none()
-        )
+        rows = metric_rows(project, source, start, end)
         statuses = list(
             rows.exclude(confirmation_status="")
             .order_by("confirmation_status")
@@ -130,18 +243,7 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
         )
         if confirmation_status:
             rows = rows.filter(confirmation_status=confirmation_status)
-        facts = list(
-            rows.only(
-                "record_kind",
-                "person_type",
-                "output_quantity",
-                "attendance_hours",
-                "effective_quantity",
-                "work_date",
-                "work_type",
-                "subproject_identifier",
-            )
-        )
+        facts = list(rows)
         jobs = (
             ProjectOutputSyncJob.objects.filter(project=project, logical_source_id=source)
             if source
@@ -155,7 +257,13 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
             project=project, status__in=["QUEUED", "PENDING_APPROVAL", "RUNNING"]
         ).exists()
         result["output"] = dict(
-            **summarize_metrics(facts),
+            **summarize_metrics(
+                facts,
+                quantity_basis=config.quantity_basis if config else "OUTPUT",
+                rejected_issues=rejected_number_issues(
+                    project, source, start, end, confirmation_status
+                ),
+            ),
             source_status=config.source_status if config else "UNCONFIGURED",
             logical_source_id=source,
             confirmation_statuses=statuses,

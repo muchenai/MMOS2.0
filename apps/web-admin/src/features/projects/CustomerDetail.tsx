@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, App, Button, Checkbox, Descriptions, Form, Input, InputNumber, Select, Space } from "antd";
+import { Alert, Button, Checkbox, Descriptions, Form, Input, InputNumber, Select, Space } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
@@ -19,7 +19,6 @@ export function CustomerDetail({ id, navigate }: { id: number; navigate: (path: 
 
 function LoadedCustomer({ customer, onBack, reload, deny }: { customer: Customer; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
   const [editing, setEditing] = useState(false);
-  const { message } = App.useApp();
   return <ObjectDetailPage title={customer.customer_name} description="维护客户基础资料与结算信息。" back={{ label: "返回客户台账", onClick: onBack }} actions={<Space wrap>
     {!editing && <Button type="primary" onClick={() => setEditing(true)}>编辑客户信息</Button>}
   </Space>}>
@@ -28,7 +27,7 @@ function LoadedCustomer({ customer, onBack, reload, deny }: { customer: Customer
       { key: "prefix", label: "项目编号前缀", children: <CodeValue value={customer.project_prefix} /> },
       { key: "status", label: "状态", children: <EnumTag domain="customer" value={customer.status} /> },
     ]} />
-    {editing ? <CustomerEditor customer={customer} deny={deny} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); void message.success("客户信息已保存"); reload(); }} />
+    {editing ? <CustomerEditor customer={customer} deny={deny} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />
       : <Descriptions title="客户信息" bordered column={{ xs: 1, sm: 2 }} items={[
         { key: "name", label: "客户名称", children: customer.customer_name },
         { key: "full", label: "客户全称", children: customer.customer_full_name || "未填写" },

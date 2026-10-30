@@ -91,6 +91,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
     if not business_permissions_enabled():
         source_codes = (
+            "annotation.manage_external_people",
             "annotation.create_subproject",
             "integration.configure_project_groups",
             "annotation.view_project_output_configuration",
@@ -245,6 +246,9 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         )
         operations["annotation.sync_project_output"] = (
             output_scope(actor, sync=True, authorization=output_authorization)[0] != "none"
+        )
+        operations["annotation.manage_external_people"] = (
+            source_scopes.get("annotation.manage_external_people", "none") == "all"
         )
         operations["annotation.review_project_output_backfill"] = source_scopes.get(
             "annotation.review_project_output_backfill", "none"

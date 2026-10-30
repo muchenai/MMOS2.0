@@ -19,6 +19,7 @@ from .periods import DateRange
 from .recalculation import issue_message
 from .report_queries import DETAIL_METRICS
 from .sources import calculate_report
+from .week_scope import project_week_scope, project_week_scopes
 
 
 def _check_week(week_start):
@@ -26,9 +27,10 @@ def _check_week(week_start):
         raise HttpError(422, "业务周必须从周五开始")
 
 
-def _preview(actor, project, week_start, auth, *, include_rows=False):
+def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None):
+    scope = scope or project_week_scope(project, week_start)
     report = _period_reports(
-        [project], DateRange(week_start, week_start + timedelta(days=6)), include_inactive=True
+        [project], DateRange(week_start, week_start + timedelta(days=6)), include_empty=True
     )[0]
     if report.pk is not None:
         raise HttpError(409, f"该周已提交，请打开周报{report.pk}")
@@ -40,6 +42,7 @@ def _preview(actor, project, week_start, auth, *, include_rows=False):
         else calculate_report(report, include_calculation_rows=include_rows)
     )
     details = result.get("details", {})
+    reconciliation_only = scope.reconciliation_required and not scope.required
     return {
         "id": None,
         "project_id": project.pk,
@@ -50,13 +53,23 @@ def _preview(actor, project, week_start, auth, *, include_rows=False):
         "week_start": week_start,
         "week_end": week_start + timedelta(days=6),
         "first_submitted_at": None,
-        "confirmation_status": "UNSUBMITTED",
+        "confirmation_status": "UNSUBMITTED"
+        if scope.required
+        else "RECONCILIATION_REQUIRED"
+        if scope.reconciliation_required
+        else "NOT_REQUIRED",
         "calculation_status": "PREVIEW",
-        "can_create": week_start == current_week()[0] and can_edit(auth, project),
+        "can_create": scope.required
+        and week_start <= current_week()[0]
+        and can_edit(auth, project),
+        "is_backfill": week_start < current_week()[0],
+        **scope.projection(),
         "baseline_version": result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
         "computed_at": result.get("computed_at"),
         **{
-            key: result.get(key)
+            key: None
+            if reconciliation_only and key not in {"quantity_unit", "reference_unit"}
+            else result.get(key)
             for key in (
                 "automatic_quantity",
                 "output_value",
@@ -79,14 +92,16 @@ def _preview(actor, project, week_start, auth, *, include_rows=False):
                 "label": label,
                 "section": section,
                 "unit": unit,
-                "value": details.get(key, {}).get("value"),
-                "complete": details.get(key, {}).get("complete", False),
-                "issues": details.get(key, {}).get("issues", []),
+                "value": None if reconciliation_only else details.get(key, {}).get("value"),
+                "complete": not reconciliation_only and details.get(key, {}).get("complete", False),
+                "issues": list(scope.issues)
+                if reconciliation_only
+                else details.get(key, {}).get("issues", []),
             }
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": details.get("lookups", {}),
-        "calculation_detail": result.get("calculation_detail"),
+        "calculation_detail": None if reconciliation_only else result.get("calculation_detail"),
     }
 
 
@@ -149,15 +164,17 @@ def operating_unsubmitted(
             project__in=projects, week_start__in=weeks
         ).values_list("project_id", "week_start")
     )
+    scopes = project_week_scopes(projects, weeks)
     keys = [
         (project, week)
         for week in reversed(weeks)
         for project in projects
-        if (project.pk, week) not in existing
+        if (project.pk, week) not in existing and scopes[project.pk, week].required
     ]
     return {
         "items": [
-            _preview(actor, project, week, auth) for project, week in keys[offset : offset + limit]
+            _preview(actor, project, week, auth, scope=scopes[project.pk, week])
+            for project, week in keys[offset : offset + limit]
         ],
         "total": len(keys),
     }

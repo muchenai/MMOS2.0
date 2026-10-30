@@ -29,6 +29,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
+from ..output_person_types import classify_output_person, source_field_value
 from ..output_trial_scope import is_trial_project, is_trial_work, trial_output_filter
 from .aggregation import (
     EXTERNAL_TYPES,
@@ -36,7 +37,7 @@ from .aggregation import (
     allocate_week,
     automatic_quantity,
     calculate_week,
-    external_rate_key,
+    select_external_rate,
 )
 from .formulas import FormulaResult, weekly_value
 from .numeric_policy import BASELINE, MissingSourceColumn
@@ -57,16 +58,6 @@ def _fact_number(fact, name):
     if SOURCE_NUMERIC_COLUMNS[name] in getattr(fact, "missing_columns", []):
         return MissingSourceColumn(name)
     return getattr(fact, name, None)
-
-
-def source_field_value(fact, column):
-    if column in getattr(fact, "missing_columns", []):
-        return None
-    normalized = getattr(fact, "normalized_fields", {})
-    # Older facts may predate normalized payloads. Never override an explicit null.
-    return (
-        normalized[column] if column in normalized else getattr(fact, "raw_fields", {}).get(column)
-    )
 
 
 def qc_passed_quantity(fact):
@@ -110,19 +101,7 @@ def _hash(value):
 
 
 def _classification(fact, verified_person_type=None):
-    kinds = {"内部": "internal", "INTERNAL": "internal", "外部": "external", "EXTERNAL": "external"}
-    verified_kind = kinds.get(verified_person_type) if fact.person_id else None
-    explicit_kind = (
-        "external" if fact.person_type in EXTERNAL_TYPES else kinds.get(fact.person_type)
-    )
-    raw_category = source_field_value(fact, "外部人员类型")
-    if isinstance(raw_category, str) and raw_category.strip():
-        if explicit_kind == "internal" or verified_kind == "internal":
-            return "unknown"
-        explicit_kind = "external"
-    if explicit_kind and verified_kind and explicit_kind != verified_kind:
-        return "unknown"
-    return verified_kind or explicit_kind or "unknown"
+    return classify_output_person(fact, verified_person_type).kind
 
 
 def job_blocks_date(job, errors, day):
@@ -179,7 +158,7 @@ def _quote(project):
     return rows[0], []
 
 
-def load_report_sources(report):
+def load_report_sources(report, *, coverage_start=None):
     project = report.project
     start, end = report.week_start, report.week_start + timedelta(days=6)
     cutoff = min(end, timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")))
@@ -229,8 +208,16 @@ def load_report_sources(report):
                 coverage.discard(day)
             else:
                 coverage.add(day)
-    required = {start + timedelta(days=i) for i in range(max(0, (cutoff - start).days + 1))}
-    uncovered = required - coverage
+    # Project-lifetime previews may start midweek. This is the earliest known
+    # project activity, not a user-selected filter (which must not hide gaps).
+    required_start = max(start, coverage_start) if coverage_start else start
+    required = {
+        required_start + timedelta(days=i)
+        for i in range(max(0, (cutoff - required_start).days + 1))
+    }
+    # Empty dates need no output and no sync proof. Only actual attempted reads
+    # that failed remain blocking; never confuse an unreadable row with no work.
+    uncovered = (required & latest_by_day.keys()) - coverage
     uncovered_jobs = {latest_by_day[day].pk for day in uncovered if day in latest_by_day}
     coverage_context = {
         "count": len(uncovered),
@@ -241,7 +228,7 @@ def load_report_sources(report):
         issues.append("incomplete:output_date_coverage")
     warnings = []
     if jobs and jobs[-1].status != "SUCCEEDED":
-        (issues if required - coverage else warnings).append("incomplete:latest_output_sync")
+        (issues if uncovered else warnings).append("incomplete:latest_output_sync")
     roles = operating_position_projection([fact.person_id for fact in facts if fact.person_id])
     rates = list(
         OperatingExternalRate.objects.filter(project=project).order_by("-effective_from", "-pk")
@@ -264,19 +251,11 @@ def load_report_sources(report):
         kind = _classification(fact, roles.get(fact.person_id, {}).get("person_type"))
         role = roles.get(fact.person_id, {}).get("position_name")
         cost_key = (role, fact.work_date.replace(day=1))
-        if (
-            role
-            and (kind == "internal" or is_trial_work(fact.work_type))
-            and cost_key not in cost_cache
-        ):
+        if role and kind == "internal" and cost_key not in cost_cache:
             cost_cache[cost_key] = resolve_position_cost(
                 position_name=role, business_month=fact.work_date
             )
-        cost = (
-            cost_cache.get(cost_key)
-            if kind == "internal" or is_trial_work(fact.work_type)
-            else None
-        )
+        cost = cost_cache.get(cost_key) if kind == "internal" else None
         if role and cost:
             role_lineage[f"{role}:{fact.work_date:%Y-%m}"] = [
                 cost.effective_month.isoformat() if cost.effective_month else None,
@@ -286,17 +265,11 @@ def load_report_sources(report):
         raw_category = source_field_value(fact, "外部人员类型")
         if isinstance(raw_category, str) and raw_category.strip():
             category = raw_category.strip()
-        rate_key = external_rate_key(category, quote.pricing_method if quote else None)
-        rate = next(
-            (
-                rate
-                for rate in rates
-                if rate.person_type == rate_key
-                and quote
-                and rate.pricing_method == quote.pricing_method
-                and rate.effective_from <= fact.work_date
-            ),
-            None,
+        stage = "TRIAL" if is_trial_work(fact.work_type) else "PRODUCTION"
+        rate, rate_issues = (
+            select_external_rate(rates, category, stage, fact.work_date)
+            if kind == "external" and stage == "PRODUCTION"
+            else (None, ())
         )
         if rate:
             rate_ids.add((rate.pk, rate.version))
@@ -321,15 +294,20 @@ def load_report_sources(report):
                 day=fact.work_date,
                 source_kind=kind,
                 name=fact.person_name,
+                person_key=fact.person_key,
                 work_type=fact.work_type,
                 role=role,
                 person_type=category,
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
+                output_quantity=_fact_number(fact, "output_quantity"),
                 effective_quantity=_fact_number(fact, "effective_quantity"),
                 qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
+                external_pricing_method=rate.pricing_method if rate else None,
+                external_rate_date=rate.effective_from if rate else None,
+                external_rate_issues=rate_issues,
                 trial_cost=_fact_number(fact, "trial_cost"),
                 issues=tuple(row_issues),
             )
@@ -339,7 +317,8 @@ def load_report_sources(report):
         or bool(inputs)
         and all(is_trial_work(row.work_type) for row in inputs)
     )
-    if trial_only:
+    cost_only = quote is None and price_issues == ["missing:approved_quote"]
+    if trial_only or cost_only:
         price_issues = []
     calendar_company_id = sole_calendar_company_id()
     calendar = (
@@ -350,6 +329,7 @@ def load_report_sources(report):
     snapshot = {
         "formula_version": BASELINE,
         "trial_only": trial_only,
+        "cost_only": cost_only,
         "report": [report.pk, report.version, report.desired_version],
         "project": [project.pk, project.version],
         "source": [config.pk, config.version, config.logical_source_id] if config else None,
@@ -376,6 +356,7 @@ def load_report_sources(report):
     return {
         "inputs": inputs,
         "trial_only": trial_only,
+        "cost_only": cost_only,
         "facts": facts,
         "quote": quote,
         "monthly": monthly,
@@ -391,17 +372,21 @@ def load_report_sources(report):
     }
 
 
-def calculate_report(report, *, include_cost_detail=False, include_calculation_rows=False):
+def calculate_report(
+    report, *, include_cost_detail=False, include_calculation_rows=False, coverage_start=None
+):
     """Internal deterministic read calculation; never updates report or source facts."""
-    source = load_report_sources(report)
+    source = load_report_sources(report, coverage_start=coverage_start)
     trial_only = (
         source.get("trial_only", False)
         or bool(source["inputs"])
         and all(is_trial_work(row.work_type) for row in source["inputs"])
     )
     source["trial_only"] = trial_only
+    cost_only = source.get("cost_only", False)
+    zero_revenue = trial_only or cost_only
     quote, monthly = source["quote"], source["monthly"]
-    if trial_only:
+    if zero_revenue:
         source["price_issues"] = []
     result = calculate_week(
         source["inputs"],
@@ -412,6 +397,7 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         extra_cost=_decimal(report.extra_cost),
         monthly_days=monthly.required_days if monthly else None,
         trial_only=trial_only,
+        cost_only=cost_only,
     )
     metrics = dict(result.metrics)
     if source["issues"]:
@@ -422,12 +408,15 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
             "profit",
             "margin",
             "automatic_quantity",
+            "trial_hours",
+            "trial_cost_total",
+            "production_cost",
         ):
             metrics[key] = FormulaResult(None, metrics[key].issues + source["issues"])
-        if not trial_only and _decimal(report.checked_quantity) is None:
+        if not zero_revenue and _decimal(report.checked_quantity) is None:
             metrics["value"] = FormulaResult(None, metrics["value"].issues + source["issues"])
     if (
-        not trial_only
+        not zero_revenue
         and not report.first_submitted_at
         and quote
         and quote.pricing_method == PricingMethod.MONTHLY
@@ -480,10 +469,10 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         day = report.week_start + timedelta(days=offset)
         share = shares.get(day)
         day_costs = costs_by_day.get(day, [])
-        known_cost = (
-            day.isoformat() <= source["snapshot"]["cutoff"]
-            and not source["issues"]
-            and all(cost.value is not None and not cost.issues for cost in day_costs)
+        # Inputs are already bounded by cutoff. An empty day contributes zero;
+        # absence (including future dates) is not a failed or unreadable record.
+        known_cost = not source["issues"] and all(
+            cost.value is not None and not cost.issues for cost in day_costs
         )
         charge = charge_shares.get(day)
         manual = charge.subsidy + charge.extra_cost if charge else Fraction(0)
@@ -494,7 +483,7 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         )
         value = (share.value if share else Fraction(0)) if not allocation.issues else None
         if (
-            not trial_only
+            not zero_revenue
             and _decimal(report.checked_quantity) is None
             and quote
             and quote.pricing_method != PricingMethod.MONTHLY
@@ -507,13 +496,7 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
                 formula_unit_price=metrics["formula_price"].value,
                 automatic_quantity=reference.value,
             )
-            value = (
-                day_value.value
-                if not source["issues"]
-                and not reference.issues
-                and day.isoformat() <= source["snapshot"]["cutoff"]
-                else None
-            )
+            value = day_value.value if not source["issues"] and not reference.issues else None
         daily.append(
             {
                 "day": day.isoformat(),
@@ -560,7 +543,13 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         else project.project_name,
         "pm_id": project.pm_id,
         "mentor_pm_id": project.mentor_pm_id,
-        "pricing_method": "试标" if trial_only else quote.pricing_method if quote else None,
+        "pricing_method": "试标"
+        if trial_only
+        else "未报价，仅计成本"
+        if cost_only
+        else quote.pricing_method
+        if quote
+        else None,
         "unit_price": str(quote.unit_price)
         if not trial_only and quote and quote.unit_price is not None
         else None,
@@ -579,7 +568,7 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
         "issues": blocking,
         "warnings": warnings,
         "quantity_unit": "小时"
-        if trial_only
+        if zero_revenue
         else {
             PricingMethod.PIECEWORK: "件",
             PricingMethod.MONTHLY: "人月",
@@ -587,7 +576,7 @@ def calculate_report(report, *, include_cost_detail=False, include_calculation_r
             PricingMethod.DAILY: "小时",
         }.get(quote.pricing_method if quote else None),
         "reference_unit": "小时"
-        if trial_only
+        if zero_revenue
         else {
             PricingMethod.PIECEWORK: "件",
             PricingMethod.MONTHLY: "小时",

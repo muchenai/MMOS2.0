@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from ninja import Schema
@@ -31,6 +31,8 @@ class OperatingSummaryOut(Schema):
     quick: dict[str, OperatingTotals]
     project_count: int
     incomplete_project_count: int = 0
+    unconfirmed_project_count: int = 0
+    unconfirmed_week_count: int = 0
     issues: list[str]
     computed_at: str | None
 
@@ -41,6 +43,61 @@ class OperatingTrendPoint(OperatingDateRange):
     profit: str | None
     complete: bool
     metrics: OperatingTotals
+
+
+class OperatingSourceReference(Schema):
+    id: int
+    person_name: str
+    employee_no: str
+    date: date
+    external_category: str = ""
+
+
+class OperatingSyncErrorCount(Schema):
+    code: str
+    count: int
+
+
+class OperatingExplanationReason(Schema):
+    code: str
+    message: str
+    count: int
+    dates: list[str]
+    record_count: int
+    records: list[OperatingSourceReference]
+    records_note: str
+    job_id: int | None
+    job_status: str | None
+    can_view_job: bool
+    job_errors: list[OperatingSyncErrorCount]
+
+
+class OperatingExplanationItem(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    week_start: date
+    week_end: date
+    report_id: int | None
+    report_status: str
+    calculation_state: str
+    computed_at: str | None
+    affected_metrics: list[str]
+    reasons: list[OperatingExplanationReason]
+    can_create: bool
+    can_view_output: bool
+
+
+class OperatingExplanationsOut(Schema):
+    period: OperatingDateRange
+    total: int
+    offset: int
+    limit: int
+    matching_project_count: int
+    unconfirmed_project_count: int
+    unconfirmed_week_count: int
+    checked_at: datetime
+    items: list[OperatingExplanationItem]
 
 
 class OperatingTrendOut(Schema):

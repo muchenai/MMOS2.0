@@ -100,8 +100,8 @@ it("loads startup documents and lifecycle tools in their categories and discards
   fireEvent.click(await screen.findByRole("button", { name: "放弃修改" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("tab", { name: "生命周期与风险" }));
-  expect(await screen.findByRole("button", { name: "补充执行计划" })).toBeVisible();
-  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(true));
+  expect(screen.queryByRole("button", { name: "补充执行计划" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
   expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "文档与附件" }));
   fireEvent.click(screen.getByRole("button", { name: "维护文档" }));
@@ -292,8 +292,12 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
-  for (const title of ["员工编号", "姓名", "职位", "岗位"])
-    expect(within(people).getByRole("columnheader", { name: title })).toBeInTheDocument();
+  const configuredPeople = within(people).getByRole("group", { name: "配置人员" });
+  const outputPeople = within(people).getByRole("group", { name: "项目成员" });
+  for (const title of ["员工编号", "姓名", "职位", "项目角色", "来源"])
+    expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
+  for (const title of ["首次参与日期", "最近参与日期"])
+    expect(within(outputPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "产量与出勤" }));

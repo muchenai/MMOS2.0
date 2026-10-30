@@ -26,8 +26,9 @@ from .recalculation import issue_message
 from .sources import calculate_report
 
 
-def _issue(code):
+def _issue(code, contexts=()):
     messages = {
+        "incomplete:latest_output_sync": "统计周内的产出同步未全部成功",
         "no_records": "暂无可计算数据，请先配置并同步产出表",
         "calculation:pending": "最新输入待重算，未显示旧汇总和新明细",
         "calculation:failed": "本次经营计算失败，请查看经营周报",
@@ -35,7 +36,43 @@ def _issue(code):
         "incomplete:external_cost": "外部成本不完整，请核对外部类别、费率和试标费用",
         "incomplete:external_trial_cost": "外部试标费用不完整，不能默认为零",
     }
-    return {"code": code, "message": messages.get(code) or issue_message(code)}
+    message = messages.get(code) or issue_message(code)
+    if contexts:
+        message += "（" + "；".join(dict.fromkeys(contexts)) + "）"
+    return {"code": code, "message": message}
+
+
+def _issue_contexts(report, entry):
+    """Explain historical warnings without calling them the project's latest job."""
+    detail = report.result.get("calculation_detail", {})
+    week = f"统计周 {report.week_start} 至 {report.week_start + timedelta(days=6)}"
+    result = {}
+    if "incomplete:latest_output_sync" in entry["issues"]:
+        status = {
+            "PARTIAL": "部分成功",
+            "FAILED": "失败",
+            "RUNNING": "处理中",
+            "QUEUED": "排队中",
+            "PENDING_APPROVAL": "待审批",
+            "REJECTED": "已拒绝",
+            "CANCELED": "已取消",
+        }.get(detail.get("latest_sync_status"), "未全部成功")
+        job = detail.get("latest_sync_id")
+        result["incomplete:latest_output_sync"] = f"{week}，对应任务 #{job}：{status}"
+    if "incomplete:output_date_coverage" in entry["issues"]:
+        coverage = next(
+            (i for i in detail.get("issues", []) if i["code"] == "incomplete:output_date_coverage"),
+            {},
+        )
+        dates = "、".join(coverage.get("dates", []))
+        result["incomplete:output_date_coverage"] = (
+            f"{week}，读取异常日期：{dates}" if dates else week
+        )
+        if coverage.get("job_id"):
+            result["incomplete:output_date_coverage"] += f"，关联任务 #{coverage['job_id']}"
+    if "missing:company_calendar" in entry["issues"]:
+        result["missing:company_calendar"] = f"{week}，请在组织管理 → 公司工作日历补齐"
+    return result
 
 
 def _range(project, date_from, date_to):
@@ -57,12 +94,12 @@ def _range(project, date_from, date_to):
         record_kind="DETAIL",
         work_date__lte=today,
     ).aggregate(lo=Min("work_date"), hi=Max("work_date"))
+    # Failed/partial attempts also establish a period requiring verification;
+    # using only valid facts/successes would silently discard earlier bad rows.
     jobs = ProjectOutputSyncJob.objects.filter(
         project=project,
         logical_source_id=source,
         source_version=config.version if config else 0,
-        status="SUCCEEDED",
-        error_count=0,
         date_from__lte=today,
     ).aggregate(lo=Min("date_from"), hi=Max("date_to"))
     reports = OperatingWeeklyReport.objects.filter(
@@ -111,6 +148,18 @@ def _enrich(report):
 
 
 def _component(report, period, key, ready):
+    if not ready:
+        if not report.pk:
+            # Source-only previews have no persisted calculation task/status.
+            # Keep the actual source failure instead of inventing a zero amount.
+            issues = list(
+                dict.fromkeys(
+                    (*report.result.get("issues", ()), *getattr(report, "scope_issues", ()))
+                )
+            )
+            return None, False, issues or ["calculation:pending"]
+        state = "failed" if report.calculation_status == "FAILED" else "pending"
+        return None, False, ["calculation:" + state]
     detail = report.result.get("cost_detail", {})
     whole = period.start <= report.week_start and period.end >= report.week_start + timedelta(
         days=6
@@ -145,12 +194,17 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围不合法")
     period = _range(project, date_from, date_to)
+    lifetime = _range(project, None, None) if date_from is not None else period
     allowed = can_manage_position_costs(actor)
     reports = (
         _period_reports(
             [project],
             period,
-            calculator=lambda report: calculate_report(report, include_cost_detail=True),
+            calculator=lambda report: calculate_report(
+                report,
+                include_cost_detail=True,
+                coverage_start=lifetime.start if lifetime else None,
+            ),
             include_inactive=True,
         )
         if period
@@ -158,9 +212,12 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
     )
     entries, rows, pieces = [], [], {key: [] for key in COMPONENTS}
     missing = 0
+    contexts = {}
     for report in reports:
         report = _enrich(report)
         entry = _entry(report, period)
+        for code, context in _issue_contexts(report, entry).items():
+            contexts.setdefault(code, []).append(context)
         entries.append(entry)
         ready = entry["calculation_state"] == "success"
         if "missing:project_week_source" in entry["issues"]:
@@ -205,6 +262,6 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "offset": offset,
         "limit": limit,
         "missing_week_count": missing,
-        "issues": [_issue(code) for code in issues],
+        "issues": [_issue(code, contexts.get(code, ())) for code in issues],
         "computed_at": timezone.now(),
     }

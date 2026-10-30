@@ -21,6 +21,7 @@ def calculation(
     issues=(),
     checked=None,
     unit_price=D(20),
+    pricing_method="包时",
     coverage_context=None,
 ):
     rows = (
@@ -64,7 +65,7 @@ def calculation(
     source = dict(
         inputs=rows,
         facts=[NS(pk=r.source_id, employee_no=str(r.source_id), last_job_id=17) for r in rows],
-        quote=NS(pricing_method="包时", unit_price=unit_price),
+        quote=NS(pricing_method=pricing_method, unit_price=unit_price),
         monthly=None,
         first_month=None,
         issues=issues,
@@ -79,7 +80,7 @@ def calculation(
         },
         coverage_context=coverage_context,
     )
-    monkeypatch.setattr(sources, "load_report_sources", lambda _: source)
+    monkeypatch.setattr(sources, "load_report_sources", lambda _, *, coverage_start=None: source)
     return sources.calculate_report(report, include_calculation_rows=True)
 
 

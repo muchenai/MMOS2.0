@@ -8,9 +8,11 @@ import './weekly-reports.css';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { refreshTodos } from '../todos/api';
 import { WeeklyAmount, WeeklyQuality } from './WeeklyCalculation';
+import { WeeklyBillingBasis, WeeklySystemQuantity } from './WeeklyBillingQuantities';
+import { billingQuantityContext } from './billingQuantityModel';
 import type { UnsubmittedReport } from './previewApi';
 
-type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key'>;
+type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key' | 'week_start'>;
 const fieldKeys = ['checked_quantity', 'subsidy', 'extra_cost', 'deviation', 'measures', 'plan_quantity', 'staffing_plan', 'remarks'] as const;
 const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && (!value.trim() || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
 
@@ -18,6 +20,9 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
   projectId: number; projectName?: string; report?: WeeklyReport; preview?: UnsubmittedReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
+  const checkedInput = Form.useWatch('checked_quantity', form);
+  const context = report ?? preview;
+  const quantity = context ? billingQuantityContext(context) : undefined;
   const [idempotencyKey] = useState(createIdempotencyKey);
   const [version, setVersion] = useState(report?.version ?? 1);
   const [closed, setClosed] = useState(false);
@@ -58,30 +63,31 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       const changes: Schema['OperatingReportUpdate'] = { version };
       for (const key of fieldKeys) if (fields[key] !== initial[key]) changes[key] = fields[key];
       void mutation.run(() => reportApi.update(report.id, changes), saved);
-    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey }), saved);
+    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey, ...(preview ? { week_start: preview.week_start } : {}) }), saved);
   }
   if (closed || report && !report.can_edit) return null;
-  return <Drawer open title={report ? '修改周补充' : '填写本周周补充'} size={600} onClose={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} destroyOnHidden className="weekly-supplement">
+  return <Drawer open title={report ? '修改周补充' : preview?.is_backfill ? '补报该周周报' : '填写本周周补充'} size={600} onClose={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} destroyOnHidden className="weekly-supplement">
     {report && <Descriptions size="small" column={1} items={[
       { key: 'project', label: '项目', children: report.project_name },
       { key: 'week', label: '业务周', children: `${report.week_start} 至 ${report.week_end}` },
       { key: 'first', label: '首次提交', children: new Date(report.first_submitted_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) },
-      { key: 'reference', label: '自动参考量', children: <WeeklyAmount report={report} metricKey="automatic_quantity" /> },
+      { key: 'reference', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={report} issues={report.issues} /> },
     ]} />}
     {!report && preview && <Descriptions size="small" column={1} items={[
       { key: 'week', label: '来源预览业务周', children: `${preview.week_start} 至 ${preview.week_end}` },
-      { key: 'reference', label: '自动参考量', children: <WeeklyAmount report={preview} metricKey="automatic_quantity" /> },
+      { key: 'reference', label: '系统产值计费量', children: <WeeklySystemQuantity report={preview} /> },
       { key: 'value', label: '产值预览（元）', children: <WeeklyAmount report={preview} metricKey="value" /> },
       { key: 'cost', label: '成本预览（元）', children: <WeeklyAmount report={preview} metricKey="cost" /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={preview} issues={preview.issues} /> },
     ]} />}
-    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">首次保存归入当前业务周（周五至周四）。核对有效量留空使用自动参考量；补贴和额外成本留空按0计算。</p></>}
+    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">{preview ? `本次保存归入 ${preview.week_start} 至 ${preview.week_end}，不会改为其他业务周。` : '首次保存归入当前业务周（周五至周四）。'}人工核定计费量留空使用系统统计；补贴和额外成本留空按0计算。</p></>}
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} description={mutation.error instanceof ApiError && mutation.error.status === 409 ? '已保留表单内容。确认最新版本后，再保存您实际修改的字段。' : undefined} />}
     {refreshError && <Alert showIcon type="error" title={refreshError} />}
     {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}
     <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
-      <Form.Item name="checked_quantity" label="核对有效量" extra={report?.quantity_unit ? `单位：${report.quantity_unit}；留空使用自动参考量` : '留空使用自动参考量，单位以项目计价口径为准'} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>
+      <Form.Item name="checked_quantity" label="人工核定计费量（选填）" extra={<><span>{quantity?.trial ? '本周仅有试标，产值固定为0，人工核定量不参与试标产值计算。' : quantity?.costOnly ? '尚未报价，产值为0，人工核定量不参与当前产值计算，不修改源记录及成本。' : '留空使用系统统计；填写后优先用于本周产值，填写0按0计算，不修改源记录及成本。'}</span>{quantity?.monthly && <div>请填写人月数；系统统计量为小时，两者单位不同，不可直接照抄。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnit || '单位待确认'} /></Form.Item>
+      {context && <WeeklyBillingBasis report={context} checkedQuantity={checkedInput === undefined ? initial.checked_quantity : checkedInput} />}
       <div className="weekly-form-grid">
         <Form.Item name="subsidy" label="项目补贴（元）" extra={<Button type="link" onClick={() => form.setFieldValue('subsidy', '0')}>确认无补贴</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>
         <Form.Item name="extra_cost" label="额外成本（元）" extra={<Button type="link" onClick={() => form.setFieldValue('extra_cost', '0')}>确认无额外成本</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>

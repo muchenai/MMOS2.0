@@ -11445,6 +11445,487 @@
         "title": "ExecutionRecruitmentOut",
         "type": "object"
       },
+      "ExternalPeoplePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPersonOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ExternalPeoplePage",
+        "type": "object"
+      },
+      "ExternalPeopleReconcileCapabilities": {
+        "properties": {
+          "can_reconcile": {
+            "title": "Can Reconcile",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_reconcile"
+        ],
+        "title": "ExternalPeopleReconcileCapabilities",
+        "type": "object"
+      },
+      "ExternalPeopleReconcileInput": {
+        "properties": {
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "preview_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Token"
+          }
+        },
+        "title": "ExternalPeopleReconcileInput",
+        "type": "object"
+      },
+      "ExternalPeopleReconcileOut": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "integer"
+          },
+          "preview_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Token"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "linked",
+          "skipped",
+          "applied"
+        ],
+        "title": "ExternalPeopleReconcileOut",
+        "type": "object"
+      },
+      "ExternalPersonDetail": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "fact_count": {
+            "title": "Fact Count",
+            "type": "integer"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPersonFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identity_status": {
+            "title": "Identity Status",
+            "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Work Date"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPersonProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPersonSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "subject_code": {
+            "title": "Subject Code",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "subject_code",
+          "display_name",
+          "identity_status",
+          "version",
+          "projects",
+          "can_manage",
+          "sources",
+          "facts",
+          "fact_count"
+        ],
+        "title": "ExternalPersonDetail",
+        "type": "object"
+      },
+      "ExternalPersonFact": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "source_record_key": {
+            "title": "Source Record Key",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          },
+          "work_type": {
+            "title": "Work Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_code",
+          "project_name",
+          "work_date",
+          "work_type",
+          "source_record_key"
+        ],
+        "title": "ExternalPersonFact",
+        "type": "object"
+      },
+      "ExternalPersonFactPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPersonFact"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ExternalPersonFactPage",
+        "type": "object"
+      },
+      "ExternalPersonLink": {
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_subject_id": {
+            "minimum": 1,
+            "title": "Target Subject Id",
+            "type": "integer"
+          },
+          "target_version": {
+            "minimum": 1,
+            "title": "Target Version",
+            "type": "integer"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "target_subject_id",
+          "target_version"
+        ],
+        "title": "ExternalPersonLink",
+        "type": "object"
+      },
+      "ExternalPersonOut": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identity_status": {
+            "title": "Identity Status",
+            "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Work Date"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPersonProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "subject_code": {
+            "title": "Subject Code",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "subject_code",
+          "display_name",
+          "identity_status",
+          "version",
+          "projects",
+          "can_manage"
+        ],
+        "title": "ExternalPersonOut",
+        "type": "object"
+      },
+      "ExternalPersonProject": {
+        "properties": {
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name"
+        ],
+        "title": "ExternalPersonProject",
+        "type": "object"
+      },
+      "ExternalPersonSource": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "logical_source_id": {
+            "title": "Logical Source Id",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "id",
+          "logical_source_id",
+          "source_name",
+          "version"
+        ],
+        "title": "ExternalPersonSource",
+        "type": "object"
+      },
+      "ExternalPersonSplit": {
+        "properties": {
+          "display_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "fact_ids": {
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Fact Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "fact_ids",
+          "display_name"
+        ],
+        "title": "ExternalPersonSplit",
+        "type": "object"
+      },
+      "ExternalPersonVerify": {
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ],
+        "title": "ExternalPersonVerify",
+        "type": "object"
+      },
       "ExternalRateInput": {
         "properties": {
           "effective_from": {
@@ -11474,6 +11955,15 @@
               }
             ],
             "title": "Version"
+          },
+          "work_stage": {
+            "default": "PRODUCTION",
+            "enum": [
+              "TRIAL",
+              "PRODUCTION"
+            ],
+            "title": "Work Stage",
+            "type": "string"
           }
         },
         "required": [
@@ -11516,12 +12006,21 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "work_stage": {
+            "enum": [
+              "TRIAL",
+              "PRODUCTION"
+            ],
+            "title": "Work Stage",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "project_id",
           "person_type",
+          "work_stage",
           "pricing_method",
           "effective_from",
           "unit_rate",
@@ -13623,6 +14122,106 @@
         "title": "MappingPage",
         "type": "object"
       },
+      "MetricDataIssue": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_value": {
+            "title": "Source Value",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "work_date",
+          "employee_no",
+          "person_name",
+          "column",
+          "reason",
+          "source_value",
+          "job_id"
+        ],
+        "title": "MetricDataIssue",
+        "type": "object"
+      },
+      "MetricDataIssuePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDataIssue"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "MetricDataIssuePage",
+        "type": "object"
+      },
+      "MetricDataIssueSummary": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "reason",
+          "count"
+        ],
+        "title": "MetricDataIssueSummary",
+        "type": "object"
+      },
       "MonthDaysInput": {
         "properties": {
           "month": {
@@ -13887,6 +14486,11 @@
       },
       "OperatingCalculationDetail": {
         "properties": {
+          "cost_only": {
+            "default": false,
+            "title": "Cost Only",
+            "type": "boolean"
+          },
           "cutoff": {
             "format": "date",
             "title": "Cutoff",
@@ -14117,6 +14721,17 @@
       },
       "OperatingCalculationRow": {
         "properties": {
+          "additional_trial_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Trial Cost"
+          },
           "attendance_hours": {
             "anyOf": [
               {
@@ -14150,6 +14765,61 @@
             ],
             "title": "Cost Effective Month"
           },
+          "cost_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Pricing Method"
+          },
+          "cost_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity"
+          },
+          "cost_quantity_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Field"
+          },
+          "cost_quantity_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Unit"
+          },
+          "cost_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Unit Price"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -14169,6 +14839,74 @@
           "employee_no": {
             "title": "Employee No",
             "type": "string"
+          },
+          "external_cost_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Cost Quantity"
+          },
+          "external_person_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Person Type"
+          },
+          "external_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Pricing Method"
+          },
+          "external_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Rate"
+          },
+          "external_rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Rate Date"
+          },
+          "external_trial_fee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。",
+            "title": "External Trial Fee"
           },
           "hourly_cost": {
             "anyOf": [
@@ -14191,6 +14929,17 @@
           "job_id": {
             "title": "Job Id",
             "type": "integer"
+          },
+          "output_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Quantity"
           },
           "person_name": {
             "title": "Person Name",
@@ -14616,6 +15365,243 @@
           "issues"
         ],
         "title": "OperatingDetailMetric",
+        "type": "object"
+      },
+      "OperatingExplanationItem": {
+        "properties": {
+          "affected_metrics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Metrics",
+            "type": "array"
+          },
+          "calculation_state": {
+            "title": "Calculation State",
+            "type": "string"
+          },
+          "can_create": {
+            "title": "Can Create",
+            "type": "boolean"
+          },
+          "can_view_output": {
+            "title": "Can View Output",
+            "type": "boolean"
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingExplanationReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "report_status": {
+            "title": "Report Status",
+            "type": "string"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "week_start",
+          "week_end",
+          "report_id",
+          "report_status",
+          "calculation_state",
+          "computed_at",
+          "affected_metrics",
+          "reasons",
+          "can_create",
+          "can_view_output"
+        ],
+        "title": "OperatingExplanationItem",
+        "type": "object"
+      },
+      "OperatingExplanationReason": {
+        "properties": {
+          "can_view_job": {
+            "title": "Can View Job",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "job_errors": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingSyncErrorCount"
+            },
+            "title": "Job Errors",
+            "type": "array"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Status"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "record_count": {
+            "title": "Record Count",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingSourceReference"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "records_note": {
+            "title": "Records Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "count",
+          "dates",
+          "record_count",
+          "records",
+          "records_note",
+          "job_id",
+          "job_status",
+          "can_view_job",
+          "job_errors"
+        ],
+        "title": "OperatingExplanationReason",
+        "type": "object"
+      },
+      "OperatingExplanationsOut": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingExplanationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "matching_project_count": {
+            "title": "Matching Project Count",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "period": {
+            "$ref": "#/components/schemas/OperatingDateRange"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unconfirmed_project_count": {
+            "title": "Unconfirmed Project Count",
+            "type": "integer"
+          },
+          "unconfirmed_week_count": {
+            "title": "Unconfirmed Week Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "total",
+          "offset",
+          "limit",
+          "matching_project_count",
+          "unconfirmed_project_count",
+          "unconfirmed_week_count",
+          "checked_at",
+          "items"
+        ],
+        "title": "OperatingExplanationsOut",
         "type": "object"
       },
       "OperatingFinancialSummary": {
@@ -15158,6 +16144,18 @@
             "maxLength": 256,
             "title": "Subsidy",
             "type": "string"
+          },
+          "week_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Start"
           }
         },
         "required": [
@@ -15269,6 +16267,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "inclusion_reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Inclusion Reasons",
+            "type": "array"
           },
           "input_version": {
             "title": "Input Version",
@@ -15395,6 +16401,14 @@
           "remarks": {
             "title": "Remarks",
             "type": "string"
+          },
+          "scope_issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Scope Issues",
+            "type": "array"
           },
           "staffing_plan": {
             "title": "Staffing Plan",
@@ -15656,15 +16670,57 @@
             },
             "title": "Projects",
             "type": "array"
+          },
+          "work_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Stages",
+            "type": "array"
           }
         },
         "required": [
           "projects",
           "companies",
           "person_types",
-          "pricing_methods"
+          "pricing_methods",
+          "work_stages"
         ],
         "title": "OperatingSourceOptionsOut",
+        "type": "object"
+      },
+      "OperatingSourceReference": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "external_category": {
+            "default": "",
+            "title": "External Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_name",
+          "employee_no",
+          "date"
+        ],
+        "title": "OperatingSourceReference",
         "type": "object"
       },
       "OperatingSourcesOut": {
@@ -15747,6 +16803,13 @@
               }
             ],
             "title": "Source Version"
+          },
+          "work_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Stages",
+            "type": "array"
           }
         },
         "required": [
@@ -15756,6 +16819,7 @@
           "approved_quote",
           "person_types",
           "pricing_methods",
+          "work_stages",
           "rates",
           "monthly_days",
           "logical_source_id",
@@ -15806,6 +16870,16 @@
           },
           "totals": {
             "$ref": "#/components/schemas/OperatingTotals"
+          },
+          "unconfirmed_project_count": {
+            "default": 0,
+            "title": "Unconfirmed Project Count",
+            "type": "integer"
+          },
+          "unconfirmed_week_count": {
+            "default": 0,
+            "title": "Unconfirmed Week Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -15817,6 +16891,24 @@
           "computed_at"
         ],
         "title": "OperatingSummaryOut",
+        "type": "object"
+      },
+      "OperatingSyncErrorCount": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "OperatingSyncErrorCount",
         "type": "object"
       },
       "OperatingTotals": {
@@ -15981,7 +17073,11 @@
             "title": "Computed At"
           },
           "confirmation_status": {
-            "const": "UNSUBMITTED",
+            "enum": [
+              "UNSUBMITTED",
+              "RECONCILIATION_REQUIRED",
+              "NOT_REQUIRED"
+            ],
             "title": "Confirmation Status",
             "type": "string"
           },
@@ -15992,6 +17088,19 @@
           "id": {
             "title": "Id",
             "type": "null"
+          },
+          "inclusion_reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Inclusion Reasons",
+            "type": "array"
+          },
+          "is_backfill": {
+            "default": false,
+            "title": "Is Backfill",
+            "type": "boolean"
           },
           "issues": {
             "items": {
@@ -16091,6 +17200,14 @@
               }
             ],
             "title": "Reference Unit"
+          },
+          "scope_issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OperatingIssue"
+            },
+            "title": "Scope Issues",
+            "type": "array"
           },
           "total_cost": {
             "anyOf": [
@@ -16874,6 +17991,11 @@
             "title": "Logical Source Id",
             "type": "string"
           },
+          "metric_version": {
+            "default": 0,
+            "title": "Metric Version",
+            "type": "integer"
+          },
           "missing_columns": {
             "items": {
               "type": "string"
@@ -16891,6 +18013,15 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "quantity_basis": {
+            "default": "OUTPUT",
+            "enum": [
+              "OUTPUT",
+              "EFFECTIVE"
+            ],
+            "title": "Quantity Basis",
+            "type": "string"
           },
           "resource_kind": {
             "title": "Resource Kind",
@@ -17526,6 +18657,30 @@
         "title": "OutputMappingPreview",
         "type": "object"
       },
+      "OutputMetricBasisInput": {
+        "additionalProperties": false,
+        "properties": {
+          "quantity_basis": {
+            "enum": [
+              "OUTPUT",
+              "EFFECTIVE"
+            ],
+            "title": "Quantity Basis",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "quantity_basis"
+        ],
+        "title": "OutputMetricBasisInput",
+        "type": "object"
+      },
       "OutputNoticeOut": {
         "properties": {
           "can_view_task": {
@@ -17956,6 +19111,11 @@
             "title": "Logical Source Id",
             "type": "string"
           },
+          "metric_version": {
+            "default": 0,
+            "title": "Metric Version",
+            "type": "integer"
+          },
           "missing_columns": {
             "items": {
               "type": "string"
@@ -17988,6 +19148,15 @@
           },
           "project_name": {
             "title": "Project Name",
+            "type": "string"
+          },
+          "quantity_basis": {
+            "default": "OUTPUT",
+            "enum": [
+              "OUTPUT",
+              "EFFECTIVE"
+            ],
+            "title": "Quantity Basis",
             "type": "string"
           },
           "resource_kind": {
@@ -21149,6 +22318,17 @@
       },
       "ProjectCostLine": {
         "properties": {
+          "additional_trial_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Trial Cost"
+          },
           "amount": {
             "anyOf": [
               {
@@ -21181,6 +22361,61 @@
               }
             ],
             "title": "Cost Month"
+          },
+          "cost_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Pricing Method"
+          },
+          "cost_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity"
+          },
+          "cost_quantity_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Field"
+          },
+          "cost_quantity_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Quantity Unit"
+          },
+          "cost_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Unit Price"
           },
           "employee_no": {
             "title": "Employee No",
@@ -21222,6 +22457,17 @@
           "job_id": {
             "title": "Job Id",
             "type": "integer"
+          },
+          "output_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Quantity"
           },
           "person_name": {
             "title": "Person Name",
@@ -21879,6 +23125,11 @@
       },
       "ProjectMetricValue": {
         "properties": {
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -22545,6 +23796,18 @@
             ],
             "title": "Coverage To"
           },
+          "data_issue_count": {
+            "default": 0,
+            "title": "Data Issue Count",
+            "type": "integer"
+          },
+          "data_issue_summary": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDataIssueSummary"
+            },
+            "title": "Data Issue Summary",
+            "type": "array"
+          },
           "detail_count": {
             "title": "Detail Count",
             "type": "integer"
@@ -22592,12 +23855,31 @@
             "title": "Metrics",
             "type": "object"
           },
+          "quantity_basis": {
+            "default": "OUTPUT",
+            "enum": [
+              "OUTPUT",
+              "EFFECTIVE"
+            ],
+            "title": "Quantity Basis",
+            "type": "string"
+          },
           "source_status": {
             "title": "Source Status",
             "type": "string"
           },
           "summary_count": {
             "title": "Summary Count",
+            "type": "integer"
+          },
+          "unknown_type_people": {
+            "default": 0,
+            "title": "Unknown Type People",
+            "type": "integer"
+          },
+          "unknown_type_rows": {
+            "default": 0,
+            "title": "Unknown Type Rows",
             "type": "integer"
           },
           "warnings": {
@@ -22805,14 +24087,140 @@
         "title": "ProjectPage",
         "type": "object"
       },
+      "ProjectPersonTypeIssue": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "master_person_type": {
+            "title": "Master Person Type",
+            "type": "string"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_external_type": {
+            "default": "",
+            "title": "Source External Type",
+            "type": "string"
+          },
+          "source_person_type": {
+            "title": "Source Person Type",
+            "type": "string"
+          },
+          "work_date": {
+            "format": "date",
+            "title": "Work Date",
+            "type": "string"
+          },
+          "work_type": {
+            "title": "Work Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "work_date",
+          "employee_no",
+          "person_name",
+          "source_person_type",
+          "master_person_type",
+          "work_type",
+          "reason"
+        ],
+        "title": "ProjectPersonTypeIssue",
+        "type": "object"
+      },
+      "ProjectPersonTypeIssuePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonTypeIssue"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ProjectPersonTypeIssuePage",
+        "type": "object"
+      },
       "ProjectPersonnelOut": {
         "properties": {
           "employee_no": {
             "title": "Employee No",
             "type": "string"
           },
+          "external_subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Id"
+          },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
+          "identity_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Status"
+          },
           "key": {
             "title": "Key",
+            "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Work Date"
+          },
+          "member_type": {
+            "default": "INTERNAL",
+            "title": "Member Type",
             "type": "string"
           },
           "name": {
@@ -22828,6 +24236,20 @@
               "type": "string"
             },
             "title": "Roles",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "work_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Types",
             "type": "array"
           }
         },
@@ -40515,6 +41937,633 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/external-people": {
+      "get": {
+        "operationId": "modules_annotation_external_people_api_external_people",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPeoplePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "External People",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/external-people/{subject_id}": {
+      "get": {
+        "operationId": "modules_annotation_external_people_api_external_person_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPersonDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "External Person Detail",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/external-people/{subject_id}/facts": {
+      "get": {
+        "operationId": "modules_annotation_external_people_api_external_person_facts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPersonFactPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "External Person Facts",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/external-people/{subject_id}/link": {
+      "post": {
+        "operationId": "modules_annotation_external_people_api_link_external_person",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalPersonLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPersonDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Link External Person",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/external-people/{subject_id}/split": {
+      "post": {
+        "operationId": "modules_annotation_external_people_api_split_external_person",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalPersonSplit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPersonDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Split External Person",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/external-people/{subject_id}/verify": {
+      "post": {
+        "operationId": "modules_annotation_external_people_api_verify_external_person",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalPersonVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPersonDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Verify External Person",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/finance-groups": {
       "get": {
         "operationId": "modules_annotation_acceptance_api_finance_group_list",
@@ -41853,6 +43902,207 @@
           }
         ],
         "summary": "Comparison Periods",
+        "tags": [
+          "operations",
+          "operating-dashboard"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/operations/explanations": {
+      "get": {
+        "operationId": "modules_annotation_operating_dashboard_api_explanations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "week",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selected_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selected Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pm_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatingExplanationsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Explanations",
         "tags": [
           "operations",
           "operating-dashboard"
@@ -46339,6 +48589,194 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/external-people/reconcile": {
+      "post": {
+        "operationId": "modules_annotation_external_people_api_reconcile_external_people",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalPeopleReconcileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPeopleReconcileOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reconcile External People",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/external-people/reconcile-capabilities": {
+      "get": {
+        "operationId": "modules_annotation_external_people_api_external_people_reconcile_capabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPeopleReconcileCapabilities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "External People Reconcile Capabilities",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/history": {
       "get": {
         "operationId": "modules_annotation_api_project_history",
@@ -46720,6 +49158,262 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues": {
+      "get": {
+        "operationId": "modules_annotation_output_api_project_metric_data_issues",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmation_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Confirmation Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDataIssuePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Metric Data Issues",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues": {
+      "get": {
+        "operationId": "modules_annotation_output_api_project_person_type_issues",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmation_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Confirmation Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPersonTypeIssuePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Person Type Issues",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/output-config": {
       "get": {
         "operationId": "modules_annotation_output_api_get_output_config",
@@ -46898,6 +49592,104 @@
           }
         ],
         "summary": "Put Output Config",
+        "tags": [
+          "annotation-projects",
+          "project-output-sources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/output-config/metric-basis": {
+      "patch": {
+        "operationId": "modules_annotation_output_api_update_output_metric_basis",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputMetricBasisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputConfigurationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Output Metric Basis",
         "tags": [
           "annotation-projects",
           "project-output-sources"

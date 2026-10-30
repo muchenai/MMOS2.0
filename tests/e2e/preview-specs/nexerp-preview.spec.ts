@@ -82,6 +82,7 @@ test("compact approval shows the real 405 error and never claims success", async
   await expect(page.getByRole("alert").filter({ hasText: "视觉样板禁止业务写入" })).toBeVisible();
   // Ant's exiting loading icon can remain in the accessible name after rejection.
   await expect(decision.getByRole("button", { name: /通过报价$/ })).toBeEnabled();
+  await page.getByText("处理记录", { exact: true }).click();
   await expect(page.getByText("暂无处理记录", { exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(screenshots, "quotation-blocked-write.png"), fullPage: true, animations: "disabled" });
 });

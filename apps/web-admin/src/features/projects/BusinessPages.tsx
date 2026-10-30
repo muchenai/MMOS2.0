@@ -22,6 +22,8 @@ const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ de
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
+const ExternalPeoplePage = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPeoplePage })));
+const ExternalPersonDetail = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPersonDetail })));
 const ApprovalSectionPage = lazy(() => import('../hr/ApprovalSectionPage').then(module => ({ default: module.ApprovalSectionPage })));
 const ApprovalDetailPage = lazy(() => import('../hr/ApprovalDetailPage').then(module => ({ default: module.ApprovalDetailPage })));
 const PersonnelChangesPage = lazy(() => import('../hr/PersonnelChangesPage').then(module => ({ default: module.PersonnelChangesPage })));
@@ -64,6 +66,11 @@ function BusinessRoute({
   userId,
 }: BusinessPagesProps) {
   const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (can("annotation.view_project")) {
+    if (path === "/external-people") return <ExternalPeoplePage navigate={navigate} />;
+    const externalPerson = /^\/external-people\/(\d+)$/.exec(path);
+    if (externalPerson) return <ExternalPersonDetail key={path} id={Number(externalPerson[1])} navigate={navigate} manageEnabled={capabilities.operations?.["annotation.manage_external_people"] === true} />;
+  }
   if (path === "/projects/historical-import") return <HistoricalProjectImport navigate={navigate} />;
   if (path === "/people" && can("hr.view_people"))
     return <MasterDataPage key={`people:${new URLSearchParams(window.location.search).get('identity_links') === '1'}`} kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;

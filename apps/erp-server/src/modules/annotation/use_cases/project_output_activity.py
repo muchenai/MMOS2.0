@@ -86,9 +86,11 @@ def restore_project_from_output(project_id, *, now=None):
     project = Project.objects.select_for_update().get(pk=project_id)
     if project.flow_revision < 7 or project.status not in {
         "PAUSED",
-        "STAGE_DELIVERED",
-        "FINAL_DELIVERED",
     }:
+        return False
+    from .stage_invoice_lifecycle import outstanding_stage_acceptances
+
+    if outstanding_stage_acceptances(project).exists():
         return False
     maintenance = (
         ProjectFlowEvent.objects.filter(project=project, kind="MAINTENANCE").order_by("-id").first()

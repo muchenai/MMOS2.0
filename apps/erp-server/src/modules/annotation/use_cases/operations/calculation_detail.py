@@ -5,7 +5,8 @@ from fractions import Fraction
 from modules.annotation.pricing import PricingMethod
 
 from ..output_trial_scope import is_trial_work
-from .aggregation import ROLE_GROUPS, automatic_quantity, number
+from .aggregation import ROLE_GROUPS, automatic_quantity, external_trial_fee, number
+from .cost_basis import cost_basis_projection
 from .formulas import FormulaResult, weekly_value
 from .position_attendance import position_attendance
 from .recalculation import issue_message
@@ -20,7 +21,9 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     quote = source["quote"]
     method = quote.pricing_method if quote else None
     trial_only = source.get("trial_only", False)
-    checked = None if trial_only else _decimal(report.checked_quantity)
+    cost_only = source.get("cost_only", False)
+    zero_revenue = trial_only or cost_only
+    checked = None if zero_revenue else _decimal(report.checked_quantity)
     global_codes = list(source["issues"])
     groups = {}
 
@@ -47,7 +50,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     quantities, row_values, costs, trials = {}, {}, {}, {}
     row_codes = {}
     for row in rows:
-        quantity = automatic_quantity([row], method, trial_only=trial_only)
+        quantity = automatic_quantity([row], method, trial_only=zero_revenue)
         cost = calculated.source_costs[row.source_id]
         value = weekly_value(
             pricing_method=method,
@@ -57,7 +60,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             if source["monthly"] and report.first_submitted_at
             else None,
         )
-        if trial_only or is_trial_work(row.work_type):
+        if zero_revenue or is_trial_work(row.work_type):
             value = FormulaResult(Fraction(0))
         quantities[row.source_id] = quantity if usable(quantity, row) else FormulaResult(None)
         costs[row.source_id] = cost if usable(cost, row) else FormulaResult(None)
@@ -67,7 +70,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             else FormulaResult(None)
         )
         trials[row.source_id] = (
-            (cost if is_trial_work(row.work_type) else number(row.trial_cost, "trial_cost"))
+            (cost if is_trial_work(row.work_type) else external_trial_fee(row))
             if not row.issues
             else FormulaResult(None)
         )
@@ -140,12 +143,12 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             missing += 1
             codes = list(dict.fromkeys((*codes, *global_codes)))
         # A known checked amount is independent of row coverage.
-        if key == "value" and (checked is not None or trial_only):
+        if key == "value" and (checked is not None or zero_revenue):
             complete = strict.value is not None and not strict.issues
             value = strict.value if complete else None
             missing = 0 if complete else 1
         known_count = sum(item.value is not None and not item.issues for item in values)
-        if key == "value" and (checked is not None or trial_only):
+        if key == "value" and (checked is not None or zero_revenue):
             known_count = int(complete)
         sub = (
             (
@@ -185,13 +188,13 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
     internal = [costs[row.source_id] for row in rows if row.source_kind == "internal"]
     external = [costs[row.source_id] for row in rows if row.source_kind == "external"]
-    quantity_unit = "件" if method == PricingMethod.PIECEWORK else "小时"
-    add("automatic_quantity", "自动参考量", quantity_unit, list(quantities.values()))
+    quantity_unit = "件" if not zero_revenue and method == PricingMethod.PIECEWORK else "小时"
+    add("automatic_quantity", "系统产值计费量", quantity_unit, list(quantities.values()))
     value_subtotal = (
         metrics["value"].value if checked is not None else subtotal(list(row_values.values()))
     )
     if metrics["formula_price"].value is None or (
-        not trial_only and method == PricingMethod.MONTHLY and not report.first_submitted_at
+        not zero_revenue and method == PricingMethod.MONTHLY and not report.first_submitted_at
     ):
         value_subtotal = None
     add(
@@ -204,6 +207,25 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         extra_codes=metrics["formula_price"].issues,
     )
     add("internal_cost", "内部人员成本", "元", internal, additional_missing=len(unknown))
+    trial_rows = [row for row in rows if is_trial_work(row.work_type)]
+    add(
+        "trial_hours",
+        "试标出勤工时",
+        "小时",
+        [number(row.attendance_hours, "attendance_hours") for row in trial_rows],
+    )
+    add(
+        "trial_cost_total",
+        "试标成本（已计入总成本）",
+        "元",
+        [costs[row.source_id] for row in trial_rows],
+    )
+    add(
+        "production_cost",
+        "非试标人员成本",
+        "元",
+        [costs[row.source_id] for row in rows if not is_trial_work(row.work_type)],
+    )
     add("external_cost", "外部人员费用（含试标）", "元", external, additional_missing=len(unknown))
     add(
         "external_trial_cost",
@@ -255,7 +277,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             fact = facts[row.source_id]
             cost_lineage = (
                 source["snapshot"].get("role_costs", {}).get(f"{row.role}:{row.day:%Y-%m}")
-                if row.source_kind == "internal" or is_trial_work(row.work_type)
+                if row.source_kind == "internal"
                 else None
             )
 
@@ -275,9 +297,24 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
                     "attendance_hours": render(row.attendance_hours, "attendance_hours"),
                     "settlement_hours": render(row.settlement_hours, "settlement_hours"),
                     "effective_quantity": render(row.effective_quantity, "effective_quantity"),
+                    **cost_basis_projection(row),
                     "quantity": amount_text(quantities[row.source_id].value),
                     "unit_price": amount_text(metrics["formula_price"].value),
                     "hourly_cost": render(row.hourly_cost, "hourly_cost"),
+                    "external_rate": render(row.external_rate, "external_rate"),
+                    "external_trial_fee": amount_text(external_trial_fee(row).value)
+                    if row.source_kind == "external"
+                    else None,
+                    "external_cost_quantity": render(row.output_quantity, "output_quantity")
+                    if row.external_pricing_method == PricingMethod.PIECEWORK
+                    else render(row.attendance_hours, "attendance_hours")
+                    if row.source_kind == "external" and row.external_pricing_method
+                    else None,
+                    "external_pricing_method": row.external_pricing_method,
+                    "external_rate_date": row.external_rate_date.isoformat()
+                    if row.external_rate_date
+                    else None,
+                    "external_person_type": row.person_type,
                     "cost_effective_month": str(cost_lineage[0])[:7]
                     if cost_lineage and cost_lineage[0]
                     else None,
@@ -292,6 +329,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         "cutoff": source["snapshot"]["cutoff"],
         "pricing_method": method,
         "trial_only": trial_only,
+        "cost_only": cost_only,
         "source_url": config.table_url if config else "",
         "latest_sync_id": latest.pk if latest else None,
         "latest_sync_status": latest.status if latest else None,

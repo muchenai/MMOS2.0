@@ -3,9 +3,11 @@
 import hashlib
 import json
 import re
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from openpyxl.utils.datetime import from_excel
@@ -15,6 +17,7 @@ from modules.integration import services as integration
 
 from ..models import Project
 from ..project_names import NAME_WHITESPACE
+from .output_person_types import classify_output_person, external_category
 from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
@@ -212,26 +215,35 @@ def normalize_identity(project, row, *, source_kind, old=None):
     person = None
     if kind == "SUMMARY":
         key = ""
-    elif employee:
-        person = Person.objects.filter(employee_no=employee).first()
-        if person is None and name and person_type in {"外部", "EXTERNAL"}:
-            key = digest(["external", name])
-        elif person is None:
-            raise RowError("person_not_found")
-        else:
-            expected = {
-                "内部": "INTERNAL",
-                "外部": "EXTERNAL",
-                "INTERNAL": "INTERNAL",
-                "EXTERNAL": "EXTERNAL",
-            }.get(person_type)
-            if expected and expected != person.person_type:
-                raise RowError("identity_type_conflict")
-            key = digest(["employee", employee])
-    elif name and person_type in {"外部", "EXTERNAL"}:
-        key = digest(["external", name])
     else:
-        raise RowError("unidentified_person")
+        person = Person.objects.filter(employee_no=employee).first() if employee else None
+        category = text(canonical.get("外部人员类型"))
+        classification = classify_output_person(
+            SimpleNamespace(
+                person_type=person_type,
+                person_id=person.pk if person else None,
+                normalized_fields={"外部人员类型": category},
+            ),
+            person.person_type if person else None,
+        )
+        if classification.reason in {"IDENTITY_CONFLICT", "SOURCE_TYPE_CONFLICT"}:
+            raise RowError("identity_type_conflict")
+        if person is not None:
+            key = digest(["employee", employee])
+        elif classification.kind == "external" and (name or employee):
+            # New identities always prefer the source identifier. Existing generic
+            # keys are retained only through the exact historical compatibility map.
+            key = digest(
+                [
+                    "external",
+                    project.pk,
+                    external_category(person_type, category),
+                    "id" if employee else "name",
+                    employee or name,
+                ]
+            )
+        else:
+            raise RowError("person_not_found" if employee else "unidentified_person")
     work = work_type_text(canonical.get("工作类型"))
     subproject = text(canonical.get("子项目标识"))
     if subproject:
@@ -308,7 +320,7 @@ def normalize(project, row, *, source_kind, old=None, identity=None):
                     raise RowError("invalid_number") from None
             if column in NUMBERS:
                 fields[NUMBERS[column]] = number
-            normalized[column] = str(number) if number is not None else None
+            normalized[column] = format(number.normalize(), "f") if number is not None else None
         elif column in {"是否审核", "优秀绩效"} and isinstance(value, bool):
             normalized[column] = value
         else:
@@ -327,9 +339,68 @@ def models_query(identifier):
     )
 
 
+def legacy_external_keys(existing):
+    """Index only exact unbound generic identities from this project's current source."""
+    keys = defaultdict(lambda: defaultdict(set))
+    for fact in existing.values():
+        if (
+            fact.person_id is not None
+            or fact.record_kind != "DETAIL"
+            or fact.person_type not in {"外部", "EXTERNAL"}
+        ):
+            continue
+        # Missing source columns suppress live classification, not retained identity
+        # evidence. The same category must still resolve when that column returns.
+        retained_category = getattr(fact, "normalized_fields", {}).get(
+            "外部人员类型", getattr(fact, "raw_fields", {}).get("外部人员类型")
+        )
+        category = external_category(fact.person_type, retained_category)
+        keys[fact.employee_no, fact.person_name][category].add(fact.person_key)
+    return keys
+
+
+def preserve_legacy_external_key(project, fields, canonical, keys):
+    if fields["person"] is not None or fields["record_kind"] != "DETAIL":
+        return
+    category = external_category(fields["person_type"], text(canonical.get("外部人员类型")))
+    prior_categories = keys.get((fields["employee_no"], fields["person_name"]), {})
+    if fields["person_type"] in {"外部", "EXTERNAL"} and "外部人员类型" not in canonical:
+        # Only a missing column may reuse one uniquely established category's key.
+        # Do not restore its value into this snapshot or guess across categories.
+        if len(prior_categories) > 1:
+            raise RowError("identity_type_conflict")
+        matches = next(iter(prior_categories.values()), set())
+    else:
+        matches = prior_categories.get(category, set())
+    if len(matches) > 1:
+        raise RowError("identity_type_conflict")
+    if matches:
+        fields["person_key"] = next(iter(matches))
+        fields["business_key"] = digest(
+            [
+                project.pk,
+                fields["subproject_identifier"],
+                fields["person_key"],
+                fields["work_type"],
+                fields["work_date"].isoformat(),
+                fields["record_kind"],
+            ]
+        )
+
+
 def prepare(project, snapshot, kind, existing):
-    result, errors = [], []
-    counts, keys = {}, {}
+    groups, errors = defaultdict(list), []
+    external_keys = None
+    # A conflicting stable source ID is unsafe even if one copy has bad identity.
+    keys = Counter()
+    if kind == "BASE":
+        for row in snapshot.rows:
+            try:
+                if not project_row_matches(project, row):
+                    continue
+            except RowError:
+                pass
+            keys[row.record_key] += 1
     for index, row in enumerate(snapshot.rows):
         try:
             if set(row.original_nonempty_columns or ()) == {"日期"} and is_non_data_output_note(
@@ -346,25 +417,70 @@ def prepare(project, snapshot, kind, existing):
                 raise RowError("missing_record_key")
             old = existing.get(row.record_key) if kind == "BASE" else None
             identity = normalize_identity(project, row, source_kind=kind, old=old)
-            fields, _ = identity
-            key = row.record_key if kind == "BASE" else fields["business_key"]
-            result.append((index, row, key, identity))
-            counts[fields["business_key"]] = counts.get(fields["business_key"], 0) + 1
-            keys[key] = keys.get(key, 0) + 1
+            fields, canonical = identity
+            if fields["person"] is None and fields["record_kind"] == "DETAIL":
+                if external_keys is None:
+                    external_keys = legacy_external_keys(existing)
+                preserve_legacy_external_key(project, fields, canonical, external_keys)
+            groups[fields["business_key"]].append((index, row, identity))
         except RowError as error:
             errors.append((index, row, str(error)))
     valid = []
-    for index, row, key, identity in result:
-        fields, _ = identity
-        if counts[fields["business_key"]] > 1 or keys[key] > 1:
-            errors.append((index, row, "duplicate_business_key"))
-        else:
+    multiline = (
+        {
+            fact.business_key
+            for fact in existing.values()
+            if fact.source_record_key.startswith("m2:")
+        }
+        if kind != "BASE"
+        else set()
+    )
+    for business_key, members in groups.items():
+        normalized, failed = [], []
+        for index, row, identity in members:
             try:
                 fields = normalize(project, row, source_kind=kind, identity=identity)
-                valid.append((index, row, key, fields))
+                normalized.append((index, row, fields, record_fingerprint(fields)))
             except RowError as error:
-                errors.append((index, row, str(error)))
+                failed.append((index, row, str(error)))
+        fingerprints = [item[3] for item in normalized]
+        ambiguous = (
+            len(members) > 1
+            and (failed or members[0][2][0]["record_kind"] == "SUMMARY")
+            or len(fingerprints) != len(set(fingerprints))
+            or any(keys[row.record_key] > 1 for _, row, _ in members)
+        )
+        if ambiguous:
+            errors.extend((index, row, "duplicate_business_key") for index, row, _ in members)
+            continue
+        errors.extend(failed)
+        for index, row, fields, fingerprint in normalized:
+            key = (
+                row.record_key
+                if kind == "BASE"
+                else "m2:" + fingerprint
+                if len(members) > 1 or business_key in multiline
+                else business_key
+            )
+            valid.append((index, row, key, fields))
     return valid, errors
+
+
+def record_fingerprint(fields):
+    """Canonical business contents, independent of physical order and ID spelling."""
+    values = fields["normalized_fields"]
+    identity = {"日期", "姓名", "工号", "项目名称", "项目标识", "子项目标识", "工作类型"}
+    content = []
+    for column in integration.OUTPUT_COLUMNS:
+        if column in identity:
+            continue
+        value = values.get(column)
+        if column in NUMBERS or column == "质检通过量":
+            value = format(Decimal(value).normalize(), "f") if value is not None else ""
+            if value == "-0":
+                value = "0"
+        content.append((column, "" if value is None else value))
+    return digest([fields["business_key"], fields["parent_record_key"], content])
 
 
 def error_record_key(project, row, kind):

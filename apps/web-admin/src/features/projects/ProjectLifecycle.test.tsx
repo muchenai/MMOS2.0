@@ -90,7 +90,13 @@ it("closes an open confirmation after the server action is revoked", async () =>
   expect(post).not.toHaveBeenCalled();
 });
 
-it.each([['STAGE_DELIVER', '阶段交付'], ['FINAL_DELIVER', '最终交付'], ['CONFIRM_OPERATING', '确认仍进行中']] as const)("submits %s without inventing delivery evidence requirements", async (action, label) => {
+it.each([['STAGE_DELIVER', '阶段交付'], ['FINAL_DELIVER', '最终交付']] as const)("does not expose manual approval result %s", (action, label) => {
+  mount([action]);
+  expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each([['CONFIRM_OPERATING', '确认仍进行中']] as const)("submits %s without inventing delivery evidence requirements", async (action, label) => {
   const { changed } = mount([action]);
   fireEvent.click(await screen.findByRole("button", { name: label }));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());

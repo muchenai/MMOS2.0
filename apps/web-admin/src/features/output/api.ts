@@ -13,6 +13,7 @@ export type WorkspaceQuery = {
   limit: number;
 };
 export const outputApi = {
+  metricBasis: (project_id: number, body: Schema["OutputMetricBasisInput"]) => result(erpApi.PATCH("/api/v1/annotation-projects/projects/{project_id}/output-config/metric-basis", { params: { path: { project_id } }, body })),
   sourceOptions: (project_id: number, url: string) =>
     result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/output-config/source-options", {
       params: { path: { project_id } }, body: { url },
@@ -122,10 +123,10 @@ export const outputApi = {
         { params: { path: { project_id } }, body },
       ),
     ),
-  notices: (offset: number, signal: AbortSignal) =>
+  notices: (offset: number, signal: AbortSignal, limit = 20) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/output-notices", {
-        params: { query: { offset, limit: 20 } },
+        params: { query: { offset, limit } },
         signal,
       }),
     ),

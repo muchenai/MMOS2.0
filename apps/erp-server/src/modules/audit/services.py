@@ -503,6 +503,28 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "status",
     "version",
 }
+BUSINESS_ACTIONS.add("project.output_personnel_reconciled")
+BUSINESS_FIELDS["project_output_personnel"] = {"project_id", "created", "updated", "skipped"}
+BUSINESS_ACTIONS.update(
+    {
+        "external_people.verified",
+        "external_people.linked",
+        "external_people.split",
+        "external_people.reconciled",
+    }
+)
+BUSINESS_FIELDS["external_people"] = {
+    "version",
+    "identity_status",
+    "target_subject_id",
+    "target_version",
+    "project_ids",
+    "fact_ids",
+    "project_id",
+    "created",
+    "linked",
+    "skipped",
+}
 BUSINESS_FIELDS["person_identity_link"] = {
     "batch",
     "item",

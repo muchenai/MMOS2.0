@@ -9,6 +9,7 @@ import { attendanceApi } from "./api";
 import { AttendanceRows, AttendanceSummary } from "./AttendanceDetail";
 import { displayValue } from "./presentation";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { ObjectDetailPage } from "@mmos/ui";
 function Review({
   task,
   reload,
@@ -119,9 +120,7 @@ export function AttendanceTodo({
   if (revoked)
     return <Alert type="warning" title="权限已变化，正在重新检查待办。" />;
   return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
-      <h2>{task.title}</h2>
-      <Space wrap>
+    <div className="attendance-todo"><ObjectDetailPage title={task.title} description="出勤审核 · 核对提报人员、统计月份与出勤明细" actions={<Space wrap>
         <Button onClick={() => navigate("/todos")}>返回待办中心</Button>
         {task.attendance_request?.can_view_submission && (
           <Button
@@ -132,7 +131,7 @@ export function AttendanceTodo({
             查看项目出勤
           </Button>
         )}
-      </Space>
+      </Space>}>
       <Alert
         type="info"
         title="HR 审核只处理固定提报快照，人员、字段与提交时间不可修改。"
@@ -174,6 +173,6 @@ export function AttendanceTodo({
           />
         </>
       )}
-    </Space>
+    </ObjectDetailPage></div>
   );
 }

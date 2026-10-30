@@ -37,7 +37,12 @@ def sync_project_billing_closure(actor, project_id):
     from .delivery import _transition
 
     project = Project.objects.select_for_update().get(pk=project_id)
-    if project.flow_revision >= 7 or project.is_legacy or project.commercial_workflow_version != 2:
+    if project.flow_revision >= 7:
+        from .stage_invoice_lifecycle import sync_stage_invoice_status
+
+        sync_stage_invoice_status(actor, project.pk)
+        return
+    if project.is_legacy or project.commercial_workflow_version != 2:
         return
     if project.status not in {"DELIVERY_COMPLETED", "CLOSED"}:
         return

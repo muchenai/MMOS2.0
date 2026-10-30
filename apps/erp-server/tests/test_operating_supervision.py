@@ -24,6 +24,9 @@ def test_original_creator_without_project_is_included_and_cannot_become_reviewer
         actor=creator,
         responsible_pm=other_person,
         status=status,
+        project_type="SUBPROJECT" if status == "WITHDRAWN" else "ORDINARY",
+        parent=project if status == "WITHDRAWN" else None,
+        parent_version=project.version if status == "WITHDRAWN" else None,
         flow_revision=7,
         snapshot={"project_name": "原创建人申请"},
     )

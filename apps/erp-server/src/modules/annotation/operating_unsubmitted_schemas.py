@@ -21,9 +21,12 @@ class OperatingUnsubmittedOut(Schema):
     week_start: date
     week_end: date
     first_submitted_at: None = None
-    confirmation_status: Literal["UNSUBMITTED"]
+    confirmation_status: Literal["UNSUBMITTED", "RECONCILIATION_REQUIRED", "NOT_REQUIRED"]
     calculation_status: Literal["PREVIEW"]
     can_create: bool
+    is_backfill: bool = False
+    inclusion_reasons: list[str] = []
+    scope_issues: list[OperatingIssue] = []
     baseline_version: str
     computed_at: datetime | None
     automatic_quantity: str | None

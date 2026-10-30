@@ -8,13 +8,11 @@ from fractions import Fraction
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from django.db.models import F
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from modules.annotation.models import OperatingWeeklyReport, ProjectOutputFact, ProjectOutputSyncJob
+from modules.annotation.models import OperatingWeeklyReport
 
-from ..output_trial_scope import trial_output_filter
 from .access import visible_operating_projects
 from .comparisons import compare_amounts
 from .periods import DateRange, PeriodKind, resolve_operating_periods
@@ -161,6 +159,8 @@ def _fraction(value, exact=None):
 
 
 def _entry(report, period):
+    from .numeric_policy import BASELINE
+
     result = report.result
     state = (
         "success"
@@ -171,14 +171,24 @@ def _entry(report, period):
         if report.calculation_status == "FAILED"
         else "pending"
     )
+    if report.pk and result.get("baseline_version") != BASELINE and state == "success":
+        state = "pending"
+    if getattr(report, "source_reconciliation_only", False):
+        state = "pending"
     entry = {
         "project_id": report.project_id,
         "project_name": report.project.project_name,
         "confirmed": bool(report.pk),
-        "issues": list(result.get("issues", [])),
+        "issues": list(
+            dict.fromkeys(
+                (list(result.get("issues", [])) if state == "success" else [])
+                + list(getattr(report, "scope_issues", ()))
+            )
+        ),
         "calculation_state": state,
         "computed_at": result.get("computed_at"),
         "report_id": report.pk,
+        "submission_required": getattr(report, "submission_required", True),
     }
     cutoff = result.get("source_snapshot", {}).get("cutoff")
     required_through = min(period.end, report.week_start + timedelta(days=6), _today()).isoformat()
@@ -209,14 +219,16 @@ def _entry(report, period):
             values = [_fraction(row.get(key), row.get(key + "_exact")) for row in days]
             complete = len(days) == expected and all(value is not None for value in values)
             value = sum(values, Fraction(0)) if complete else None
-            if not complete:
+            if not complete and state == "success":
                 reasons = result.get("details", {}).get("allocation", {}).get("issues", [])
                 entry["issues"].extend(reasons or ["incomplete:daily_" + key])
         entry[key], entry[key + "_complete"] = value, complete and state == "success"
     return entry
 
 
-def _period_reports(projects, period, *, calculator=None, include_inactive=False):
+def _period_reports(
+    projects, period, *, calculator=None, include_inactive=False, include_empty=False
+):
     calculator = calculator or calculate_report
     ids = [project.pk for project in projects]
     reports = list(
@@ -228,48 +240,25 @@ def _period_reports(projects, period, *, calculator=None, include_inactive=False
     )
     existing = {(report.project_id, report.week_start) for report in reports}
     by_id = {project.pk: project for project in projects}
-    output_dates = (
-        ProjectOutputFact.objects.filter(
-            trial_output_filter(),
-            project_id__in=ids,
-            logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
-            record_kind="DETAIL",
-            work_date__range=(period.start, min(period.end, _today())),
-        )
-        .values_list("project_id", "work_date")
-        .distinct()
-    )
-    auto_keys = {
-        (project_id, day - timedelta(days=(day.weekday() - 4) % 7))
-        for project_id, day in output_dates
+    # Preserve saved reports; all preview consumers use the same source scope.
+    from .week_scope import project_week_scopes
+
+    first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
+    weeks = [
+        first_week + timedelta(days=7 * i) for i in range((period.end - first_week).days // 7 + 1)
+    ]
+    scopes = project_week_scopes(projects, weeks)
+    candidates = {
+        key for key, scope in scopes.items() if scope.required or scope.reconciliation_required
     }
-    # Reports retain manual-only costs. Preview only project-weeks with actual
-    # detail facts; successful empty syncs and inactive weeks add no placeholders.
-    if include_inactive:
-        covered_jobs = ProjectOutputSyncJob.objects.filter(
-            project_id__in=ids,
-            logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
-            source_version=F("project__projectoutputconfiguration__version"),
-            status="SUCCEEDED",
-            error_count=0,
-            date_from__lte=period.end,
-            date_to__gte=period.start,
-        ).values_list("project_id", "date_from", "date_to")
-        for project_id, lo, hi in covered_jobs:
-            anchor = max(lo, period.start)
-            week = anchor - timedelta(days=(anchor.weekday() - 4) % 7)
-            while week <= min(hi, period.end):
-                auto_keys.add((project_id, week))
-                week += timedelta(days=7)
+    if include_empty:
+        # Direct previews can explain an excluded week without enabling creation.
         first_week = period.start - timedelta(days=(period.start.weekday() - 4) % 7)
-        all_keys = {
+        candidates.update(
             (project.pk, first_week + timedelta(days=7 * offset))
             for project in projects
             for offset in range((period.end - first_week).days // 7 + 1)
-        }
-        candidates = all_keys
-    else:
-        candidates = auto_keys
+        )
     for project_id, start in sorted(candidates - existing):
         report = SimpleNamespace(
             pk=None,
@@ -283,21 +272,15 @@ def _period_reports(projects, period, *, calculator=None, include_inactive=False
             version=0,
             desired_version=0,
         )
-        report.result = (
-            calculator(report)
-            if (project_id, start) in auto_keys
-            else {
-                "output_value": None,
-                "total_cost": None,
-                "profit": None,
-                "value_complete": False,
-                "cost_complete": False,
-                "profit_complete": False,
-                "issues": ["missing:project_week_source"],
-                "daily": [],
-            }
-        )
+        report.result = calculator(report)
         reports.append(report)
+    for report in reports:
+        scope = scopes.get((report.project_id, report.week_start))
+        report.scope_issues = scope.issues if scope else ()
+        report.submission_required = bool(scope and scope.required)
+        report.source_reconciliation_only = bool(
+            scope and scope.reconciliation_required and not scope.required
+        )
     return reports
 
 
@@ -331,6 +314,16 @@ def _project_entries(entries):
     return result
 
 
+def confirmation_counts(entries):
+    missing = [
+        row for row in entries if not row["confirmed"] and row.get("submission_required", True)
+    ]
+    return {
+        "unconfirmed_project_count": len({row["project_id"] for row in missing}),
+        "unconfirmed_week_count": len(missing),
+    }
+
+
 def summary(
     actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
 ):
@@ -346,6 +339,7 @@ def summary(
         "totals": aggregate_entries(entries),
         "quick": quick,
         "project_count": len({row["project_id"] for row in entries}),
+        **confirmation_counts(entries),
         "incomplete_project_count": len(
             {
                 row["project_id"]

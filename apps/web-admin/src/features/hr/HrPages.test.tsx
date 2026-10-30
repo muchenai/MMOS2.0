@@ -57,7 +57,7 @@ it('sends ISO reception days and clears previous rows on a permission denial', a
 });
 it('shows safe approval details and explicitly distinguishes observation from execution', async () => {
   page('/hr-approvals/instance-A');
-  expect(await screen.findByText(/未产生人事业务变更/)).toBeInTheDocument();
+  expect(await screen.findByText("仅观察，未变更人事资料。")).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '事件时间线' })).toBeInTheDocument();
   expect(screen.getAllByText('2026-10-13 08:00').length).toBeGreaterThan(0);
 });
@@ -202,7 +202,7 @@ it('does not restore approval details when a pending recheck succeeds after a pe
 it('keeps raw receipt handling distinct from actual HR application', async () => {
   get.mockResolvedValue(ok({ ...approval, erp_status: 'PROCESSED', target: {}, timeline: [{ id: 1, event_version: 1, erp_status: 'OBSERVED', feishu_status: 'APPROVED', transport: 'SDK_WEBSOCKET', occurred_at: null, received_at: approval.received_at }], can_retry_execution: false }));
   page('/hr-approvals/instance-A');
-  expect(await screen.findByText('事件处理完成不代表人员异动已生效，请以真实异动结果为准。')).toBeInTheDocument();
+  expect(await screen.findByText('事件已处理；是否生效请查看人事异动结果。')).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '仅观察' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重新核验' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /同意|驳回/ })).not.toBeInTheDocument();

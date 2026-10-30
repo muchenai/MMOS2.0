@@ -122,6 +122,8 @@ def _result(actor, project, row, *, authorization=None, person_id=None, latest_j
     schema = attempts[-1] if attempts else {}
     return dict(
         project_id=project.pk,
+        quantity_basis=row.quantity_basis if row else "OUTPUT",
+        metric_version=row.metric_version if row else 0,
         version=row.version if row else 0,
         table_url=row.table_url if row else "",
         kind=row.kind if row else "FEISHU",

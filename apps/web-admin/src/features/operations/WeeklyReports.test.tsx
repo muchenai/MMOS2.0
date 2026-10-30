@@ -15,6 +15,7 @@ vi.mock('../output/api', () => ({ outputApi: outputMocks }));
 const previewMocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock('./previewApi', () => ({ previewApi: previewMocks }));
 const report = {
+  inclusion_reasons: [], scope_issues: [],
   id: 1, project_id: 7, project_name: '甲项目', project_code: 'P07', pm_id: 3, pm_name: '张经理',
   week_start: '2026-10-23', week_end: '2026-10-29', first_submitted_at: '2026-10-26T08:00:00Z', updated_at: '2026-10-26T08:00:00Z',
   version: 1, comment_version: 0, checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '-2.5', deviation: '无偏差', measures: '持续核对',
@@ -23,6 +24,32 @@ const report = {
   automatic_quantity: null, output_value: null, total_cost: null, profit: null, profit_margin: null,
   quantity_unit: '件', reference_unit: '件', issues: [{ code: 'missing:price', message: '缺少报价' }], audit: [], metrics: [], lookups: {}, financial_summary: null,
 };
+
+it.each([['NOT_REQUIRED', '本周无需填报'], ['RECONCILIATION_REQUIRED', '来源待核对']])('does not label %s source-only preview as an overdue report', async (status, label) => {
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: status, calculation_status: 'PREVIEW', warnings: [], issues: [], can_create: false });
+  render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText(label, { exact: true })).toBeVisible();
+  expect(screen.queryByText('本项目周尚未提交')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '周补充' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /填写本周|补报该周/ })).not.toBeInTheDocument();
+});
+
+it('backfills the displayed historical week and explains inclusion without changing the week', async () => {
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null,
+    confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', warnings: [],
+    can_create: true, is_backfill: true, inclusion_reasons: ['本周结束', '本周有试标记录'],
+    scope_issues: [{ code: 'output_after_pause_or_end', message: '暂停或结束后仍有产出记录，已保留数据，请核对业务日期。' }],
+  });
+  const navigate = vi.fn();
+  render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText('本周结束')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '补报该周周报' }));
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '补录试标周' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '核对源表' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, week_start: '2026-10-23' })));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workbench/reports/1'));
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -39,12 +66,12 @@ beforeEach(() => {
 
 it('preserves blank inputs and exact numeric strings on submit', async () => {
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  expect(screen.getByLabelText('核对有效量')).toHaveValue('');
+  expect(screen.getByLabelText('人工核定计费量（选填）')).toHaveValue('');
   expect(screen.getByLabelText('项目补贴（元）')).toHaveValue('');
   fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
   await screen.findByText('请填写关键偏差，无偏差也请说明');
   expect(mocks.create).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('核对有效量'), { target: { value: '12.3400000000001' } });
+  fireEvent.change(screen.getByLabelText('人工核定计费量（选填）'), { target: { value: '12.3400000000001' } });
   fireEvent.change(screen.getByLabelText('项目补贴（元）'), { target: { value: '0' } });
   fireEvent.change(screen.getByLabelText('额外成本（元）'), { target: { value: '-2.5' } });
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
@@ -66,7 +93,7 @@ it('keeps conflict edits and sends only changed fields without clearing optional
 it('keeps the same creation idempotency key after a failed network attempt', async () => {
   mocks.create.mockRejectedValueOnce(new Error('网络中断'));
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  for (const [label, value] of [['核对有效量', '1'], ['项目补贴（元）', '0'], ['额外成本（元）', '0'], ['关键偏差', '无'], ['应对措施', '持续关注']]) {
+  for (const [label, value] of [['人工核定计费量（选填）', '1'], ['项目补贴（元）', '0'], ['额外成本（元）', '0'], ['关键偏差', '无'], ['应对措施', '持续关注']]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
   fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
@@ -88,7 +115,7 @@ it('can open the creation drawer on LAN HTTP without randomUUID', () => {
   Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
   try {
     render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-    expect(screen.getByLabelText('核对有效量')).toBeVisible();
+    expect(screen.getByLabelText('人工核定计费量（选填）')).toBeVisible();
   } finally {
     if (original) Object.defineProperty(crypto, 'randomUUID', original);
     else Reflect.deleteProperty(crypto, 'randomUUID');
@@ -99,7 +126,7 @@ it('shows five detail groups and unknown values without granting write actions t
   mocks.detail.mockResolvedValue({ ...report, can_edit: false, can_comment: false });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   await screen.findByText('甲项目');
-  for (const name of ['经营数据', '人员与出勤', '周补充', '开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+  for (const name of ['经营数据', '内部岗位与出勤', '周补充', '开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '填写周补充' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '保存批注' })).not.toBeInTheDocument();
   expect(screen.getByText('缺少报价')).toBeInTheDocument();
@@ -236,7 +263,7 @@ it('sets fees to exact zero only after explicit confirmation without submitting 
   expect(screen.getByLabelText('额外成本（元）')).toHaveValue('');
   fireEvent.click(screen.getByRole('button', { name: '确认无额外成本' }));
   expect(screen.getByLabelText('额外成本（元）')).toHaveValue('0');
-  expect(screen.getByLabelText('核对有效量')).toHaveValue('');
+  expect(screen.getByLabelText('人工核定计费量（选填）')).toHaveValue('');
   expect(mocks.create).not.toHaveBeenCalled();
 });
 
@@ -310,7 +337,7 @@ it('keeps authorized report detail when its raw sync task is forbidden', async (
 });
 
 it('preserves nonblocking source warnings alongside detail without repeating an existing issue', async () => {
-  previewMocks.detail.mockResolvedValue({ ...report, can_create: false, calculation_detail: partialCalculation, warnings: [{ code: 'intern', message: '线上实习生尚无目标数据' }, { code: 'attendance', message: '缺少出勤工时' }] });
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, calculation_detail: partialCalculation, warnings: [{ code: 'intern', message: '线上实习生尚无目标数据' }, { code: 'attendance', message: '缺少出勤工时' }] });
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('线上实习生尚无目标数据')).toBeVisible();
   expect(screen.getByText('缺少出勤工时 · 13项')).toBeVisible();
@@ -321,27 +348,27 @@ it('preserves nonblocking source warnings alongside detail without repeating an 
 it.each(['submitted', 'preview'])('shows known staffing days with missing count in %s detail', async mode => {
   const fixture = { ...report, can_create: false, warnings: [], metrics: [{ key: 'full_time_days', label: '全职岗位出勤', section: 'staffing', unit: '人天', value: null, complete: false, issues: ['缺少出勤工时'] }], calculation_detail: { ...partialCalculation, metrics: [...partialCalculation.metrics, { key: 'full_time_days', label: '全职岗位出勤', unit: '人天', value: null, subtotal: '41.625', complete: false, known_count: 48, missing_count: 13, issues: [{ code: 'attendance', message: '缺少出勤工时' }] }] } };
   mocks.detail.mockResolvedValue(fixture);
-  previewMocks.detail.mockResolvedValue(fixture);
+  previewMocks.detail.mockResolvedValue({ ...fixture, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW' });
   render(<AppProviders>{mode === 'submitted' ? <WeeklyReportDetail id={1} navigate={vi.fn()} /> : <WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} />}</AppProviders>);
   expect(await screen.findByText('41.625')).toBeVisible();
-  const staffing = screen.getByRole('heading', { name: '人员与出勤' }).closest('section')!;
+  const staffing = screen.getByRole('heading', { name: '内部岗位与出勤' }).closest('section')!;
   expect(within(staffing).getByText('已知小计 · 缺13项')).toBeVisible();
 });
 
 it('keeps preview subtotal context in the creation drawer without treating preview as submitted input', async () => {
-  previewMocks.detail.mockResolvedValue({ ...report, can_create: true, warnings: [], calculation_detail: partialCalculation });
+  previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: true, warnings: [], calculation_detail: partialCalculation });
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '填写本周周补充' }));
   const drawer = screen.getByRole('dialog');
   expect(within(drawer).getByText('294')).toBeVisible();
   expect(within(drawer).getByText('数据不完整')).toBeVisible();
-  expect(within(drawer).getByLabelText('核对有效量')).toHaveValue('');
+  expect(within(drawer).getByLabelText('人工核定计费量（选填）')).toHaveValue('');
   expect(within(drawer).getByLabelText('项目补贴（元）')).toHaveValue('');
   expect(within(drawer).queryByText('首次提交')).not.toBeInTheDocument();
   expect(mocks.create).not.toHaveBeenCalled();
 });
 
-it.each([['计件', '数量（件）'], ['包时', '结算工时（小时）'], ['包天', '结算工时（小时）'], ['包月', '结算工时（小时）']])('labels value operands using backend pricing method %s', async (pricingMethod, header) => {
+it.each([['计件', '有效产量（件）'], ['包时', '结算工时（小时）'], ['包天', '结算工时（小时）'], ['包月', '结算工时（小时）']])('labels value operands using backend pricing method %s', async (pricingMethod, header) => {
   mocks.detail.mockResolvedValue({ ...report, lookups: { pricing_method: pricingMethod }, calculation_detail: { ...partialCalculation, pricing_method: pricingMethod } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('columnheader', { name: header })).toBeVisible();
@@ -349,13 +376,13 @@ it.each([['计件', '数量（件）'], ['包时', '结算工时（小时）'], 
 });
 
 it('shows the cost standard effective month and the exact hourly cost behind a rounded display', async () => {
-  mocks.detail.mockResolvedValue({ ...report, calculation_detail: { ...partialCalculation, rows: [{ ...partialCalculation.rows[0], attendance_hours: '6', hourly_cost: '30.123456', cost: '180.740736', cost_effective_month: '2026-09' }] } });
+  mocks.detail.mockResolvedValue({ ...report, calculation_detail: { ...partialCalculation, rows: [{ ...partialCalculation.rows[0], attendance_hours: '6', hourly_cost: '30.123456', cost_pricing_method: '包时', cost_quantity_field: 'attendance_hours', cost_quantity: '6', cost_quantity_unit: '小时', cost_unit_price: '30.123456', cost: '180.740736', cost_effective_month: '2026-09' }] } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('columnheader', { name: '成本生效月份' })).toBeVisible();
   const cost = screen.getByRole('heading', { name: '成本明细' }).closest('section')!;
   expect(within(cost).getByText('2026-09')).toBeVisible();
   expect(within(cost).getByText('180.74')).toBeVisible();
-  fireEvent.mouseOver(within(cost).getByText('30.12'));
+  fireEvent.mouseOver(within(cost).getByText('30.12 元/小时'));
   expect(await screen.findByRole('tooltip')).toHaveTextContent('计算使用原始精度：30.123456 元/小时');
 });
 
@@ -367,7 +394,7 @@ it.each(['submitted', 'preview'])('groups daily attendance by actual HR position
   ];
   const fixture = { ...report, can_create: false, warnings: [], metrics: [{ key: 'assistant_days', label: '项目助理出勤', section: 'staffing', unit: '人天', value: '2.5', complete: true, issues: [] }], calculation_detail: { ...partialCalculation, position_attendance: positions } };
   mocks.detail.mockResolvedValue(fixture);
-  previewMocks.detail.mockResolvedValue(fixture);
+  previewMocks.detail.mockResolvedValue({ ...fixture, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW' });
   render(<AppProviders>{mode === 'submitted' ? <WeeklyReportDetail id={1} navigate={vi.fn()} /> : <WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} />}</AppProviders>);
   const position = await screen.findByText('代理PM', { exact: true });
   const staffing = position.closest('section')!;
@@ -386,4 +413,98 @@ it('saves blank weekly numbers as automatic quantity and zero charges', async ()
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
   fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '', subsidy: '0', extra_cost: '0' })));
+});
+
+
+it('keeps monthly system hours distinct from manual person-months and uses an explicit manual zero', async () => {
+  mocks.detail.mockResolvedValue({ ...report, automatic_quantity: '160', checked_quantity: '0', reference_unit: '小时', quantity_unit: '人月', calculation_status: 'SUCCEEDED', calculation_detail: { ...partialCalculation, pricing_method: '包月', metrics: [] } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('本周产值采用：人工核定 0 人月')).toBeVisible();
+  expect(screen.getByText('160').closest('span.weekly-billing-value')).toHaveTextContent('160 小时');
+  expect(screen.getByText('来源：结算工时')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '填写周补充' }));
+  expect(screen.getByText('请填写人月数；系统统计量为小时，两者单位不同，不可直接照抄。')).toBeVisible();
+  const input = screen.getByLabelText('人工核定计费量（选填）');
+  fireEvent.change(input, { target: { value: '' } });
+  await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('本周产值采用：系统统计 160 小时')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(1, { version: 1, checked_quantity: '' }));
+});
+
+it('shows independent piecework and hourly cost operands even when customer pricing is piecework', async () => {
+  const row = partialCalculation.rows[0];
+  mocks.detail.mockResolvedValue({ ...report, checked_quantity: '95', automatic_quantity: '100', calculation_detail: { ...partialCalculation, pricing_method: '计件', rows: [
+    { ...row, person_name: '按件人员', attendance_hours: '8', effective_quantity: '100', quantity: '100', output_quantity: '120', cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '120', cost_quantity_unit: '件', cost_unit_price: '2', cost: '240' },
+    { ...row, source_id: 62, person_name: '按时人员', attendance_hours: '8', cost_pricing_method: '包时', cost_quantity_field: 'attendance_hours', cost_quantity: '8', cost_quantity_unit: '小时', cost_unit_price: '30', cost: '240' },
+  ] } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByRole('heading', { name: '成本明细' });
+  const cost = screen.getByRole('heading', { name: '成本明细' }).closest('section')!;
+  const piece = within(cost).getByText('按件人员').closest('tr')!;
+  const hourly = within(cost).getByText('按时人员').closest('tr')!;
+  expect(within(piece).getByText('产出量')).toBeVisible();
+  expect(within(piece).getByText('120 件')).toBeVisible();
+  expect(within(piece).getByText('2.00 元/件')).toBeVisible();
+  expect(within(hourly).getByText('出勤工时')).toBeVisible();
+  expect(within(hourly).getByText('8 小时')).toBeVisible();
+  expect(within(hourly).getByText('30.00 元/小时')).toBeVisible();
+  expect(within(cost).queryByText('95 件')).not.toBeInTheDocument();
+});
+
+it('shows blank manual quantity as system fallback and labels list values with billing units', async () => {
+  mocks.list.mockResolvedValue({ items: [{ ...report, automatic_quantity: '80', checked_quantity: null, reference_unit: '小时', quantity_unit: '小时' }], total: 1 });
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
+  const row = (await screen.findByText('甲项目')).closest('tr')!;
+  expect(within(row).getByText('80').closest('td')).toHaveTextContent('80 小时');
+  expect(within(row).getByText('未填写')).toBeVisible();
+  expect(within(row).getByText('采用系统统计')).toBeVisible();
+});
+
+it('keeps trial value at zero regardless of manual billable quantity', async () => {
+  mocks.detail.mockResolvedValue({ ...report, checked_quantity: '99', reference_unit: '小时', quantity_unit: '小时', calculation_detail: { ...partialCalculation, trial_only: true } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('本周产值采用：试标产值固定为 0')).toBeVisible();
+  expect(screen.queryByText('本周产值采用：人工核定 99 小时')).not.toBeInTheDocument();
+});
+
+it('keeps unquoted revenue at zero while manual quantity changes and identifies attendance as reference', async () => {
+  mocks.detail.mockResolvedValue({ ...report, checked_quantity: '99', automatic_quantity: '8', reference_unit: '小时', quantity_unit: '小时', calculation_detail: { ...partialCalculation, trial_only: false, cost_only: true, pricing_method: null, metrics: [] } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('本周产值采用：尚未报价，产值为 0')).toBeVisible();
+  expect(screen.getByText('来源：出勤工时 · 产值为0')).toBeVisible();
+  expect(screen.queryByText('用于本周产值')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '填写周补充' }));
+  fireEvent.change(screen.getByLabelText('人工核定计费量（选填）'), { target: { value: '20' } });
+  const drawer = within(screen.getByRole('dialog'));
+  expect(drawer.getByText('本周产值采用：尚未报价，产值为 0')).toBeVisible();
+  expect(drawer.queryByText(/填写后优先用于本周产值/)).not.toBeInTheDocument();
+});
+
+
+it('saves explicit zero as manual quantity without changing weekly cost inputs', async () => {
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} report={report} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('人工核定计费量（选填）'), { target: { value: '0' } });
+  await waitFor(() => expect(screen.getByText('本周产值采用：人工核定 0 件')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(1, { version: 1, checked_quantity: '0' }));
+});
+
+
+it('shows additional trial fees already included in line cost and distinguishes missing rates from legacy results', async () => {
+  const row = partialCalculation.rows[0];
+  mocks.detail.mockResolvedValue({ ...report, calculation_detail: { ...partialCalculation, rows: [
+    { ...row, person_name: '附加试标费用人员', cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '12', cost_quantity_unit: '件', cost_unit_price: '2', additional_trial_cost: '5', cost: '29' },
+    { ...row, source_id: 62, person_name: '未配费率人员', cost_pricing_method: null, additional_trial_cost: '0' },
+    { ...row, source_id: 63, person_name: '旧结果人员' },
+  ] } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  const cost = (await screen.findByRole('heading', { name: '成本明细' })).closest('section')!;
+  const feeRow = within(cost).getByText('附加试标费用人员').closest('tr')!;
+  expect(within(feeRow).getByText('12 件')).toBeVisible();
+  expect(within(feeRow).getByText('2.00 元/件')).toBeVisible();
+  expect(within(feeRow).getByText('5.00')).toBeVisible();
+  expect(within(feeRow).getByText('29.00')).toBeVisible();
+  expect(within(cost).getByRole('columnheader', { name: '附加试标费用（已含）' })).toBeVisible();
+  expect(within(within(cost).getByText('未配费率人员').closest('tr')!).getByText('未配置，待核对')).toBeVisible();
+  expect(within(within(cost).getByText('旧结果人员').closest('tr')!).getByText('未记录，待重算')).toBeVisible();
 });

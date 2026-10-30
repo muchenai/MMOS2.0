@@ -8,7 +8,7 @@ import { approvalSection } from '../features/hr/approvalSections';
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
   trials: "试标详情", todos: "待办详情", quotations: "报价详情",
-  people: '人员详情', 'hr-approvals': '人事审批详情', 'personnel-changes': '人事异动详情',
+  people: '人员详情', 'external-people': '外部人员详情', 'hr-approvals': '人事审批详情', 'personnel-changes': '人事异动详情',
 };
 
 /** Canonical page ancestry, independent of visit history and menu-only groups. */

@@ -363,7 +363,7 @@ it("navigates from an actual finance todo click to its billing request", async (
   }));
   renderApp();
   expect(await screen.findByRole("tab", { name: "待我处理" })).toHaveAttribute("aria-selected", "true");
-  fireEvent.click(await screen.findByRole("radio", { name: "开票待办" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "开票待办" }));
   const table = await screen.findByRole("table", { name: "待开票事项" });
   const todo = within(table).getByRole("row", { name: /单条验收/ });
   fireEvent.click(within(todo).getByText("项目"));

@@ -11,6 +11,7 @@ from .attendance_api import router as attendance_router
 from .cash_api import router as cash_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
+from .external_people_api import router as external_people_router
 from .historical_import_schemas import (
     HistoricalProjectImportCapabilities,
     HistoricalProjectImportConfirmInput,
@@ -97,6 +98,7 @@ router.add_router("", notification_router)
 router.add_router("", output_router)
 router.add_router("", attendance_router)
 router.add_router("", execution_recruitment_router)
+router.add_router("", external_people_router)
 router.add_router("", subproject_router)
 router.add_router("", startup_router)
 

@@ -10,7 +10,14 @@ from ninja.errors import HttpError
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
-from modules.annotation.models import Customer, Project, ProjectRoleAssignment
+from modules.annotation.models import (
+    Customer,
+    Project,
+    ProjectOutputConfiguration,
+    ProjectOutputFact,
+    ProjectOutputSyncJob,
+    ProjectRoleAssignment,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -34,6 +41,7 @@ def setup(settings):
     project = Project.objects.create(
         project_code="OW1",
         project_name="周报项目一",
+        status="OPERATING",
         customer=customer,
         pm=person,
         is_legacy=False,
@@ -42,6 +50,7 @@ def setup(settings):
     foreign = Project.objects.create(
         project_code="OW2",
         project_name="周报项目二",
+        status="OPERATING",
         customer=customer,
         pm=other_person,
         is_legacy=False,
@@ -63,6 +72,43 @@ def payload(project, **changes):
     }
 
 
+def add_actual_week_source(actor, project, day=None):
+    """Explicit eligibility for tests of valid submissions; shared setup stays empty."""
+    from modules.annotation.use_cases.operations.access import current_week
+
+    day = day or current_week()[0]
+    config, _ = ProjectOutputConfiguration.objects.get_or_create(
+        project=project,
+        defaults={
+            "updated_by": actor,
+            "logical_source_id": "weekly-test-source",
+            "source_status": "CONFIGURED",
+        },
+    )
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        status="SUCCEEDED",
+        date_from=day,
+        date_to=day,
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+    )
+    return ProjectOutputFact.objects.create(
+        project=project,
+        last_job=job,
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        source_record_key=f"weekly-test:{day}",
+        business_key=f"weekly-test:{day}",
+        person_key="weekly-test-person",
+        work_date=day,
+        work_type="标注",
+        record_kind="DETAIL",
+        attendance_hours=1,
+    )
+
+
 def test_report_service_exists():
     assert callable(getattr(services, "create_operating_report", None))
 
@@ -72,6 +118,7 @@ def test_first_submission_current_shanghai_week_and_idempotency(setup, monkeypat
     monkeypatch.setattr(
         "django.utils.timezone.now", lambda: datetime(2026, 10, 22, 16, 30, tzinfo=UTC)
     )
+    add_actual_week_source(pm, project)
     first = services.create_operating_report(pm, payload(project))
     assert str(first["week_start"]) == "2026-10-23"
     assert str(first["week_end"]) == "2026-10-29"
@@ -89,6 +136,7 @@ def test_first_submission_current_shanghai_week_and_idempotency(setup, monkeypat
 
 def test_partial_update_preserves_first_submission_and_independent_comment(setup):
     pm, _, _, _, pmo, project, _ = setup
+    add_actual_week_source(pm, project)
     first = services.create_operating_report(pm, payload(project))
     changed = services.update_operating_report(
         pm, first["id"], {"version": 1, "remarks": "更新说明"}
@@ -113,6 +161,8 @@ def test_partial_update_preserves_first_submission_and_independent_comment(setup
 
 def test_true_pm_only_and_reassignment_revokes_existing_report(setup):
     pm, person, other, other_person, pmo, project, foreign = setup
+    add_actual_week_source(pm, project)
+    add_actual_week_source(other, foreign)
     ProjectRoleAssignment.objects.create(project=foreign, person=person, role="PA")
     foreign.mentor_pm = person
     foreign.save(update_fields=["mentor_pm"])
@@ -153,6 +203,7 @@ def test_invalid_input_never_creates_report(setup, changes):
     from modules.audit.models import BusinessOperation
 
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     with pytest.raises(HttpError) as error:
         services.create_operating_report(pm, payload(project, **changes))
     assert error.value.status_code == 422
@@ -171,6 +222,7 @@ def test_historical_edit_allowed_but_new_create_is_current_week(setup):
     from modules.annotation.models import OperatingWeeklyReport
 
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     first = services.create_operating_report(pm, payload(project))
     OperatingWeeklyReport.objects.filter(pk=first["id"]).update(week_start=date(2025, 12, 26))
     changed = services.update_operating_report(pm, first["id"], {"version": 1, "subsidy": "1"})
@@ -181,6 +233,7 @@ def test_historical_edit_allowed_but_new_create_is_current_week(setup):
 
 def test_finance_dedicated_permission_is_read_only(setup, settings):
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     first = services.create_operating_report(pm, payload(project))
     finance, _ = create_ready_actor(settings, suffix="operating-finance")
     finance.user_permissions.add(
@@ -205,6 +258,7 @@ def test_pending_detail_keeps_cached_value_price_and_calculation_snapshot(setup,
     from modules.annotation.use_cases.operations import sources
 
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     created = services.create_operating_report(pm, payload(project))
     computed_at = timezone.now() - timedelta(days=1)
     cached_detail = {"metrics": [{"key": "value", "value": "100"}], "rows": []}
@@ -242,6 +296,8 @@ def test_pending_detail_keeps_cached_value_price_and_calculation_snapshot(setup,
 
 def test_granular_permissions_require_explicit_scope_and_actual_ownership(setup):
     pm, person, _, _, _, project, foreign = setup
+    add_actual_week_source(pm, project)
+    add_actual_week_source(pm, foreign)
     activate_granular_permissions()
     grant_operation(person, "annotation.view_operating_reports", "self")
     grant_operation(person, "annotation.submit_operating_reports", "self")
@@ -270,6 +326,7 @@ def http_client(user):
 
 def test_real_session_api_round_trip_and_direct_write_rejection(setup):
     pm, _, other, _, pmo, project, _ = setup
+    add_actual_week_source(pm, project)
     base = "/api/v1/annotation-projects/operations"
     client = http_client(pm)
     created = client.post(base + "/reports", payload(project), content_type="application/json")
@@ -327,6 +384,8 @@ def test_role_name_and_payroll_permissions_do_not_grant_operating_access(setup, 
 
 def test_pagination_and_filters_keep_total_and_business_week_overlap(setup):
     pm, _, _, _, pmo, project, foreign = setup
+    add_actual_week_source(pm, project)
+    add_actual_week_source(pmo, foreign)
     first = services.create_operating_report(pm, payload(project))
     services.create_operating_report(pmo, payload(foreign, idempotency_key="foreign"))
     page = services.operating_report_page(pmo, limit=1)
@@ -342,6 +401,7 @@ def test_pagination_and_filters_keep_total_and_business_week_overlap(setup):
 
 def test_audit_uses_actual_actor_display_name_and_finance_summary_keeps_original_permission(setup):
     pm, _, _, _, pmo, project, _ = setup
+    add_actual_week_source(pm, project)
     report = services.create_operating_report(pmo, payload(project))
     assert report["audit"][0]["actor_name"] == "测试人员"
     assert report["audit"][0]["actor_name"] != pmo.username
@@ -380,6 +440,7 @@ def test_reports_filter_calculation_and_search_pm_business_week_and_record_numbe
     pm, person, _, _, _, project, _ = setup
     person.name = "独立甲经理"
     person.save(update_fields=["name"])
+    add_actual_week_source(pm, project)
     report = services.create_operating_report(pm, payload(project))
     OperatingWeeklyReport.objects.filter(pk=report["id"]).update(calculation_status="FAILED")
     assert services.operating_report_page(pm, calculation_status="FAILED")["total"] == 1
@@ -395,6 +456,7 @@ def test_issue_filter_includes_data_failures_but_not_complete_zero_margin(setup)
     from modules.annotation.models import OperatingWeeklyReport
 
     pm, _, _, _, _, project, _ = setup
+    add_actual_week_source(pm, project)
     report = services.create_operating_report(pm, payload(project))
     rows = OperatingWeeklyReport.objects.filter(pk=report["id"])
     assert services.operating_report_page(pm, has_issues=True)["total"] == 1
@@ -435,6 +497,7 @@ def test_self_comment_scope_does_not_grant_all_manager_supervision(setup):
 @pytest.mark.parametrize("scope", ["all", "self"])
 def test_explicit_legacy_operating_denies_override_old_project_grants(setup, scope):
     pm, person, _, _, pmo, project, _ = setup
+    add_actual_week_source(pm, project)
     first = services.create_operating_report(pm, payload(project))
     grant_operation(person, "annotation.submit_operating_reports", scope, effect="deny")
     assert services.operating_report_detail(pm, first["id"])["can_edit"] is False
@@ -466,6 +529,7 @@ def test_operating_permissions_are_registered_for_manual_grants_only():
 
 def test_pending_report_exposes_real_main_project_and_mentor_display_name(setup):
     pm, _, _, mentor, _, project, _ = setup
+    add_actual_week_source(pm, project)
     mentor.name = "带教王经理"
     mentor.save(update_fields=["name"])
     project.mentor_pm = mentor
@@ -478,6 +542,7 @@ def test_pending_report_exposes_real_main_project_and_mentor_display_name(setup)
 
 def test_operating_scope_excludes_json_skeletons_but_keeps_real_historical_imports(setup):
     pm, person, _, _, pmo, project, foreign = setup
+    add_actual_week_source(pm, project)
     skeleton = Project.objects.create(
         project_code="OW-JSON",
         project_name="历史JSON骨架",

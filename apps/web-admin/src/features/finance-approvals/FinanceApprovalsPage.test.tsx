@@ -174,7 +174,7 @@ it("preserves successful facts and requires refresh after a version conflict", a
   post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
   page("/finance/approvals/records/7", reader);
   fireEvent.click(await screen.findByRole("button", { name: "重新读取" }));
-  expect(await screen.findByText(/数据已更新，请刷新后重新编辑/)).toBeInTheDocument();
+  expect(await screen.findByText(/版本冲突/)).toBeInTheDocument();
   expect(screen.getByText("真实申请内容")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /刷\s*新/ })).toBeInTheDocument();
 });

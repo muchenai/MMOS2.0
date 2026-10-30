@@ -252,6 +252,10 @@ def create_group_invoice(actor, data):
             )
     sync_group_invoice_work(group.pk)
     _audit(actor, row, "settlement.invoice_created")
+    from .stage_invoice_lifecycle import sync_stage_invoice_status
+
+    for project_id in sorted({batch.project_id for batch in batches.values()}):
+        sync_stage_invoice_status(actor, project_id)
     return _invoice_write_result(actor, row)
 
 
@@ -274,4 +278,8 @@ def reverse_group_invoice(actor, invoice_id, data):
     for batch in batches.values():
         sync_billing_completion(batch)
     sync_group_invoice_work(group.pk)
+    from .stage_invoice_lifecycle import sync_stage_invoice_status
+
+    for project_id in sorted({batch.project_id for batch in batches.values()}):
+        sync_stage_invoice_status(actor, project_id)
     return _invoice_write_result(actor, row)

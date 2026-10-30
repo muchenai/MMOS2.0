@@ -9,12 +9,40 @@ from erp_server.business import ERRORS
 from . import services
 from .operating_dashboard_schemas import (
     OperatingComparisonOut,
+    OperatingExplanationsOut,
     OperatingPeriodComparisonOut,
     OperatingSummaryOut,
     OperatingTrendOut,
 )
 
 router = Router(tags=["operating-dashboard"])
+
+
+@router.get("/explanations", response={200: OperatingExplanationsOut, **ERRORS})
+def explanations(
+    request,
+    kind: str = "week",
+    selected_date: date | None = None,
+    custom_end: date | None = None,
+    project_ids: str | None = None,
+    pm_id: int | None = None,
+    category: str = "all",
+    metric: str | None = None,
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.operating_explanations(
+        request.auth,
+        kind=kind,
+        selected_date=selected_date,
+        custom_end=custom_end,
+        project_ids=project_ids,
+        pm_id=pm_id,
+        category=category,
+        metric=metric,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get("/summary", response={200: OperatingSummaryOut, **ERRORS})

@@ -58,6 +58,7 @@ class WeeklyFields(StrictSchema):
 class OperatingReportCreate(WeeklyFields):
     project_id: PositiveId
     idempotency_key: Annotated[NonEmpty, Field(max_length=200)]
+    week_start: date | None = None
 
 
 class OperatingReportUpdate(StrictSchema):
@@ -148,9 +149,25 @@ class OperatingCalculationRow(Schema):
     attendance_hours: str | None
     settlement_hours: str | None
     effective_quantity: str | None
+    output_quantity: str | None = None
+    cost_pricing_method: str | None = None
+    cost_quantity_field: str | None = None
+    cost_quantity: str | None = None
+    cost_quantity_unit: str | None = None
+    cost_unit_price: str | None = None
+    additional_trial_cost: str | None = None
     quantity: str | None
     unit_price: str | None
     hourly_cost: str | None
+    external_rate: str | None = None
+    external_trial_fee: str | None = Field(
+        default=None,
+        description="来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。",
+    )
+    external_cost_quantity: str | None = None
+    external_pricing_method: str | None = None
+    external_rate_date: date | None = None
+    external_person_type: str | None = None
     cost_effective_month: str | None = None
     value: str | None
     cost: str | None
@@ -170,6 +187,7 @@ class OperatingPositionAttendance(Schema):
 
 class OperatingCalculationDetail(Schema):
     trial_only: bool = False
+    cost_only: bool = False
     status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
     cutoff: date
     pricing_method: str | None
@@ -228,6 +246,8 @@ class OperatingFinancialSummary(Schema):
 
 class OperatingReportOut(Schema):
     id: int
+    inclusion_reasons: list[str] = []
+    scope_issues: list[OperatingIssue] = []
     project_id: int
     project_name: str
     project_code: str

@@ -1,24 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Select, Space, Table, Tabs } from 'antd';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Drawer, Select, Space, Table, Tabs } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { operatingTodoApi } from './operatingTodoApi';
 import { TODO_CHANGED, refreshTodos } from './api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
-
-export function OperatingTodoPanels({ navigate, children }: { navigate: (path: string) => void; children: ReactNode }) {
-  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
-  const caps = state.data;
-  const [tab, setTab] = useState('mine');
-  const showOperating = !!caps?.can_view && !(caps.is_finance && !(caps.can_submit || caps.can_comment));
-  return <>
-    {showOperating && (caps?.can_supervise ? <Tabs activeKey={tab} onChange={setTab} items={[
-      { key: 'mine', label: '我的待办', children: <OperatingIssues navigate={navigate} /> },
-      { key: 'managers', label: '项目经理待办列表', children: <ManagerTodos navigate={navigate} /> },
-    ]} /> : <OperatingIssues navigate={navigate} />)}
-    <div hidden={showOperating && caps?.can_supervise && tab === 'managers'}>{children}</div>
-  </>;
-}
+import { useTodoChoice, useTodoPageRange, useTodoPagination } from './useTodoView';
 
 function useRefresh(reload: () => void) {
   useEffect(() => {
@@ -30,13 +18,19 @@ function useRefresh(reload: () => void) {
   }, [reload]);
 }
 
-export function OperatingIssues({ navigate, pmId }: { navigate: (path: string) => void; pmId?: number }) {
-  return <IssueList key={pmId ?? 'all'} navigate={navigate} pmId={pmId} />;
+export function OperatingIssues({ navigate, pmId, compact = false }: { navigate: (path: string) => void; pmId?: number; compact?: boolean }) {
+  return <IssueList key={pmId ?? 'all'} navigate={navigate} pmId={pmId} compact={compact} />;
 }
 
-function IssueList({ navigate, pmId }: { navigate: (path: string) => void; pmId?: number }) {
+function IssueList({ navigate, pmId, compact }: { navigate: (path: string) => void; pmId?: number; compact: boolean }) {
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.issues({ pm_id: pmId, offset: (page - 1) * 20, limit: 20 }, signal), [pmId, page]), { refreshOnPermissionsChanged: true });
+  const paging = useTodoPagination(`operating.${pmId ?? 'mine'}`, compact);
+  const offset = compact ? paging.offset : (page - 1) * 20;
+  const limit = compact ? paging.pageSize : 20;
+  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.issues({ pm_id: pmId, offset, limit }, signal), [pmId, offset, limit]), { refreshOnPermissionsChanged: true, preserveDataOnReload: compact });
+  useTodoPageRange(state.data?.count, paging, compact);
+  const [selectedId, setSelectedId] = useState<number>();
+  const selected = state.data?.items.find(row => row.id === selectedId);
   useRefresh(state.reload);
   const previousCount = useRef<number | undefined>(undefined);
   const count = state.data?.count;
@@ -45,35 +39,49 @@ function IssueList({ navigate, pmId }: { navigate: (path: string) => void; pmId?
     const previous = previousCount.current; previousCount.current = count;
     if (previous !== undefined && previous !== count) refreshTodos();
   }, [count]);
-  return <section aria-label="经营待核对事项" style={{ marginBottom: 24, minWidth: 0 }}>
-    <Space wrap style={{ marginBottom: 12 }}><h3 style={{ margin: 0 }}>经营待核对事项{state.data ? `（${state.data.count}）` : ''}</h3><Button size="small" onClick={state.reload}>刷新事项</Button></Space>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table rowKey="id" size="small" scroll={{ x: 760 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
-      { title: '项目', dataIndex: 'project_name' }, { title: '项目经理', dataIndex: 'pm_name' }, { title: '业务周起始', dataIndex: 'week_start' },
-      { title: '事项', dataIndex: 'title' }, { title: '核对原因', key: 'issues', render: (_, row) => row.issues.map(issue => issue.message).join('；') || '等待最新有效计算结果' },
-      { title: '操作', key: 'action', render: (_, row) => <Button type="link" onClick={() => navigate(row.target_url)}>{row.report_id ? '查看周报' : row.can_create ? '填写本周' : '查看项目'}</Button> },
+  return <section aria-label="经营待核对事项" style={compact ? undefined : { marginBottom: 24, minWidth: 0 }}>
+    {compact ? <div className="todo-list-toolbar"><span>经营待核对事项{state.data && <span className="todo-total">共 {state.data.count} 项</span>}</span><Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button></div> : <Space wrap style={{ marginBottom: 12 }}><h3 style={{ margin: 0 }}>经营待核对事项{state.data ? `（${state.data.count}）` : ''}</h3><Button size="small" onClick={state.reload}>刷新事项</Button></Space>}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table className={compact ? 'todo-table' : undefined} rowKey="id" size="small" tableLayout={compact ? 'fixed' : undefined} scroll={{ x: 760 }} dataSource={state.data.items} pagination={compact ? { ...paging.pagination, total: state.data.count } : { current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+      { title: '项目', dataIndex: 'project_name', render: (value: string) => compact ? <span className="todo-subject-title" title={value}>{value}</span> : value }, { title: '项目经理', dataIndex: 'pm_name', width: compact ? 110 : undefined }, { title: '业务周起始', dataIndex: 'week_start', width: compact ? 130 : undefined },
+      { title: '事项', dataIndex: 'title', width: compact ? 150 : undefined }, { title: '核对原因', key: 'issues', render: (_, row) => compact ? <div><span className="todo-reason-summary">{row.issues[0]?.message || '等待最新有效计算结果'}</span>{row.issues.length > 0 && <Button type="link" className="todo-inline-action" onClick={() => setSelectedId(row.id)}>查看 {row.issues.length} 条原因</Button>}</div> : row.issues.map(issue => issue.message).join('；') || '等待最新有效计算结果' },
+      { title: '操作', key: 'action', width: compact ? 108 : undefined, render: (_, row) => <Button type="link" onClick={() => navigate(row.target_url)}>{row.report_id ? '查看周报' : row.can_create ? '填写本周' : '查看项目'}</Button> },
     ]} />}
+    {compact && <Drawer title="核对原因" open={!!selected} onClose={() => setSelectedId(undefined)} size={520}><h3>{selected?.project_name}</h3><p className="todo-muted">业务周起始：{selected?.week_start}</p><ul className="todo-reason-list">{selected?.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul>{selected && <Button type="primary" onClick={() => navigate(selected.target_url)}>{selected.report_id ? '查看周报' : selected.can_create ? '填写本周' : '查看项目'}</Button>}</Drawer>}
   </section>;
 }
 
-function ManagerTodos({ navigate }: { navigate: (path: string) => void }) {
+export function ManagerTodos({ navigate }: { navigate: (path: string) => void }) {
   const managers = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.managers(signal), []), { refreshOnPermissionsChanged: true });
-  const [pmId, setPmId] = useState<number>();
-  const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.supervision({ pm_id: pmId, offset: (page - 1) * 20, limit: 20 }, signal), [pmId, page]), { refreshOnPermissionsChanged: true });
-  useRefresh(state.reload);
+  if (!managers.data) return <ResourceState error={managers.error} reload={managers.reload} />;
+  return <ManagerQueues navigate={navigate} managers={managers.data.items} />;
+}
+
+function ManagerQueues({ navigate, managers }: { navigate: (path: string) => void; managers: { pm_id: number; pm_name: string }[] }) {
+  const [manager, setManager] = useTodoChoice('manager', '', ['', ...managers.map(item => String(item.pm_id))]);
+  const [tab, setTab] = useTodoChoice('supervision', 'operating', ['operating', 'business']);
+  const pmId = managers.some(item => String(item.pm_id) === manager) ? Number(manager) : undefined;
   return <section aria-label="项目经理待办督办">
-    <Space wrap style={{ marginBottom: 16 }}><label htmlFor="operating-todo-pm">项目经理</label><Select id="operating-todo-pm" aria-label="项目经理" placeholder="全部经理" allowClear style={{ width: 220 }} loading={managers.loading} value={pmId} options={managers.data?.items.map(item => ({ value: item.pm_id, label: item.pm_name }))} onChange={value => { setPmId(value); setPage(1); }} /></Space>
-    {managers.error && <ResourceState error={managers.error} reload={managers.reload} />}
-    <OperatingIssues navigate={navigate} pmId={pmId} />
-    <h3>项目经理业务待办</h3><p className="weekly-note">立项按原创建人、业务事项按原负责人、其他审批按当前审核归属展示。督办视图只读，操作仍须进入原业务并通过原权限校验。</p>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table rowKey="id" dataSource={state.data.items} size="small" scroll={{ x: 650 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+    <Tabs className="todo-primary-tabs" activeKey={tab} onChange={value => setTab(value as typeof tab)} items={[{ key: 'operating', label: '经营核对' }, { key: 'business', label: '业务待办' }]} />
+    <div className="todo-manager-filter"><label htmlFor="operating-todo-pm">项目经理</label><Select id="operating-todo-pm" aria-label="项目经理" placeholder="全部经理" allowClear value={pmId ? String(pmId) : undefined} options={managers.map(item => ({ value: String(item.pm_id), label: item.pm_name }))} onChange={value => setManager(value ?? '')} /><span className="todo-muted">只读督办，办理仍遵循原业务权限。</span></div>
+    {tab === 'operating' ? <OperatingIssues key={pmId ?? 'all'} navigate={navigate} pmId={pmId} compact /> : <ManagerBusinessList key={pmId ?? 'all'} pmId={pmId} />}
+  </section>;
+}
+
+function ManagerBusinessList({ pmId }: { pmId?: number }) {
+  const paging = useTodoPagination(`supervision.${pmId ?? 'all'}`);
+  const { offset, pageSize, pagination } = paging;
+  const state = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.supervision({ pm_id: pmId, offset, limit: pageSize }, signal), [pmId, offset, pageSize]), { refreshOnPermissionsChanged: true });
+  useTodoPageRange(state.data?.count, paging);
+  useRefresh(state.reload);
+  return <><div className="todo-list-toolbar"><span>项目经理业务待办{state.data && <span className="todo-total">共 {state.data.count} 项</span>}</span><Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button></div>
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table className="todo-table" rowKey="id" dataSource={state.data.items} size="small" scroll={{ x: 650 }} pagination={{ ...pagination, total: state.data.count }} columns={[
       { title: '项目经理', dataIndex: 'pm_name' }, { title: '事项', dataIndex: 'title' },
       { title: '类型', dataIndex: 'type', render: (value: string) => todoTypes[value] ?? '业务事项' },
       { title: '归属依据', dataIndex: 'owner_basis', render: (value: string) => ownerLabels[value] ?? '审核归属' },
       { title: '状态', dataIndex: 'status', render: (value: string) => statusLabels[value] ?? '待处理' },
       { title: '创建时间', dataIndex: 'created_at', render: formatDateTime },
     ]} />}
-  </section>;
+  </>;
 }
 
 const ownerLabels: Record<string, string> = { ORIGINAL_CREATOR: '原创建人', ASSIGNEE: '原业务负责人', REVIEWER: '审核归属' };

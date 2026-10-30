@@ -9,12 +9,12 @@ import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
 import { previewApi, type UnsubmittedReport } from './previewApi';
 import { WeeklyAmount, WeeklyQuality } from './WeeklyCalculation';
-import { formatWeeklyNumber } from './weeklyCalculationModel';
+import { WeeklyBillingHeading, WeeklyCheckedQuantity, WeeklySystemQuantity } from './WeeklyBillingQuantities';
 
 const RETURN_KEY = 'mmos:operating-report-return';
 const COLUMN_KEY = 'mmos:operating-report-columns';
 const optionalColumns = [
-  ['status', '状态'], ['automatic_quantity', '自动参考量'], ['checked_quantity', '核对有效量'],
+  ['status', '状态'], ['automatic_quantity', '系统产值计费量'], ['checked_quantity', '人工核定计费量'],
   ['output_value', '产值（元）'], ['total_cost', '成本（元）'], ['profit', '利润（元）'],
   ['profit_margin', '利润率'], ['deviation', '关键偏差'], ['subsidy', '项目补贴（元）'],
   ['extra_cost', '额外成本（元）'], ['measures', '应对措施'], ['plan_quantity', '下周计划完成量'],
@@ -95,8 +95,8 @@ function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCoun
       { title: '项目 / PM', key: 'project', fixed: 'left', width: 180, render: (_, row) => <><Button type="link" onClick={() => open(row)}>{row.project_name}</Button><div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 190, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
       { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="success">已确认</Tag><Tag color={row.calculation_status === 'FAILED' ? 'error' : 'default'}>{statuses[row.calculation_status] ?? row.calculation_status}</Tag>{row.calculation_detail?.status !== 'COMPLETE' && <WeeklyQuality report={row} issues={row.issues} />}</Space> },
-      { title: '自动参考量', key: 'automatic_quantity', width: 150, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
-      { title: '核对有效量', key: 'checked_quantity', dataIndex: 'checked_quantity', width: 150, align: 'right', render: value => <span className="weekly-number">{formatWeeklyNumber(value, 'quantity')}</span> },
+      { title: <WeeklyBillingHeading />, key: 'automatic_quantity', width: 150, align: 'right', render: (_, row) => <WeeklySystemQuantity report={row} /> },
+      { title: <WeeklyBillingHeading manual />, key: 'checked_quantity', dataIndex: 'checked_quantity', width: 150, align: 'right', render: (_, row) => <WeeklyCheckedQuantity report={row} /> },
       { title: '产值（元）', key: 'output_value', width: 170, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
       { title: '成本（元）', key: 'total_cost', width: 170, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="cost" /> },
       { title: '利润（元）', key: 'profit', width: 170, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },
@@ -138,14 +138,15 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
   }
   return <section className="weekly-report-list" aria-label="未提交项目周">
     <div className="weekly-report-toolbar"><Space wrap><h3 style={{ margin: 0 }}>未提交项目周（{state.data?.total ?? '—'}）</h3><Input aria-label="搜索未提交项目周" placeholder="项目、经理或业务周" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Button onClick={state.reload}>刷新未提交周</Button></div>
-    <p className="weekly-note">尚未产生正式周报，只读展示来源预览；仅本周可以首次提交。</p>
+    <p className="weekly-note">按该业务周内的项目状态与实际产出纳入；符合条件且有提交权限时，可提交本周或补报历史周。</p>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
       { title: '项目 / PM', key: 'project', width: 180, fixed: 'left', render: (_, row) => <>{row.project_name}<div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 200, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
+      { title: '纳入原因', key: 'inclusion', width: 180, render: (_, row) => <Space wrap>{row.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}{row.scope_issues?.map(issue => <Tooltip key={issue.code} title={issue.message}><Tag color="warning">需核对</Tag></Tooltip>)}</Space> },
       { title: '状态', key: 'status', width: 150, render: (_, row) => <Space wrap size={[4, 4]}><Tag color="warning">未提交</Tag><Tag>来源预览</Tag>{row.calculation_detail?.status !== 'COMPLETE' && <WeeklyQuality report={row} issues={row.issues} />}</Space> },
-      { title: '自动参考量', key: 'automatic_quantity', align: 'right', width: 150, render: (_, row) => <WeeklyAmount report={row} metricKey="automatic_quantity" /> },
-      { title: '核对有效量', key: 'checked_quantity', align: 'right', width: 130, render: () => <span className="weekly-note">待填写</span> },
+      { title: <WeeklyBillingHeading />, key: 'automatic_quantity', align: 'right', width: 150, render: (_, row) => <WeeklySystemQuantity report={row} /> },
+      { title: <WeeklyBillingHeading manual />, key: 'checked_quantity', align: 'right', width: 130, render: (_, row) => <WeeklyCheckedQuantity report={{ ...row, checked_quantity: null }} /> },
       { title: '产值预览（元）', key: 'value', align: 'right', width: 170, render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
       { title: '成本预览（元）', key: 'cost', align: 'right', width: 170, render: (_, row) => <WeeklyAmount report={row} metricKey="cost" /> },
       { title: '利润预览（元）', key: 'profit', align: 'right', width: 150, render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },

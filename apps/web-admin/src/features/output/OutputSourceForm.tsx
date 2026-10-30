@@ -17,6 +17,7 @@ import { ApiError } from "../projects/api";
 import { outputApi, sourceStatus, type OutputConfig } from "./api";
 import { outputError } from "./presentation";
 import "./output-source-form.css";
+import { OutputMetricBasis } from "./OutputMetricBasis";
 export type OutputSourceDraft = { getDraft: () => Promise<Schema["OutputConfigurationInput"] | null>; refreshVersion: () => Promise<void> };
 function sourceFingerprint(values: { kind?: unknown; table_url?: unknown; file_id?: unknown; sheet_name?: unknown }, mapping: Record<string, string>, selected?: string) {
   const kind = values.kind === "FILE" ? "FILE" : "FEISHU";
@@ -35,6 +36,7 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
         size="small"
         column={1}
         items={[
+          { key: "quantity-basis", label: "产量统计口径", children: config.quantity_basis === "EFFECTIVE" ? "有效产量" : "产出量" },
           {
             key: "status",
             label: "来源状态",
@@ -379,6 +381,8 @@ export function OutputSourceForm({
   const pendingColumns = preview?.canonical_columns.filter(target => !normalColumns.includes(target) && (mapping[target] || preview.suggested_mapping[target])) || [];
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
+    <>
+    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
     <Form
       form={form}
       className="output-source-form"
@@ -471,15 +475,13 @@ export function OutputSourceForm({
           </Form.Item>
         </>
       )}
-      <Alert
-        type="info"
-        title={
-          kind === "FILE"
-            ? "文件是本次上传快照；本地文件修改后需重新上传。保存只更新绑定，不立即同步。"
-            : "链接无需包含 sheet、table 或 view 参数，缺省使用第一个子表或视图，可读取并切换。保存后固定所选表，表格排序变化不会改变绑定；保存不立即同步数据。"
-        }
-        style={{ marginBottom: 12 }}
-      />
+      <p className="ant-typography-secondary">保存仅更新来源；采集数据需发起同步。</p>
+      <details style={{ marginBottom: 12 }}><summary>读取规则</summary>
+        <p>{kind === "FILE"
+          ? "文件是上传时的快照，修改后需重新上传。多工作表文件需指定工作表。"
+          : "可预览并切换子表或视图。保存后固定所选表，表格排序变化不影响绑定。缺省预览第一个子表或视图，请核对后保存。"}</p>
+        <p>预览仅校验表头；同步时重新读取完整数据。公式计算结果读取失败时保留历史记录，不自动删除缺失记录。</p>
+      </details>
       <Button loading={pending} onClick={() => void inspect()}>
         预览字段
       </Button>
@@ -488,8 +490,8 @@ export function OutputSourceForm({
           <Alert showIcon type="info"
             title={preview.read_mode === "CALCULATED" ? "公式引用表 · 读取当前子表计算结果" : "字段预览"}
             description={preview.read_mode === "CALCULATED"
-              ? "字段预览不代表全表校验通过；同步会重新读取并核对完整结果，失败时保留历史记录，不自动删除缺失记录。"
-              : "字段预览仅检查表头，不代表全表校验通过；同步会重新读取全表，后续行中的引用公式可能触发计算结果读取。"}
+              ? "同步时校验完整计算结果，读取失败保留历史记录。"
+              : "预览仅校验表头，同步时校验完整数据。"}
             style={{ marginBottom: 12 }} />
           <div className="output-source-preview-summary">
             <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {preview.canonical_columns.length - normalColumns.length - pendingColumns.length}</Tag><Tag>未使用 {skippedColumns.length}</Tag></div>
@@ -515,7 +517,7 @@ export function OutputSourceForm({
               type="info"
               showIcon
               title="发现可对应的字段名称"
-              description="请核对以下建议。采用后仍需确认并保存；未选择的列将跳过，不会自动识别或计为 0。"
+              description="核对后采用并保存。未映射字段保持为空，不计为 0。"
               action={
                 <Button
                   disabled={pending || disabled}
@@ -628,5 +630,6 @@ export function OutputSourceForm({
         )}
       </Space>}
     </Form>
+    </>
   );
 }

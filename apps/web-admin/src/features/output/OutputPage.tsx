@@ -553,7 +553,6 @@ function Workspace({
                   setSelected(undefined);
                   state.reload();
                   refreshTodos();
-                  void message.success("产出来源配置已保存，未发起同步");
                 }}
               />
             </>

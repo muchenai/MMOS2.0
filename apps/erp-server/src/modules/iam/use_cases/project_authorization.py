@@ -36,6 +36,7 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "annotation.manage_external_people",
     "annotation.view_project_signing",
     "annotation.manage_project_signing",
     "annotation.view_operating_reports",

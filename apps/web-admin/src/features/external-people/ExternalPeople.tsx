@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from "react";
+import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { Alert, Button, Descriptions, Flex, Input, Space, Table, Tag, Typography } from "antd";
+import { ApiError } from "../projects/api";
+import { ResourceState } from "../projects/ResourceState";
+import { useResource } from "../projects/useResource";
+import { externalPeopleApi, type ExternalPerson, type ExternalPersonRow } from "./api";
+import { ExternalPersonCommand, type Command } from "./ExternalPersonCommand";
+
+const identityLabel = (value: string) => value === "VERIFIED" ? "已核实" : value === "MERGED" ? "已关联" : value === "UNVERIFIED" ? "未核实" : "—";
+const dates = [
+  { title: "首次参与日期", dataIndex: "first_work_date", render: (value: string | null) => value || "—" },
+  { title: "最近参与日期", dataIndex: "last_work_date", render: (value: string | null) => value || "—" },
+];
+
+export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => void }) {
+  const projectId = Number(new URLSearchParams(window.location.search).get("project_id")) || undefined;
+  const [query, setQuery] = useState({ search: "", offset: 0, limit: 20 });
+  const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.list({ ...query, ...(projectId ? { project_id: projectId } : {}) }, signal), [query, projectId]), { refreshOnPermissionsChanged: true });
+  return <EntityListPage title="外部人员库" description="查看可访问项目的外部产出人员、来源身份与参与历史。" filters={<FilterPanel>
+    <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
+    {projectId && <Tag>当前项目</Tag>}
+  </FilterPanel>}>
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1000 }}
+      pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setQuery(value => ({ ...value, offset: (page - 1) * value.limit })) }}
+      columns={[
+        { title: "人员编号", dataIndex: "subject_code", render: (value, row) => <Button type="link" onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
+        { title: "来源姓名", dataIndex: "display_name" },
+        { title: "身份状态", dataIndex: "identity_status", render: identityLabel },
+        { title: "参与项目", dataIndex: "projects", render: (projects: ExternalPersonRow["projects"]) => projects.map(project => `${project.project_code} ${project.project_name}`).join("、") || "—" },
+        ...dates,
+      ]} />}
+  </EntityListPage>;
+}
+
+export function ExternalPersonDetail({ id, navigate, manageEnabled = false }: { id: number; navigate: (path: string) => void; manageEnabled?: boolean }) {
+  const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.detail(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  return <DetailContent key={`${id}:${state.data.version}:${manageEnabled}:${state.data.can_manage}`} person={state.data} navigate={navigate} manageEnabled={manageEnabled} reload={state.reload} deny={state.deny} />;
+}
+
+function DetailContent({ person, navigate, manageEnabled, reload, deny }: { person: ExternalPerson; navigate: (path: string) => void; manageEnabled: boolean; reload: () => void; deny: (error: Error) => void }) {
+  const [command, setCommand] = useState<Command>();
+  const [factIds, setFactIds] = useState<number[]>([]);
+  const canManage = manageEnabled && person.can_manage;
+  const id = person.id;
+  return <Flex vertical gap={20}>
+    <Flex align="center" justify="space-between" wrap gap={12}>
+      <Space><Button onClick={() => navigate("/external-people")}>返回外部人员库</Button><Typography.Title level={3} style={{ margin: 0 }}>{person.display_name}</Typography.Title></Space>
+      {canManage && <Space wrap><Button onClick={() => setCommand("verify")}>核实身份</Button><Button onClick={() => setCommand("link")}>关联档案</Button><Button disabled={!factIds.length} onClick={() => setCommand("split")}>拆分同名人员</Button></Space>}
+    </Flex>
+    <Alert type="info" showIcon title="同源同名仅表示来源身份；不同来源默认独立。核实和拆分需人工核对，后续同名记录仍需确认。" />
+    <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
+      { key: "code", label: "人员编号", children: person.subject_code },
+      { key: "status", label: "身份状态", children: identityLabel(person.identity_status) },
+      { key: "position", label: "公司职位", children: "—" },
+      { key: "first", label: "首次参与日期", children: person.first_work_date || "—" },
+      { key: "last", label: "最近参与日期", children: person.last_work_date || "—" },
+      { key: "projects", label: "参与项目", children: person.projects.map(project => `${project.project_code} ${project.project_name}`).join("、") },
+    ]} />
+    <section aria-label="来源身份"><Typography.Title level={5}>来源身份</Typography.Title>
+      <Table bordered rowKey="id" dataSource={person.sources} scroll={{ x: 700 }} pagination={{ pageSize: 10, hideOnSinglePage: true }} columns={[
+        { title: "项目", dataIndex: "project_name" }, { title: "来源", dataIndex: "source_name" }, { title: "来源标识", dataIndex: "logical_source_id" },
+      ]} />
+    </section>
+    <FactHistory key={`${id}:${person.version}`} id={id} canManage={canManage} factIds={factIds} onSelect={setFactIds} onDenied={deny} />
+    {command && canManage && <ExternalPersonCommand key={`${id}:${command}`} command={command} person={person} factIds={factIds} onClose={() => setCommand(undefined)} onDenied={deny} onChanged={next => { setCommand(undefined); setFactIds([]); if (next.id !== id) navigate(`/external-people/${next.id}`); else reload(); }} />}
+  </Flex>;
+}
+
+function FactHistory({ id, canManage, factIds, onSelect, onDenied }: { id: number; canManage: boolean; factIds: number[]; onSelect: (ids: number[]) => void; onDenied: (error: Error) => void }) {
+  const [offset, setOffset] = useState(0);
+  const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.facts(id, offset, signal), [id, offset]), { refreshOnPermissionsChanged: true });
+  useEffect(() => {
+    if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
+  }, [state.error, onDenied]);
+  return <section aria-label="产出参与历史"><Typography.Title level={5}>产出参与历史</Typography.Title>
+    {canManage && <Typography.Paragraph type="secondary">选择需要拆分的明确产出记录，已选 {factIds.length} 条。</Typography.Paragraph>}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 700 }}
+      rowSelection={canManage ? { selectedRowKeys: factIds, preserveSelectedRowKeys: true, onChange: keys => onSelect(keys.map(Number)) } : undefined}
+      pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
+      columns={[{ title: "记录编号", dataIndex: "id" }, { title: "项目", render: (_, row) => `${row.project_code} ${row.project_name}` }, { title: "参与日期", dataIndex: "work_date" }, { title: "工作类型", dataIndex: "work_type" }, { title: "来源记录", dataIndex: "source_record_key" }]} />}
+  </section>;
+}

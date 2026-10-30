@@ -50,6 +50,8 @@ class OutputSyncReview(StrictSchema):
 
 
 class OutputConfigurationOut(Schema):
+    quantity_basis: Literal["OUTPUT", "EFFECTIVE"] = "OUTPUT"
+    metric_version: int = 0
     field_mapping: dict[str, str]
     project_id: int
     version: int
@@ -295,14 +297,64 @@ class OutputWorkspacePage(Schema):
 class ProjectMetricValue(Schema):
     value: str | None
     reason: str
+    partial: bool = False
+
+
+class OutputMetricBasisInput(StrictSchema):
+    version: int = Field(ge=1)
+    quantity_basis: Literal["OUTPUT", "EFFECTIVE"]
+
+
+class MetricDataIssue(Schema):
+    key: str
+    work_date: date
+    employee_no: str
+    person_name: str
+    column: str
+    reason: str
+    source_value: str
+    job_id: int | None
+
+
+class MetricDataIssuePage(Schema):
+    count: int
+    items: list[MetricDataIssue]
+
+
+class MetricDataIssueSummary(Schema):
+    column: str
+    reason: str
+    count: int
+
+
+class ProjectPersonTypeIssue(Schema):
+    id: int
+    work_date: date
+    employee_no: str
+    person_name: str
+    source_person_type: str
+    source_external_type: str = ""
+    master_person_type: str
+    work_type: str
+    reason: str
+
+
+class ProjectPersonTypeIssuePage(Schema):
+    count: int
+    items: list[ProjectPersonTypeIssue]
 
 
 class ProjectOutputMetrics(Schema):
+    quantity_basis: Literal["OUTPUT", "EFFECTIVE"] = "OUTPUT"
+    data_issue_count: int = 0
+    data_issue_summary: list[MetricDataIssueSummary] = Field(default_factory=list)
     metrics: dict[str, ProjectMetricValue]
     warnings: list[str]
     basis: str
     detail_count: int
     summary_count: int
+    unknown_type_rows: int = 0
+    unknown_type_people: int = 0
     source_status: str
     logical_source_id: str
     confirmation_statuses: list[str]

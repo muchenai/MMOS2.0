@@ -90,6 +90,16 @@ from .use_cases.execution_recruitment import (
     execution_recruitment_demands,
     retry_execution_recruitment_request,
 )
+from .use_cases.external_people import (
+    external_people,
+    external_people_reconcile_capabilities,
+    external_person_detail,
+    external_person_facts,
+    link_external_person,
+    reconcile_external_people,
+    split_external_person,
+    verify_external_person,
+)
 from .use_cases.file_access import project_file_access
 from .use_cases.historical_imports import (
     historical_project_import_capabilities,
@@ -248,6 +258,14 @@ def comment_operating_report(actor, report_id, data):
 
 
 __all__ = [
+    "external_people",
+    "external_people_reconcile_capabilities",
+    "external_person_detail",
+    "external_person_facts",
+    "link_external_person",
+    "reconcile_external_people",
+    "split_external_person",
+    "verify_external_person",
     "record_operating_report_failure",
     "operating_finance_summary",
     "operating_issue_count",
@@ -476,6 +494,12 @@ def project_personnel(actor, project_id):
     from .use_cases.project_personnel import project_personnel as execute
 
     return execute(actor, project_id)
+
+
+def reconcile_output_personnel(*, actor, project_id, apply=False):
+    from .use_cases.output_participation import reconcile_output_personnel as execute
+
+    return execute(actor=actor, project_id=project_id, apply=apply)
 
 
 def project_people_options(actor, project_id, **query):
@@ -958,6 +982,12 @@ def operating_summary(actor, **query):
     return summary(actor, **query)
 
 
+def operating_explanations(actor, **query):
+    from .use_cases.operations.explanations import explanations
+
+    return explanations(actor, **query)
+
+
 def operating_trend(actor, **query):
     from .use_cases.operations.dashboard import trend
 
@@ -984,6 +1014,7 @@ def operating_source_options(actor):
 
 __all__ += [
     "operating_summary",
+    "operating_explanations",
     "operating_trend",
     "operating_comparison",
     "operating_comparison_periods",
@@ -1035,6 +1066,24 @@ __all__ += ["submit_project_startup_documents"]
 
 def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
+
+    return execute(actor, project_id, **query)
+
+
+def update_output_metric_basis(actor, project_id, data):
+    from .use_cases.output_metric_basis import update_output_metric_basis as execute
+
+    return execute(actor, project_id, data)
+
+
+def project_metric_data_issues(actor, project_id, **query):
+    from .use_cases.project_metrics import project_metric_data_issues as execute
+
+    return execute(actor, project_id, **query)
+
+
+def project_person_type_issues(actor, project_id, **query):
+    from .use_cases.project_metrics import project_person_type_issues as execute
 
     return execute(actor, project_id, **query)
 

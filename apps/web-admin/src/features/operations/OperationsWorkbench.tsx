@@ -21,9 +21,10 @@ const OperatingSourcesPage = lazy(() => import('./OperatingSourcesPage').then(mo
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 function locationPeriod(params: URLSearchParams) {
   const savedKind = params.get('kind');
+  const kind = savedKind && ['day', 'week', 'month', 'custom'].includes(savedKind) ? savedKind : params.get('start') && params.get('end') ? 'custom' : 'week';
   return {
-    kind: savedKind && ['day', 'week', 'month', 'custom'].includes(savedKind) ? savedKind : params.get('start') && params.get('end') ? 'custom' : 'week',
-    anchor: params.get('date') || params.get('start') || today(),
+    kind,
+    anchor: kind === 'custom' ? params.get('start') || params.get('date') || today() : today(),
     end: params.get('end') || today(),
   };
 }
@@ -74,6 +75,11 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
     const date = dayjs(anchor); const start = kind === 'month' ? date.startOf('month') : kind === 'week' ? date.subtract((date.day() + 2) % 7, 'day') : date;
     return { start: start.format('YYYY-MM-DD'), end: kind === 'month' ? date.endOf('month').format('YYYY-MM-DD') : kind === 'week' ? start.add(6, 'day').format('YYYY-MM-DD') : kind === 'custom' ? end : anchor };
   }, [kind, anchor, end]);
+  const changeKind = (value: string) => {
+    if (value === 'custom') { setAnchor(range.start); setEnd(range.end); }
+    else { setAnchor(today()); setEnd(today()); }
+    setKind(value);
+  };
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     params.set('tab', tab); params.set('kind', kind); params.set('date', anchor);
@@ -84,9 +90,11 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
   }, [tab, kind, anchor, range, project, pm]);
   const filters = <>
     <div className="operating-filters">
-      <div className="operating-filter-field"><span>统计周期</span><Select aria-label="经营统计周期" value={kind} onChange={setKind} options={[{ value: 'day', label: '自然日' }, { value: 'week', label: '业务周（周五至周四）' }, { value: 'month', label: '自然月' }, { value: 'custom', label: '自定义' }]} /></div>
-      <div className="operating-filter-field operating-filter-date"><span>统计日期</span><DatePicker aria-label="经营统计日期" value={dayjs(anchor)} allowClear={false} onChange={value => value && setAnchor(value.format('YYYY-MM-DD'))} /></div>
-      {kind === 'custom' && <div className="operating-filter-field operating-filter-date"><span>结束日期</span><DatePicker aria-label="经营结束日期" value={dayjs(end)} allowClear={false} disabledDate={value => value.format('YYYY-MM-DD') < anchor} onChange={value => value && setEnd(value.format('YYYY-MM-DD'))} /></div>}
+      <div className="operating-filter-field"><span>统计周期</span><Select aria-label="经营统计周期" value={kind} onChange={changeKind} options={[{ value: 'day', label: '当日' }, { value: 'week', label: '当周' }, { value: 'month', label: '当月' }, { value: 'custom', label: '自定义' }]} /></div>
+      <div className="operating-filter-field operating-filter-range"><span>{kind === 'custom' ? '自定义日期范围' : kind === 'week' ? '本周范围（周五至周四）' : kind === 'month' ? '本月范围' : '今日范围'}</span>
+        {kind === 'custom' ? <DatePicker.RangePicker placeholder={['开始日期', '结束日期']} value={[dayjs(anchor), dayjs(end)]} allowClear={false} onChange={values => { if (values?.[0] && values[1]) { setAnchor(values[0].format('YYYY-MM-DD')); setEnd(values[1].format('YYYY-MM-DD')); } }} />
+          : <span className="operating-period-range" aria-label="实际统计范围">{range.start} 至 {range.end}</span>}
+      </div>
       <div className="operating-filter-field operating-filter-project"><span>项目范围</span><Select aria-label="经营项目" placeholder="全部授权项目" value={project} allowClear showSearch optionFilterProp="label" onChange={setProject} options={choices.map(p => ({ value: p.id, label: `${p.code} · ${p.name}` }))} /></div>
       {caps.scope !== 'self' && <div className="operating-filter-field"><span>项目经理</span><Select aria-label="经营项目经理" placeholder="全部项目经理" value={pm} allowClear showSearch optionFilterProp="label" onChange={setPm} options={[...new Map(choices.map(p => [p.pm_id, { value: p.pm_id, label: p.pm_name }])).values()]} /></div>}
       {caps.can_submit && <div className="operating-filter-action"><Button type="primary" disabled={!selected?.can_submit} onClick={() => setCreating(true)}>填写本周周报</Button></div>}

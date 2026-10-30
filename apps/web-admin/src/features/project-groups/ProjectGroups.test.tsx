@@ -54,7 +54,7 @@ it.each([409, 422, 500])('retains choices on %s and gives conflict guidance', as
   put.mockResolvedValue({ error: { detail: '合成校验提示' }, response: new Response('', { status }) });
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
   await screen.findByText('合成CEO'); fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
-  await screen.findByText(status === 409 ? /数据已更新/ : '合成校验提示');
+  await screen.findByText('合成校验提示');
   expect(screen.getByText('合成CEO')).toBeVisible();
 });
 it('clears configuration and ignores a late save after authorization changes', async () => {
