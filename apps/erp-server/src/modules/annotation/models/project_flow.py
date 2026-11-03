@@ -59,7 +59,8 @@ class ProjectWorkItem(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(status__in=["OPEN", "DONE"]), name="project_work_status_valid"
+                condition=models.Q(status__in=["OPEN", "DONE", "RETIRED"]),
+                name="project_work_status_valid",
             ),
             models.CheckConstraint(
                 condition=models.Q(audience__in=["PM", "PMO", "FINANCE"]),

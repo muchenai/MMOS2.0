@@ -4,10 +4,11 @@ import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
+import { ProjectOutputConfig } from "./ProjectOutputConfig";
 
 type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_record_failure" | "can_complete_retrospective" |
-  "failure_reason" | "retrospective_content" | "material_url"> & Partial<Pick<Schema["TrialOut"], "flow_revision" | "responsibility">> | Schema["TrialOut"];
+  "failure_reason" | "retrospective_content" | "material_url"> & Partial<Pick<Schema["TrialOut"], "status" | "project_status" | "project_id" | "flow_revision" | "responsibility" | "output_binding_required" | "output_binding_valid" | "can_configure_output">> | Schema["TrialOut"];
 type ReviewFields = { failure_reason: string; retrospective_content: string; material_url: string; responsibility: string };
 const materialUrlRule = {
   validator: (_: unknown, value?: string) => {
@@ -26,8 +27,10 @@ export function TrialActions({ trial, onChanged, mutation }: {
   mutation: ReturnType<typeof useMutation>;
 }) {
   const [reviewMode, setReviewMode] = useState<"record" | "complete" | null>(null);
+  const [outputOpen, setOutputOpen] = useState(false);
   const [form] = Form.useForm<ReviewFields>();
   const revision7 = trial.flow_revision === 7;
+  const missingOutput = trial.output_binding_required === true && !trial.output_binding_valid && (trial.status === "IN_PROGRESS" || trial.can_record_result || trial.can_record_failure);
   const command = useRef<{ content: string; key: string } | null>(null);
   const currentTrial = useRef(trial);
   useLayoutEffect(() => { currentTrial.current = trial; }, [trial]);
@@ -37,14 +40,14 @@ export function TrialActions({ trial, onChanged, mutation }: {
     onChanged(result);
   };
   const outcome = () => {
-    if (mutation.pending || !currentTrial.current.can_record_result) return;
+    if (mutation.pending || missingOutput || !currentTrial.current.can_record_result) return;
     void mutation.run(() => api.recordTrialResult(trial.trial_id, {
       version: trial.version, result: "SUCCESS", failure_reason: "", retrospective_content: "", lessons_learned: "",
       improvement_actions: "", material_url: "",
     }), changed);
   };
   const openReview = (mode: "record" | "complete") => {
-    if (mutation.pending || !(mode === "record" ? trial.can_record_failure : trial.can_complete_retrospective)) return;
+    if (mutation.pending || (mode === "record" && missingOutput) || !(mode === "record" ? trial.can_record_failure : trial.can_complete_retrospective)) return;
     form.setFieldsValue({
       failure_reason: trial.failure_reason,
       responsibility: trial.responsibility ?? "",
@@ -84,18 +87,20 @@ export function TrialActions({ trial, onChanged, mutation }: {
 
   return (
     <>
+      {missingOutput && <Alert type="warning" title="请先上传并绑定产出表" description={!trial.can_configure_output ? "当前账号没有产出来源维护权限，请联系管理员授权。" : "预览或选择来源后仍需保存，保存成功才可登记结果。"} />}
+      {trial.can_configure_output && trial.project_id && <><Button onClick={() => setOutputOpen(true)}>配置产出表</Button><Modal title="试标产出来源" open={outputOpen} destroyOnHidden footer={null} onCancel={() => setOutputOpen(false)}>{outputOpen && <ProjectOutputConfig projectId={trial.project_id} embedded onSaved={() => { setOutputOpen(false); changed(); }} />}</Modal></>}
       <Space wrap>
         {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), changed)}>重试待办更新</Button>}
         {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), changed)}>启动试标复盘</Button>}
         {trial.can_record_result && (
           <>
-            <Popconfirm title="确认试标通过？" onConfirm={outcome}
+            <Popconfirm disabled={missingOutput} title="确认试标通过？" onConfirm={outcome}
               okText="确认通过" cancelText="取消">
-              <Button type="primary" loading={mutation.pending}>试标通过</Button>
+              <Button type="primary" disabled={missingOutput} loading={mutation.pending}>试标通过</Button>
             </Popconfirm>
           </>
         )}
-        {trial.can_record_failure && <Button danger loading={mutation.pending} onClick={() => openReview("record")}>试标失败</Button>}
+        {trial.can_record_failure && <Button danger disabled={missingOutput} loading={mutation.pending} onClick={() => openReview("record")}>试标失败</Button>}
         {trial.can_complete_retrospective && (
           <Button type="primary" disabled={mutation.pending} onClick={() => openReview("complete")}>提交失败复盘</Button>
         )}

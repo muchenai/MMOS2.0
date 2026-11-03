@@ -215,7 +215,7 @@ def test_startup_and_business_work_are_available_through_session_api():
     page = client.get("/api/v1/annotation-projects/project-work-items").json()
     assert {item["kind"]: item["status"] for item in page["items"]} == {
         "STARTUP_MANAGEMENT": "DONE",
-        "STARTUP_OUTPUT": "OPEN",
+        "OUTPUT_REPAIR": "OPEN",
     }
 
 

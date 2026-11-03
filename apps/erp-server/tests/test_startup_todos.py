@@ -34,7 +34,7 @@ def test_pending_startup_work_and_badge_follow_saved_evidence():
     submit(user, project, "MANAGEMENT")
     assert todo_count(user)["count"] == 1
     remaining = services.project_work_items(user, pending_startup=True)
-    assert remaining["items"][0]["kind"] == "STARTUP_OUTPUT"
+    assert remaining["items"][0]["kind"] == "OUTPUT_REPAIR"
     submit(user, project, "OUTPUT")
     assert todo_count(user)["count"] == 0
     project.refresh_from_db()
@@ -74,7 +74,7 @@ def test_reassignment_moves_personal_tasks_and_preserves_completed_evidence():
     assert services.project_work_items(user, pending_startup=True)["count"] == 0
     assert services.project_work_items(manager, pending_startup=True)["count"] == 1
     assert ProjectWorkItem.objects.get(
-        project=project, kind="STARTUP_OUTPUT"
+        project=project, kind="OUTPUT_REPAIR"
     ).assignee_id == active_person_id(manager)
     assert ProjectWorkItem.objects.get(project=project, kind="STARTUP_MANAGEMENT").status == "DONE"
 
@@ -85,7 +85,7 @@ def test_reconcile_preview_is_read_only_and_apply_is_idempotent():
     _, _, project = waiting_project()
     assert not ProjectWorkItem.objects.filter(project=project).exists()
     preview = services.reconcile_startup_work_items()
-    assert preview["missing"] == 2
+    assert preview["missing"] == 1
     assert not ProjectWorkItem.objects.filter(project=project).exists()
     services.reconcile_startup_work_items(apply=True)
     services.reconcile_startup_work_items(apply=True)

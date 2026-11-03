@@ -71,14 +71,14 @@ export function ProjectStartup({ projectId, onChanged, onDenied, focusKind }: {
         <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看历史产出资料</Typography.Link>
         <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />
       </div>}
-      {detail.can_manage_output
+      {(focusKind === "OUTPUT" || detail.project_status !== "WAITING_START") && (detail.can_manage_output
         ? <ProjectOutputConfig projectId={projectId} focusEditor={focusKind === "OUTPUT"} onSaved={() => { state.reload(); onChanged(); }} />
         : <>
           {detail.links.OUTPUT?.url && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看产出表</Typography.Link>}
           {detail.links.OUTPUT?.file_name && <Typography.Text>产出文件：{detail.links.OUTPUT.file_name}</Typography.Text>}
           {detail.links.OUTPUT && !detail.links.OUTPUT.validated && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />}
           <Typography.Text type="secondary">当前账号没有本项目产出来源维护权限，请联系管理员为本人授权。</Typography.Text>
-        </>}
+        </>)}
     </Space>
   </Card>;
 }

@@ -17126,6 +17126,11 @@ export interface components {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
             /**
+             * Can Configure Output
+             * @default false
+             */
+            can_configure_output: boolean;
+            /**
              * Can Record Failure
              * @default false
              */
@@ -17141,6 +17146,16 @@ export interface components {
             flow_revision: number;
             /** Material Url */
             material_url: string;
+            /**
+             * Output Binding Required
+             * @default false
+             */
+            output_binding_required: boolean;
+            /**
+             * Output Binding Valid
+             * @default false
+             */
+            output_binding_valid: boolean;
             /** Project Code */
             project_code: string;
             /** Project Id */
@@ -17176,6 +17191,11 @@ export interface components {
         TrialOut: {
             /** Can Complete Retrospective */
             can_complete_retrospective: boolean;
+            /**
+             * Can Configure Output
+             * @default false
+             */
+            can_configure_output: boolean;
             /**
              * Can Correct Failure
              * @default false
@@ -17230,6 +17250,16 @@ export interface components {
             lessons_learned: string;
             /** Material Url */
             material_url: string;
+            /**
+             * Output Binding Required
+             * @default false
+             */
+            output_binding_required: boolean;
+            /**
+             * Output Binding Valid
+             * @default false
+             */
+            output_binding_valid: boolean;
             /** Project Id */
             project_id: number;
             /** Project Status */

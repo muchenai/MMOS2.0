@@ -47,6 +47,7 @@ export const applicationFixture: Schema["InitiationApplicationOut"] = {
   created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z",
 };
 export const trialFixture: Schema["TrialOut"] = {
+  output_binding_required: false, output_binding_valid: false, can_configure_output: false,
   flow_revision: 1, responsibility: "", can_retry_work: false, work_update_status: "COMPLETE",
   trial_id: 1, project_id: 1, status: "IN_PROGRESS", project_status: "TRIAL", result: "", version: 1,
   can_record_result: false, can_start_retrospective: false, can_complete_retrospective: false,

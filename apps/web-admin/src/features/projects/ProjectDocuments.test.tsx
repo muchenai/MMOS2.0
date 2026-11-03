@@ -12,6 +12,12 @@ beforeEach(() => {
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : detail, response: new Response() }));
   post.mockResolvedValue({ data: detail, response: new Response() });
 });
+
+it("startup management entry contains only the management form", async () => {
+  show({ focusKind: "MANAGEMENT" });
+  await waitFor(() => expect(screen.getByLabelText("项目管理文档链接")).toBeVisible());
+  expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument();
+});
 function show(props: Partial<Parameters<typeof ProjectDocuments>[0]> = {}) {
   const changed = vi.fn();
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectDocuments projectId={7} onChanged={changed} onDenied={vi.fn()} focusKind="OUTPUT" {...props} /></ConfigProvider></AppProviders>);

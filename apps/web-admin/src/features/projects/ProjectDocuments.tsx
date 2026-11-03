@@ -13,7 +13,7 @@ import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
 const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
 
-function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }> }) {
+function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef, managementOnly }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }>; managementOnly: boolean }) {
   const [form] = Form.useForm<{ url: string }>();
   const [modal, modalContext] = Modal.useModal();
   const mutation = useMutation(onDenied);
@@ -68,13 +68,13 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
           <Form.Item label="项目管理文档链接" name="url" rules={[{ required: true, whitespace: true, message: "请填写链接" }, { type: "url", message: "请填写有效链接" }, { pattern: /^https?:\/\//i, message: "仅支持 HTTP(S) 链接" }]}><Input maxLength={2000} placeholder="https://" /></Form.Item>
         </Form> : <><div>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">查看当前管理文档</a> : "尚未填写管理文档"}</div><Typography.Text type="secondary">当前状态或权限不允许修改管理文档，请由项目所属 PM 维护。</Typography.Text></>}
       </section>
-      <div className="project-documents-section">{detail.can_view_output === true
+      {!managementOnly && <div className="project-documents-section">{detail.can_view_output === true
         ? <ProjectOutputConfig projectId={detail.project_id} embedded initialUrl={detail.links.OUTPUT?.url} draftRef={output} onDirtyChange={setOutputDirty} onPendingChange={setOutputPending} disabled={mutation.pending || repair.pending} onDenied={onDenied} />
         : <section aria-label="产出表配置"><h3>产出表</h3>
           {detail.links.OUTPUT?.source_kind === "FILE" ? <div>已上传产出文件：{detail.links.OUTPUT.file_name || "文件"}</div>
             : safeLink(detail.links.OUTPUT?.url || "") ? <div><a href={detail.links.OUTPUT!.url} target="_blank" rel="noreferrer">查看当前产出表</a></div> : <div>尚未配置产出来源</div>}
           <Typography.Text type="secondary">当前无产出配置查看权限，仅展示项目启动资料。</Typography.Text>
-        </section>}</div>
+        </section>}</div>}
       {mutation.error && !conflictResolved && <Alert type="error" showIcon title={mutation.error.message} action={mutation.error instanceof ApiError && mutation.error.status === 409 ? <Button loading={repair.pending} disabled={mutation.pending || outputPending} onClick={refreshVersions}>刷新版本并保留输入</Button> : undefined} />}
     </div>
     <div className="project-documents-footer">
@@ -113,7 +113,7 @@ export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind, on
       <div className="pd-field"><dt>出勤表链接</dt><dd>{safeLink(detail.latest_attendance_url || "") ? <a href={detail.latest_attendance_url} target="_blank" rel="noreferrer">查看最近出勤表</a> : "—"}</dd></div>
     </dl>
     <Modal title="维护文档" open={open} destroyOnHidden footer={null} width={960} className="project-documents-modal" style={{ maxWidth: "calc(100vw - 24px)" }} onCancel={() => editor.current?.cancel()} afterClose={() => { if (refreshAfterClose.current) { refreshAfterClose.current = false; refreshTodos(); onChanged(); } }}>
-      {open && <DocumentsEditor cancelRef={editor} detail={detail} onSaved={saveCompleted} onDenied={denied} onCancel={() => setOpen(false)} />}
+      {open && <DocumentsEditor managementOnly={focusKind === "MANAGEMENT" || (detail.project_status === "WAITING_START" && focusKind !== "OUTPUT")} cancelRef={editor} detail={detail} onSaved={saveCompleted} onDenied={denied} onCancel={() => setOpen(false)} />}
     </Modal>
   </section>;
 }

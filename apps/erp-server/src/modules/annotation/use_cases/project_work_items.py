@@ -33,7 +33,7 @@ def reconcile_startup_work_items(*, apply=False):
                 not ProjectWorkItem.objects.filter(
                     source_key=f"startup:{project.pk}:{kind}"
                 ).exists()
-                for kind in ("MANAGEMENT", "OUTPUT")
+                for kind in ("MANAGEMENT",)
             )
             if apply:
                 ensure_startup_work_items(project)
@@ -41,12 +41,12 @@ def reconcile_startup_work_items(*, apply=False):
 
 
 def ensure_startup_work_items(project):
-    from .output_binding import effective_output, output_work_evidence
+    from .trial_output import ensure_output_repair_work
 
-    for kind, label in [("MANAGEMENT", "项目管理表"), ("OUTPUT", "产出表")]:
+    ensure_output_repair_work(project)
+    for kind, label in [("MANAGEMENT", "项目管理表")]:
         link = ProjectStartupLink.objects.filter(project=project, kind=kind).first()
-        config = effective_output(project) if kind == "OUTPUT" else None
-        complete = bool(config) if kind == "OUTPUT" else bool(link)
+        complete = bool(link)
         item, _ = ProjectWorkItem.objects.get_or_create(
             source_key=f"startup:{project.pk}:{kind}",
             defaults={
@@ -60,14 +60,8 @@ def ensure_startup_work_items(project):
             if item.status != "DONE" or item.completed_at is None:
                 item.completed_at = timezone.now()
             item.status = "DONE"
-            item.evidence = output_work_evidence(config) if config else {"link_id": link.pk}
+            item.evidence = {"link_id": link.pk}
             item.save(update_fields=["status", "completed_at", "evidence"])
-        elif kind == "OUTPUT" and project.status == "WAITING_START" and item.status == "DONE":
-            item.status = "OPEN"
-            item.completed_at = None
-            item.evidence = {}
-            item.assignee_id = project.pm_id
-            item.save(update_fields=["status", "completed_at", "evidence", "assignee"])
         elif item.status == "OPEN" and item.assignee_id != project.pm_id:
             item.assignee_id = project.pm_id
             item.save(update_fields=["assignee"])
@@ -89,25 +83,27 @@ def pending_startup_rows(actor):
         project__in=projects,
         project__pm_id=person_id,
         project__flow_revision=7,
-        project__status="WAITING_START",
         audience="PM",
-        kind__in=["STARTUP_MANAGEMENT", "STARTUP_OUTPUT"],
+        status="OPEN",
+    ).filter(
+        Q(project__status="WAITING_START", kind__in=["STARTUP_MANAGEMENT", "OUTPUT_REPAIR"])
+        | Q(project__status="TRIAL", kind="TRIAL_OUTPUT")
     )
-    first = rows.select_related("project").first()
-    if first is None:
-        return rows.none()
-    # Each field uses the same authority as its own editor; neither grants the other.
-    permitted = Q(pk__in=[])
-    if _can_submit(actor, first.project):
-        permitted |= Q(kind="STARTUP_MANAGEMENT")
-    if output_allowed(actor, first.project, write=True):
-        permitted |= Q(kind="STARTUP_OUTPUT")
-    rows = rows.filter(permitted)
-    rows = rows.filter(Q(status="OPEN") | Q(kind="STARTUP_OUTPUT"))
+    # Per-project lifecycle and current scope matter when trial/startup work coexist.
+    permitted_ids = []
+    for item in rows.select_related("project"):
+        allowed = (
+            _can_submit(actor, item.project)
+            if item.kind == "STARTUP_MANAGEMENT"
+            else output_allowed(actor, item.project, write=True)
+        )
+        if allowed:
+            permitted_ids.append(item.pk)
+    rows = rows.filter(pk__in=permitted_ids)
     # Canonical validated binding wins even if asynchronous reconciliation lags.
     from .output_binding import validated_output_configurations
 
-    for kind in ("MANAGEMENT", "OUTPUT"):
+    for kind in ("MANAGEMENT",):
         rows = rows.exclude(
             kind=f"STARTUP_{kind}",
             project_id__in=validated_output_configurations().values("project_id")
@@ -295,6 +291,10 @@ def _target_url(row, *, evidence=None):
         return f"/invoices?billing_request_id={request_id}" if request_id else "/invoices"
     if row.kind == "TRIAL_REVIEW":
         return f"/trials/{row.project_id}"
+    if row.kind == "TRIAL_OUTPUT":
+        return f"/trials/{row.project_id}"
+    if row.kind == "OUTPUT_REPAIR":
+        return f"/projects/{row.project_id}/startup/OUTPUT"
     if row.kind in {"STARTUP_MANAGEMENT", "STARTUP_OUTPUT"}:
         return f"/projects/{row.project_id}/startup/{row.kind.removeprefix('STARTUP_')}"
     return f"/projects/{row.project_id}"

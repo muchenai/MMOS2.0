@@ -150,11 +150,14 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         changed_by_id=actor.pk,
         reason="PMO直接立项并进入试标" if direct else "PMO审核通过并进入试标",
     )
-    ProjectTrial.objects.create(
+    trial = ProjectTrial.objects.create(
         project=project,
         status="IN_PROGRESS",
         started_at=trial_started_at,
     )
+    from .trial_output import ensure_trial_output_work
+
+    ensure_trial_output_work(trial)
     record_business_operation(
         actor=actor,
         action="project.created_from_application",

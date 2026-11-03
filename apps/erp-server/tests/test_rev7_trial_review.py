@@ -15,8 +15,20 @@ def identity_settings(settings):
 
 
 def trial_setup():
+    from django.utils import timezone
+
+    from modules.annotation.models import ProjectOutputConfiguration
+
     pmo, pm, project, trial = _approved_trial(commercial_workflow_version=2)
     Project.objects.filter(pk=project.pk).update(flow_revision=7)
+    ProjectOutputConfiguration.objects.create(
+        project=project,
+        updated_by_id=int(pm.session["_auth_user_id"]),
+        source_status="CONFIGURED",
+        logical_source_id="review-source",
+        version=1,
+        validated_at=timezone.now(),
+    )
     return pmo, pm, project, trial
 
 
@@ -30,6 +42,8 @@ def complete(pm, trial, **fields):
 
 
 def test_failure_can_be_completed_in_parts_without_ending_project():
+    from modules.annotation.models import ProjectOutputConfiguration
+
     _, pm, project, trial = trial_setup()
     result = _record_result(pm, trial, result="FAILURE", failure_reason="准确率未达标")
     assert result.status_code == 200, result.content
@@ -37,6 +51,7 @@ def test_failure_can_be_completed_in_parts_without_ending_project():
     item = ProjectWorkItem.objects.get(project=project, kind="TRIAL_REVIEW")
     assert item.status == "OPEN"
     assert item.title == "补全试标责任方和复盘链接"
+    ProjectOutputConfiguration.objects.filter(project=project).update(source_status="DISABLED")
     result = complete(pm, trial, responsibility="项目交付组")
     assert result.status_code == 200, result.content
     assert result.json()["status"] == "RETROSPECTIVE"
@@ -148,11 +163,14 @@ def test_failure_reason_is_required_and_save_does_not_clear_previous_material():
 
 
 def test_result_request_replay_does_not_create_another_failure_revision():
+    from modules.annotation.models import ProjectOutputConfiguration
+
     _, pm, project, trial = trial_setup()
     response = _record_result(
         pm, trial, result="FAILURE", failure_reason="失败", idempotency_key="failure-command"
     )
     assert response.status_code == 200, response.content
+    ProjectOutputConfiguration.objects.filter(project=project).update(source_status="DISABLED")
     response = _record_result(
         pm, trial, result="FAILURE", failure_reason="失败", idempotency_key="failure-command"
     )

@@ -190,10 +190,16 @@ def _trial_result(trial, actor=None, *, authorization=None):
                 and trial.status == TrialStatus.IN_PROGRESS
                 and operation(actor, project, "request_trial_" + action)
             )
+    from .trial_output import trial_binding_capabilities
+
+    result.update(trial_binding_capabilities(actor, trial))
     return result
 
 
 def trials(actor, *, offset=0, limit=50, status=None):
+    from .output_binding import validated_output_configurations
+    from .trial_output import trial_binding_capabilities
+
     authorization = ProjectReadAuthorization(actor)
     rows = (
         ProjectTrial.objects.filter(
@@ -210,10 +216,19 @@ def trials(actor, *, offset=0, limit=50, status=None):
         if status not in TrialStatus.values:
             raise HttpError(422, "试标状态不合法")
         rows = rows.filter(status=status)
+    page = list(rows[offset : offset + limit])
+    bound = set(
+        validated_output_configurations()
+        .filter(project_id__in=[row.project_id for row in page])
+        .values_list("project_id", flat=True)
+    )
+    for row in page:
+        row.project._output_bound = row.project_id in bound
     return {
         "count": rows.count(),
         "items": [
             {
+                **trial_binding_capabilities(actor, row),
                 "trial_id": row.pk,
                 "project_id": row.project_id,
                 "project_code": row.project.project_code,
@@ -260,7 +275,7 @@ def trials(actor, *, offset=0, limit=50, status=None):
                 "retrospective_content": row.retrospective_content,
                 "material_url": row.material_url,
             }
-            for row in rows[offset : offset + limit]
+            for row in page
         ],
     }
 

@@ -67,6 +67,7 @@ class ProjectTrial(models.Model):
 
 
 class ProjectTrialResultRevision(models.Model):
+    output_binding = models.JSONField(default=dict)
     id = models.BigAutoField(primary_key=True)
     trial = models.ForeignKey(
         ProjectTrial,

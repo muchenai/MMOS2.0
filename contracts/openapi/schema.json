@@ -34161,6 +34161,11 @@
             "title": "Can Complete Retrospective",
             "type": "boolean"
           },
+          "can_configure_output": {
+            "default": false,
+            "title": "Can Configure Output",
+            "type": "boolean"
+          },
           "can_record_failure": {
             "default": false,
             "title": "Can Record Failure",
@@ -34182,6 +34187,16 @@
           "material_url": {
             "title": "Material Url",
             "type": "string"
+          },
+          "output_binding_required": {
+            "default": false,
+            "title": "Output Binding Required",
+            "type": "boolean"
+          },
+          "output_binding_valid": {
+            "default": false,
+            "title": "Output Binding Valid",
+            "type": "boolean"
           },
           "project_code": {
             "title": "Project Code",
@@ -34268,6 +34283,11 @@
             "title": "Can Complete Retrospective",
             "type": "boolean"
           },
+          "can_configure_output": {
+            "default": false,
+            "title": "Can Configure Output",
+            "type": "boolean"
+          },
           "can_correct_failure": {
             "default": false,
             "title": "Can Correct Failure",
@@ -34343,6 +34363,16 @@
           "material_url": {
             "title": "Material Url",
             "type": "string"
+          },
+          "output_binding_required": {
+            "default": false,
+            "title": "Output Binding Required",
+            "type": "boolean"
+          },
+          "output_binding_valid": {
+            "default": false,
+            "title": "Output Binding Valid",
+            "type": "boolean"
           },
           "project_id": {
             "title": "Project Id",

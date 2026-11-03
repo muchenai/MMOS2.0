@@ -429,6 +429,9 @@ class TrialResultRevisionOut(Schema):
 
 
 class TrialOut(Schema):
+    output_binding_required: bool = False
+    output_binding_valid: bool = False
+    can_configure_output: bool = False
     work_update_status: str = "COMPLETE"
     can_retry_work: bool = False
     flow_revision: int = 1
@@ -460,6 +463,9 @@ class TrialOut(Schema):
 
 
 class TrialListItem(Schema):
+    output_binding_required: bool = False
+    output_binding_valid: bool = False
+    can_configure_output: bool = False
     flow_revision: int = 1
     responsibility: str = ""
     can_record_failure: bool = False

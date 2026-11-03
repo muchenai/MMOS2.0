@@ -12,7 +12,7 @@ const initial = {
 };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(initial)); });
-const mount = () => render(<AppProviders><ProjectStartup projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+const mount = () => render(<AppProviders><ProjectStartup projectId={7} focusKind="OUTPUT" onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
 it("routes output to the canonical versioned editor while management keeps its own submission", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/output-config")
     ? { project_id: 7, version: 2, kind: "FEISHU", table_url: "", can_edit: true, status: "UNCONFIGURED", missing_columns: [], present_columns: [], field_mapping: {} }

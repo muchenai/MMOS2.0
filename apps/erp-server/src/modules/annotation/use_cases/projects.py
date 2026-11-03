@@ -492,6 +492,12 @@ def reassign_project(actor, project_id, data):
         from .project_work_items import ensure_startup_work_items
 
         ensure_startup_work_items(project)
+    if project.flow_revision == 7 and project.status == "TRIAL":
+        from ..models import ProjectTrial
+        from .trial_output import ensure_trial_output_work
+
+        for trial in ProjectTrial.objects.filter(project=project, status="IN_PROGRESS", result=""):
+            ensure_trial_output_work(trial)
     record_business_operation(
         actor=actor,
         action="project.reassigned",

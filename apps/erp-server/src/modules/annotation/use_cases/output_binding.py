@@ -41,8 +41,14 @@ def output_link_projection(project, historical=None):
 
 def publish_output_binding(actor, project, config):
     """Caller holds project lock and commits this alongside the validated config."""
+    from ..models import ProjectTrial
     from .project_startup import enqueue_project_startup
     from .project_work_items import ensure_startup_work_items
+    from .trial_output import ensure_output_repair_work, ensure_trial_output_work
+
+    for trial in ProjectTrial.objects.filter(project=project, status="IN_PROGRESS", result=""):
+        ensure_trial_output_work(trial)
+    ensure_output_repair_work(project)
 
     if config.source_status == "CONFIGURED" and config.validated_at:
         ProjectStartupLink.objects.update_or_create(

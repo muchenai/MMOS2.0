@@ -35,7 +35,7 @@ def test_validated_save_publishes_canonical_startup_and_work_in_same_transaction
     result = f.configure()
     link = ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT")
     assert link.url == result["table_url"]
-    item = ProjectWorkItem.objects.get(project=f.project, kind="STARTUP_OUTPUT")
+    item = ProjectWorkItem.objects.get(project=f.project, kind="OUTPUT_REPAIR")
     assert item.status == "DONE"
     assert item.evidence["source_version"] == 1
     projected = project_startup.project_startup(f.actor, f.project.pk)
@@ -56,10 +56,10 @@ def test_history_alone_is_unvalidated_and_cannot_complete_work(output_fixture):
     projected = project_startup.project_startup(f.actor, f.project.pk)
     assert projected["links"]["OUTPUT"]["validated"] is False
     assert "OUTPUT" in projected["missing_conditions"]
-    assert ProjectWorkItem.objects.get(project=f.project, kind="STARTUP_OUTPUT").status == "OPEN"
+    assert ProjectWorkItem.objects.get(project=f.project, kind="OUTPUT_REPAIR").status == "OPEN"
 
 
-def test_historical_done_work_is_projected_as_pending_until_source_validated(output_fixture):
+def test_historical_done_work_is_preserved_and_not_projected_as_pending(output_fixture):
     f = startup(output_fixture)
     ProjectWorkItem.objects.create(
         project=f.project,
@@ -71,9 +71,7 @@ def test_historical_done_work_is_projected_as_pending_until_source_validated(out
         completed_at=timezone.now(),
     )
     page = project_work_items.project_work_items(f.actor, pending_startup=True)
-    assert page["count"] == 1
-    assert page["items"][0]["status"] == "OPEN"
-    assert page["items"][0]["completed_at"] is None
+    assert page["count"] == 0
     assert ProjectWorkItem.objects.get(project=f.project).status == "DONE"
 
 
@@ -114,6 +112,7 @@ def test_old_successful_idempotent_replay_does_not_replace_canonical_binding(out
 
 def test_invalid_replacement_retains_startup_binding_and_completion(output_fixture, monkeypatch):
     f = startup(output_fixture)
+    project_work_items.ensure_startup_work_items(f.project)
     f.configure()
     from modules.annotation.use_cases import output_sources
 
@@ -129,7 +128,7 @@ def test_invalid_replacement_retains_startup_binding_and_completion(output_fixtu
     assert ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT").url.endswith(
         "sheet=tab1"
     )
-    assert ProjectWorkItem.objects.get(project=f.project, kind="STARTUP_OUTPUT").status == "DONE"
+    assert ProjectWorkItem.objects.get(project=f.project, kind="OUTPUT_REPAIR").status == "DONE"
 
 
 @pytest.mark.parametrize("state", ["OPERATING", "CLOSED"])
@@ -361,6 +360,7 @@ def test_failed_first_validation_keeps_historical_output_projection(output_fixtu
         submitted_by=f.actor,
         submitted_at=timezone.now(),
     )
+    project_work_items.ensure_startup_work_items(f.project)
 
     def failed(*args, **kwargs):
         raise integration.ProjectTableSourceError("feishu_unavailable")
@@ -391,6 +391,7 @@ def test_reconciliation_keeps_original_completion_times_and_updates_canonical_ev
     from datetime import timedelta
 
     f = startup(output_fixture)
+    project_work_items.ensure_startup_work_items(f.project)
     ProjectStartupLink.objects.create(
         project=f.project,
         kind="MANAGEMENT",
@@ -405,8 +406,8 @@ def test_reconciliation_keeps_original_completion_times_and_updates_canonical_ev
     f.configure(version=1)
     items = {item.kind: item for item in ProjectWorkItem.objects.filter(project=f.project)}
     assert items["STARTUP_MANAGEMENT"].completed_at == original
-    assert items["STARTUP_OUTPUT"].completed_at == original
-    assert items["STARTUP_OUTPUT"].evidence["source_version"] == 2
+    assert items["OUTPUT_REPAIR"].completed_at == original
+    assert items["OUTPUT_REPAIR"].evidence["source_version"] == 2
 
 
 def test_reopened_output_work_gets_new_completion_time_on_validated_save(output_fixture):
@@ -417,11 +418,11 @@ def test_reopened_output_work_gets_new_completion_time_on_validated_save(output_
     f = startup(output_fixture)
     f.configure()
     original = timezone.now() - timedelta(days=1)
-    ProjectWorkItem.objects.filter(project=f.project, kind="STARTUP_OUTPUT").update(
+    ProjectWorkItem.objects.filter(project=f.project, kind="OUTPUT_REPAIR").update(
         completed_at=original
     )
     output_sources.save_output_source(f.actor, f.project.pk, dict(version=1, table_url=""))
-    reopened = ProjectWorkItem.objects.get(project=f.project, kind="STARTUP_OUTPUT")
+    reopened = ProjectWorkItem.objects.get(project=f.project, kind="OUTPUT_REPAIR")
     assert reopened.status == "OPEN" and reopened.completed_at is None
     f.configure(version=2)
     reopened.refresh_from_db()

@@ -526,6 +526,12 @@ def project_notification_read(actor, notification_id):
     return notification_read(actor, notification_id)
 
 
+def reconcile_trial_output_work(*, apply=False):
+    from .use_cases.trial_output import reconcile_trial_output_work as reconcile
+
+    return reconcile(apply=apply)
+
+
 def project_output_configuration(actor, project_id):
     from .use_cases.output_sources import output_configuration
 

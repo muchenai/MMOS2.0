@@ -72,7 +72,7 @@ export function TodoList({ navigate, canViewOutputTasks, canManageSigning = fals
       {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
       {active === 'INVOICE' && <InvoiceTodos navigate={navigate} canProcess={canProcessInvoices} />}
       {active === 'OPERATING' && <OperatingIssues navigate={navigate} compact />}
-      {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '启动资料待办' }]} /><ProjectWorkItems key={work} pendingStartup={work === 'STARTUP'} navigate={navigate} compact /></>}
+      {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '项目资料待办' }]} /><ProjectWorkItems key={work} pendingStartup={work === 'STARTUP'} navigate={navigate} compact /></>}
       {active === 'SIGNING' && <ProjectSigningTodos navigate={navigate} />}
       {active === 'NOTIFICATIONS' && <div className="todo-notices"><Segmented aria-label="通知类型" value={notice} onChange={setNotice} options={[{ value: 'PROJECT', label: '项目通知' }, { value: 'OUTPUT', label: '产出通知' }]} />{notice === 'PROJECT' ? <ProjectNotifications navigate={navigate} /> : <OutputNotices navigate={navigate} canViewTasks={canViewOutputTasks} />}</div>}
     </>}

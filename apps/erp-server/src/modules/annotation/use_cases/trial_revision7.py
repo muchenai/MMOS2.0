@@ -142,6 +142,12 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         trial.project = project
         return _trial_result(trial, actor)
     _check_trial_version(trial, payload["version"])
+    from .output_binding import effective_output
+    from .trial_output import binding_snapshot
+
+    config = effective_output(project)
+    if not completing and not config:
+        raise HttpError(409, "请先保存并校验试标产出来源")
     if completing:
         if trial.status != "RETROSPECTIVE" or project.status != "RETROSPECTIVE":
             raise HttpError(409, "当前试标没有待补全的失败复盘")
@@ -178,6 +184,13 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         recorded_by=actor,
         recorded_at=timezone.now(),
         reason="补全失败复盘" if completing else "登记试标结果",
+        output_binding=(
+            trial.result_revisions.order_by("-revision").first().output_binding
+            if completing and trial.result_revisions.exists()
+            else binding_snapshot(config)
+            if config
+            else {}
+        ),
     )
     if project.status != target:
         _transition_project(

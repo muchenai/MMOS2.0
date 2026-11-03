@@ -20,7 +20,7 @@ it("opens startup work from project items and targets the exact missing field", 
   const navigate = vi.fn();
   render(<TodoPage path="/todos" navigate={navigate} />);
   fireEvent.click(screen.getByRole('tab', { name: '项目事项' }));
-  fireEvent.click(screen.getByRole('tab', { name: '启动资料待办' }));
+  fireEvent.click(screen.getByRole('tab', { name: '项目资料待办' }));
   expect(await screen.findByText("提交产出表链接")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "去填写" }));
   expect(navigate).toHaveBeenCalledWith("/projects/7/startup/OUTPUT");

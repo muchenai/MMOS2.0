@@ -185,7 +185,10 @@ def evaluate_project_startup(project_id):
                 "project": project,
                 "actor_id": quote.submitted_by_id,
                 "event": "QUOTE_READY",
-                "reason": "报价已完成。请准备项目管理表和产出表链接；签单由PMO独立跟进。",
+                "reason": (
+                    "报价已完成。请提交项目管理表链接；试标产出来源沿用已保存配置，"
+                    "签单由PMO独立跟进。"
+                ),
             },
         )
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
