@@ -1,4 +1,5 @@
 import { approvalSection } from '../features/hr/approvalSections';
+import { financeApprovalNavigationSection, financeApprovalSectionPath } from '../features/finance-approvals/presentation';
 
 export function normalizePath(path: string): string {
   if (path === "/login") return "/";
@@ -7,6 +8,8 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
+  const financeSection = financeApprovalNavigationSection(path);
+  if (financeSection) return financeApprovalSectionPath(financeSection.type);
   if (path === "/workbench/cash") return "/workbench/cash";
   if (/^\/workbench(?:\/|$)/.test(path)) return '/';
   const section = approvalSection(path);

@@ -9499,6 +9499,12 @@ export interface components {
             read_at: string | null;
             /** Read Status */
             read_status: string;
+            /** Reason */
+            reason?: string | null;
+            /** Requested Amount */
+            requested_amount?: string | null;
+            /** Serial Number */
+            serial_number?: string | null;
             /** Source Approval Code */
             source_approval_code: string;
             /** Source Bound */
@@ -9631,6 +9637,12 @@ export interface components {
             read_at: string | null;
             /** Read Status */
             read_status: string;
+            /** Reason */
+            reason?: string | null;
+            /** Requested Amount */
+            requested_amount?: string | null;
+            /** Serial Number */
+            serial_number?: string | null;
             /** Source Approval Code */
             source_approval_code: string;
             /** Source Bound */

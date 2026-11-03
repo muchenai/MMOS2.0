@@ -9,7 +9,7 @@ export default function FinanceApprovalsPage({ path, capabilities, navigate }: {
   if (!canViewFinanceApprovals(capabilities)) return <PageState state="forbidden" />;
   const section = financeApprovalSection(path);
   if (section) return <FinanceApprovalList key={section.type} section={section} navigate={navigate} />;
-  const record = /^\/finance\/approvals\/records\/([1-9]\d*)$/.exec(path);
+  const record = /^\/finance\/approvals\/(?:project-payment\/|expense-claim\/|corporate-payment\/|loan-request\/)?records\/([1-9]\d*)$/.exec(path);
   if (!record || !Number.isSafeInteger(Number(record[1]))) return <PageState state="forbidden" />;
-  return <FinanceApprovalRecordPage key={record[1]} recordId={Number(record[1])} capabilities={capabilities} navigate={navigate} />;
+  return <FinanceApprovalRecordPage key={record[1]} path={path} recordId={Number(record[1])} capabilities={capabilities} navigate={navigate} />;
 }

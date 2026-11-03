@@ -6,6 +6,7 @@ import { activeNavigationKey } from "./router";
 import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
 import { canViewFinanceApprovals } from "../features/finance-approvals/access";
+import { financeApprovalSections, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
 import { approvalSections } from '../features/hr/approvalSections';
 
 export interface NavigationContext {
@@ -54,7 +55,7 @@ export function buildNavigation({
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
-  if (canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批" });
+  if (canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) });
   if (capabilities.manage_customers) {
     financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
   } else if (canViewCustomerSummary(capabilities)) {

@@ -8,7 +8,15 @@ export type FinanceApprovalType = typeof financeApprovalSections[number]["type"]
 export const financeApprovalBase = "/finance/approvals";
 export const financeApprovalSectionPath = (type: string) => `${financeApprovalBase}/${financeApprovalSections.find(section => section.type === type)?.slug ?? financeApprovalSections[0].slug}`;
 export const financeApprovalSection = (path: string) => path === financeApprovalBase ? financeApprovalSections[0] : financeApprovalSections.find(section => path === `${financeApprovalBase}/${section.slug}`);
+export const financeApprovalNavigationSection = (path: string) => financeApprovalSection(path) ?? financeApprovalSections.find(section => new RegExp(`^${financeApprovalBase}/${section.slug}/records/[1-9]\\d*$`).test(path));
 export const readStatusLabels: Record<string, string> = { PENDING: "待读取", READ: "已读取", FAILED: "读取失败" };
+export const hasProjectFields = (type: string) => type === "PROJECT_PAYMENT" || type === "EXPENSE_CLAIM";
+export const paymentStatusLabel = (status: string | null | undefined, loan = false) => {
+  const labels: Record<string, string> = loan
+    ? { UNPAID: "未放款", PARTIAL: "部分放款", PAID: "已放款", OVERPAID: "超额放款", UNKNOWN: "待核对" }
+    : { UNPAID: "未付款", PARTIAL: "部分付款", PAID: "已付款", OVERPAID: "超额付款", UNKNOWN: "待核对" };
+  return status ? labels[status] || "待核对" : "—";
+};
 export const conclusionLabels: Record<string, string> = { PENDING: "审批中", APPROVED: "审批通过", REJECTED: "审批拒绝", CANCELED: "已撤回", DELETED: "已删除", REVERTED: "审批已撤销" };
 export const projectMatchLabels: Record<string, string> = { MATCHED: "已匹配", UNMATCHED: "未匹配", NOT_APPLICABLE: "不适用" };
 export function sourceDiagnostic(reason: string) {

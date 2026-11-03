@@ -9,6 +9,7 @@ from django.views.decorators.debug import sensitive_variables
 from ..feishu.event_verifier import VerificationError
 from ..feishu.finance_approval_channel import check_finance_approval_observation_config
 from ..models import FeishuSyncConfig
+from .finance_attachment_presence import valid_presence_rules
 
 _MAPPING_KEYS = {
     "approval_code",
@@ -16,6 +17,7 @@ _MAPPING_KEYS = {
     "reason_widget_id",
     "constant_currency",
     "attachment_widget_ids",
+    "attachment_presence_rules",
     "field_labels",
     "project_code_widget_id",
     "project_name_widget_id",
@@ -63,6 +65,7 @@ def _fields_valid(kind, code, mapping):
         isinstance(attachments, list)
         and all(_field_id(value) for value in attachments)
         and len(set(attachments)) == len(attachments)
+        and valid_presence_rules(attachments, mapping.get("attachment_presence_rules", {}))
         and isinstance(labels, dict)
         and all(_field_id(key) and isinstance(value, str) for key, value in labels.items())
     )

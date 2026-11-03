@@ -4,6 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { AppRoutes } from "../../app/AppRoutes";
 import { buildNavigation } from "../../app/navigation";
+import { activeNavigationKey } from "../../app/router";
+import { buildBreadcrumbs } from "../../app/breadcrumbs";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Capabilities, Schema } from "../projects/api";
 
@@ -13,6 +15,7 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const viewer: Capabilities = { ...EMPTY_CAPABILITIES, operations: { "integration.view_finance_approval": true } };
 const reader: Capabilities = { ...viewer, operations: { ...viewer.operations, "integration.read_finance_approval": true } };
 const record: Schema["FinanceApprovalRecordOut"] = {
+  serial_number: "202611030104",
   id: 7, version: 2, approval_type: "PROJECT_PAYMENT", source_approval_code: "definition-A", source_instance_code: "instance-A", source_bound: true,
   conclusion: "APPROVED", approved_amount: "120.50", currency: "CNY", project_code: "P-7", project_name: "真实项目", project_match: "MATCHED", match_reason: "",
   invoice_number: "", invoice_confirmed: false, read_status: "FAILED", read_at: "2026-10-28T02:00:00Z", last_attempt_at: "2026-10-28T03:00:00Z", last_success_at: "2026-10-28T02:00:00Z", failure_reason: "finance_approval_rejected", can_retry: true,
@@ -21,6 +24,21 @@ const record: Schema["FinanceApprovalRecordOut"] = {
 const detail: Schema["FinanceApprovalDetailOut"] = { ...record, application: { 事由: "真实申请内容", 明细: [{ 内容: "服务", 金额: "120.50" }] }, attachments: [{ name: "结算资料.pdf", source_reference: "source-file-reference", source_field_id: "attachment-widget", status: "UNAVAILABLE", reason: "附件访问权限未取得" }], jobs: [] };
 const listed: Schema["FinanceApprovalPage"] = { count: 1, summary: { PROJECT_PAYMENT: 1, EXPENSE_CLAIM: 2, CORPORATE_PAYMENT: 0, LOAN_REQUEST: 0 }, connection: { state: "UNVERIFIED", reason: "尚未完成真实接口读取验证" }, items: [record] };
 const navigate = vi.fn();
+it.each([['CORPORATE_PAYMENT', 'corporate-payment', '付款状态'], ['LOAN_REQUEST', 'loan-request', '放款状态']])('shows only relevant list fields for %s', async (type, slug, status) => {
+  get.mockResolvedValue(ok({ ...listed, items: [{ ...record, approval_type: type, serial_number: '202611030104', reason: '真实事由', paid_amount: '80.00', unpaid_amount: '40.50', payment_status: 'PARTIAL' }] }));
+  page(`/finance/approvals/${slug}`);
+  await screen.findByText('202611030104');
+  expect(screen.getByText('80.00 CNY')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: status })).toBeInTheDocument();
+  for (const name of ['项目名称', '项目编号', '项目匹配', '项目成本', '报销发票号码']) expect(screen.queryByRole('columnheader', { name })).not.toBeInTheDocument();
+});
+
+it.each(['CORPORATE_PAYMENT', 'LOAN_REQUEST'])('omits project and expense invoice blocks on %s details', async type => {
+  get.mockResolvedValue(ok({ ...detail, approval_type: type }));
+  page('/finance/approvals/records/7');
+  await screen.findByText('真实申请内容');
+  for (const name of ['项目名称', '项目编号', '项目匹配结果', '项目成本', '报销发票号码', '发票确认']) expect(screen.queryByText(name)).not.toBeInTheDocument();
+});
 function page(path: string, capabilities: Capabilities = viewer) {
   return render(<AppProviders><Suspense fallback={<span>加载页面</span>}><AppRoutes path={path} user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={capabilities} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
 }
@@ -43,23 +61,64 @@ it.each(["annotation.view_settlement_invoice", "annotation.view_settlement_recei
   expect(get).not.toHaveBeenCalled();
 });
 
-it("shows the four categories, actual counts and an honest unverified connection state", async () => {
+it("shows a category list without redundant tabs or unverified notices", async () => {
   page("/finance/approvals");
-  expect(await screen.findByRole("columnheader", { name: "审批金额" })).toBeInTheDocument();
-  for (const label of ["项目付款", "费用报销", "对公付款", "借款"]) expect(screen.getByRole("tab", { name: new RegExp(label) })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: /费用报销.*2/ })).toBeInTheDocument();
-  expect(screen.getByText("尚未完成真实接口读取验证")).toBeInTheDocument();
+  expect(await screen.findByRole("columnheader", { name: "审批通过金额" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "项目付款" })).toBeInTheDocument();
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getAllByText("120.50 CNY").length).toBeGreaterThan(0);
   expect(screen.queryByText("0.00")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: /费用报销/ }));
-  expect(navigate).toHaveBeenCalledWith("/finance/approvals/expense-claim");
   fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
-  expect(navigate).toHaveBeenCalledWith("/finance/approvals/records/7");
+  expect(navigate).toHaveBeenCalledWith("/finance/approvals/project-payment/records/7");
+});
+
+it("offers four independent child menus and preserves category breadcrumbs and selection", () => {
+  const menu = buildNavigation({ capabilities: viewer, canReadAudit: false });
+  const children = menu.find(item => item.key === "finance-management")?.children?.find(item => item.key === "/finance/approvals")?.children;
+  expect(children?.map(item => [item.key, item.label])).toEqual([
+    ["/finance/approvals/project-payment", "项目付款"], ["/finance/approvals/expense-claim", "费用报销"],
+    ["/finance/approvals/corporate-payment", "对公付款"], ["/finance/approvals/loan-request", "借款"],
+  ]);
+  for (const child of children ?? []) {
+    expect(activeNavigationKey(child.key)).toBe(child.key);
+    expect(activeNavigationKey(`${child.key}/records/7`)).toBe(child.key);
+    expect(buildBreadcrumbs(child.key, "MMOS", menu).map(item => item.label)).toEqual(["MMOS", "财务", "财务审批", child.label]);
+    expect(buildBreadcrumbs(`${child.key}/records/7`, "MMOS", menu).map(item => item.label)).toEqual(["MMOS", "财务", "财务审批", child.label, "审批详情"]);
+  }
+});
+
+it("hides successful source notices but retains row failures", async () => {
+  get.mockResolvedValue(ok({ ...listed, connection: { state: "READ_SUCCEEDED", reason: "最近一次审批读取成功" } }));
+  page("/finance/approvals/project-payment");
+  await screen.findByRole("columnheader", { name: "审批通过金额" });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText("读取失败")).toBeInTheDocument();
+});
+
+it.each(["NOT_CONFIGURED", "READ_FAILED"])("retains actionable source warning for %s", async state => {
+  get.mockResolvedValue(ok({ ...listed, connection: { state, reason: "finance_approval_rejected" } }));
+  page("/finance/approvals/project-payment");
+  expect(await screen.findByRole("alert")).toHaveTextContent("飞书审批接口拒绝访问");
+});
+
+it("opens category detail URLs and returns to the record's category", async () => {
+  page("/finance/approvals/project-payment/records/7");
+  await screen.findByText("真实申请内容");
+  fireEvent.click(screen.getByRole("button", { name: "返回审批列表" }));
+  expect(navigate).toHaveBeenCalledWith("/finance/approvals/project-payment");
+});
+
+it.each(["/finance/approvals/records/7", "/finance/approvals/loan-request/records/7"])("canonicalizes %s using the loaded record type without losing return filters", async path => {
+  window.history.replaceState(null, "", path + "?return_to=%2Ffinance%2Fapprovals%2Fproject-payment%3Fapproval_page%3D2");
+  page(path);
+  await screen.findByText("真实申请内容");
+  expect(navigate).toHaveBeenCalledWith("/finance/approvals/project-payment/records/7" + window.location.search, { replace: true });
 });
 
 it("uses the category URL and search when loading a paginated list", async () => {
   page("/finance/approvals/expense-claim");
-  await screen.findByRole("columnheader", { name: "审批金额" });
+  await screen.findByRole("columnheader", { name: "审批通过金额" });
   expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "EXPENSE_CLAIM", offset: 0, limit: 20 }) } }));
   fireEvent.change(screen.getByRole("searchbox", { name: "搜索财务审批" }), { target: { value: "P-7" } });
   fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索财务审批" }), { key: "Enter", code: "Enter" });
@@ -146,7 +205,7 @@ it("clears the page when the independent view grant is revoked", async () => {
 it("does not replace a missing approval amount with zero", async () => {
   get.mockResolvedValue(ok({ ...detail, approved_amount: null, application: {} }));
   page("/finance/approvals/records/7");
-  await screen.findByText("审批金额");
+  await screen.findByText("审批通过金额");
   expect(screen.queryByText("0.00")).not.toBeInTheDocument();
   expect(screen.getAllByText("未提供").length).toBeGreaterThan(0);
 });
@@ -154,7 +213,7 @@ it("does not replace a missing approval amount with zero", async () => {
 it("paginates within a category and resets the offset when search changes", async () => {
   get.mockResolvedValue(ok({ ...listed, count: 41 }));
   page("/finance/approvals/corporate-payment");
-  await screen.findByRole("columnheader", { name: "审批金额" });
+  await screen.findByRole("columnheader", { name: "审批通过金额" });
   fireEvent.click(screen.getByTitle("2"));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "CORPORATE_PAYMENT", offset: 20 }) } })));
   fireEvent.change(screen.getByRole("searchbox", { name: "搜索财务审批" }), { target: { value: "instance-A" } });
@@ -189,6 +248,7 @@ it("ignores a late response from a different approval record", async () => {
   expect(await screen.findByText("当前审批内容")).toBeInTheDocument();
   await act(async () => finishOld(ok(detail)));
   expect(screen.queryByText("真实申请内容")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("同步记录与来源信息"));
   expect(screen.getByText("instance-B")).toBeInTheDocument();
 });
 
@@ -197,6 +257,7 @@ it("shows actual read-job outcomes and preserves the source text without executi
   page("/finance/approvals/records/7");
   expect(await screen.findByText('<script>alert("source")</script>')).toBeInTheDocument();
   expect(document.querySelector("script")).toBeNull();
+  fireEvent.click(screen.getByText("同步记录与来源信息"));
   expect(screen.getByText("审批事件")).toBeInTheDocument();
   expect(screen.getByText("来源字段不完整或结构不符合要求，已保留此前成功内容。")).toBeInTheDocument();
 });
@@ -205,7 +266,7 @@ it("shows a genuine unconfigured empty source without inventing approval records
   get.mockResolvedValue(ok({ ...listed, count: 0, items: [], connection: { state: "NOT_CONFIGURED", reason: "finance_approval_not_configured" } }));
   page("/finance/approvals/loan-request");
   expect(await screen.findByText("暂无借款审批记录")).toBeInTheDocument();
-  expect(screen.getByText("财务审批来源未配置")).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("配置");
   expect(screen.queryByRole("button", { name: "查看详情" })).not.toBeInTheDocument();
   expect(screen.queryByText("读取成功")).not.toBeInTheDocument();
 });
@@ -286,13 +347,13 @@ it("restores approval list filters and opens details by row or keyboard with the
   window.history.replaceState(null, "", source);
   get.mockResolvedValue(ok({ ...listed, count: 41 }));
   page("/finance/approvals/corporate-payment");
-  const row = (await screen.findByText("instance-A")).closest("tr")!;
+  const row = (await screen.findByText("202611030104")).closest("tr")!;
   expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "CORPORATE_PAYMENT", q: "instance", read_status: "FAILED", offset: 20 }) } }));
-  fireEvent.click(screen.getByText("真实项目"));
+  fireEvent.click(screen.getByText("202611030104"));
   fireEvent.keyDown(row, { key: "Enter" });
   expect(navigate).toHaveBeenCalledTimes(2);
   const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
-  expect(destination.pathname).toBe("/finance/approvals/records/7");
+  expect(destination.pathname).toBe("/finance/approvals/corporate-payment/records/7");
   expect(destination.searchParams.get("return_to")).toBe(source);
   fireEvent.click(within(row).getByRole("button", { name: "查看详情" }));
   expect(navigate).toHaveBeenCalledTimes(3);

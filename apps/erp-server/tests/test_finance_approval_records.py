@@ -144,6 +144,21 @@ def no_money():
     assert not ReceiptAllocation.objects.exists()
 
 
+def test_finance_search_uses_business_serial_and_reason(config, actor):
+    row = FinanceApprovalRecord.objects.create(
+        config=config,
+        app_id=APP,
+        tenant_key=TENANT,
+        approval_type="CORPORATE_PAYMENT",
+        source_approval_code=DEFINITIONS["CORPORATE_PAYMENT"],
+        source_instance_code="opaque-instance",
+        application={"serial_number": "202611030104", "reason": "办公室设备采购"},
+    )
+    for query in ("202611030104", "设备采购"):
+        result = services.finance_approval_records(actor, q=query)
+        assert [item["id"] for item in result["items"]] == [row.pk]
+
+
 def test_original_applied_migration_bytes_are_preserved():
     path = (
         Path(__file__).parents[1]
