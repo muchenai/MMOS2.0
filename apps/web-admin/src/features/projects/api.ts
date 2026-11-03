@@ -29,9 +29,16 @@ export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
 export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };
 export class ApiError extends Error {
   status: number;
+  validationFields: { name: string; type: string }[];
   constructor(status: number, detail: unknown) {
     super(errorText(detail, status));
     this.status = status;
+    // Keep field metadata only, never the rejected input or validation context.
+    this.validationFields = status === 422 && Array.isArray(detail) ? detail.flatMap(item => {
+      if (!item || typeof item !== "object" || !Array.isArray(item.loc)) return [];
+      const name: unknown = item.loc.at(-1);
+      return typeof name === "string" ? [{ name, type: typeof item.type === "string" ? item.type : "" }] : [];
+    }) : [];
   }
 }
 const validationLabels: Record<string, string> = {

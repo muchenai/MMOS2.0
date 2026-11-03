@@ -1130,7 +1130,14 @@ def reconcile_project_signing(*, actor=None, apply=False, project_id=None):
     return execute(actor=actor, apply=apply, project_id=project_id)
 
 
+def reconcile_trial_review_titles(*, apply=False):
+    from .use_cases.trial_revision7 import reconcile_trial_review_titles as execute
+
+    return execute(apply=apply)
+
+
 __all__ += [
+    "reconcile_trial_review_titles",
     "project_signing",
     "update_project_signing",
     "ensure_project_signing",

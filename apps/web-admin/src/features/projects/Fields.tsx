@@ -18,7 +18,7 @@ function DeadlinePicker({ value, onChange, id }: {
     onChange={(date) => onChange?.(date ? dayjs.tz(date.format("YYYY-MM-DD HH:mm"), "Asia/Shanghai").format() : null)} />;
 }
 
-export function FieldInputs({ fields, compact = false }: { fields: Field[]; compact?: boolean }) {
+export function FieldInputs({ fields, compact = false, rejectBlankText = false }: { fields: Field[]; compact?: boolean; rejectBlankText?: boolean }) {
   return fields.map((field) => (
     <Form.Item
       key={field.name}
@@ -30,7 +30,9 @@ export function FieldInputs({ fields, compact = false }: { fields: Field[]; comp
         field.kind === "date" ? (value: string) => value || null : undefined
       }
       rules={[
-        { required: field.required, message: `${field.kind === "select" ? "请选择" : "请填写"}${field.label}` },
+        { required: field.required,
+          ...(rejectBlankText && field.required && (!field.kind || field.kind === "text" || field.kind === "long") ? { whitespace: true } : {}),
+          message: `${field.kind === "select" ? "请选择" : "请填写"}${field.label}` },
         ...(field.kind === "select"
           ? [{
               validator: (_: unknown, value: unknown) =>

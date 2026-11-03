@@ -3,6 +3,7 @@ import { Alert, Button, Form, Input, Modal, Popconfirm, Space } from "antd";
 import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { refreshTodos } from "../todos/api";
 
 type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_record_failure" | "can_complete_retrospective" |
@@ -31,12 +32,16 @@ export function TrialActions({ trial, onChanged, mutation }: {
   const currentTrial = useRef(trial);
   useLayoutEffect(() => { currentTrial.current = trial; }, [trial]);
   const canSubmitReview = reviewMode === "record" ? trial.can_record_failure : trial.can_complete_retrospective;
+  const changed = (result?: Schema["TrialOut"]) => {
+    refreshTodos();
+    onChanged(result);
+  };
   const outcome = () => {
     if (mutation.pending || !currentTrial.current.can_record_result) return;
     void mutation.run(() => api.recordTrialResult(trial.trial_id, {
       version: trial.version, result: "SUCCESS", failure_reason: "", retrospective_content: "", lessons_learned: "",
       improvement_actions: "", material_url: "",
-    }), onChanged);
+    }), changed);
   };
   const openReview = (mode: "record" | "complete") => {
     if (mutation.pending || !(mode === "record" ? trial.can_record_failure : trial.can_complete_retrospective)) return;
@@ -72,7 +77,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
       () => {
         setReviewMode(null);
         form.resetFields();
-        onChanged();
+        changed();
       },
     )).catch(() => undefined);
   };
@@ -80,8 +85,8 @@ export function TrialActions({ trial, onChanged, mutation }: {
   return (
     <>
       <Space wrap>
-        {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), onChanged)}>重试待办更新</Button>}
-        {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), onChanged)}>启动试标复盘</Button>}
+        {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), changed)}>重试待办更新</Button>}
+        {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), changed)}>启动试标复盘</Button>}
         {trial.can_record_result && (
           <>
             <Popconfirm title="确认试标通过？" onConfirm={outcome}

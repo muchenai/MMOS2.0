@@ -12,6 +12,49 @@ from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectW
 from .access import check_url
 
 
+def _review_work_title(trial):
+    missing = []
+    if not trial.responsibility.strip():
+        missing.append("责任方")
+    if not trial.material_url.strip():
+        missing.append("复盘链接")
+    return "补全试标" + "和".join(missing) if missing else "试标复盘资料已补齐"
+
+
+@transaction.atomic
+def reconcile_trial_review_titles(*, apply=False):
+    """Explicit maintenance only: preview by default, never change workflow state."""
+    changes = []
+    pointers = (
+        ProjectTrial.objects.filter(project__flow_revision=7, result="FAILURE")
+        .order_by("project_id", "pk")
+        .values_list("pk", "project_id")
+    )
+    for trial_id, project_id in pointers:
+        projects = Project.objects.select_for_update() if apply else Project.objects
+        trials = ProjectTrial.objects.select_for_update() if apply else ProjectTrial.objects
+        work_items = (
+            ProjectWorkItem.objects.select_for_update() if apply else ProjectWorkItem.objects
+        )
+        project = projects.get(pk=project_id)
+        trial = trials.get(pk=trial_id)
+        if project.flow_revision != 7 or trial.result != "FAILURE":
+            continue
+        item = work_items.filter(
+            project=project, kind="TRIAL_REVIEW", source_key=f"trial-review:{trial.pk}"
+        ).first()
+        title = _review_work_title(trial)
+        if item is None or item.title == title:
+            continue
+        changes.append(
+            {"work_item_id": item.pk, "trial_id": trial.pk, "before": item.title, "after": title}
+        )
+        if apply:
+            item.title = title
+            item.save(update_fields=["title"])
+    return changes
+
+
 @transaction.atomic
 def sync_trial_review_work(trial_id):
     pointer = ProjectTrial.objects.only("project_id").get(pk=trial_id)
@@ -26,14 +69,15 @@ def sync_trial_review_work(trial_id):
             "project": project,
             "kind": "TRIAL_REVIEW",
             "assignee_id": project.pm_id,
-            "title": "补全试标责任方和复盘链接",
+            "title": _review_work_title(trial),
         },
     )
     item.assignee_id = project.pm_id
+    item.title = _review_work_title(trial)
     item.status = "DONE" if complete else "OPEN"
     item.completed_at = trial.retrospective_completed_at if complete else None
     item.evidence = {"trial_id": trial.pk, "trial_version": trial.version}
-    item.save(update_fields=["assignee", "status", "completed_at", "evidence"])
+    item.save(update_fields=["assignee", "title", "status", "completed_at", "evidence"])
     ProjectFlowEvent.objects.filter(source_key=f"trial-review:{trial.pk}").update(
         status="COMPLETE", error_code="", attempts=0, processed_at=timezone.now()
     )

@@ -21,6 +21,17 @@ import { RequirementOverview } from "./RequirementOverview";
 import { DateTimeValue } from "../../shared/presentation/DataValue";
 import { PmoApplicationPicker } from "./PmoApplicationPicker";
 
+function requirementFieldErrors(error: Error | undefined) {
+  if (!(error instanceof ApiError)) return [];
+  const fields = requirementGroups.flatMap(group => group.fields);
+  return error.validationFields.flatMap(issue => {
+    const field = fields.find(candidate => candidate.name === issue.name);
+    if (!field) return [];
+    const required = ["missing", "string_too_short"].includes(issue.type);
+    return [{ name: field.name, errors: [required ? `请填写${field.label}` : `${field.label}格式或取值不符合要求`] }];
+  });
+}
+
 function RequirementForm({
   current,
   onSaved,
@@ -32,6 +43,13 @@ function RequirementForm({
 }) {
   const mutation = useMutation(onDenied);
   const [form] = Form.useForm();
+  const fieldErrors = requirementFieldErrors(mutation.error);
+  useEffect(() => {
+    const errors = requirementFieldErrors(mutation.error);
+    if (!errors.length) return;
+    form.setFields(errors);
+    form.scrollToField(errors[0].name, { behavior: "smooth", block: "center" });
+  }, [form, mutation.error]);
   const customerId = Form.useWatch("customer_id", form);
   const [recognizedCustomer, setRecognizedCustomer] = useState<{ id: number; label: string }>();
   const [recognizing, setRecognizing] = useState(false);
@@ -214,7 +232,7 @@ function RequirementForm({
             <RemoteSelect kind="customers" initialLabel={recognizedCustomer?.id === customerId ? recognizedCustomer?.label : undefined} />
           </Form.Item>
         )}
-        {!current && <FieldInputs fields={requirementGroups[0].fields.filter((field) => field.name === "name")} compact />}
+        {!current && <FieldInputs fields={requirementGroups[0].fields.filter((field) => field.name === "name")} compact rejectBlankText />}
         </div>
         </section>
         {(current ? requirementGroups : [
@@ -226,11 +244,11 @@ function RequirementForm({
           <section key={group.title} className="requirement-fields-section">
             <h2>{group.title}</h2>
             <div className="requirement-fields-grid">
-              <FieldInputs fields={group.fields} compact />
+              <FieldInputs fields={group.fields} compact rejectBlankText />
             </div>
           </section>
         ))}
-        {mutation.error && <Alert type="error" title={mutation.error.message} />}
+        {mutation.error && (!(mutation.error instanceof ApiError) || !fieldErrors.length || fieldErrors.length !== mutation.error.validationFields.length) && <Alert type="error" title={mutation.error.message} />}
         <div className="requirement-form-actions">
         {!current && <span>核对客户与需求 ID，创建后不可修改。</span>}
         <Button
