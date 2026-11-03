@@ -28,16 +28,16 @@ function useRefreshingResource<T>(loader: (signal: AbortSignal) => Promise<T>, p
   return state;
 }
 
-export function OperatingIssues({ navigate, pmId, compact = false }: { navigate: (path: string) => void; pmId?: number; compact?: boolean }) {
-  return <IssueList key={pmId ?? 'all'} navigate={navigate} pmId={pmId} compact={compact} />;
+export function OperatingIssues({ navigate, pmId, scope = 'mine', compact = false }: { navigate: (path: string) => void; pmId?: number; scope?: 'mine' | 'supervision'; compact?: boolean }) {
+  return <IssueList key={`${scope}.${pmId ?? 'all'}`} navigate={navigate} pmId={pmId} scope={scope} compact={compact} />;
 }
 
-function IssueList({ navigate, pmId, compact }: { navigate: (path: string) => void; pmId?: number; compact: boolean }) {
+function IssueList({ navigate, pmId, scope, compact }: { navigate: (path: string) => void; pmId?: number; scope: 'mine' | 'supervision'; compact: boolean }) {
   const [page, setPage] = useState(1);
-  const paging = useTodoPagination(`operating.${pmId ?? 'mine'}`, compact);
+  const paging = useTodoPagination(`operating.${scope}.${pmId ?? 'all'}`, compact);
   const offset = compact ? paging.offset : (page - 1) * 20;
   const limit = compact ? paging.pageSize : 20;
-  const state = useRefreshingResource(useCallback((signal: AbortSignal) => operatingTodoApi.issues({ pm_id: pmId, offset, limit }, signal), [pmId, offset, limit]), compact);
+  const state = useRefreshingResource(useCallback((signal: AbortSignal) => operatingTodoApi.issues({ scope, pm_id: pmId, offset, limit }, signal), [scope, pmId, offset, limit]), compact);
   useTodoPageRange(state.data?.count, paging, compact);
   const [selectedId, setSelectedId] = useState<number>();
   const selected = state.data?.items.find(row => row.id === selectedId);
@@ -72,7 +72,7 @@ function ManagerQueues({ navigate, managers }: { navigate: (path: string) => voi
   return <section aria-label="项目经理待办督办">
     <Tabs className="todo-primary-tabs" activeKey={tab} onChange={value => setTab(value as typeof tab)} items={[{ key: 'operating', label: '经营核对' }, { key: 'business', label: '业务待办' }]} />
     <div className="todo-manager-filter"><label htmlFor="operating-todo-pm">项目经理</label><Select id="operating-todo-pm" aria-label="项目经理" placeholder="全部经理" allowClear value={pmId ? String(pmId) : undefined} options={managers.map(item => ({ value: String(item.pm_id), label: item.pm_name }))} onChange={value => setManager(value ?? '')} /><span className="todo-muted">只读督办，办理仍遵循原业务权限。</span></div>
-    {tab === 'operating' ? <OperatingIssues key={pmId ?? 'all'} navigate={navigate} pmId={pmId} compact /> : <ManagerBusinessList key={pmId ?? 'all'} pmId={pmId} />}
+    {tab === 'operating' ? <OperatingIssues key={pmId ?? 'all'} navigate={navigate} pmId={pmId} scope="supervision" compact /> : <ManagerBusinessList key={pmId ?? 'all'} pmId={pmId} />}
   </section>;
 }
 

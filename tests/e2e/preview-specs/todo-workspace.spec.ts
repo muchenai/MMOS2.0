@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { previewOperatingCapabilities, previewTodoWorkItems } from '../fixtures/preview/todos';
+import { previewOperatingCapabilities, previewOperatingIssues, previewTodoWorkItems } from '../fixtures/preview/todos';
 import { nexerpPreviewResponses } from '../fixtures/nexerp-preview';
 
 test.use({ baseURL: 'http://127.0.0.1:4196' });
@@ -11,6 +11,31 @@ async function capture(page: Page, name: string) {
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: resolve(shots, name), fullPage: true, animations: 'disabled' });
 }
+
+test('personal operating queue stays separate from manager supervision', async ({ page }) => {
+  const scopes: string[] = [];
+  await page.route('**/api/v1/annotation-projects/operations/issues?*', route => {
+    const scope = new URL(route.request().url()).searchParams.get('scope') ?? 'missing';
+    scopes.push(scope);
+    const items = scope === 'mine'
+      ? [{ ...previewOperatingIssues[0], project_name: '本人负责项目' }]
+      : [{ ...previewOperatingIssues[1], project_name: '其他经理项目' }];
+    return route.fulfill({ json: { count: items.length, items } });
+  });
+  await page.goto('/todos');
+  await page.getByRole('tab', { name: '经营核对', exact: true }).click();
+  await expect(page.getByText('本人负责项目', { exact: true })).toBeVisible();
+  await expect(page.getByText('其他经理项目', { exact: true })).toHaveCount(0);
+  await page.getByText('项目经理督办', { exact: true }).click();
+  await expect(page.getByText('其他经理项目', { exact: true })).toBeVisible();
+  await page.getByText('我的待办', { exact: true }).click();
+  await page.getByRole('tab', { name: '经营核对', exact: true }).click();
+  await expect(page.getByText('本人负责项目', { exact: true })).toBeVisible();
+  await expect(page.getByText('其他经理项目', { exact: true })).toHaveCount(0);
+  expect(scopes).toContain('supervision');
+  expect(scopes.at(-1)).toBe('mine');
+  expect(scopes).not.toContain('missing');
+});
 
 test('PMO inbox exposes queues in first viewport, expands reasons and keeps supervision read-only', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

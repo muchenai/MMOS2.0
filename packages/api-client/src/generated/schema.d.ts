@@ -23480,6 +23480,7 @@ export interface operations {
                 pm_id?: number | null;
                 offset?: number;
                 limit?: number;
+                scope?: "mine" | "supervision";
             };
             header?: never;
             path?: never;

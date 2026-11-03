@@ -72,7 +72,7 @@ it('does not let polling replace a pending pagination request', async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(60000); window.dispatchEvent(new Event('focus')); });
   expect(signal.aborted).toBe(false);
   expect(api.issues).toHaveBeenCalledTimes(2);
-  expect(api.issues.mock.calls[1][0]).toEqual({ offset: 20, limit: 20, pm_id: undefined });
+  expect(api.issues.mock.calls[1][0]).toEqual({ scope: 'mine', offset: 20, limit: 20, pm_id: undefined });
   await act(async () => { finish({ count: 21, items: [{ ...issue, project_name: '第二页项目' }] }); });
   expect(screen.getByText('第二页项目')).toBeVisible();
 });

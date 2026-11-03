@@ -150,7 +150,7 @@ def test_source_uncertainty_is_reconciliation_without_fabricated_submission(setu
     assert preview["total_cost"] is None
     source_operating_work_items(project.pk)
     for actor in (pm, pmo):
-        page = services.operating_issues(actor)
+        page = services.operating_issues(actor, scope="supervision" if actor == pmo else "mine")
         assert page["count"] == 1
         item = page["items"][0]
         assert not item["can_create"]

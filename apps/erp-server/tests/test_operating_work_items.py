@@ -62,7 +62,8 @@ def test_history_issues_keep_actual_week_and_never_silently_create_current_week(
     assert page["items"][0]["can_create"] is False
     assert page["items"][0]["target_url"] == f"/workbench/projects/{project.pk}/weeks/2025-01-03"
     assert operating_issues(other)["count"] == 0
-    assert operating_issues(pmo)["count"] == 1
+    assert operating_issues(pmo)["count"] == 0
+    assert operating_issues(pmo, scope="supervision")["count"] == 1
 
 
 def test_friday_reminders_idempotent_and_existing_optional_plan_not_overwritten(setup):
@@ -206,7 +207,7 @@ def test_failed_calculation_reason_is_shared_by_report_pm_and_pmo(setup, monkeyp
     detail = services.operating_report_detail(pm, created["id"])
     assert detail["calculation_status"] == "FAILED"
     for actor in (pm, pmo):
-        item = operating_issues(actor)["items"][0]
+        item = operating_issues(actor, scope="supervision" if actor == pmo else "mine")["items"][0]
         assert any(issue["code"] == "CALCULATION_FAILED" for issue in item["issues"])
         assert not any(issue["code"] == "CALCULATION_PENDING" for issue in item["issues"])
         assert "private calculation" not in str(item)

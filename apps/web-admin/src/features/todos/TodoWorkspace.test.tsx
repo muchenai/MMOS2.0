@@ -21,6 +21,19 @@ function reply(path: string) {
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, '', '/todos'); get.mockImplementation(async (path: string) => reply(path)); });
 function mount() { return render(<AppProviders><TodoList navigate={vi.fn()} canViewOutputTasks={false} /></AppProviders>); }
 
+it('sends separate personal and supervision scopes and returns to personal on switching back', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('tab', { name: '经营核对' }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/operations/issues', expect.objectContaining({ params: { query: expect.objectContaining({ scope: 'mine' }) } })));
+  get.mockClear();
+  fireEvent.click(screen.getByRole('radio', { name: '项目经理督办' }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/operations/issues', expect.objectContaining({ params: { query: expect.objectContaining({ scope: 'supervision' }) } })));
+  fireEvent.click(screen.getByRole('radio', { name: '我的待办' }));
+  get.mockClear();
+  fireEvent.click(await screen.findByRole('tab', { name: '经营核对' }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/operations/issues', expect.objectContaining({ params: { query: expect.objectContaining({ scope: 'mine' }) } })));
+});
+
 it('keeps operating and startup queues out of the default approval list and loads them on selection', async () => {
   mount();
   await screen.findByText('报价审核事项');

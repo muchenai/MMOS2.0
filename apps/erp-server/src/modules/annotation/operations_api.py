@@ -28,9 +28,15 @@ router = Router(tags=["operations"])
 
 @router.get("/issues", response={200: OperatingWorkItemPage, **ERRORS})
 def operating_issues(
-    request, pm_id: PositiveId | None = None, offset: Offset = 0, limit: Limit = 20
+    request,
+    pm_id: PositiveId | None = None,
+    offset: Offset = 0,
+    limit: Limit = 20,
+    scope: Literal["mine", "supervision"] = "mine",
 ):
-    return services.operating_issues(request.auth, pm_id=pm_id, offset=offset, limit=limit)
+    return services.operating_issues(
+        request.auth, pm_id=pm_id, offset=offset, limit=limit, scope=scope
+    )
 
 
 @router.get("/managers", response={200: OperatingManagerPage, **ERRORS})

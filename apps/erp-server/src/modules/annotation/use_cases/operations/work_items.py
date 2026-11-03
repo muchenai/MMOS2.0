@@ -405,13 +405,20 @@ def operating_issue_projects(actor, *, auth=None):
     return projects
 
 
-def operating_issues(actor, *, pm_id=None, offset=0, limit=20):
-    from .access import authorization, can_edit
+def operating_issues(actor, *, pm_id=None, offset=0, limit=20, scope="mine"):
+    from .access import authorization, can_edit, require_operating_supervision
 
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
+    if scope not in {"mine", "supervision"}:
+        raise HttpError(422, "待办范围不合法")
+    if scope == "supervision":
+        require_operating_supervision(actor)
     auth = authorization(actor)
     projects = operating_issue_projects(actor, auth=auth)
+    if scope == "mine":
+        person_id = auth["routing_subject"]["person_id"]
+        projects = projects.filter(pm_id=person_id) if person_id else projects.none()
     if pm_id is not None:
         projects = projects.filter(pm_id=pm_id)
     rows = (
@@ -506,7 +513,7 @@ def operating_issue_count(actor):
         kind__in=["OPERATING_RECONCILE", "OPERATING_STAFFING"], status="OPEN"
     ).exists():
         return 0
-    return operating_issues(actor, limit=1)["count"]
+    return operating_issues(actor, limit=1, scope="mine")["count"]
 
 
 def supervision_managers(actor, *, pm_id=None):
