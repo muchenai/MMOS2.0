@@ -49,6 +49,7 @@ test("finance reads four source types, preserves previous facts on retry failure
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     expect(new URL(page.url()).searchParams.get("return_to")).toBe("/finance/approvals/expense-claim");
     await expect(page.getByText("本次读取失败，保留上次成功内容。", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "展开行", exact: true }).click();
     await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "SYNTHETIC-INVOICE-REF", exact: true })).toHaveCount(0);
     const before = await (await finance.request.get(`${api}/${record.id}`)).json();
@@ -90,6 +91,7 @@ test("finance reads four source types, preserves previous facts on retry failure
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     await page.reload();
     await expect(page.getByRole("heading", { name: "财务审批详情", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "展开行", exact: true }).click();
     await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回审批列表", exact: true }).click();
     await expect(page).toHaveURL(/\/finance\/approvals\/expense-claim\?/);

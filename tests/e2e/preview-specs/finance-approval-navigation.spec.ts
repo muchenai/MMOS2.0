@@ -38,6 +38,9 @@ test('finance child menus, detail reload and return filters use independent cate
       await expect(page.getByRole('columnheader', { name: '成本归集', exact: true })).toHaveCount(0);
     } else {
       await expect(page.getByRole('columnheader', { name: '关联项目', exact: true })).toBeVisible();
+      await expect(page.getByRole('columnheader')).toHaveCount(slug === 'expense-claim' ? 9 : 8);
+      await expect(page.getByRole('columnheader', { name: '付款情况', exact: true })).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath(`${slug}.png`), fullPage: true });
     }
   }
   await expect(page.getByRole('tab')).toHaveCount(0);
@@ -57,4 +60,9 @@ test('finance child menus, detail reload and return filters use independent cate
   await expect(page.getByRole('menuitem', { name: '对公付款', exact: true })).toHaveClass(/ant-menu-item-selected/);
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/finance/approvals/expense-claim');
+  await expect(page.getByRole('heading', { name: '费用报销', exact: true })).toBeVisible();
+  await expect(page.getByRole('columnheader')).toHaveCount(9);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
