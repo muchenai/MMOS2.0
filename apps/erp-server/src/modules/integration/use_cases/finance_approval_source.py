@@ -11,6 +11,7 @@ from django.views.decorators.debug import sensitive_variables
 from ..dto.finance_approval_source import FinanceApprovalSourceError
 from ..feishu.finance_approval_attachments import attachment_reference
 from ..feishu.finance_approval_client import FeishuFinanceApprovalClient
+from .finance_attachment_presence import attachment_required, valid_presence_rules
 
 
 @sensitive_variables()
@@ -111,9 +112,16 @@ def _attachment_controls(value):
             yield from _attachment_controls(child)
 
 
-def _attachments(rows, controls, ids):
+def _attachments(rows, controls, ids, rules):
     for widget_id in ids:
-        if widget_id not in controls or controls[widget_id].get("type") != "attachmentV2":
+        required = attachment_required(widget_id, controls, rules)
+        if widget_id not in controls:
+            if required:
+                _invalid()
+            continue
+        if controls[widget_id].get("type") != "attachmentV2":
+            _invalid()
+        if widget_id in rules and required and not controls[widget_id].get("value"):
             _invalid()
     attachments = []
     try:
@@ -259,7 +267,10 @@ def normalize_finance_approval_source(source, mapping):
         isinstance(key, str) for key in attachment_ids
     ):
         _invalid()
-    attachments = _attachments(rows, controls, attachment_ids)
+    presence_rules = mapping.get("attachment_presence_rules", {})
+    if not valid_presence_rules(attachment_ids, presence_rules):
+        raise FinanceApprovalSourceError("finance_approval_fields_unconfirmed")
+    attachments = _attachments(rows, controls, attachment_ids, presence_rules)
     labels = mapping.get("field_labels", {})
     if not isinstance(labels, dict) or any(
         not isinstance(key, str) or not isinstance(value, str) for key, value in labels.items()
