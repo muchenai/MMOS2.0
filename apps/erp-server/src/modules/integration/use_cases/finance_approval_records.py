@@ -69,6 +69,12 @@ def finance_record_out(record, *, can_retry=False, paid=None):
         record.config_id and record.app_id and record.tenant_key and record.source_instance_code
     )
     return {field: getattr(record, field) for field in _FIELDS} | {
+        **{
+            key: record.application.get(key)
+            if isinstance(record.application.get(key), str)
+            else None
+            for key in ("serial_number", "reason", "requested_amount")
+        },
         "source_bound": bound,
         "can_retry": bound
         and can_retry
@@ -115,6 +121,8 @@ def finance_approval_records(
             | Q(project_name__icontains=q.strip())
             | Q(source_instance_code__icontains=q.strip())
             | Q(source_approval_code__icontains=q.strip())
+            | Q(application__serial_number__icontains=q.strip())
+            | Q(application__reason__icontains=q.strip())
         )
     if read_status:
         rows = rows.filter(read_status=read_status)

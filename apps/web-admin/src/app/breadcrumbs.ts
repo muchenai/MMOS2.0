@@ -2,7 +2,7 @@ import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
 import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
 import { requirementSection } from "../features/projects/requirementSections";
-import { financeApprovalSection } from "../features/finance-approvals/presentation";
+import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
 import { approvalSection } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
@@ -19,7 +19,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   ]);
   const collect = (items: NavigationItem[]) => {
     for (const item of items) {
-      if (item.key.startsWith("/") && (!item.children || item.key === '/hr-approvals')) labels.set(item.key, item.label);
+      if (item.key.startsWith("/") && (!item.children || item.key === '/hr-approvals' || item.key === '/finance/approvals')) labels.set(item.key, item.label);
       if (item.children) collect(item.children);
     }
   };
@@ -52,8 +52,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];
   }
   if (/^\/finance\/approvals(?:\/|$)/.test(currentPath) && labels.has("/finance/approvals")) {
-    const section = financeApprovalSection(currentPath);
-    return [root, { label: "财务" }, { label: "财务审批", ...(currentPath === "/finance/approvals" ? {} : { href: "/finance/approvals" }) }, ...(currentPath === "/finance/approvals" ? [] : [{ label: section?.label || "审批详情" }])];
+    const section = financeApprovalNavigationSection(currentPath);
+    const detail = currentPath.includes("/records/");
+    return [root, { label: "财务" }, { label: "财务审批", href: "/finance/approvals" }, ...(section ? [{ label: section.label, ...(detail ? { href: financeApprovalSectionPath(section.type) } : {}) }] : []), ...(detail ? [{ label: "审批详情" }] : [])];
   }
   if (currentPath === "/finance/customers" && currentLabel) {
     return [root, { label: "财务" }, { label: currentLabel }];

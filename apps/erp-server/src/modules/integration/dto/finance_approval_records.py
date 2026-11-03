@@ -49,6 +49,9 @@ class FinanceApprovalAttachmentOut(Schema):
 
 
 class FinanceApprovalRecordOut(Schema):
+    serial_number: str | None = None
+    reason: str | None = None
+    requested_amount: str | None = None
     id: int
     version: int
     approval_type: ApprovalType

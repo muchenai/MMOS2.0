@@ -40,13 +40,13 @@ test("finance reads four source types, preserves previous facts on retry failure
     const record = records.items[0];
     const page = await finance.newPage();
     await page.goto("/finance/approvals/expense-claim");
-    await expect(page.getByRole("heading", { name: "财务审批", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "费用报销", exact: true })).toBeVisible();
     for (const name of ["项目付款", "费用报销", "对公付款", "借款"]) {
-      await expect(page.getByRole("tab", { name: new RegExp(name) })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByRole("table")).toContainText("128.50");
     await page.getByRole("button", { name: "查看详情", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/finance/approvals/records/${record.id}\\?`));
+    await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     expect(new URL(page.url()).searchParams.get("return_to")).toBe("/finance/approvals/expense-claim");
     await expect(page.getByText("本次读取失败，保留上次成功内容。", { exact: true })).toBeVisible();
     await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
@@ -86,15 +86,15 @@ test("finance reads four source types, preserves previous facts on retry failure
     await page.goto("/finance/approvals/corporate-payment");
     await expect(page.getByText("128.50 USD", { exact: true })).toBeVisible();
     await page.goto("/finance/approvals/expense-claim?approval_search=SYNTHETIC&approval_page=1");
-    await page.getByRole("cell", { name: record.source_instance_code, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/finance/approvals/records/${record.id}\\?`));
+    await page.getByRole("row").filter({ has: page.getByRole("button", { name: "查看详情", exact: true }) }).click();
+    await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     await page.reload();
     await expect(page.getByRole("heading", { name: "财务审批详情", exact: true })).toBeVisible();
     await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回审批列表", exact: true }).click();
     await expect(page).toHaveURL(/\/finance\/approvals\/expense-claim\?/);
     await expect(page.getByRole("searchbox", { name: "搜索财务审批", exact: true })).toHaveValue("SYNTHETIC");
-    await expect(page.getByRole("tab", { name: /费用报销/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("menuitem", { name: "费用报销", exact: true })).toHaveClass(/ant-menu-item-selected/);
 
 
   } finally {
