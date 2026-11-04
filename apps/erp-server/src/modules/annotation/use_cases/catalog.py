@@ -28,6 +28,7 @@ from ..customer_names import customer_name_key
 from ..flow_revision import new_flow_revision
 from ..models import Customer, CustomerNumberSequence, ProjectInitiationRequest, ProjectRequirement
 from ..pricing import PricingMethod
+from ..project_names import project_name_key
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from ..schemas import (
     CustomerCreate,
@@ -688,6 +689,13 @@ def save_requirement(actor, data, *, requirement_id=None):
     else:
         require_pmo(actor)
     data = validated(RequirementUpdate if requirement_id else RequirementInput, data)
+    duplicate_names = ProjectRequirement.objects.alias(name_key=project_name_key("name")).filter(
+        name_key=project_name_key(Value(data["name"]))
+    )
+    if requirement_id is not None:
+        duplicate_names = duplicate_names.exclude(pk=requirement_id)
+    if duplicate_names.exists():
+        raise HttpError(409, "需求名称已存在，请使用其他名称")
     check_dates(data["resource_start_date"], data["resource_end_date"])
     check_url(data["rule_document_url"])
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=data["customer_id"])
@@ -723,7 +731,16 @@ def save_requirement(actor, data, *, requirement_id=None):
         for key, value in data.items():
             setattr(row, key, value)
         row.version += 1
-        row.save()
+        try:
+            with transaction.atomic():
+                row.save()
+        except IntegrityError as error:
+            if (
+                getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
+                == "requirement_name_normalized_uq"
+            ):
+                raise HttpError(409, "需求名称已存在，请使用其他名称") from None
+            raise
     else:
         supplied_code = data.pop("requirement_code")
         # ACTIVE remains the compatibility state for the existing requirement
@@ -753,7 +770,12 @@ def save_requirement(actor, data, *, requirement_id=None):
                         suffix += 1
                     row.requirement_code = generated_code
                     row.save(update_fields=["requirement_code"])
-        except IntegrityError:
+        except IntegrityError as error:
+            if (
+                getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
+                == "requirement_name_normalized_uq"
+            ):
+                raise HttpError(409, "需求名称已存在，请使用其他名称") from None
             raise HttpError(409, "需求 ID 已存在") from None
     record_business_operation(
         actor=actor,

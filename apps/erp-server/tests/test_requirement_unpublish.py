@@ -46,7 +46,7 @@ def authenticated_client(actor):
 def requirement(context, **changes):
     return ProjectRequirement.objects.create(
         customer=context[2],
-        name="限时需求",
+        name=changes.pop("name", f"限时需求-{ProjectRequirement.objects.count() + 1}"),
         business_type="标采",
         pricing_method="计件",
         is_legacy=False,
@@ -70,7 +70,7 @@ def test_create_accepts_optional_precise_deadline(context):
     assert response.status_code == 200, response.content
     row = ProjectRequirement.objects.get(pk=response.json()["id"])
     assert row.expires_at == datetime(2027, 1, 2, 10, tzinfo=UTC)
-    response = post(client, BASE, payload)
+    response = post(client, BASE, {**payload, "name": "无截止时间需求"})
     assert response.status_code == 200
     assert response.json()["expires_at"] is None
 

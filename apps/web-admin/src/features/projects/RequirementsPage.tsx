@@ -23,6 +23,9 @@ import { PmoApplicationPicker } from "./PmoApplicationPicker";
 
 function requirementFieldErrors(error: Error | undefined) {
   if (!(error instanceof ApiError)) return [];
+  if (error.status === 409 && error.message === "需求名称已存在，请使用其他名称") {
+    return [{ name: "name", errors: [error.message] }];
+  }
   const fields = requirementGroups.flatMap(group => group.fields);
   return error.validationFields.flatMap(issue => {
     const field = fields.find(candidate => candidate.name === issue.name);
@@ -248,7 +251,7 @@ function RequirementForm({
             </div>
           </section>
         ))}
-        {mutation.error && (!(mutation.error instanceof ApiError) || !fieldErrors.length || fieldErrors.length !== mutation.error.validationFields.length) && <Alert type="error" title={mutation.error.message} />}
+        {mutation.error && (!(mutation.error instanceof ApiError) || !fieldErrors.length || (mutation.error.status !== 409 && fieldErrors.length !== mutation.error.validationFields.length)) && <Alert type="error" title={mutation.error.message} />}
         <div className="requirement-form-actions">
         {!current && <span>核对客户与需求 ID，创建后不可修改。</span>}
         <Button
@@ -259,7 +262,7 @@ function RequirementForm({
             !!current &&
             !!mutation.error &&
             "status" in mutation.error &&
-            mutation.error.status === 409
+            mutation.error.status === 409 && !fieldErrors.length
           }
         >
           {current ? "保存需求" : "创建需求"}

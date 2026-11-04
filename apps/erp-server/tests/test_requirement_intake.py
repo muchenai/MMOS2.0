@@ -202,7 +202,7 @@ def test_requirement_code_can_be_supplied_or_generated_and_is_unique():
 
     generated = pmo.post(
         "/api/v1/annotation-projects/requirements",
-        body,
+        {**body, "name": "自动编号需求"},
         content_type="application/json",
     )
     assert generated.status_code == 200, generated.content
@@ -230,7 +230,7 @@ def test_requirement_code_can_be_supplied_or_generated_and_is_unique():
 
     blank = pmo.post(
         "/api/v1/annotation-projects/requirements",
-        {**body, "requirement_code": "  "},
+        {**body, "name": "空编号需求", "requirement_code": "  "},
         content_type="application/json",
     )
     assert blank.status_code == 200, blank.content

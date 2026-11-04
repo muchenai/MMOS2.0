@@ -717,3 +717,19 @@ it("guides revision seven legacy mode away from ordinary direct creation", async
   expect(await screen.findByRole("button", { name: "前往立项申请" })).toBeInTheDocument();
   expect(screen.queryByLabelText("项目 PM")).not.toBeInTheDocument();
 });
+
+
+it("allows correcting a duplicate requirement name without reopening the editor", async () => {
+  const detail = { ...availableDetail, can_edit: true, pricing_method: "包时" };
+  get.mockResolvedValue({ data: detail, response: new Response() });
+  patch.mockResolvedValueOnce({ error: { detail: "需求名称已存在，请使用其他名称" }, response: new Response(null, { status: 409 }) })
+    .mockResolvedValueOnce({ data: { ...detail, name: "新的唯一需求名称", version: 2 }, response: new Response() });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑需求" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存需求" }));
+  await waitFor(() => expect(screen.getByText("需求名称已存在，请使用其他名称")).toBeVisible());
+  fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), { target: { value: "新的唯一需求名称" } });
+  expect(screen.getByRole("button", { name: "保存需求" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "保存需求" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+});
