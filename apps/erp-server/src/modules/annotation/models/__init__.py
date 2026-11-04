@@ -111,6 +111,7 @@ from .projects import (
     ProjectType,
 )
 from .quotations import ProjectQuote, ProjectQuoteEvent
+from .reminders import ReminderIncident, ReminderRead, ReminderSweep
 from .settlement import (
     InvoiceAllocation,
     ReceiptAllocation,
@@ -278,3 +279,6 @@ __all__ += [
     "OutputPersonTypeRegistry",
     "OutputPersonTypeRegistryRevision",
 ]
+
+
+__all__ += ["ReminderIncident", "ReminderRead", "ReminderSweep"]

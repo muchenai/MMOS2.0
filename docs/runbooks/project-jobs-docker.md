@@ -1,6 +1,6 @@
-# 项目 Worker / Beat 独立容器
+# 项目 Worker / Beat 与提醒观察容器
 
-`deploy/project-jobs/compose.yaml`只管理两个任务容器，不创建数据库、Redis、前端或后端，不执行迁移。适用于已有ERP服务的项目/出勤任务迁移。它不是现有部署的自动替换命令；提交这些文件不会重建运行容器。
+`deploy/project-jobs/compose.yaml`管理 Worker、Beat 和独立提醒观察容器，不创建数据库、Redis、前端或后端，不执行迁移。适用于已有ERP服务的项目/出勤任务迁移。它不是现有部署的自动替换命令；提交这些文件不会重建运行容器。
 
 ## 配置边界
 
@@ -60,12 +60,15 @@ python deploy/project-jobs/runtime_checks.py inspect /private/new/celerybeat-sch
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-jobs/compose.ps1 up --detach project-worker
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-jobs/compose.ps1 exec -T project-worker python /ops/runtime_checks.py probe --queue '<project-queue>' --queue '<attendance-queue>'
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-jobs/compose.ps1 up --detach project-beat
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-jobs/compose.ps1 up --detach project-reminder-monitor
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-jobs/compose.ps1 ps
 ```
 
 探针发送Celery内置accumulate任务，不写业务表，检查成功后清理结果记录。检查Worker pong、两队列往返、Beat分钟任务计数增长、定点任务未提前重置、应用健康与人事容器启动时间不变。一次只允许一套项目Beat，不能同时启动根compose.yaml的通用Beat。
 
 ## 回滚与本次记录
+
+提醒观察容器必须使用包含提醒模型迁移和 `monitor_reminders` 命令的同一发布镜像；先完成数据库迁移再启动。回滚到没有提醒功能的版本前停止 `project-reminder-monitor`，避免旧镜像反复重启。
 
 回滚先停止容器Beat、等待Worker空闲后停止Worker；从容器最新状态制作完整快照，备份旧文件并处理原WAL/SHM，再恢复原生入口。不要用迁移前旧时间直接覆盖，否则可能重放定时任务。
 
@@ -97,3 +100,24 @@ python deploy/project-jobs/runtime_checks.py audit --source-url '<explicitly-aut
 Worker 启动时先清除旧角色心跳，监督器给子进程传入本次唯一 nonce。只有 Celery `worker_ready` 信号回写相同 nonce、节点、源码 revision 和配置 version 后（最多等待 60 秒），监督器才发布 `ready=true` 心跳；启动失败或超时会终止子进程并返回非零。Compose healthcheck 因而不会在仅创建 Python 进程时放行 Beat。启动握手完成后的心跳是独立进程存活信号，不能保证 Broker 始终连接，也不替代审计的 active_queues 或任务业务结果。
 
 本变更目前仅修改隔离分支代码和模板，未切换现有 Web、Worker 或 Beat。按当前 main 发布偏好，应先完成代码审查、验证并由用户确认提交/合并，再从 main 构建包含实际源码 revision 的镜像。部署前备份私有配置和 Beat 状态、统一共享 JSON/版本、确认旧 Worker 空闲；按本手册停止唯一旧 Beat 并切换，随后执行 manifest/队列审计。不要将未合并分支直接替换正在运行的服务。
+
+## 独立提醒观察进程
+
+`project-reminder-monitor` 每轮通过 `annotation.services.reconcile_reminders()` 更新持久化提醒，完成后等待 60 秒；它不启动 Celery，也不依赖 Worker 健康或 Beat 调度。服务层负责跨进程互斥和幂等，避免重复观察重叠写入。该进程不自动重试业务任务、不触发补同步，也不发送外部消息。
+
+观察容器继承同一镜像、数据库、缓存和只读配置目录，但不经过 `runtime_checks.py run`。仅该容器清空 `FEISHU_PROJECT_APP_CONFIG_FILE/ID/SECRET`，并通过 `REMINDER_PROJECT_APP_CONFIG_FILE=/runtime/project-settings.json` 每轮检查被观察的配置文件。因此项目凭据缺失或 JSON 损坏不会在观察进程启动时阻断；Web/Worker/Beat 的严格启动保护保持原样。自定义 settings 不得重新覆盖这些观察容器变量。
+
+数据库不可用时无法写入数据库提醒；命令输出固定安全事件 `reminder_monitor_reconcile_failed` 并等待下一轮重试，恢复后重新建立连接并继续扫描。Redis 不可用的观察由服务层转换为运行异常；若异常逸出也会安全重试。日志不包含原始异常文本、连接 URL 或凭据。SIGINT/SIGTERM 会结束等待，当前扫描完成后退出；默认 Docker 停止宽限为 120 秒。整个主机、数据库或观察容器离线仍需外部基础设施告警，不能把没有新提醒解释为系统健康。
+
+单次验证（会更新提醒，不执行被提醒的业务动作）：
+
+```sh
+docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml run --rm --no-deps project-reminder-monitor python manage.py monitor_reminders --once
+docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml logs --tail 50 project-reminder-monitor
+```
+
+`--once` 失败返回非零状态；常驻命令的 `--interval` 接受 10–3600 秒，默认 60 秒。独立启动观察容器可直接使用 `docker compose ... up --detach --no-deps project-reminder-monitor`；Windows 包装脚本的整体切换保护仍要求已有 Beat 状态，独立故障诊断时不应借此重启 Worker/Beat。
+
+岗位成本提醒直接扫描最近 90 个北京时间自然日的当前有效产出明细，不要求已经保存经营周报。仅正数内部出勤需要岗位成本；零值、空出勤和外部人员不会产生岗位成本缺失提醒。岗位、公司身份及业务月份沿用 HR/薪资公开服务，明确为零的成本有效，未来月份成本不能覆盖过去月份。按项目/岗位/公司/月合并，未分配岗位的员工暂按人员身份区分；每轮分别限制发现事实和复核未解决提醒的条数。成本补齐或当前来源不再有对应出勤后解除提醒；超过 90 天的历史数据不由此实时扫描覆盖。
+
+解除岗位成本提醒时复用人员分类规则，每个分组每轮最多核对 100 条事实并保存核对进度；完整扫描确认无内部出勤后才解除，大分组需要多轮。成本标准补齐后的解除不受该限制。

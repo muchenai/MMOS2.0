@@ -14,8 +14,8 @@ x-common: &common
   networks: [erp]
   env_file: ${PROJECT_JOBS_APP_ENV_FILE:?Set the private application env file}
   # Keep the allowlist in app env_file; an empty environment override would erase it.
-  # Each service runs the combined IAM/project/infrastructure preflight supervisor.
-  environment:
+  # Celery services use preflight; the independent observer must survive their faults.
+  environment: &common-environment
     DJANGO_SETTINGS_MODULE: ${PROJECT_JOBS_SETTINGS_MODULE:?Set existing approved settings module}
     PYTHONPATH: /runtime:/app/src
     FEISHU_PROJECT_APP_CONFIG_FILE: /runtime/project-settings.json
@@ -41,6 +41,16 @@ x-common: &common
     options: {max-size: "10m", max-file: "3"}
 
 services:
+  project-reminder-monitor:
+    <<: *common
+    command: [python, manage.py, monitor_reminders, --interval, "60"]
+    environment:
+      <<: *common-environment
+      # Inspect the file each sweep without letting its faults prevent Django startup.
+      FEISHU_PROJECT_APP_CONFIG_FILE: ""
+      FEISHU_PROJECT_APP_ID: ""
+      FEISHU_PROJECT_APP_SECRET: ""
+      REMINDER_PROJECT_APP_CONFIG_FILE: /runtime/project-settings.json
   project-worker:
     <<: *common
     command: [python, /ops/runtime_checks.py, run, --role, worker, --node, "${PROJECT_JOBS_WORKER_NODE}", --queues, "${PROJECT_JOBS_QUEUES}", --, python, -m, celery, -A, erp_server, worker, --pool=solo, --concurrency=1, -Q, "${PROJECT_JOBS_QUEUES:?Set existing project and attendance queues}", -n, "${PROJECT_JOBS_WORKER_NODE:?Set unique worker node}", --loglevel=WARNING, --without-gossip, --without-mingle]

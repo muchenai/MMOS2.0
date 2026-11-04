@@ -67,3 +67,21 @@ __all__ = [
     "set_position_cost_change_recalculation",
     "position_cost_batch_change_ids",
 ]
+
+
+def position_cost_reminder_company_scope(actor):
+    """Return current cost-maintenance ownership for safe reminder routing."""
+    from django.core.exceptions import PermissionDenied
+
+    from .use_cases.position_cost_access import authorize
+
+    for code in ("payroll.change_position_costs", "payroll.create_position_costs"):
+        try:
+            _, company_id = authorize(actor, "payroll.view_position_costs", code)
+            return {"allowed": True, "company_id": company_id}
+        except PermissionDenied:
+            continue
+    return {"allowed": False, "company_id": None}
+
+
+__all__ += ["position_cost_reminder_company_scope"]

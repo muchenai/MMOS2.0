@@ -161,7 +161,23 @@ class ProjectJobsTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            for service in json.loads(result.stdout)["services"].values():
+            services = json.loads(result.stdout)["services"]
+            monitor = services["project-reminder-monitor"]
+            self.assertFalse(monitor.get("depends_on"))
+            self.assertEqual(
+                monitor["command"],
+                ["python", "manage.py", "monitor_reminders", "--interval", "60"],
+            )
+            self.assertEqual(monitor["environment"]["FEISHU_PROJECT_APP_CONFIG_FILE"], "")
+            self.assertEqual(monitor["environment"]["FEISHU_PROJECT_APP_ID"], "")
+            self.assertEqual(monitor["environment"]["FEISHU_PROJECT_APP_SECRET"], "")
+            self.assertEqual(
+                monitor["environment"]["REMINDER_PROJECT_APP_CONFIG_FILE"],
+                "/runtime/project-settings.json",
+            )
+            self.assertEqual(monitor["environment"]["POSTGRES_HOST"], "synthetic-db")
+            for name in ("project-worker", "project-beat"):
+                service = services[name]
                 self.assertEqual(
                     service["environment"]["FEISHU_ALLOWED_TENANT_KEYS"], "synthetic-tenant"
                 )

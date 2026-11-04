@@ -1488,3 +1488,43 @@ def output_runtime_health(actor):
 
 
 __all__ += ["output_runtime_health"]
+
+
+# Reminder reads always reload current domain authorization.
+def reconcile_reminders(*, limit=200):
+    from .use_cases.reminders import reconcile_reminders as execute
+
+    return execute(limit=limit)
+
+
+def reminder_list(actor, *, status="open", offset=0, limit=20):
+    from .use_cases.reminders import reminder_list as execute
+
+    return execute(actor, status=status, offset=offset, limit=limit)
+
+
+def reminder_unread_count(actor):
+    from .use_cases.reminders import reminder_unread_count as execute
+
+    return execute(actor)
+
+
+def reminder_read(actor, incident_id):
+    from .use_cases.reminders import reminder_read as execute
+
+    return execute(actor, incident_id)
+
+
+def reminder_read_all(actor):
+    from .use_cases.reminders import reminder_read_all as execute
+
+    return execute(actor)
+
+
+__all__ += [
+    "reconcile_reminders",
+    "reminder_list",
+    "reminder_unread_count",
+    "reminder_read",
+    "reminder_read_all",
+]

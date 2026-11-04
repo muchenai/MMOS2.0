@@ -36,6 +36,7 @@ from .project_cost_api import router as project_cost_router
 from .project_status import ProjectStatus
 from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
+from .reminder_api import router as reminder_router
 from .schemas import (
     ApplicationAction,
     ApplicationCandidatePage,
@@ -104,6 +105,7 @@ router.add_router("", quotation_router)
 router.add_router("", signing_router)
 router.add_router("", quotation_amendment_router)
 router.add_router("", notification_router)
+router.add_router("", reminder_router)
 router.add_router("", output_router)
 router.add_router("", output_person_type_reclassification_router)
 router.add_router("", output_person_types_router)
