@@ -1,8 +1,16 @@
-.erp-stage-tone--complete { --stage-color: var(--status-green-text); }
-.erp-stage-tone--active { --stage-color: var(--status-blue-text); }
-.erp-stage-tone--pending { --stage-color: var(--status-neutral-text); }
-.erp-stage-tone--error { --stage-color: var(--status-red-text); }
-.erp-stage-tone--paused { --stage-color: var(--status-amber-text); }
+:root {
+  --project-stage-complete: #16a34a;
+  --project-stage-active: #2563eb;
+  --project-stage-pending: #cbd5e1;
+  --project-stage-error: #dc2626;
+  --project-stage-paused: #f59e0b;
+  --project-stage-active-ring: #dbeafe;
+}
+.erp-stage-tone--complete { --stage-color: var(--project-stage-complete); }
+.erp-stage-tone--active { --stage-color: var(--project-stage-active); }
+.erp-stage-tone--pending { --stage-color: var(--project-stage-pending); }
+.erp-stage-tone--error { --stage-color: var(--project-stage-error); }
+.erp-stage-tone--paused { --stage-color: var(--project-stage-paused); }
 .erp-stage-progress { width: max-content; }
 .erp-stage-progress .erp-stage-steps { width: max-content; height: 28px; align-items: center; gap: 0; }
 .erp-stage-progress .ant-steps-item { flex: none; width: 24px; min-width: 0; padding: 0; margin: 0; }
@@ -22,13 +30,14 @@
   width: 24px; height: 28px; color: var(--stage-color); border-radius: 4px;
 }
 .erp-stage-dot {
-  display: block; box-sizing: border-box; width: 10px; height: 10px;
+  display: block; box-sizing: border-box; width: 12px; height: 12px;
   border: 1px solid var(--stage-color); border-radius: 50%;
-  background: var(--stage-color); box-shadow: inset 0 0 0 1px var(--mmos-surface);
+  background: var(--stage-color);
 }
+.erp-stage-tone--active .erp-stage-dot { box-shadow: 0 0 0 3px var(--project-stage-active-ring); }
 .erp-stage-link:hover { background: var(--status-blue-bg); }
 .erp-stage-link:focus-visible { outline: 2px solid var(--status-blue-text); outline-offset: 0; }
 .erp-stage-link[aria-current="page"] { background: var(--status-blue-bg); }
 .erp-stage-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 0; margin: 0; list-style: none; }
 .erp-stage-legend li { display: inline-flex; gap: 5px; align-items: center; color: var(--mmos-muted); font-size: 12px; }
-.erp-stage-legend li > span { width: 7px; height: 7px; border-radius: 50%; background: var(--stage-color); }
+.erp-stage-legend li > span { width: 10px; height: 10px; border-radius: 50%; background: var(--stage-color); }
