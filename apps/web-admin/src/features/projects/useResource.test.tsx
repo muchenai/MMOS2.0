@@ -189,3 +189,26 @@ it("delayed denial notification survives owner unmount but only refreshes mounte
   expect(peer.result.current.data).toBe("current peer");
   expect(deniedCalls).toBe(1);
 });
+
+it("quiet refresh keeps settled data on network failure but clears it for a new query", async () => {
+ let fail!: (error: Error) => void;
+ let calls = 0;
+ const loader = () => ++calls === 1 ? Promise.resolve("previous") : new Promise<string>((_, reject) => { fail = reject; });
+ const { result, rerender } = renderHook(({ load }) => useResource(load, { preserveDataOnReload: true, preserveDataOnError: true }), { initialProps: { load: loader } });
+ await waitFor(() => expect(result.current.data).toBe("previous"));
+ act(() => result.current.reload());
+ expect(result.current.data).toBe("previous");
+ await act(async () => fail(new Error("offline")));
+ expect(result.current.data).toBe("previous"); expect(result.current.error?.message).toBe("offline");
+ rerender({ load: () => new Promise<string>(() => {}) });
+ expect(result.current.data).toBeUndefined(); expect(result.current.loading).toBe(true);
+});
+it.each([401, 403, 404])("quiet refresh never retains protected data after %s", async (status) => {
+ let calls = 0;
+ const loader = () => ++calls === 1 ? Promise.resolve("protected") : Promise.reject(new ApiError(status, "denied"));
+ const { result } = renderHook(() => useResource(loader, { preserveDataOnReload: true, preserveDataOnError: true, refreshOnPermissionsChanged: true }));
+ await waitFor(() => expect(result.current.data).toBe("protected"));
+ act(() => result.current.reload());
+ await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+ expect(result.current.data).toBeUndefined();
+});
