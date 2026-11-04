@@ -118,12 +118,13 @@ def _today():
     return timezone.localdate(timezone.now(), timezone=SHANGHAI)
 
 
-def _period(kind="week", selected_date=None, custom_end=None):
+def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
+    today = today or _today()
     try:
         result = resolve_operating_periods(
             PeriodKind(kind),
-            selected_date=selected_date or _today(),
-            today=_today(),
+            selected_date=selected_date or today,
+            today=today,
             custom_end=custom_end,
         )
     except ValueError as error:
@@ -353,7 +354,10 @@ def _period_reports(
         report_reads = _ReportReads(
             projects, [period], calculator=calculator, include_empty=include_empty
         )
-    return report_reads.for_period(period)
+    project_ids = {project.pk for project in projects}
+    return [
+        report for report in report_reads.for_period(period) if report.project_id in project_ids
+    ]
 
 
 def _period_entries(projects, period, *, report_reads=None):
@@ -407,6 +411,10 @@ def summary(
     projects = _projects(actor, project_ids, pm_id)
     windows = {key: _period(key).query_range for key in ("day", "week", "month")}
     report_reads = _ReportReads(projects, [period.query_range, *windows.values()])
+    return _summary(projects, period, windows, report_reads)
+
+
+def _summary(projects, period, windows, report_reads):
     entries = _period_entries(projects, period.query_range, report_reads=report_reads)
     quick = {
         key: aggregate_entries(_period_entries(projects, window, report_reads=report_reads))
@@ -420,7 +428,9 @@ def summary(
         "source_issue_project_count": len(
             {
                 report.project_id
-                for report in report_reads.for_period(period.query_range)
+                for report in _period_reports(
+                    projects, period.query_range, report_reads=report_reads
+                )
                 if report.source_reconciliation_only
             }
         ),
@@ -451,9 +461,13 @@ def trend(
 ):
     period = _period(kind, selected_date, custom_end)
     projects = _projects(actor, project_ids, pm_id)
+    return _trend(projects, period, granularity)
+
+
+def _trend(projects, period, granularity, report_reads=None):
     if granularity not in {"day", "week", "month"}:
         raise HttpError(422, "不支持的趋势粒度")
-    reports = _period_reports(projects, period.query_range)
+    reports = _period_reports(projects, period.query_range, report_reads=report_reads)
     cursor, points = period.query_range.start, []
     while cursor <= period.query_range.end:
         natural_end = (
@@ -504,8 +518,13 @@ def comparison(
         projects = chosen
     if mode == "custom" and len(projects) > 10:
         raise HttpError(422, "每张对比图最多选择10个项目")
+    return _comparison(projects, period, mode)
+
+
+def _comparison(projects, period, mode, report_reads=None):
     entries = select_comparison(
-        _project_entries(_period_entries(projects, period.query_range)), mode
+        _project_entries(_period_entries(projects, period.query_range, report_reads=report_reads)),
+        mode,
     )
     items = []
     for row in entries:
@@ -526,6 +545,10 @@ def comparison_periods(
 ):
     periods = _period(kind, selected_date, custom_end)
     projects = _projects(actor, project_ids, pm_id)
+    return _comparison_periods(projects, periods)
+
+
+def _comparison_periods(projects, periods, report_reads=None):
     if not periods.can_compare:
         return {
             "periods": asdict(periods),
@@ -544,7 +567,8 @@ def comparison_periods(
                 for key in KEYS
             },
         }
-    report_reads = _ReportReads(projects, [periods.current_range, periods.previous_range])
+    if report_reads is None:
+        report_reads = _ReportReads(projects, [periods.current_range, periods.previous_range])
     current_rows, previous_rows = (
         _period_entries(projects, periods.current_range, report_reads=report_reads),
         _period_entries(projects, periods.previous_range, report_reads=report_reads),
@@ -587,9 +611,90 @@ def comparison_periods(
         "excluded_source_project_count": len(
             {
                 report.project_id
-                for report in report_reads.reports
+                for window in (periods.current_range, periods.previous_range)
+                for report in _period_reports(projects, window, report_reads=report_reads)
                 if report.source_reconciliation_only
             }
         ),
         "metrics": metrics,
+    }
+
+
+def _select_projects(projects, project_ids=None, pm_id=None):
+    """Select from this request's authorized project pool; never widen a panel."""
+    if project_ids == "":
+        return []
+    if project_ids is not None:
+        try:
+            ids = [int(item) for item in project_ids.split(",")]
+        except (ValueError, AttributeError):
+            raise HttpError(422, "项目范围不合法") from None
+        if len(ids) != len(set(ids)) or any(value <= 0 for value in ids):
+            raise HttpError(422, "项目范围不合法")
+        selected = [project for project in projects if project.pk in ids]
+        if len(selected) != len(ids):
+            raise HttpError(403, "项目不在当前授权范围内")
+        projects = selected
+    return [project for project in projects if pm_id is None or project.pm_id == pm_id]
+
+
+def _comparison_projects(authorized, projects, mode, selected_project_ids):
+    if mode not in {"default", "custom", "positive", "negative"}:
+        raise HttpError(422, "不支持的对比模式")
+    if mode == "custom" and selected_project_ids is not None:
+        chosen = _select_projects(authorized, selected_project_ids)
+        if not {project.pk for project in chosen} <= {project.pk for project in projects}:
+            raise HttpError(422, "自选项目必须在本图顶部授权范围内")
+        projects = chosen
+    if mode == "custom" and len(projects) > 10:
+        raise HttpError(422, "每张对比图最多选择10个项目")
+    return projects
+
+
+def dashboard_read(
+    actor,
+    *,
+    kind="week",
+    selected_date=None,
+    custom_end=None,
+    project_ids=None,
+    pm_id=None,
+    trend_project_ids=None,
+    granularity="day",
+    mode="default",
+    selected_project_ids=None,
+    margin_mode="default",
+    margin_selected_project_ids=None,
+):
+    """One authorized, request-local source batch for every dashboard panel."""
+    today = _today()
+    period = _period(kind, selected_date, custom_end, today=today)
+    windows = {key: _period(key, today=today).query_range for key in ("day", "week", "month")}
+    if granularity not in {"day", "week", "month"}:
+        raise HttpError(422, "不支持的趋势粒度")
+    authorized = _projects(actor)
+    projects = _select_projects(authorized, project_ids, pm_id)
+    trend_projects = _select_projects(authorized, trend_project_ids)
+    amount_projects = _comparison_projects(authorized, projects, mode, selected_project_ids)
+    margin_projects = _comparison_projects(
+        authorized, projects, margin_mode, margin_selected_project_ids
+    )
+    ranges = [period.query_range, *windows.values()]
+    if period.can_compare:
+        ranges.extend([period.current_range, period.previous_range])
+    selected_ids = {project.pk for project in projects + trend_projects}
+    source_projects = [project for project in authorized if project.pk in selected_ids]
+    reads = _ReportReads(source_projects, ranges)
+    comparison_result = _comparison(amount_projects, period, mode, reads)
+    margin_result = (
+        comparison_result
+        if margin_mode == mode and margin_projects == amount_projects
+        else _comparison(margin_projects, period, margin_mode, reads)
+    )
+    return {
+        "summary": _summary(projects, period, windows, reads),
+        "trend": _trend(trend_projects, period, granularity, reads),
+        "comparison": comparison_result,
+        "margin_comparison": margin_result,
+        "periods": _comparison_periods(projects, period, reads),
     }

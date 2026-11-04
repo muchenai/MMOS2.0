@@ -59,7 +59,7 @@ def binding_snapshot(config):
     }
 
 
-def trial_binding_capabilities(actor, trial):
+def trial_binding_capabilities(actor, trial, *, authorization=None):
     from .output_sources import output_allowed
 
     required = trial.project.flow_revision == 7
@@ -69,7 +69,9 @@ def trial_binding_capabilities(actor, trial):
     return {
         "output_binding_required": required,
         "output_binding_valid": bound,
-        "can_configure_output": bool(actor and output_allowed(actor, trial.project, write=True)),
+        "can_configure_output": bool(
+            actor and output_allowed(actor, trial.project, write=True, authorization=authorization)
+        ),
     }
 
 

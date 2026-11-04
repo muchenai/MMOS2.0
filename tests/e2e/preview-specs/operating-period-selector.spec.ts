@@ -25,7 +25,7 @@ test('custom range sends both endpoints and presets remove the picker', async ({
       '/api/v1/annotation-projects/operations/projects': { total: 0, items: [] },
     };
     if (Object.hasOwn(responses, url.pathname)) return route.fulfill({ json: responses[url.pathname] });
-    if (url.pathname === '/api/v1/annotation-projects/operations/summary') queries.push(url.search);
+    if (url.pathname === '/api/v1/annotation-projects/operations/dashboard/read') queries.push(url.search);
     // Filter transport is tested independently of chart availability.
     return route.fulfill({ status: 503, json: { detail: '合成测试：未提供图表数据' } });
   });

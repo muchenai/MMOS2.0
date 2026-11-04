@@ -1,4 +1,6 @@
-"""Approval reads avoid JIT overhead without leaking settings or changing scoped totals."""
+"""Approval reads avoid repeated history work while retaining current scoped proofs."""
+
+import json
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -9,8 +11,10 @@ from granular_helpers import grant_operation
 from modules.hr.models import PersonnelChange
 from modules.integration import services
 from modules.integration.feishu.approval_field_mapping import MAPPINGS
+from modules.integration.models import FeishuPersonMapping, FeishuSyncConfig
 from modules.integration.use_cases import approval_display
-from test_hr_display import allow, event
+from modules.integration.use_cases.approval_display_access import display_events
+from test_hr_display import allow, event, map_person, metadata_client
 from test_hr_display import roster as display_roster  # noqa: F401 -- fixture
 from test_hr_execution_display import job_for
 from test_sync_queries import sync_roster  # noqa: F401 -- fixture dependency
@@ -28,6 +32,136 @@ def jit_setting():
     with connection.cursor() as cursor:
         cursor.execute("SHOW jit")
         return cursor.fetchone()[0]
+
+
+def test_current_config_receipt_lookup_does_not_sort_its_entire_history(roster):
+    for version in range(1, 257):
+        latest = event(roster, version=version)
+    query = (
+        display_events()
+        .filter(config_id=roster.config.pk, instance_code=latest.instance_code)
+        .order_by("-event_version", "-pk")[:1]
+    )
+    assert list(query.values_list("pk", flat=True)) == [latest.pk]
+    plan = json.loads(query.explain(format="JSON"))[0]["Plan"]
+
+    def nodes(node):
+        yield node
+        for child in node.get("Plans", []):
+            yield from nodes(child)
+
+    assert not any(node["Node Type"] in {"Sort", "Incremental Sort"} for node in nodes(plan))
+
+
+@pytest.mark.parametrize("size", [1, 5, 20])
+def test_page_resolves_latest_history_once_and_keeps_query_cost_bounded(roster, size):
+    # A page must not repeat the all-history DISTINCT scan for its count and rows,
+    # or repeat permission reads for each use of the same current visibility.
+    roster.actor.is_superuser = True
+    roster.actor.save(update_fields=["is_superuser"])
+    expected = []
+    for index in range(size):
+        for version in range(1, 21):
+            row = event(roster, instance=f"bounded-{index}", version=version)
+        expected.append(row.pk)
+        job_for(roster, row, state="WAITING")
+        PersonnelChange.objects.create(
+            person=roster.person,
+            source_event=row,
+            change_type="RESIGNATION",
+            status="APPLIED",
+        )
+
+    with CaptureQueriesContext(connection) as queries:
+        result = services.approval_display_page(roster.actor, limit=size)
+
+    assert result["count"] == size
+    assert result["summary"] == {"WAITING": size}
+    assert {item["latest_event_id"] for item in result["items"]} == set(expected)
+    assert all(len(item["personnel_change_ids"]) == 1 for item in result["items"])
+    latest_scans = sum(query["sql"].count("DISTINCT ON") for query in queries)
+    assert latest_scans == 1
+    assert len(queries) <= 36
+
+
+@pytest.mark.parametrize("cutover", [False, True])
+def test_new_receipt_during_page_read_cannot_reuse_old_person_proof(roster, settings, cutover):
+    allow(roster, "department", "department")
+    old = event(roster)
+    map_person(roster)
+    services.enrich_approval_display(old.pk, client=metadata_client(settings))
+    config = roster.config
+    if cutover:
+        settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+        settings.FEISHU_HR_APP_ID = "cli_hr_concurrent"
+        config = FeishuSyncConfig.objects.create(
+            app_id=settings.FEISHU_HR_APP_ID,
+            tenant=roster.tenant,
+            company=roster.company,
+            read_enabled=True,
+        )
+    inserted = False
+
+    def insert_after_latest_scan(execute, sql, params, many, context):
+        nonlocal inserted
+        result = execute(sql, params, many, context)
+        if sql.startswith("SELECT DISTINCT ON") and not inserted:
+            inserted = True
+            # The new receipt has not been enriched yet: the old metadata remains
+            # readable only if the query incorrectly assumes its event is latest.
+            event(roster, version=200, config=config, app_id=config.app_id)
+        return result
+
+    with connection.execute_wrapper(insert_after_latest_scan):
+        result = services.approval_display_page(roster.actor)
+    assert inserted
+    assert result["count"] == 0
+    assert result["items"] == []
+
+
+def test_page_rechecks_historical_subject_proof_before_erp_status(roster, settings, monkeypatch):
+    allow(roster, "department", "department")
+    grant_operation(roster.person, "hr.view_assignment_history", "department")
+    old = event(roster)
+    map_person(roster)
+    services.enrich_approval_display(old.pk, client=metadata_client(settings))
+    PersonnelChange.objects.create(
+        person=roster.person, source_event=old, change_type="RESIGNATION", status="APPLIED"
+    )
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "cli_hr_concurrent_history"
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    config = FeishuSyncConfig.objects.create(
+        app_id=settings.FEISHU_HR_APP_ID,
+        tenant=roster.tenant,
+        company=roster.company,
+        read_enabled=True,
+    )
+    FeishuPersonMapping.objects.create(
+        app_id=config.app_id,
+        tenant=roster.tenant,
+        person=roster.person,
+        open_id="ou_visible",
+        employee_no_snapshot=roster.person.employee_no,
+    )
+    latest = event(roster, version=300, config=config, app_id=config.app_id)
+    services.enrich_approval_display(latest.pk, client=metadata_client(settings))
+    original = approval_display._changes
+
+    def insert_after_source_read(actor, visible):
+        changes = original(actor, visible)
+        # This invalidates only the legacy app's subject proof. The globally
+        # latest receipt in the new app remains visible to this department.
+        event(roster, version=200)
+        return changes
+
+    monkeypatch.setattr(approval_display, "_changes", insert_after_source_read)
+    result = services.approval_display_page(roster.actor)
+    assert result["count"] == 1
+    assert result["summary"] == {"OBSERVED": 1}
+    assert result["items"][0]["latest_event_id"] == latest.pk
+    assert result["items"][0]["personnel_change_ids"] == []
+    assert result["items"][0]["erp_status"] == "OBSERVED"
 
 
 @pytest.mark.parametrize("change_count", [0, 2])

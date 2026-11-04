@@ -3,7 +3,9 @@ import { erpApi } from '../../shared/api/client';
 import { result } from '../projects/api';
 
 export type DashboardQuery = NonNullable<paths['/api/v1/annotation-projects/operations/summary']['get']['parameters']['query']>;
+export type DashboardReadQuery = NonNullable<paths['/api/v1/annotation-projects/operations/dashboard/read']['get']['parameters']['query']>;
 export const dashboardApi = {
+  read: (query: DashboardReadQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/dashboard/read', { params: { query }, signal })),
   explanations: (query: DashboardQuery & { category: string; metric?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/explanations', { params: { query }, signal })),
   capabilities: (signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/capabilities', { signal }), false),
   projects: async (signal: AbortSignal) => {

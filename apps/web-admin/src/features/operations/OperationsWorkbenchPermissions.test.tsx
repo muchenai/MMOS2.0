@@ -20,6 +20,7 @@ const projects: Schema['OperatingProject'][] = [
   { id: 1, name: '项目甲', code: 'P1', pm_id: 10, pm_name: '经理', can_submit: true },
   { id: 2, name: '授权项目乙', code: 'P2', pm_id: 10, pm_name: '经理', can_submit: true },
 ];
+const dashboard = { summary, periods, trend: { points: [], project_ids: [] }, comparison: { items: [], project_ids: [], mode: 'default' }, margin_comparison: { items: [], project_ids: [], mode: 'default' } };
 const ok = (data: unknown) => ({ response: new Response(), data });
 function deferred() {
   let resolve!: (response: ReturnType<typeof ok>) => void;
@@ -43,10 +44,7 @@ beforeEach(() => {
     if (path === '/api/v1/approvals/todos/count') return ok({ count: 0 });
     if (path.endsWith('/operations/capabilities')) return pendingCaps?.promise ?? ok(caps);
     if (path.endsWith('/operations/projects')) return ok({ items: projects, total: 2 });
-    if (path.endsWith('/operations/summary')) return pendingSummary?.promise ?? (denyScope ? { response: new Response(null, { status: 403 }), error: { detail: '所选项目范围已撤权' } } : ok(summary));
-    if (path.endsWith('/operations/comparison-periods')) return ok(periods);
-    if (path.endsWith('/operations/trend')) return ok({ points: [], project_ids: [] });
-    if (path.endsWith('/operations/comparison')) return ok({ items: [], project_ids: [], mode: 'default' });
+    if (path.endsWith('/operations/dashboard/read')) return pendingSummary?.promise ?? (denyScope ? { response: new Response(null, { status: 403 }), error: { detail: '所选项目范围已撤权' } } : ok(dashboard));
     throw new Error(`Unexpected HTTP read: ${path}`);
   });
 });
@@ -58,36 +56,36 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
   vi.useFakeTimers();
   const amountModes = () => within(screen.getByRole('radiogroup', { name: '项目金额对比模式' }));
   await act(async () => { fireEvent.click(amountModes().getByRole('radio', { name: '仅正值' })); });
-  expect(calls('comparison').at(-1)![1].params.query.mode).toBe('positive');
+  expect(calls('dashboard/read').at(-1)![1].params.query.mode).toBe('positive');
   denyScope = true;
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-  expect(calls('summary')).toHaveLength(2);
+  expect(calls('dashboard/read')).toHaveLength(3);
   expect(calls('capabilities')).toHaveLength(2);
   // Ant Design assigns the same test-only radio name across groups in jsdom;
   // assert its selected visual state and the outgoing filter contract instead.
   expect(amountModes().getByRole('radio', { name: '仅正值' }).closest('label')).toHaveClass('ant-segmented-item-selected');
-  expect(calls('comparison').slice(-2).map(([, options]) => options.params.query.mode).sort()).toEqual(['default', 'positive']);
+  expect(calls('dashboard/read').at(-1)![1].params.query).toMatchObject({ mode: 'positive', margin_mode: 'default' });
   expect(screen.getByText('所选项目范围已撤权')).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); window.dispatchEvent(new Event('focus')); });
-  expect(calls('summary')).toHaveLength(2);
+  expect(calls('dashboard/read')).toHaveLength(3);
 
   // A fresh capability payload may change actions without granting this denied query.
   caps = { ...caps, can_submit: true };
   denyScope = false;
   await act(async () => { window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { reason: 'access-denied' } })); });
   expect(screen.getByRole('button', { name: '填写本周周报' })).toBeVisible();
-  expect(calls('summary')).toHaveLength(2);
+  expect(calls('dashboard/read')).toHaveLength(3);
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   if (recovery === 'retry') {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /重\s*试/ })); });
   } else {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营项目' }));
     await act(async () => { fireEvent.click(screen.getByText('P2 · 授权项目乙', { selector: '.ant-select-item-option-content' })); });
-    expect(calls('summary').at(-1)![1].params.query.project_ids).toBe('2');
+    expect(calls('dashboard/read').at(-1)![1].params.query.project_ids).toBe('2');
   }
-  expect(calls('summary')).toHaveLength(3);
+  expect(calls('dashboard/read')).toHaveLength(4);
   expect(screen.getByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
   expect(screen.queryByText('所选项目范围已撤权')).not.toBeInTheDocument();
 });
@@ -101,7 +99,7 @@ it('clears data immediately for explicit permission changes, applies revoked cap
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   await act(async () => { pendingCaps!.resolve(ok({ ...caps, can_view: false })); });
   expect(screen.getByText('对象不存在或当前账号无权访问')).toBeVisible();
-  await act(async () => { pendingSummary!.resolve(ok(summary)); });
+  await act(async () => { pendingSummary!.resolve(ok(dashboard)); });
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   pendingCaps = undefined; pendingSummary = undefined;
   await act(async () => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });

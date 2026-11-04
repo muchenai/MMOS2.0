@@ -160,3 +160,11 @@ class OperatingPeriodComparisonOut(Schema):
     current: OperatingTotals | None
     previous: OperatingTotals | None
     metrics: dict[str, OperatingAmountComparison]
+
+
+class OperatingDashboardOut(Schema):
+    summary: OperatingSummaryOut
+    trend: OperatingTrendOut
+    comparison: OperatingComparisonOut
+    margin_comparison: OperatingComparisonOut
+    periods: OperatingPeriodComparisonOut

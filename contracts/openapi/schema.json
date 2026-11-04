@@ -18190,6 +18190,34 @@
         "title": "OperatingComparisonPeriods",
         "type": "object"
       },
+      "OperatingDashboardOut": {
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/OperatingComparisonOut"
+          },
+          "margin_comparison": {
+            "$ref": "#/components/schemas/OperatingComparisonOut"
+          },
+          "periods": {
+            "$ref": "#/components/schemas/OperatingPeriodComparisonOut"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/OperatingSummaryOut"
+          },
+          "trend": {
+            "$ref": "#/components/schemas/OperatingTrendOut"
+          }
+        },
+        "required": [
+          "summary",
+          "trend",
+          "comparison",
+          "margin_comparison",
+          "periods"
+        ],
+        "title": "OperatingDashboardOut",
+        "type": "object"
+      },
       "OperatingDateRange": {
         "properties": {
           "end": {
@@ -49678,6 +49706,239 @@
           }
         ],
         "summary": "Comparison Periods",
+        "tags": [
+          "operations",
+          "operating-dashboard"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/operations/dashboard/read": {
+      "get": {
+        "operationId": "modules_annotation_operating_dashboard_api_dashboard_read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "week",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selected_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selected Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pm_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trend_project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trend Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "title": "Granularity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selected_project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selected Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "margin_mode",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "title": "Margin Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "margin_selected_project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Margin Selected Project Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatingDashboardOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Dashboard Read",
         "tags": [
           "operations",
           "operating-dashboard"

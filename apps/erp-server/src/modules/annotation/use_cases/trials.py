@@ -50,7 +50,10 @@ def trial_operation(actor, project, operation, *, authorization=None):
     }:
         if operation in {"start_trial_retrospective", "correct_trial_result"}:
             return False
-        if not actor.is_active or active_person_id(actor) != project.pm_id or project.pm_id is None:
+        person_id = (
+            authorization.person_id if authorization is not None else active_person_id(actor)
+        )
+        if not actor.is_active or person_id != project.pm_id or project.pm_id is None:
             return False
     if authorization is not None:
         permitted = authorization.has_permission
@@ -192,7 +195,7 @@ def _trial_result(trial, actor=None, *, authorization=None):
             )
     from .trial_output import trial_binding_capabilities
 
-    result.update(trial_binding_capabilities(actor, trial))
+    result.update(trial_binding_capabilities(actor, trial, authorization=authorization))
     return result
 
 
@@ -206,6 +209,7 @@ def trials(actor, *, offset=0, limit=50, status=None):
             project__in=visible_projects(actor, authorization=authorization)
         )
         .select_related("project")
+        .prefetch_related("project__role_assignments")
         .order_by("-id")
     )
     if authorization.granular:
@@ -228,7 +232,7 @@ def trials(actor, *, offset=0, limit=50, status=None):
         "count": rows.count(),
         "items": [
             {
-                **trial_binding_capabilities(actor, row),
+                **trial_binding_capabilities(actor, row, authorization=authorization),
                 "trial_id": row.pk,
                 "project_id": row.project_id,
                 "project_code": row.project.project_code,

@@ -32,6 +32,7 @@ from ..models import (
 )
 from .output_mapping import preview_mapping
 from .output_source_validation import SOURCE_ERROR_MESSAGES, validate_output_headers
+from .project_read_authorization import ProjectReadAuthorization
 
 VIEW = "annotation.view_project_output_configuration"
 MANAGE = "annotation.manage_project_output_configuration"
@@ -69,8 +70,13 @@ def _scope(actor, write=False, authorization=None, granular=None):
 
 
 def output_allowed(actor, project, *, write=False, authorization=None, person_id=None):
-    scope = _scope(actor, write, authorization)
-    person = person_id if person_id is not None else active_person_id(actor)
+    if isinstance(authorization, ProjectReadAuthorization):
+        # The caller owns this snapshot for one read, including a missing person link.
+        scope = _scope(actor, write, authorization.scopes, granular=authorization.granular)
+        person = authorization.person_id
+    else:
+        scope = _scope(actor, write, authorization)
+        person = person_id if person_id is not None else active_person_id(actor)
     own = is_project_operator(project, person)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
