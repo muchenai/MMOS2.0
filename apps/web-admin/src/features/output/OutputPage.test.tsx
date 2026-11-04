@@ -362,6 +362,7 @@ it.each(["draft", "pending", "denied"])(
         await vi.advanceTimersByTimeAsync(5000);
       });
       expect(mocks.workspace).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("运行项目A")).toBeInTheDocument();
       expect(screen.getByLabelText("同步说明")).toBe(reason);
       expect(reason).toHaveValue("B的同步说明");
       if (mode === "denied") {
