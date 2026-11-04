@@ -29,10 +29,13 @@ async function fixture(page: Page, finance = false) {
     if (path === `${base}operations/capabilities`) return respond({ can_view: true, can_submit: !finance, can_comment: !finance, is_finance: finance, can_manage_sources: !finance, can_view_cash: finance, can_manage_cash: finance, can_supervise: !finance, scope: "all", current_week_start: range.start, current_week_end: range.end });
     if (path === `${base}operations/projects`) return respond({ items: projects, total: projects.length });
     if (path === `${base}operations/issues`) return respond({ items: [], count: 0 });
-    if (path === `${base}operations/summary`) return respond({ period: range, totals, quick: { day: totals, week: totals, month: totals }, project_count: 12, issues: [], computed_at: "2026-10-26T08:00:00Z" });
-    if (path === `${base}operations/comparison-periods`) return respond({ periods: { query_range: range, current_range: range, previous_range: { start: "2026-10-16", end: "2026-10-22" }, comparison_status: "ready", is_fallback: false, through_yesterday: true }, current: totals, previous: totals, metrics: Object.fromEntries(["value", "cost", "profit"].map(key => [key, { status: "available", label: "持平", percent: "0", color: "neutral", reasons: [] }])) });
-    if (path === `${base}operations/trend`) return respond({ project_ids: projects.map(item => item.id), points: [{ ...range, value: "1000.00", cost: "600.00", profit: "400.00", complete: true, metrics: totals }] });
-    if (path === `${base}operations/comparison`) return respond({ mode: url.searchParams.get("mode") || "default", project_ids: [1, 2], items: projects.slice(0, 2).map((item, index) => ({ project_id: item.id, project_name: item.name, value: "1000.00", cost: index ? "1100.00" : "600.00", profit: index ? "-100.00" : "400.00", margin: index ? "-0.1" : "0.4", metrics: index ? { ...totals, cost: metric("1100.00"), profit: metric("-100.00"), margin: metric("-0.1") } : totals })) });
+    if (path === `${base}operations/dashboard/read`) {
+      const summary = { period: range, totals, quick: { day: totals, week: totals, month: totals }, project_count: 12, issues: [], computed_at: "2026-10-26T08:00:00Z" };
+      const periods = { periods: { query_range: range, current_range: range, previous_range: { start: "2026-10-16", end: "2026-10-22" }, comparison_status: "ready", is_fallback: false, through_yesterday: true }, current: totals, previous: totals, metrics: Object.fromEntries(["value", "cost", "profit"].map(key => [key, { status: "available", label: "持平", percent: "0", color: "neutral", reasons: [] }])) };
+      const trend = { project_ids: projects.map(item => item.id), points: [{ ...range, value: "1000.00", cost: "600.00", profit: "400.00", complete: true, metrics: totals }] };
+      const comparison = { mode: url.searchParams.get("mode") || "default", project_ids: [1, 2], items: projects.slice(0, 2).map((item, index) => ({ project_id: item.id, project_name: item.name, value: "1000.00", cost: index ? "1100.00" : "600.00", profit: index ? "-100.00" : "400.00", margin: index ? "-0.1" : "0.4", metrics: index ? { ...totals, cost: metric("1100.00"), profit: metric("-100.00"), margin: metric("-0.1") } : totals })) };
+      return respond({ summary, periods, trend, comparison, margin_comparison: { ...comparison, mode: url.searchParams.get("margin_mode") || "default" } });
+    }
     if (path === `${base}operations/reports`) return respond({ items: [{ ...report, can_edit: !finance }], total: 1 });
     if (path === `${base}operations/unsubmitted`) return respond({ items: [], total: 0 });
     if (path === `${base}operations/reports/11`) return respond({ ...report, can_edit: !finance });
@@ -51,6 +54,13 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   await page.goto("/test/browser/operating-workbench.html");
   await expect(page.getByText("合计产值（元）", { exact: true })).toBeVisible();
   await expect(page.getByText(/个项目 · 最近计算/)).toHaveCount(0);
+  expect(state.reads.filter(url => /\/(summary|trend|comparison|comparison-periods)$/.test(url.pathname))).toHaveLength(0);
+  expect(state.reads.filter(url => url.pathname.endsWith("/dashboard/read"))).toHaveLength(1);
+  await page.getByRole("radiogroup", { name: "趋势粒度" }).getByText("周", { exact: true }).click();
+  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("granularity")).toBe("week");
+  await page.getByRole("radiogroup", { name: "项目金额对比模式" }).getByText("仅负值", { exact: true }).click();
+  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("mode")).toBe("negative");
+  expect(state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("margin_mode")).toBe("default");
   await page.getByRole("combobox", { name: "经营统计周期", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("当月", { exact: true }).click();
   await page.getByRole("combobox", { name: "经营项目经理", exact: true }).click();
@@ -73,7 +83,7 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   await page.goBack();
   await expect(page).toHaveURL(dashboardUrl);
   await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/summary")).at(-1)?.searchParams.get("kind")).toBe("month");
+  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("kind")).toBe("month");
   expect(new URL(page.url()).searchParams.get("pm")).toBe("1");
   expect(new URL(page.url()).searchParams.get("project")).toBe("1");
   expect(state.forbidden).toEqual([]);

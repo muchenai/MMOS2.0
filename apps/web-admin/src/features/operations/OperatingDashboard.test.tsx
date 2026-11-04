@@ -25,106 +25,87 @@ const projects = [
   { id: 3, name: '项目丙', code: 'P3', pm_id: 10, pm_name: '经理' },
 ];
 const query = { kind: 'week', selected_date: '2026-10-23' };
-type Options = { signal: AbortSignal; params?: { query?: { mode?: string; selected_project_ids?: string } } };
+type Options = { signal: AbortSignal; params?: { query?: { mode?: string; selected_project_ids?: string; margin_mode?: string; margin_selected_project_ids?: string; project_ids?: string; trend_project_ids?: string } } };
 const ok = (data: unknown) => ({ response: new Response(), data });
 const denied = (status: number) => ({ response: new Response(null, { status }), error: { detail: '范围已不可访问' } });
+function comparisonResult(mode = 'default', selected?: string, scope?: string): Schema['OperatingComparisonOut'] {
+  const ids = (selected ?? scope)?.split(',').filter(Boolean).map(Number) ?? [1];
+  const items = projects.filter(p => ids.includes(p.id)).map(p => ({ project_id: p.id, project_name: p.name, value: '12345', cost: '2345', profit: '10000', margin: '0.81', metrics: totals }));
+  return { items, project_ids: ids, mode };
+}
 function respond(path: string, options: Options) {
-  if (path.endsWith('/summary')) return ok(summary);
-  if (path.endsWith('/comparison-periods')) return ok(periods);
-  if (path.endsWith('/trend')) return ok({ points: [], project_ids: [] });
-  if (path.endsWith('/comparison')) {
-    const ids = options.params?.query?.selected_project_ids?.split(',').map(Number) ?? [1];
-    const items: Schema['OperatingComparisonItem'][] = projects.filter(p => ids.includes(p.id)).map(p => ({ project_id: p.id, project_name: p.name, value: '12345', cost: '2345', profit: '10000', margin: '0.81', metrics: totals }));
-    return ok({ items, project_ids: ids, mode: options.params?.query?.mode ?? 'default' } satisfies Schema['OperatingComparisonOut']);
-  }
-  throw new Error(`Unexpected request ${path}`);
+  if (!path.endsWith('/dashboard/read')) throw new Error(`Unexpected request ${path}`);
+  const q = options.params?.query;
+  return ok({ summary, periods, trend: { points: [], project_ids: [] }, comparison: comparisonResult(q?.mode, q?.selected_project_ids, q?.project_ids), margin_comparison: comparisonResult(q?.margin_mode, q?.margin_selected_project_ids, q?.project_ids) } satisfies Schema['OperatingDashboardOut']);
 }
 beforeEach(() => { get.mockReset().mockImplementation(async (path: string, options: Options) => respond(path, options)); });
 afterEach(() => vi.useRealTimers());
 const panel = (title: string) => within(screen.getByText(title).closest('.ant-card') as HTMLElement);
-const comparisonCalls = () => get.mock.calls.filter(([path]) => (path as string).endsWith('/comparison'));
+const readCalls = () => get.mock.calls.filter(([path]) => (path as string).endsWith('/dashboard/read'));
 
-it('renders KPI and quick totals before the slower comparison periods finish', async () => {
-  const pending = deferred<ReturnType<typeof ok>>();
-  get.mockImplementation(async (path: string, options: Options) => path.endsWith('/comparison-periods') ? pending.promise : respond(path, options));
+it('uses one consolidated read for each 15 second dashboard refresh', async () => {
+  vi.useFakeTimers();
   render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
-  expect(screen.getByText('统计项目：3 个')).toBeVisible();
-  expect(screen.getAllByRole('button', { name: /环比：正在读取/ })).toHaveLength(3);
-  expect(screen.getAllByRole('button', { name: /环比：正在读取/ })[0]).toBeDisabled();
-  await act(async () => { pending.resolve(ok(periods)); });
+  await act(async () => {});
+  expect(get.mock.calls.map(([path]) => path)).toEqual(['/api/v1/annotation-projects/operations/dashboard/read']);
+  expect(screen.getByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
   expect(screen.getAllByRole('button', { name: '环比：增长 20%' })).toHaveLength(3);
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+  expect(get.mock.calls).toHaveLength(2);
 });
 
-it('keeps available KPI totals when only comparison periods fail transiently', async () => {
-  get.mockImplementation(async (path: string, options: Options) => {
-    if (path.endsWith('/comparison-periods')) throw new Error('环比网络中断');
-    return respond(path, options);
-  });
+it('keeps the last successful dashboard on transient refresh failure', async () => {
   render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
-  expect(screen.getByText('环比网络中断')).toBeVisible();
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  get.mockRejectedValueOnce(new Error('网络中断'));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.getByText('网络中断')).toBeVisible();
+  expect(screen.getByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(screen.getAllByRole('button', { name: '项目甲' })).toHaveLength(2);
   expect(screen.getAllByRole('button', { name: /环比：数据未更新/ })).toHaveLength(3);
 });
 
-it('aborts pending periods when summary access is denied and ignores a late successful response', async () => {
-  const pending = deferred<ReturnType<typeof ok>>();
-  get.mockImplementation(async (path: string, options: Options) => {
-    if (path.endsWith('/summary')) return denied(401);
-    if (path.endsWith('/comparison-periods')) return pending.promise;
-    return respond(path, options);
-  });
-  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
-  await screen.findByText('范围已不可访问');
-  const periodsCall = get.mock.calls.find(([path]) => (path as string).endsWith('/comparison-periods'))!;
-  expect(periodsCall[1].signal.aborted).toBe(true);
-  await act(async () => { pending.resolve(ok(periods)); });
-  expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /环比：增长/ })).not.toBeInTheDocument();
-});
-
-it('invalidates both shared chart views when the query changes and ignores the old response', async () => {
+it('invalidates every panel on filter changes and ignores the aborted old response', async () => {
   const old = deferred<ReturnType<typeof ok>>();
   const current = deferred<ReturnType<typeof ok>>();
-  let calls = 0;
-  get.mockImplementation(async (path: string, options: Options) => path.endsWith('/comparison') ? (++calls === 1 ? old.promise : current.promise) : respond(path, options));
+  get.mockImplementationOnce(() => old.promise).mockImplementationOnce(() => current.promise);
   const { rerender } = render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
-  await screen.findByText('统计项目：3 个');
-  const oldSignal = comparisonCalls()[0][1].signal as AbortSignal;
+  const oldSignal = readCalls()[0][1].signal as AbortSignal;
   rerender(<OperatingDashboard query={{ ...query, project_ids: '2' }} projects={projects} isFinance navigate={vi.fn()} />);
   expect(oldSignal.aborted).toBe(true);
-  await act(async () => { old.resolve(respond('/comparison', { signal: oldSignal })); });
+  await act(async () => { old.resolve(respond('/dashboard/read', { signal: oldSignal })); });
+  expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '项目甲' })).not.toBeInTheDocument();
-  await act(async () => { current.resolve(respond('/comparison', { signal: new AbortController().signal, params: { query: { selected_project_ids: '2' } } })); });
+  await act(async () => { current.resolve(respond('/dashboard/read', { signal: new AbortController().signal, params: { query: { project_ids: '2' } } })); });
   expect(screen.getAllByRole('button', { name: '项目乙' })).toHaveLength(2);
-  expect(comparisonCalls()).toHaveLength(2);
+  expect(readCalls()).toHaveLength(2);
 });
 
-it.each([401, 403, 404])('revokes both summary reads after a periods %i and retries both explicitly', async status => {
+it.each([401, 403, 404])('revokes every financial panel on %i and only retries explicitly', async status => {
   vi.useFakeTimers();
-  let rejectPeriods = false;
-  get.mockImplementation(async (path: string, options: Options) => path.endsWith('/comparison-periods') && rejectPeriods ? denied(status) : respond(path, options));
+  let rejectRead = false;
+  get.mockImplementation(async (path: string, options: Options) => rejectRead ? denied(status) : respond(path, options));
   render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
   await act(async () => {});
   expect(screen.getByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
-  rejectPeriods = true;
+  rejectRead = true;
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '项目甲' })).not.toBeInTheDocument();
   expect(screen.getByText('范围已不可访问')).toBeVisible();
-  const calls = get.mock.calls.filter(([path]) => /\/(summary|comparison-periods)$/.test(path)).length;
+  const calls = readCalls().length;
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); window.dispatchEvent(new Event('focus')); });
-  expect(get.mock.calls.filter(([path]) => /\/(summary|comparison-periods)$/.test(path))).toHaveLength(calls);
-  rejectPeriods = false;
+  expect(readCalls()).toHaveLength(calls);
+  rejectRead = false;
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /重\s*试/ })); });
   expect(screen.getByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
   expect(screen.queryByText('范围已不可访问')).not.toBeInTheDocument();
 });
 
-it('shares the default comparison but preserves each chart’s custom project selection', async () => {
+it('preserves the independent selections for the two comparison charts', async () => {
   render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
   await waitFor(() => expect(screen.getAllByRole('button', { name: '项目甲' })).toHaveLength(2));
-  expect(comparisonCalls()).toHaveLength(1);
   fireEvent.click(panel('项目金额对比').getByRole('button', { name: '配置项目' }));
   let dialog = within(screen.getByRole('dialog'));
   fireEvent.click(dialog.getByRole('button', { name: /清\s*空/ }));
@@ -132,8 +113,8 @@ it('shares the default comparison but preserves each chart’s custom project se
   fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
   await waitFor(() => expect(panel('项目金额对比').getByRole('button', { name: '项目乙' })).toBeVisible());
   expect(panel('项目利润率对比').getByRole('button', { name: '项目甲' })).toBeVisible();
-  expect(comparisonCalls()).toHaveLength(2);
-  expect(comparisonCalls()[1][1].params.query).toEqual({ ...query, mode: 'custom', selected_project_ids: '2' });
+  expect(readCalls()).toHaveLength(2);
+  expect(readCalls()[1][1].params.query).toMatchObject({ ...query, mode: 'custom', selected_project_ids: '2', margin_mode: 'default' });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   fireEvent.click(panel('项目利润率对比').getByRole('button', { name: '配置项目' }));
   dialog = within(screen.getByRole('dialog'));
@@ -142,19 +123,83 @@ it('shares the default comparison but preserves each chart’s custom project se
   fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
   await waitFor(() => expect(panel('项目利润率对比').getByRole('button', { name: '项目丙' })).toBeVisible());
   expect(panel('项目金额对比').getByRole('button', { name: '项目乙' })).toBeVisible();
-  expect(comparisonCalls()).toHaveLength(3);
-  expect(comparisonCalls()[2][1].params.query).toEqual({ ...query, mode: 'custom', selected_project_ids: '3' });
+  expect(readCalls()).toHaveLength(3);
+  expect(readCalls()[2][1].params.query).toMatchObject({ mode: 'custom', selected_project_ids: '2', margin_mode: 'custom', margin_selected_project_ids: '3' });
 });
 
-it('shares matching non-default comparison queries and stops unused default polling', async () => {
+it('preserves independent trend scope and granularity in the single polling cycle', async () => {
+  render(<OperatingDashboard query={{ ...query, project_ids: '1', pm_id: 10 }} projects={projects} isFinance navigate={vi.fn()} />);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  fireEvent.click(panel('经营趋势').getByRole('button', { name: '配置趋势项目' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: /清\s*空/ }));
+  fireEvent.click(dialog.getByRole('checkbox', { name: /项目乙/ }));
+  fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
+  await waitFor(() => expect(readCalls()).toHaveLength(2));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   vi.useFakeTimers();
-  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
-  await act(async () => {});
-  await act(async () => { fireEvent.click(panel('项目金额对比').getByRole('radio', { name: '仅正值' })); });
-  await act(async () => { fireEvent.click(panel('项目利润率对比').getByRole('radio', { name: '仅正值' })); });
-  expect(screen.getAllByRole('button', { name: '项目甲' })).toHaveLength(2);
-  expect(comparisonCalls()).toHaveLength(2);
+  await act(async () => { fireEvent.click(panel('经营趋势').getByRole('radio', { name: '周' })); });
+  expect(readCalls().at(-1)![1].params.query).toMatchObject({ project_ids: '1', pm_id: 10, trend_project_ids: '2', granularity: 'week' });
   await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
-  expect(comparisonCalls()).toHaveLength(3);
-  expect(comparisonCalls()[2][1].params.query).toEqual({ ...query, mode: 'positive' });
+  expect(readCalls()).toHaveLength(4);
+});
+
+it.each([
+  { scope: { project_ids: '2' }, retained: '2' },
+  { scope: { pm_id: 20 }, retained: '2' },
+  { scope: { project_ids: '3' }, retained: '' },
+])('intersects both custom comparison selections before requesting a narrower top scope: $scope', async ({ scope, retained }) => {
+  const candidates = projects.map(project => project.id === 2 ? { ...project, pm_id: 20 } : project);
+  const { rerender } = render(<OperatingDashboard query={query} projects={candidates} isFinance navigate={vi.fn()} />);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  fireEvent.click(panel('项目金额对比').getByRole('button', { name: '配置项目' }));
+  let dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('checkbox', { name: /项目乙/ }));
+  fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
+  await waitFor(() => expect(readCalls().at(-1)![1].params.query.selected_project_ids).toBe('1,2'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(panel('项目利润率对比').getByRole('button', { name: '配置项目' }));
+  dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
+  await waitFor(() => expect(readCalls().at(-1)![1].params.query.margin_selected_project_ids).toBe('1'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  const before = readCalls().length;
+  rerender(<OperatingDashboard query={{ ...query, ...scope }} projects={candidates} isFinance navigate={vi.fn()} />);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  expect(readCalls().slice(before).map(([, options]) => options.params.query)).toEqual([
+    { ...query, ...scope, granularity: 'day', mode: 'custom', selected_project_ids: retained, margin_mode: 'custom', margin_selected_project_ids: '' },
+  ]);
+  expect(screen.getByText('顶部范围已变化，对比图仅保留仍在范围内的自选项目。')).toBeVisible();
+  expect(panel('项目利润率对比').queryByRole('button', { name: '项目甲' })).not.toBeInTheDocument();
+});
+
+it('lets the user explicitly replace a revoked trend selection after 403 without reviving old data', async () => {
+  let revoked = false;
+  get.mockImplementation(async (path: string, options: Options) => revoked && options.params?.query?.trend_project_ids === '1' ? denied(403) : respond(path, options));
+  const scoped = { ...query, project_ids: '2' };
+  const { rerender } = render(<OperatingDashboard query={scoped} projects={projects} isFinance navigate={vi.fn()} />);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  fireEvent.click(panel('经营趋势').getByRole('button', { name: '配置趋势项目' }));
+  let dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: /清\s*空/ }));
+  fireEvent.click(dialog.getByRole('checkbox', { name: /项目甲/ }));
+  fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
+  await waitFor(() => expect(readCalls().at(-1)![1].params.query.trend_project_ids).toBe('1'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  revoked = true;
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await screen.findByText('范围已不可访问');
+  rerender(<OperatingDashboard query={scoped} projects={projects.slice(1)} isFinance navigate={vi.fn()} />);
+  expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '项目乙' })).not.toBeInTheDocument();
+  fireEvent.click(panel('经营趋势').getByRole('button', { name: '配置趋势项目' }));
+  dialog = within(screen.getByRole('dialog'));
+  expect(dialog.queryByRole('checkbox', { name: /项目甲/ })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: /清\s*空/ }));
+  fireEvent.click(dialog.getByRole('checkbox', { name: /项目乙/ }));
+  expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  expect(readCalls().at(-1)![1].params.query).toMatchObject({ project_ids: '2', trend_project_ids: '2' });
+  expect(screen.queryByText('范围已不可访问')).not.toBeInTheDocument();
 });

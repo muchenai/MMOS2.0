@@ -26,12 +26,11 @@ from .output_binding import effective_output, output_link_projection
 from .project_work_items import ensure_startup_work_items
 
 
-def _can_submit(actor, project, *, recovery=False):
-    permission = (
-        "annotation.edit_project_basics"
-        if business_permissions_enabled()
-        else "annotation.change_project"
-    )
+def _can_submit(actor, project, *, recovery=False, authorization=None):
+    granular = authorization.granular if authorization else business_permissions_enabled()
+    person_id = authorization.person_id if authorization else active_person_id(actor)
+    permitted = authorization.has_permission if authorization else project_has_permission
+    permission = "annotation.edit_project_basics" if granular else "annotation.change_project"
     return (
         actor.is_active
         and project.flow_revision >= 1
@@ -42,8 +41,8 @@ def _can_submit(actor, project, *, recovery=False):
             else {"WAITING_START", "OPERATING", "PAUSED"}
         )
         and project.pm_id is not None
-        and active_person_id(actor) == project.pm_id
-        and project_has_permission(actor, permission, owner_person_id=project.pm_id)
+        and person_id == project.pm_id
+        and permitted(actor, permission, owner_person_id=project.pm_id)
     )
 
 

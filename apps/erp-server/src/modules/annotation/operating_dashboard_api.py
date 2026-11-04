@@ -9,6 +9,7 @@ from erp_server.business import ERRORS
 from . import services
 from .operating_dashboard_schemas import (
     OperatingComparisonOut,
+    OperatingDashboardOut,
     OperatingExplanationsOut,
     OperatingPeriodComparisonOut,
     OperatingSummaryOut,
@@ -124,4 +125,35 @@ def comparison_periods(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+    )
+
+
+@router.get("/dashboard/read", response={200: OperatingDashboardOut, **ERRORS})
+def dashboard_read(
+    request,
+    kind: str = "week",
+    selected_date: date | None = None,
+    custom_end: date | None = None,
+    project_ids: str | None = None,
+    pm_id: int | None = None,
+    trend_project_ids: str | None = None,
+    granularity: str = "day",
+    mode: str = "default",
+    selected_project_ids: str | None = None,
+    margin_mode: str = "default",
+    margin_selected_project_ids: str | None = None,
+):
+    return services.operating_dashboard_read(
+        request.auth,
+        kind=kind,
+        selected_date=selected_date,
+        custom_end=custom_end,
+        project_ids=project_ids,
+        pm_id=pm_id,
+        trend_project_ids=trend_project_ids,
+        granularity=granularity,
+        mode=mode,
+        selected_project_ids=selected_project_ids,
+        margin_mode=margin_mode,
+        margin_selected_project_ids=margin_selected_project_ids,
     )

@@ -1124,10 +1124,10 @@ def signing_todos(actor, **query):
     return execute(actor, **query)
 
 
-def signing_todo_count(actor):
+def signing_todo_count(actor, *, authorization=None):
     from .use_cases.project_signing_management import signing_todo_count as execute
 
-    return execute(actor)
+    return execute(actor, authorization=authorization)
 
 
 def reconcile_project_signing(*, actor=None, apply=False, project_id=None):
@@ -1396,3 +1396,12 @@ def mark_contract_sync_missing(*args, **kwargs):
 
 
 __all__ += ["mark_contract_sync_missing"]
+
+
+def operating_dashboard_read(actor, **query):
+    from .use_cases.operations.dashboard import dashboard_read
+
+    return dashboard_read(actor, **query)
+
+
+__all__ += ["operating_dashboard_read"]

@@ -141,6 +141,10 @@ class IntegrationInboxEvent(models.Model):
         indexes = [
             models.Index(fields=["config", "instance_code"], name="inbox_approval_instance_idx"),
             models.Index(
+                fields=["config", "instance_code", "-event_version", "-id"],
+                name="inbox_approval_latest_idx",
+            ),
+            models.Index(
                 fields=["status", "updated_at"],
                 name="inbox_status_updated_idx",
             ),

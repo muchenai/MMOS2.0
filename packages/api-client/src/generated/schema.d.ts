@@ -1516,6 +1516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/operations/dashboard/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard Read */
+        get: operations["modules_annotation_operating_dashboard_api_dashboard_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/operations/explanations": {
         parameters: {
             query?: never;
@@ -11919,6 +11936,14 @@ export interface components {
              * @default false
              */
             through_yesterday: boolean;
+        };
+        /** OperatingDashboardOut */
+        OperatingDashboardOut: {
+            comparison: components["schemas"]["OperatingComparisonOut"];
+            margin_comparison: components["schemas"]["OperatingComparisonOut"];
+            periods: components["schemas"]["OperatingPeriodComparisonOut"];
+            summary: components["schemas"]["OperatingSummaryOut"];
+            trend: components["schemas"]["OperatingTrendOut"];
         };
         /** OperatingDateRange */
         OperatingDateRange: {
@@ -26235,6 +26260,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperatingPeriodComparisonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_operating_dashboard_api_dashboard_read: {
+        parameters: {
+            query?: {
+                kind?: string;
+                selected_date?: string | null;
+                custom_end?: string | null;
+                project_ids?: string | null;
+                pm_id?: number | null;
+                trend_project_ids?: string | null;
+                granularity?: string;
+                mode?: string;
+                selected_project_ids?: string | null;
+                margin_mode?: string;
+                margin_selected_project_ids?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingDashboardOut"];
                 };
             };
             /** @description Unauthorized */

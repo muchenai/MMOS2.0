@@ -67,16 +67,18 @@ def ensure_startup_work_items(project):
             item.save(update_fields=["assignee"])
 
 
-def pending_startup_rows(actor):
+def pending_startup_rows(actor, *, authorization=None):
     """Personal actionable work; supervisor visibility never implies ownership."""
     from .output_sources import output_allowed
+    from .project_read_authorization import ProjectReadAuthorization
     from .project_startup import _can_submit
 
-    person_id = active_person_id(actor)
+    authorization = authorization or ProjectReadAuthorization(actor)
+    person_id = authorization.person_id
     if not person_id or not actor.is_active:
         return ProjectWorkItem.objects.none()
     try:
-        projects = visible_projects(actor)
+        projects = visible_projects(actor, authorization=authorization)
     except PermissionDenied:
         return ProjectWorkItem.objects.none()
     rows = ProjectWorkItem.objects.filter(
@@ -91,11 +93,11 @@ def pending_startup_rows(actor):
     )
     # Per-project lifecycle and current scope matter when trial/startup work coexist.
     permitted_ids = []
-    for item in rows.select_related("project"):
+    for item in rows.select_related("project").prefetch_related("project__role_assignments"):
         allowed = (
-            _can_submit(actor, item.project)
+            _can_submit(actor, item.project, authorization=authorization)
             if item.kind == "STARTUP_MANAGEMENT"
-            else output_allowed(actor, item.project, write=True)
+            else output_allowed(actor, item.project, write=True, authorization=authorization)
         )
         if allowed:
             permitted_ids.append(item.pk)
@@ -113,8 +115,11 @@ def pending_startup_rows(actor):
     return rows
 
 
-def pending_startup_count(actor):
-    return pending_startup_rows(actor).count()
+def pending_startup_count(actor, *, authorization=None):
+    from .project_read_authorization import ProjectReadAuthorization
+
+    auth = ProjectReadAuthorization(actor, snapshot=authorization)
+    return pending_startup_rows(actor, authorization=auth).count()
 
 
 def project_work_items(

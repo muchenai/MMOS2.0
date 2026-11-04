@@ -26,10 +26,7 @@ for (const width of [1440, 390]) {
       let json: unknown;
       if (endpoint === 'capabilities') json = { can_view: true, can_view_cash: false, is_finance: true, scope: 'all', can_submit: false };
       else if (endpoint === 'projects') json = { items: [], total: 0 };
-      else if (endpoint === 'summary') json = { period, totals, quick: {}, project_count: 2, incomplete_project_count: 1, unconfirmed_project_count: 1, unconfirmed_week_count: 1, issues: [], computed_at: null };
-      else if (endpoint === 'comparison-periods') json = { periods: { query_range: period, current_range: null, previous_range: null, is_fallback: false }, metrics: {}, current: null, previous: null };
-      else if (endpoint === 'trend') json = { points: [], project_ids: [] };
-      else if (endpoint === 'comparison') json = { items: [], project_ids: [], mode: 'default' };
+      else if (url.pathname.endsWith('/dashboard/read')) json = { summary: { period, totals, quick: {}, project_count: 2, incomplete_project_count: 1, unconfirmed_project_count: 1, unconfirmed_week_count: 1, issues: [], computed_at: null }, periods: { periods: { query_range: period, current_range: null, previous_range: null, is_fallback: false }, metrics: {}, current: null, previous: null }, trend: { points: [], project_ids: [] }, comparison: { items: [], project_ids: [], mode: 'default' }, margin_comparison: { items: [], project_ids: [], mode: 'default' } };
       else if (endpoint === 'explanations') {
         explanationQuery = url.search;
         json = { period, total: 1, offset: 0, limit: 20, matching_project_count: 1, unconfirmed_project_count: 1, unconfirmed_week_count: 1, checked_at: '2026-10-30T03:00:00Z', items: [item] };

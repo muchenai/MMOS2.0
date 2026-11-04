@@ -454,9 +454,9 @@ def todo_count(actor):
     return {
         "count": (
             _todo_query(actor, "PENDING", authorization).count()
-            + operating_issue_count(actor)
-            + pending_startup_count(actor)
-            + signing_todo_count(actor)
+            + operating_issue_count(actor, authorization=authorization)
+            + pending_startup_count(actor, authorization=authorization)
+            + signing_todo_count(actor, authorization=authorization)
         )
     }
 

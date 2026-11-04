@@ -152,6 +152,157 @@ def test_summary_reuses_project_weeks_across_all_four_windows(portfolio, monkeyp
     assert len(queries) <= 50
 
 
+@pytest.mark.parametrize("granularity", ["day", "week", "month"])
+@pytest.mark.parametrize(
+    "selection",
+    [
+        {"kind": "week", "selected_date": TODAY},
+        {"kind": "week", "selected_date": WEEKS[0]},
+        {"kind": "day", "selected_date": TODAY},
+        {"kind": "month", "selected_date": TODAY},
+        {"kind": "custom", "selected_date": WEEKS[0], "custom_end": TODAY},
+    ],
+)
+def test_dashboard_read_preserves_each_independent_panel(portfolio, granularity, selection):
+    actor, projects = portfolio
+    # The trend intentionally ignores the top-level PM/project selection.
+    common = {**selection, "project_ids": str(projects[0].pk)}
+    expected = {
+        "summary": dashboard.summary(actor, **common),
+        "periods": dashboard.comparison_periods(actor, **common),
+        "trend": dashboard.trend(actor, **selection, granularity=granularity),
+        "comparison": dashboard.comparison(actor, **common, mode="negative"),
+        "margin_comparison": dashboard.comparison(
+            actor, **common, mode="custom", selected_project_ids=str(projects[0].pk)
+        ),
+    }
+    actual = dashboard.dashboard_read(
+        actor,
+        **common,
+        granularity=granularity,
+        mode="negative",
+        margin_mode="custom",
+        margin_selected_project_ids=str(projects[0].pk),
+    )
+    assert actual == expected
+
+
+def test_dashboard_read_calculates_each_project_week_once_with_bounded_queries(
+    portfolio,
+    monkeypatch,
+):
+    actor, projects = portfolio
+    calculated = Counter()
+
+    def counted(report, **kwargs):
+        calculated[report.project_id, report.week_start] += 1
+        return calculate_report(report, **kwargs)
+
+    monkeypatch.setattr(dashboard, "calculate_report", counted)
+    with CaptureQueriesContext(connection) as queries:
+        result = dashboard.dashboard_read(actor, selected_date=TODAY)
+    assert result["summary"]["totals"]["cost"]["value"] == "1000"
+    assert result["trend"]["project_ids"] == [project.pk for project in projects]
+    assert result["comparison"] == result["margin_comparison"]
+    assert calculated == Counter({(p.pk, week): 1 for p in projects for week in WEEKS})
+    assert len(queries) <= 55
+    assert not any(q["sql"].lstrip().startswith(("INSERT", "UPDATE", "DELETE")) for q in queries)
+
+
+def test_dashboard_read_refreshes_sources_and_rejects_revoked_project(portfolio):
+    from ninja.errors import HttpError
+
+    actor, projects = portfolio
+    args = {"selected_date": TODAY, "project_ids": str(projects[0].pk)}
+    first = dashboard.dashboard_read(actor, **args)
+    assert first["summary"]["totals"]["cost"]["value"] == "200"
+    ProjectOutputFact.objects.filter(project=projects[0], work_date=TODAY).update(
+        attendance_hours=4
+    )
+    assert dashboard.dashboard_read(actor, **args)["summary"]["totals"]["cost"]["value"] == "100"
+    actor.is_superuser = False
+    actor.save(update_fields=["is_superuser"])
+    with pytest.raises(HttpError) as denied:
+        dashboard.dashboard_read(actor, **args)
+    assert denied.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["project_ids", "trend_project_ids", "selected_project_ids", "margin_selected_project_ids"],
+)
+def test_dashboard_read_checks_every_panel_scope_before_calculation(portfolio, field):
+    from ninja.errors import HttpError
+
+    actor, _ = portfolio
+    with pytest.raises(HttpError) as denied:
+        dashboard.dashboard_read(actor, mode="custom", margin_mode="custom", **{field: "999999"})
+    assert denied.value.status_code == 403
+
+
+@pytest.mark.parametrize("status", ["SUCCEEDED", "PENDING", "FAILED"])
+@pytest.mark.parametrize("selected_date", [TODAY, WEEKS[0]])
+def test_dashboard_read_preserves_saved_and_incomplete_results(portfolio, status, selected_date):
+    actor, projects = portfolio
+    report = OperatingWeeklyReport.objects.create(
+        project=projects[0],
+        week_start=selected_date,
+        first_submitted_at=timezone.now(),
+        checked_quantity="0",
+        subsidy="0",
+        extra_cost="0",
+        created_by=actor,
+        idempotency_key="dashboard-saved",
+        request_digest="dashboard-saved",
+    )
+    report.result = calculate_report(report)
+    report.calculation_status = status
+    report.calculation_version = report.desired_version
+    report.save()
+    args = {"selected_date": selected_date, "project_ids": str(projects[0].pk)}
+    result = dashboard.dashboard_read(
+        actor, **args, trend_project_ids=str(projects[0].pk), mode="custom", margin_mode="custom"
+    )
+    assert result["summary"] == dashboard.summary(actor, **args)
+    assert result["trend"] == dashboard.trend(actor, kind="week", **args)
+    assert result["comparison"] == dashboard.comparison(actor, **args, mode="custom")
+    assert result["periods"] == dashboard.comparison_periods(actor, **args)
+    assert result["summary"]["totals"]["value"]["value"] == ("0" if status == "SUCCEEDED" else None)
+    if status != "SUCCEEDED":
+        assert result["summary"]["incomplete_project_count"] == 1
+        assert result["comparison"]["items"][0]["value"] is None
+
+
+def test_dashboard_read_http_contract_and_fresh_login_revocation(portfolio, client):
+    from modules.iam.models import FeishuIdentity, LoginGrant
+
+    actor, projects = portfolio
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    path = "/api/v1/annotation-projects/operations/dashboard/read"
+    query = {
+        "selected_date": TODAY.isoformat(),
+        "project_ids": str(projects[0].pk),
+        "trend_project_ids": "",
+        "granularity": "week",
+        "mode": "negative",
+        "margin_mode": "custom",
+        "margin_selected_project_ids": str(projects[0].pk),
+    }
+    response = client.get(path, query)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["summary"]["totals"]["cost"]["value"] == "200"
+    assert payload["trend"]["project_ids"] == []
+    assert payload["comparison"]["mode"] == "negative"
+    assert payload["margin_comparison"]["project_ids"] == [projects[0].pk]
+    LoginGrant.objects.filter(user=actor).update(is_active=False)
+    assert client.get(path, query).status_code in {401, 403}
+
+
 @pytest.mark.parametrize("consumer", ["summary", "trend", "comparison", "comparison_periods"])
 def test_source_read_queries_do_not_grow_per_project(portfolio, consumer):
     # Adding projects with the same position/week must add rows, not source queries.

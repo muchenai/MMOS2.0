@@ -74,22 +74,52 @@ def current_position_cost_summary(actor, *, offset=0, limit=50):
     _pagination(offset, limit)
     positions = summary_positions(actor).order_by("position_name", "pk")
     month = datetime.now(ZoneInfo("Asia/Shanghai")).date().replace(day=1)
-    from .position_costs import resolve_position_cost
-
+    page = list(positions[offset : offset + limit])
+    daily_costs = _summary_daily_costs(page, month)
     items = []
-    for row in positions[offset : offset + limit]:
-        cost = resolve_position_cost(
-            position_id=row.pk, company_id=row.company_id, business_month=month
-        )
+    for row in page:
+        daily_cost = daily_costs.get(row.pk)
         items.append(
             dict(
                 position_name=row.position_name,
                 month=month.strftime("%Y-%m"),
-                daily_cost=format(cost.daily_cost, ".2f") if cost.daily_cost is not None else None,
-                hourly_cost=str(cost.hourly_cost) if cost.hourly_cost is not None else None,
+                daily_cost=format(daily_cost, ".2f") if daily_cost is not None else None,
+                hourly_cost=str(_hourly(daily_cost)) if daily_cost is not None else None,
             )
         )
     return dict(items=items, total=positions.count(), offset=offset, limit=limit)
+
+
+def _summary_daily_costs(positions, month):
+    """Resolve one authorized page with the same ID/alias rules as the cost source."""
+    aliases = {position.pk: {position.position_name} for position in positions}
+    active = PositionCostVersion.objects.filter(deleted_at__isnull=True)
+    versions = {}
+    for row in (
+        active.filter(position_id__in=aliases)
+        .order_by("-effective_month")
+        .values("position_id", "position_name", "effective_month", "daily_cost")
+    ):
+        # Future mapped names are aliases too; deleted versions never contribute.
+        aliases[row["position_id"]].add(row["position_name"])
+        if row["effective_month"] <= month:
+            versions.setdefault(row["position_id"], row)
+    names = {name for values in aliases.values() for name in values}
+    unresolved = {}
+    for name, effective_month in (
+        active.filter(position__isnull=True, position_name__in=names, effective_month__lte=month)
+        .order_by("-effective_month")
+        .values_list("position_name", "effective_month")
+    ):
+        unresolved.setdefault(name, effective_month)
+    return {
+        position_id: version["daily_cost"]
+        for position_id, version in versions.items()
+        if not any(
+            name in unresolved and unresolved[name] >= version["effective_month"]
+            for name in aliases[position_id]
+        )
+    }
 
 
 def list_position_cost_changes(actor, *, position_id=None, offset=0, limit=50):

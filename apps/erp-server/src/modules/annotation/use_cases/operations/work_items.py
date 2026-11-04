@@ -394,7 +394,7 @@ def operating_issue_projects(actor, *, auth=None):
     from .access import authorization, capabilities, visible_operating_projects
 
     auth = auth or authorization(actor)
-    caps = capabilities(actor)
+    caps = capabilities(actor, auth=auth)
     projects = visible_operating_projects(actor, auth=auth)
     if (
         not caps["can_view"]
@@ -508,12 +508,19 @@ def issue_result(row, *, can_write=False, scope=None):
     }
 
 
-def operating_issue_count(actor):
-    if not ProjectWorkItem.objects.filter(
-        kind__in=["OPERATING_RECONCILE", "OPERATING_STAFFING"], status="OPEN"
-    ).exists():
+def operating_issue_count(actor, *, authorization=None):
+    from .access import authorization as read_authorization
+
+    auth = authorization if authorization is not None else read_authorization(actor)
+    person_id = auth["routing_subject"]["person_id"]
+    if person_id is None:
         return 0
-    return operating_issues(actor, limit=1, scope="mine")["count"]
+    projects = operating_issue_projects(actor, auth=auth).filter(pm_id=person_id)
+    return ProjectWorkItem.objects.filter(
+        project__in=projects,
+        kind__in=["OPERATING_RECONCILE", "OPERATING_STAFFING"],
+        status="OPEN",
+    ).count()
 
 
 def supervision_managers(actor, *, pm_id=None):

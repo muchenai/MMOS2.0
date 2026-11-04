@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
-from django.db.models import Case, CharField, Count, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import Http404
 
@@ -67,8 +67,8 @@ def _scope(actor):
     return ids, full_scope(approvals) and full_scope(people)
 
 
-def _visible(actor):
-    people, full = _scope(actor)
+def _visible(actor, *, scope=None, latest_rows=False):
+    people, full = _scope(actor) if scope is None else scope
     latest = (
         display_events()
         .filter(config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code"))
@@ -95,7 +95,9 @@ def _visible(actor):
     ).order_by("-pk")
     rows = (
         display_events()
-        .annotate(instance_latest_id=Subquery(latest.values("pk")[:1]))
+        # A globally latest tenant/instance event is also latest in its config.
+        # History still resolves the latest event within each original config.
+        .annotate(instance_latest_id=F("pk") if latest_rows else Subquery(latest.values("pk")[:1]))
         .annotate(
             metadata_id=Subquery(metadata.values("pk")[:1]),
         )
@@ -112,11 +114,26 @@ def _visible(actor):
     return rows.filter(visible)
 
 
-def _entries(actor, rows):
-    from modules.hr.services import (
-        personnel_change_references,
-        personnel_change_status_projection,
-    )
+def _changes(actor, visible):
+    from modules.hr.services import personnel_change_status_projection
+
+    try:
+        changes = personnel_change_status_projection(actor)
+    except PermissionDenied:
+        return None
+    # Bound current subject-proof reads to receipts that produced eligible HR
+    # changes, rather than repeating an unconstrained inbox visibility subquery.
+    source_ids = list(changes.values_list("source_event_id", flat=True))
+    # IDs are a candidate bound, not a proof cache: mapping/config/latest-receipt
+    # changes between statements must still remove a historical source's status.
+    current_sources = visible.filter(pk__in=source_ids).values("pk")
+    return changes.filter(
+        source_event_id__in=source_ids,
+    ).filter(source_event_id__in=Subquery(current_sources))
+
+
+def _entries(actor, rows, *, read=None):
+    from modules.hr.services import personnel_change_references
 
     rows = list(rows)
     jobs = {
@@ -141,22 +158,26 @@ def _entries(actor, rows):
         ).select_related("person_mapping__person", "target_department", "target_position")
     }
     persons = {p.pk: p for p in Person.objects.filter(pk__in=[r.person_id for r in rows])}
-    # Recheck approval scope even when the actor cannot read HR history.
-    history = _visible(actor).filter(instance_code__in=[r.instance_code for r in rows])
-    try:
-        change_sources = personnel_change_status_projection(actor).values("source_event_id")
-    except PermissionDenied:
-        history = history.none()
+    # Approval visibility applies even when the actor cannot read HR history.
+    visible = _visible(actor) if read is None else read["visible"]
+    changes = _changes(actor, visible) if read is None else read["changes"]
+    if changes is None:
+        all_events = []
     else:
         # Repeated sync snapshots without an HR change cannot contribute a link.
-        # Keep event-level visibility checks, including legacy app/config boundaries.
-        history = history.filter(pk__in=Subquery(change_sources))
-    all_events = list(history.values("pk", "instance_code"))
+        # The shared projection rechecks source visibility in this statement.
+        all_events = list(
+            changes.filter(source_event__instance_code__in=[r.instance_code for r in rows])
+            .values("source_event_id", "source_event__instance_code")
+            .distinct()
+        )
     try:
-        changes = personnel_change_references(actor, [e["pk"] for e in all_events])
+        changes = personnel_change_references(actor, [e["source_event_id"] for e in all_events])
     except PermissionDenied:
         changes = []
-    instance_for_event = {e["pk"]: e["instance_code"] for e in all_events}
+    instance_for_event = {
+        e["source_event_id"]: e["source_event__instance_code"] for e in all_events
+    }
     grouped = {}
     for change in changes:
         grouped.setdefault(instance_for_event[change["source_event_id"]], []).append(change)
@@ -205,9 +226,7 @@ def _entries(actor, rows):
     return result
 
 
-def _with_erp_status(actor, rows):
-    from modules.hr.services import personnel_change_status_projection
-
+def _with_erp_status(rows, changes):
     jobs = ApprovalExecutionJob.objects.filter(
         config_id=OuterRef("config_id"),
         instance_code=OuterRef("instance_code"),
@@ -225,24 +244,18 @@ def _with_erp_status(actor, rows):
             output_field=CharField(),
         )
     )
-    try:
-        changes = (
-            personnel_change_status_projection(actor)
-            .filter(
-                source_event__tenant_id=OuterRef("tenant_id"),
-                source_event__instance_code=OuterRef("instance_code"),
-                source_event_id__in=_visible(actor).values("pk"),
-            )
-            .order_by("-pk")
-        )
+    if changes is not None:
+        changes = changes.filter(
+            source_event__tenant_id=OuterRef("tenant_id"),
+            source_event__instance_code=OuterRef("instance_code"),
+        ).order_by("-pk")
         return rows.annotate(
             erp_status=Coalesce(
                 F("job_erp_status"), Subquery(changes.values("status")[:1]), F("status")
             ),
             change_applied_at=Subquery(changes.values("applied_at")[:1]),
         )
-    except PermissionDenied:
-        return rows.annotate(erp_status=Coalesce(F("job_erp_status"), F("status")))
+    return rows.annotate(erp_status=Coalesce(F("job_erp_status"), F("status")))
 
 
 def _summaries(rows):
@@ -278,14 +291,31 @@ def approval_display_page(
     received_from=None,
     received_to=None,
 ):
-    visible = _visible(actor)
-    latest = (
+    scope = _scope(actor)
+    visible = _visible(actor, scope=scope)
+    read = {"visible": visible, "changes": _changes(actor, visible)}
+    # Materialize only one ID per instance, not the historical event payloads.
+    # The full display boundary and latest selection precede every user filter;
+    # otherwise an old matching event can reappear after a newer status/app cutover.
+    latest_ids = list(
         display_events()
         .order_by("tenant_id", "instance_code", "-event_version", "-pk")
         .distinct("tenant_id", "instance_code")
-        .values("pk")
+        .values_list("pk", flat=True)
     )
-    rows = visible.filter(pk__in=Subquery(latest)).order_by("-created_at", "-pk")
+    newer = display_events().filter(
+        Q(event_version__gt=OuterRef("event_version"))
+        | Q(event_version=OuterRef("event_version"), pk__gt=OuterRef("pk")),
+        tenant_id=OuterRef("tenant_id"),
+        instance_code=OuterRef("instance_code"),
+    )
+    rows = (
+        _visible(actor, scope=scope, latest_rows=True)
+        # A newer event may arrive after the candidate scan under READ COMMITTED.
+        # Only a still-latest event may use its own ID as current subject proof.
+        .filter(~Exists(newer), pk__in=latest_ids)
+        .order_by("-created_at", "-pk")
+    )
     if received_from:
         rows = rows.filter(
             created_at__gte=datetime.combine(received_from, time.min, ZoneInfo("Asia/Shanghai"))
@@ -307,7 +337,7 @@ def approval_display_page(
         )
         metas = display_metadata().filter(serial_number__icontains=q).values("pk")
         rows = rows.filter(Q(person_id__in=persons) | Q(metadata_id__in=metas))
-    rows = _with_erp_status(actor, rows)
+    rows = _with_erp_status(rows, read["changes"])
     if erp_status:
         rows = rows.filter(erp_status=erp_status)
     summary, statistics = _summaries(rows)
@@ -315,20 +345,20 @@ def approval_display_page(
         "count": sum(summary.values()),
         "summary": summary,
         "statistics": statistics,
-        "items": _entries(actor, rows[offset : offset + limit]),
+        "items": _entries(actor, rows[offset : offset + limit], read=read),
     }
 
 
 @_without_jit()
 def approval_display_detail(actor, instance_code):
-    rows = _with_erp_status(actor, _visible(actor).filter(instance_code=instance_code)).order_by(
-        "event_version", "pk"
-    )
+    visible = _visible(actor).filter(instance_code=instance_code)
+    read = {"visible": visible, "changes": _changes(actor, visible)}
+    rows = _with_erp_status(visible, read["changes"]).order_by("event_version", "pk")
     timeline = list(rows)
     if not timeline:
         raise Http404
     row = timeline[-1]
-    result = _entries(actor, [row])[0]
+    result = _entries(actor, [row], read=read)[0]
     projection = (
         display_metadata()
         .select_related("target_department", "target_position")

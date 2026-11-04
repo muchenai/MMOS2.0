@@ -285,8 +285,8 @@ def update_project_signing(actor, project_id, data):
     return _result(actor, project, row)
 
 
-def signing_todo_rows(actor, *, status="OPEN"):
-    projects = signing_projects(actor, write=True)
+def signing_todo_rows(actor, *, status="OPEN", authorization=None):
+    projects = signing_projects(actor, write=True, authorization=authorization)
     rows = ProjectWorkItem.objects.filter(
         project__in=projects, kind="PROJECT_SIGNING", audience="PMO"
     )
@@ -300,8 +300,9 @@ def signing_todo_rows(actor, *, status="OPEN"):
     return rows.filter(status="DONE").filter(cancelled if status == "CANCELLED" else ~cancelled)
 
 
-def signing_todo_count(actor):
-    return signing_todo_rows(actor).count()
+def signing_todo_count(actor, *, authorization=None):
+    auth = ProjectReadAuthorization(actor, snapshot=authorization)
+    return signing_todo_rows(actor, authorization=auth).count()
 
 
 def signing_todos(actor, *, status="OPEN", offset=0, limit=20):

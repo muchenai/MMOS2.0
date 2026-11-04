@@ -183,8 +183,8 @@ def require_operating_supervision(actor):
         raise PermissionDenied
 
 
-def capabilities(actor):
-    auth = authorization(actor)
+def capabilities(actor, *, auth=None):
+    auth = auth or authorization(actor)
     read_parts = _permission_parts(
         auth, ("view_operating_reports", "view_operating_finance"), ("view_project",)
     )
