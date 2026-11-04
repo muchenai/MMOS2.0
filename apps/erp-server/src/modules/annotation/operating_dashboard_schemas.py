@@ -30,6 +30,7 @@ class OperatingSummaryOut(Schema):
     totals: OperatingTotals
     quick: dict[str, OperatingTotals]
     project_count: int
+    source_issue_project_count: int = 0
     incomplete_project_count: int = 0
     unconfirmed_project_count: int = 0
     unconfirmed_week_count: int = 0
@@ -154,6 +155,7 @@ class OperatingAmountComparison(Schema):
 
 
 class OperatingPeriodComparisonOut(Schema):
+    excluded_source_project_count: int = 0
     periods: OperatingComparisonPeriods
     current: OperatingTotals | None
     previous: OperatingTotals | None

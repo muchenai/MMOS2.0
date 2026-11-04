@@ -144,8 +144,10 @@ def test_source_uncertainty_is_reconciliation_without_fabricated_submission(setu
 
     dashboard = summary(pm, selected_date=WEEK, project_ids=str(project.pk))
     assert dashboard["unconfirmed_week_count"] == 0
-    assert dashboard["totals"]["cost"]["complete"] is False
-    assert dashboard["totals"]["cost"]["value"] is None
+    assert dashboard["project_count"] == 0
+    assert dashboard["source_issue_project_count"] == 1
+    assert dashboard["totals"]["cost"]["complete"] is True
+    assert dashboard["totals"]["cost"]["value"] == "0"
     preview = services.operating_week_preview(pm, project.pk, WEEK)
     assert preview["total_cost"] is None
     source_operating_work_items(project.pk)

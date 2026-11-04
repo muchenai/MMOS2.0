@@ -174,8 +174,6 @@ def _entry(report, period):
     )
     if report.pk and result.get("baseline_version") != BASELINE and state == "success":
         state = "pending"
-    if getattr(report, "source_reconciliation_only", False):
-        state = "pending"
     entry = {
         "project_id": report.project_id,
         "project_name": report.project.project_name,
@@ -194,8 +192,9 @@ def _entry(report, period):
     cutoff = result.get("source_snapshot", {}).get("cutoff")
     required_through = min(period.end, report.week_start + timedelta(days=6), _today()).isoformat()
     if cutoff and cutoff < required_through:
-        state = "pending"
-        entry["calculation_state"] = state
+        if state == "success":
+            state = "pending"
+            entry["calculation_state"] = state
         entry["issues"].append("stale:business_date")
     if state != "success":
         entry["issues"].append("calculation:" + state)
@@ -223,7 +222,14 @@ def _entry(report, period):
             if not complete and state == "success":
                 reasons = result.get("details", {}).get("allocation", {}).get("issues", [])
                 entry["issues"].extend(reasons or ["incomplete:daily_" + key])
-        entry[key], entry[key + "_complete"] = value, complete and state == "success"
+        entry[key], entry[key + "_complete"] = (
+            value,
+            (
+                complete
+                and state == "success"
+                and not getattr(report, "source_reconciliation_only", False)
+            ),
+        )
     return entry
 
 
@@ -354,6 +360,7 @@ def _period_entries(projects, period, *, report_reads=None):
     return [
         _entry(report, period)
         for report in _period_reports(projects, period, report_reads=report_reads)
+        if not report.source_reconciliation_only
     ]
 
 
@@ -410,6 +417,13 @@ def summary(
         "totals": aggregate_entries(entries),
         "quick": quick,
         "project_count": len({row["project_id"] for row in entries}),
+        "source_issue_project_count": len(
+            {
+                report.project_id
+                for report in report_reads.for_period(period.query_range)
+                if report.source_reconciliation_only
+            }
+        ),
         **confirmation_counts(entries),
         "incomplete_project_count": len(
             {
@@ -453,7 +467,8 @@ def trend(
         totals = aggregate_entries(
             _entry(report, window)
             for report in reports
-            if report.week_start <= window.end
+            if not report.source_reconciliation_only
+            and report.week_start <= window.end
             and report.week_start + timedelta(days=6) >= window.start
         )
         points.append(
@@ -569,5 +584,12 @@ def comparison_periods(
         "periods": asdict(periods),
         "current": current,
         "previous": previous,
+        "excluded_source_project_count": len(
+            {
+                report.project_id
+                for report in report_reads.reports
+                if report.source_reconciliation_only
+            }
+        ),
         "metrics": metrics,
     }

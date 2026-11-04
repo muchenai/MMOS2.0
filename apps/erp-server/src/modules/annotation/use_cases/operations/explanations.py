@@ -102,7 +102,10 @@ def explanations(
     offset=0,
     limit=20,
 ):
-    if category not in {"all", "unconfirmed", "incomplete"} or metric not in {None, *KEYS}:
+    if category not in {"all", "unconfirmed", "incomplete", "source"} or metric not in {
+        None,
+        *KEYS,
+    }:
         raise HttpError(422, "说明筛选条件不合法")
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围不合法")
@@ -114,17 +117,20 @@ def explanations(
     selected = []
     for report, entry in pairs:
         unconfirmed = not entry["confirmed"] and entry.get("submission_required", True)
-        incomplete = (
+        source_only = report.source_reconciliation_only
+        incomplete = not source_only and (
             not entry[metric + "_complete"]
             if metric
             else any(not entry[key + "_complete"] for key in KEYS)
         )
         matches = (
-            unconfirmed
+            source_only
+            if category == "source"
+            else unconfirmed
             if category == "unconfirmed"
             else incomplete
             if category == "incomplete"
-            else unconfirmed or incomplete
+            else unconfirmed or incomplete or source_only
         )
         if matches:
             selected.append((report, entry))

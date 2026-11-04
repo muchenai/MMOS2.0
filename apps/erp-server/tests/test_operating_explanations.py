@@ -93,8 +93,10 @@ def test_source_reconciliation_is_incomplete_but_not_unconfirmed_submission(setu
     unconfirmed = services.operating_explanations(pm, **query, category="unconfirmed")
     assert unconfirmed["total"] == summary["unconfirmed_week_count"] == 0
     incomplete = services.operating_explanations(pm, **query, category="incomplete")
-    assert incomplete["total"] == summary["incomplete_project_count"] == 1
-    item = incomplete["items"][0]
+    assert incomplete["total"] == summary["incomplete_project_count"] == 0
+    source = services.operating_explanations(pm, **query, category="source")
+    assert source["total"] == summary["source_issue_project_count"] == 1
+    item = source["items"][0]
     assert item["report_status"] == "RECONCILIATION_REQUIRED"
     assert item["can_create"] is False
     reasons = {reason["code"] for reason in item["reasons"]}
@@ -109,7 +111,7 @@ def test_source_reconciliation_is_incomplete_but_not_unconfirmed_submission(setu
     response = client.get(url, {**params, "category": "unconfirmed"})
     assert response.status_code == 200
     assert response.json()["total"] == 0
-    response = client.get(url, {**params, "category": "incomplete"})
+    response = client.get(url, {**params, "category": "source"})
     assert response.status_code == 200
     assert response.json()["items"][0]["report_status"] == "RECONCILIATION_REQUIRED"
     assert {reason["code"] for reason in response.json()["items"][0]["reasons"]} == reasons

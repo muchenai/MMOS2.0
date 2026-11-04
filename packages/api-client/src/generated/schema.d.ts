@@ -12119,6 +12119,11 @@ export interface components {
         /** OperatingPeriodComparisonOut */
         OperatingPeriodComparisonOut: {
             current: components["schemas"]["OperatingTotals"] | null;
+            /**
+             * Excluded Source Project Count
+             * @default 0
+             */
+            excluded_source_project_count: number;
             /** Metrics */
             metrics: {
                 [key: string]: components["schemas"]["OperatingAmountComparison"];
@@ -12424,6 +12429,11 @@ export interface components {
             quick: {
                 [key: string]: components["schemas"]["OperatingTotals"];
             };
+            /**
+             * Source Issue Project Count
+             * @default 0
+             */
+            source_issue_project_count: number;
             totals: components["schemas"]["OperatingTotals"];
             /**
              * Unconfirmed Project Count

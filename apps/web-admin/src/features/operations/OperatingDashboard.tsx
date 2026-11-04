@@ -32,7 +32,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
   }, [denial, revokeSummary, revokePeriods]);
   const state = { error: denial ?? summaryState.error ?? periodsState.error, reload: () => { summaryState.reload(); periodsState.reload(); } };
   const [drill, setDrill] = useState(false);
-  const [explanation, setExplanation] = useState<{ category: string; metric?: string }>();
+  const [explanation, setExplanation] = useState<{ category: string; metric?: string; query?: DashboardQuery }>();
   const data = !denial && summaryState.data ? { summary: summaryState.data, periods: periodsState.data } : undefined;
   return <div className="operating-dashboard">
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? '部分数据未更新，请重试。' : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
@@ -48,12 +48,28 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
           {data.periods?.periods.through_yesterday && <Typography.Text type="secondary">截至昨日</Typography.Text>}
         </Card>;
       })}</div>
+      {(data.summary.source_issue_project_count ?? 0) > 0 && <Alert
+        type="warning" showIcon
+        title={`${data.summary.source_issue_project_count}个项目暂无实际数据，未纳入金额统计`}
+        description="产出来源尚待核对，可查看具体项目、同步状态和异常原因。"
+        action={<Button onClick={() => setExplanation({ category: 'source' })}>查看来源异常</Button>}
+      />}
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
       {(data.summary.unconfirmed_project_count ?? 0) > 0 && <Alert type="info" showIcon title={`${data.summary.unconfirmed_project_count}个项目、${data.summary.unconfirmed_week_count}个业务周尚未提交周报`} description="当前包含来源数据自动预览，不代表权限不足。" action={<Button onClick={() => setExplanation({ category: 'unconfirmed' })}>查看未提交明细</Button>} />}
       {data.summary.unconfirmed_project_count === undefined && data.summary.project_count > 0 && !data.summary.totals.value.confirmed && <Alert type="warning" showIcon title="统计中含未提交周报预览" description="当前后端尚未提供确认状态明细，请同步更新后端服务；暂时不能确定具体数量。" />}
       {(data.summary.incomplete_project_count ?? 0) > 0 && <Alert type="warning" showIcon title={`${data.summary.incomplete_project_count}个项目数据不完整，当前金额为可计算小计`} description="异常项目仍在统计范围内，请核对来源、成本配置或计算状态。" action={<Button onClick={() => setExplanation({ category: 'incomplete' })}>查看待核对原因</Button>} />}
 
       {data.periods && <Drawer title="环比计算明细" open={drill} onClose={() => setDrill(false)} size={760}>
+        {(data.periods.excluded_source_project_count ?? 0) > 0 && <Alert type="info"
+          title={`${data.periods.excluded_source_project_count}个项目存在来源异常且暂无实际数据，已从对应期间的环比汇总中排除`}
+        />}
+        <Space wrap>{(['current_range', 'previous_range'] as const).map(rangeKey => {
+          const range = data.periods?.periods[rangeKey];
+          return range && <Button key={rangeKey} onClick={() => {
+            setDrill(false);
+            setExplanation({ category: 'all', query: { ...query, kind: 'custom', selected_date: range.start, custom_end: range.end } });
+          }}>{rangeKey === 'current_range' ? '查看本期数据问题' : '查看上期数据问题'}</Button>;
+        })}</Space>
         <Typography.Paragraph>本期：{data.periods.periods.current_range?.start ?? '—'} 至 {data.periods.periods.current_range?.end ?? '—'}</Typography.Paragraph>
         <Typography.Paragraph>上期：{data.periods.periods.previous_range?.start ?? '—'} 至 {data.periods.periods.previous_range?.end ?? '—'}</Typography.Paragraph>
         <Table pagination={false} rowKey="key" scroll={{ x: 550 }} dataSource={metricKeys.map(key => ({ key, label: labels[key], current: data.periods?.current?.[key].value, previous: data.periods?.previous?.[key].value, comparison: data.periods?.metrics[key] }))} columns={[{ title: '指标', dataIndex: 'label' }, { title: '本期金额', dataIndex: 'current', render: money }, { title: '上期金额', dataIndex: 'previous', render: money }, { title: '变化金额', render: (_, row) => money(row.comparison?.display_difference) }, { title: '结果', render: (_, row) => row.comparison?.label ?? '—' }]} />
@@ -64,7 +80,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
       <TrendPanel query={query} projects={projects} />
       <ComparisonPanels query={query} period={data?.summary.period} projects={projects} navigate={navigate} />
       {!isFinance && <OperatingIssues navigate={navigate} pmId={query.pm_id ?? undefined} />}
-      {explanation && <OperatingExplanations key={JSON.stringify({ query, ...explanation })} query={query} {...explanation} navigate={navigate} onClose={() => setExplanation(undefined)} />}
+      {explanation && <OperatingExplanations key={JSON.stringify({ query, ...explanation })} query={explanation.query ?? query} category={explanation.category} metric={explanation.metric} navigate={navigate} onClose={() => setExplanation(undefined)} />}
   </div>;
 }
 

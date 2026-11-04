@@ -195,7 +195,7 @@ def test_next_summary_reads_changed_source_using_same_actor(portfolio):
 
 
 @pytest.mark.parametrize("state", ["UNKNOWN", "FAILED", "PARTIAL"])
-def test_empty_source_reconciliation_is_not_dropped_or_zeroed(portfolio, state):
+def test_empty_source_reconciliation_is_excluded_but_explained(portfolio, state):
     actor, projects = portfolio
     project = projects[0]
     ProjectOutputFact.objects.filter(project=project).delete()
@@ -219,14 +219,15 @@ def test_empty_source_reconciliation_is_not_dropped_or_zeroed(portfolio, state):
     report = dashboard._period_reports([project], DateRange(TODAY, TODAY))[0]
     assert report.result == calculate_report(report)
     result = dashboard.summary(actor, selected_date=TODAY, project_ids=str(project.pk))
-    assert result["project_count"] == 1
+    assert result["project_count"] == 0
     assert result["unconfirmed_week_count"] == 0
-    assert result["totals"]["cost"]["value"] is None
-    assert result["totals"]["cost"]["missing_project_count"] == 1
-    assert "calculation:pending" in result["issues"]
+    assert result["source_issue_project_count"] == 1
+    assert result["totals"]["cost"]["value"] == "0"
+    assert result["totals"]["cost"]["missing_project_count"] == 0
+    assert "calculation:pending" not in result["issues"]
     assert (
         "source_state_unverified" if state == "UNKNOWN" else "incomplete:latest_output_sync"
-    ) in result["issues"]
+    ) in dashboard._entry(report, DateRange(TODAY, TODAY))["issues"]
 
 
 @pytest.mark.parametrize("error_day,complete", [("2026-10-30", False), ("2026-10-31", True)])
@@ -247,7 +248,7 @@ def test_partial_job_errors_keep_date_local_cutoff_semantics(portfolio, error_da
 
 
 @pytest.mark.parametrize("status", ["SUCCEEDED", "FAILED", "PENDING"])
-def test_saved_reports_keep_manual_zero_and_calculation_state(portfolio, status):
+def test_saved_reports_keep_manual_zero_and_calculation_state(portfolio, status, monkeypatch):
     actor, projects = portfolio
     project = projects[0]
     saved = OperatingWeeklyReport.objects.create(
@@ -273,6 +274,13 @@ def test_saved_reports_keep_manual_zero_and_calculation_state(portfolio, status)
     assert saved.calculation_status == status
     if status != "SUCCEEDED":
         assert "calculation:" + status.lower() in result["issues"]
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 11, 4, 6, tzinfo=UTC))
+    comparison = dashboard.comparison_periods(
+        actor, selected_date=date(2026, 11, 4), project_ids=str(project.pk)
+    )
+    if status != "SUCCEEDED":
+        expected = "failed" if status == "FAILED" else "calculating"
+        assert all(metric["status"] == expected for metric in comparison["metrics"].values())
 
 
 def test_next_read_rechecks_actor_disabled_and_project_scope(portfolio):
@@ -497,3 +505,21 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
     else:
         assert fresh.result["total_cost"] is None
         assert "incomplete:output_date_coverage" in fresh.result["issues"]
+
+
+@pytest.mark.parametrize("has_facts", [False, True])
+def test_comparison_source_failure_is_not_a_calculation_job(portfolio, monkeypatch, has_facts):
+    actor, projects = portfolio
+    project = projects[0]
+    if not has_facts:
+        ProjectOutputFact.objects.filter(project=project).delete()
+    ProjectOutputSyncJob.objects.filter(project=project).update(status="FAILED")
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 11, 4, 6, tzinfo=UTC))
+    result = dashboard.comparison_periods(actor, selected_date=date(2026, 11, 4))
+    assert all(m["status"] != "calculating" for m in result["metrics"].values())
+    assert result["excluded_source_project_count"] == (0 if has_facts else 1)
+    if has_facts:
+        assert result["metrics"]["value"]["status"] == "incomplete"
+    else:
+        assert result["current"]["cost"]["value"] == "800"
+        assert result["previous"]["cost"]["value"] == "800"

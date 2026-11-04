@@ -18813,6 +18813,11 @@
               }
             ]
           },
+          "excluded_source_project_count": {
+            "default": 0,
+            "title": "Excluded Source Project Count",
+            "type": "integer"
+          },
           "metrics": {
             "additionalProperties": {
               "$ref": "#/components/schemas/OperatingAmountComparison"
@@ -19767,6 +19772,11 @@
             },
             "title": "Quick",
             "type": "object"
+          },
+          "source_issue_project_count": {
+            "default": 0,
+            "title": "Source Issue Project Count",
+            "type": "integer"
           },
           "totals": {
             "$ref": "#/components/schemas/OperatingTotals"

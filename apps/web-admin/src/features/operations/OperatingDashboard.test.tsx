@@ -16,9 +16,9 @@ function deferred<T>() {
 const metric = (value: string): Schema['OperatingMetric'] => ({ value, complete: true, confirmed: true, issues: [], missing_project_count: 0, subtotal: value });
 const totals: Schema['OperatingTotals'] = { value: metric('12345'), cost: metric('2345'), profit: metric('10000'), margin: metric('0.81') };
 const period = { start: '2026-10-23', end: '2026-10-29' };
-const summary: Schema['OperatingSummaryOut'] = { totals, period, project_count: 3, quick: { day: totals, week: totals, month: totals }, computed_at: null, issues: [], incomplete_project_count: 0, unconfirmed_project_count: 0, unconfirmed_week_count: 0 };
+const summary: Schema['OperatingSummaryOut'] = { source_issue_project_count: 0, totals, period, project_count: 3, quick: { day: totals, week: totals, month: totals }, computed_at: null, issues: [], incomplete_project_count: 0, unconfirmed_project_count: 0, unconfirmed_week_count: 0 };
 const comparison: Schema['OperatingAmountComparison'] = { color: 'green', label: '增长', percent: '20', includes_unconfirmed: false, reasons: [], status: 'available', display_difference: '2000', raw_difference: '2000', change: 'increase', direction: 'up' };
-const periods: Schema['OperatingPeriodComparisonOut'] = { current: totals, previous: totals, metrics: { value: comparison, cost: comparison, profit: comparison }, periods: { current_range: period, previous_range: { start: '2026-10-16', end: '2026-10-22' }, query_range: period, comparison_status: 'ready', is_fallback: false, through_yesterday: false, reason: null } };
+const periods: Schema['OperatingPeriodComparisonOut'] = { excluded_source_project_count: 0, current: totals, previous: totals, metrics: { value: comparison, cost: comparison, profit: comparison }, periods: { current_range: period, previous_range: { start: '2026-10-16', end: '2026-10-22' }, query_range: period, comparison_status: 'ready', is_fallback: false, through_yesterday: false, reason: null } };
 const projects = [
   { id: 1, name: '项目甲', code: 'P1', pm_id: 10, pm_name: '经理' },
   { id: 2, name: '项目乙', code: 'P2', pm_id: 10, pm_name: '经理' },
@@ -157,4 +157,25 @@ it('shares matching non-default comparison queries and stops unused default poll
   await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
   expect(comparisonCalls()).toHaveLength(3);
   expect(comparisonCalls()[2][1].params.query).toEqual({ ...query, mode: 'positive' });
+});
+
+
+it('keeps available comparisons with a separate empty-source warning', async () => {
+  get.mockImplementation(async (path: string, options: Options) => {
+    if (path.endsWith('/explanations')) return ok({ period, total: 0, items: [], matching_project_count: 0, checked_at: '2026-11-04T00:00:00Z' });
+    if (path.endsWith('/summary')) return ok({ ...summary, source_issue_project_count: 2 });
+    if (path.endsWith('/comparison-periods')) return ok({ ...periods, excluded_source_project_count: 3 });
+    return respond(path, options);
+  });
+  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
+  expect(await screen.findByText('2个项目暂无实际数据，未纳入金额统计')).toBeVisible();
+  expect(screen.getByRole('button', { name: '查看来源异常' })).toBeVisible();
+  expect(screen.getAllByRole('button', { name: '环比：增长 20%' })).toHaveLength(3);
+  fireEvent.click(screen.getAllByRole('button', { name: '环比：增长 20%' })[0]);
+  fireEvent.click(await screen.findByRole('button', { name: '查看上期数据问题' }));
+  await waitFor(() => expect(get.mock.calls.some(([path, options]) =>
+    path.endsWith('/explanations') && options.params.query.kind === 'custom'
+    && options.params.query.selected_date === '2026-10-16'
+    && options.params.query.custom_end === '2026-10-22'
+  )).toBe(true));
 });
