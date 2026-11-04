@@ -110,9 +110,9 @@ def notify_output_sync(job_id):
         return {"delivered": 0}
 
 
-def output_notices(actor, query):
+def output_notice_rows(actor):
+    """Current recipient authorization shared by both notification read surfaces."""
     actor = fresh_actor(actor)
-    offset, limit = pagination(query)
     from django.db.models import Q
 
     snapshot = output_authorization(actor)
@@ -141,6 +141,12 @@ def output_notices(actor, query):
         .prefetch_related("job__project__role_assignments")
         .order_by("-pk")
     )
+    return actor, rows, snapshot
+
+
+def output_notices(actor, query):
+    offset, limit = pagination(query)
+    actor, rows, snapshot = output_notice_rows(actor)
     return {
         "count": rows.count(),
         "unread_count": rows.filter(read_at__isnull=True).count(),

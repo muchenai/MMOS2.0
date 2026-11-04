@@ -20,7 +20,7 @@ beforeEach(() => {
   api.managers.mockResolvedValue({ items: [{ pm_id: 3, pm_name: '张经理' }] });
   api.supervision.mockResolvedValue({ count: 1, items: [{ id: '3:8', task_id: 8, pm_id: 3, pm_name: '张经理', title: '报价待办', type: 'PROJECT_QUOTATION', status: 'PENDING', created_at: '2026-10-23T01:00:00Z', can_review: false }] });
 });
-function mount(navigate = vi.fn()) { return render(<AppProviders><TodoList navigate={navigate} canViewOutputTasks={false} /></AppProviders>); }
+function mount(navigate = vi.fn()) { return render(<AppProviders><TodoList navigate={navigate} /></AppProviders>); }
 afterEach(() => vi.useRealTimers());
 
 it.each([false, true])('does not interrupt a slow operating issue refresh (compact=%s)', async compact => {

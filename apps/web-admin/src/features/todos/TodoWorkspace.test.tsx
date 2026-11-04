@@ -19,7 +19,7 @@ function reply(path: string) {
   return ok({ count: 21, items: [approval] });
 }
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, '', '/todos'); get.mockImplementation(async (path: string) => reply(path)); });
-function mount() { return render(<AppProviders><TodoList navigate={vi.fn()} canViewOutputTasks={false} /></AppProviders>); }
+function mount() { return render(<AppProviders><TodoList navigate={vi.fn()} /></AppProviders>); }
 
 it('sends separate personal and supervision scopes and returns to personal on switching back', async () => {
   mount();
