@@ -32,15 +32,20 @@ it("places historical import under the project master", () => {
 });
 
 it.each([
-  ["/output-attendance", ["MMOS", "产出出勤"]],
-  ["/outputs", ["MMOS", "产出出勤", "产出收集"]],
-  ["/outputs/projects/12", ["MMOS", "产出出勤", "产出收集", "项目产出"]],
-  ["/outputs/projects/12/people/hash", ["MMOS", "产出出勤", "产出收集", "项目产出", "人员历史"]],
-  ["/outputs/jobs/3", ["MMOS", "产出出勤", "产出收集", "同步任务"]],
-  ["/attendance", ["MMOS", "产出出勤", "出勤提报"]],
-  ["/attendance/submissions/3", ["MMOS", "产出出勤", "出勤提报", "提报详情"]],
-])("places %s under the combined workspace", (path, labels) => {
-  expect(buildBreadcrumbs(path as string, "MMOS", [{ key: "/output-attendance", label: "产出出勤" }]).map(item => item.label)).toEqual(labels);
+  ["/output-attendance", ["MMOS", "产出出勤"], undefined],
+  ["/outputs", ["MMOS", "产出出勤"], undefined],
+  ["/outputs/projects/12", ["MMOS", "产出出勤", "项目产出"], "/outputs"],
+  ["/outputs/projects/12/people/hash", ["MMOS", "产出出勤", "项目产出", "人员历史"], "/outputs"],
+  ["/outputs/jobs/3", ["MMOS", "产出出勤", "同步任务"], "/outputs"],
+  ["/attendance", ["MMOS", "产出出勤"], undefined],
+  ["/attendance/submissions/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
+  ["/attendance/projects/12", ["MMOS", "产出出勤", "项目工作台"], "/attendance"],
+])("places %s under the combined workspace without a duplicate tab level", (path, labels, parentHref) => {
+  const crumbs = buildBreadcrumbs(path as string, "MMOS", [{ key: "/output-attendance", label: "产出出勤" }]);
+  expect(crumbs.map(item => item.label)).toEqual(labels);
+  expect(crumbs[1].href).toBe(parentHref);
+  expect(crumbs.at(-1)?.href).toBeUndefined();
+  if ((path as string).includes("/people/")) expect(crumbs[2].href).toBe("/outputs/projects/12");
 });
 
 it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12", "/applications/pmo/subprojects/new"])("labels child creation %s under existing applications", path => {

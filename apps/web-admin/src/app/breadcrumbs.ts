@@ -35,16 +35,15 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: '人事审批', href: '/hr-approvals' }, { label: approvalPage.label }];
   }
   if (labels.has("/output-attendance")) {
-    const parent: AppBreadcrumbItem = { label: "产出出勤", href: "/output-attendance" };
-    if (currentPath === "/outputs") return [root, parent, { label: "产出收集" }];
-    if (currentPath.startsWith("/attendance/projects")) return [root, parent, { label: "出勤提报", href: "/attendance" }, { label: "项目工作台" }];
-    if (currentPath === "/attendance") return [root, parent, { label: "出勤提报" }];
-    if (/^\/attendance\/submissions\/\d+$/.test(currentPath)) return [root, parent, { label: "出勤提报", href: "/attendance" }, { label: "提报详情" }];
+    const parent: AppBreadcrumbItem = { label: "产出出勤", href: currentPath.startsWith("/attendance/") ? "/attendance" : "/outputs" };
+    if (currentPath === "/outputs" || currentPath === "/attendance") return [root, { label: "产出出勤" }];
+    if (currentPath.startsWith("/attendance/projects")) return [root, parent, { label: "项目工作台" }];
+    if (/^\/attendance\/submissions\/\d+$/.test(currentPath)) return [root, parent, { label: "提报详情" }];
     const project = /^\/outputs\/projects\/(\d+)(\/people\/[^/]+)?$/.exec(currentPath);
-    if (project) return [root, parent, { label: "产出收集", href: "/outputs" }, ...(project[2]
+    if (project) return [root, parent, ...(project[2]
       ? [{ label: "项目产出", href: `/outputs/projects/${project[1]}` }, { label: "人员历史" }]
       : [{ label: "项目产出" }])];
-    if (/^\/outputs\/jobs\/\d+$/.test(currentPath)) return [root, parent, { label: "产出收集", href: "/outputs" }, { label: "同步任务" }];
+    if (/^\/outputs\/jobs\/\d+$/.test(currentPath)) return [root, parent, { label: "同步任务" }];
   }
   if (/^\/attendance\/submissions\/\d+$/.test(currentPath) && labels.has('/attendance')) return [root, {label:'项目出勤',href:'/attendance'}, {label:'提报详情'}];
   const requirementTab = requirementSection(currentPath);
