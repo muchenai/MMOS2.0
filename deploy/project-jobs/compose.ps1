@@ -21,7 +21,7 @@ if ($composeArgs[0] -in @('up', 'start', 'restart', 'run')) {
         throw 'Missing imported Beat state. Refusing to silently create a new schedule.'
     }
 }
-# Both service commands run the combined IAM/project preflight supervisor before
+# Both Celery service commands run the combined IAM/project preflight supervisor before
 # Celery, including automatic restarts of recreated containers. Keep that command;
 # a shell-side env check cannot detect custom Django settings overrides.
 & docker compose -f "$PSScriptRoot/compose.yaml" @composeArgs

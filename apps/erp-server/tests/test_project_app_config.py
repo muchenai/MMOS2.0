@@ -53,6 +53,37 @@ def test_monitoring_flag_is_loaded_from_environment():
     assert result.returncode == 0, result.stderr
 
 
+def test_reminder_observer_can_start_without_loading_broken_business_credentials(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    path = tmp_path / "missing-project-settings.json"
+    environment = {
+        **os.environ,
+        "FEISHU_PROJECT_APP_CONFIG_FILE": "",
+        "FEISHU_PROJECT_APP_ID": "",
+        "FEISHU_PROJECT_APP_SECRET": "",
+        "REMINDER_PROJECT_APP_CONFIG_FILE": str(path),
+    }
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import os; from erp_server.settings import base; "
+            "assert base.REMINDER_PROJECT_APP_CONFIG_FILE == "
+            "os.environ['REMINDER_PROJECT_APP_CONFIG_FILE']; "
+            "assert not base.FEISHU_PROJECT_APP_ID; "
+            "assert not base.FEISHU_PROJECT_APP_SECRET",
+        ],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_worker_ready_signal_uses_run_nonce_and_effective_config(tmp_path, monkeypatch):
     from types import SimpleNamespace
 

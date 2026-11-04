@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useState } from "react";
-import { Alert, Badge, Button } from "antd";
+import { Alert, Badge, Button, Space } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { AppShell, PageState } from "@mmos/ui";
 import { PRODUCT_NAME } from "../shared/brand";
 import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
+import { ReminderCenter } from "../features/reminders/ReminderCenter";
 import { api } from "../features/projects/api";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../features/projects/permissions";
 import { useResource } from "../features/projects/useResource";
@@ -67,6 +68,15 @@ export function AuthenticatedApp({
     capabilities: capabilities.data ?? EMPTY_CAPABILITIES,
     canReadAudit,
   });
+  const navigateToReminder = (destination: string) => {
+    const previousPath = window.location.pathname;
+    const previousSearch = window.location.search;
+    navigate(destination);
+    // A same-route query change does not update path state. Notify mounted
+    // workbench filters only in that case; ordinary route changes render once.
+    if (previousPath === window.location.pathname && previousSearch !== window.location.search)
+      window.dispatchEvent(new PopStateEvent("popstate"));
+  };
 
   return (
     <AppShell
@@ -74,7 +84,7 @@ export function AuthenticatedApp({
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items)}
-      headerActions={<Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge>}
+      headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateToReminder} /></Space>}
       displayName={user.display_name}
       userMenuItems={[
         { key: "/account", label: "个人中心", icon: <UserOutlined aria-hidden /> },

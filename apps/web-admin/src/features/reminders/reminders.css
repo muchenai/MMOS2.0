@@ -1,0 +1,12 @@
+.reminder-toolbar, .reminder-heading, .reminder-meta { display: flex; align-items: center; gap: 12px; }
+.reminder-toolbar, .reminder-heading { justify-content: space-between; }
+.reminder-toolbar { flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.reminder-list { margin: 0; padding: 0; list-style: none; }
+.reminder-item { padding: 16px 0; border-bottom: 1px solid var(--ant-color-border-secondary, #f0f0f0); overflow-wrap: anywhere; }
+.reminder-heading { align-items: flex-start; }
+.reminder-heading .ant-tag { flex-shrink: 0; margin-inline-end: 0; }
+.reminder-project { margin-top: 6px; }
+.reminder-reason { margin: 8px 0; color: var(--ant-color-text-secondary, #666); }
+.reminder-meta { color: var(--ant-color-text-secondary, #666); font-size: 12px; margin-bottom: 8px; }
+.reminder-loading { display: grid; place-items: center; min-height: 160px; }
+.reminder-pagination { margin-top: 20px; justify-content: flex-end; }
