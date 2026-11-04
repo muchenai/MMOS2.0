@@ -98,14 +98,14 @@ def decode_block(data, *, start, stop, columns):
     return values, str(revision)
 
 
-def read_calculated_sheet(client, locator, metadata, *, schema_only, scope):
-    from .project_tables import _snapshot, _validate
+def read_calculated_sheet(client, locator, metadata, *, schema_only, scope, field_mapping=None):
+    from .project_tables import HEADER_SCAN_LIMIT, _snapshot, _validate
 
     grid = metadata["grid_properties"]
     columns, count = grid["column_count"], grid["row_count"]
     if columns * count > MAX_GRID_CELLS:
         reject("source_too_large")
-    end = 1 if schema_only else count
+    end = min(count, HEADER_SCAN_LIMIT) if schema_only else count
     step = min(1000, MAX_BLOCK_CELLS // columns)
     spans = [(start, min(start + step - 1, end)) for start in range(1, end + 1, step)]
     values, hashes, revision = [], [], None
@@ -134,7 +134,7 @@ def read_calculated_sheet(client, locator, metadata, *, schema_only, scope):
         after = _validate(client, locator)
         if after.get("grid_properties") != grid:
             reject("calculated_source_changed")
-    snapshot = _snapshot(values, scope)
+    snapshot = _snapshot(values, scope, field_mapping=field_mapping)
     if not snapshot.headers:
         reject("invalid_headers")
     if any(header.strip() in FORMULA_ERRORS for header in snapshot.headers):

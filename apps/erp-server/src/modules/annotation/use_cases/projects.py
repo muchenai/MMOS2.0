@@ -49,6 +49,33 @@ from .settlement_access import operation_allowed
 from .status import transition_project_status
 
 
+def project_children(actor, parent_id, *, offset=0, limit=20):
+    """Read real child projects within the caller's own project visibility."""
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页参数不合法")
+    authorization = ProjectReadAuthorization(actor)
+    project_for_actor(actor, parent_id, authorization=authorization)
+    rows = visible_projects(actor, authorization=authorization).filter(
+        parent_id=parent_id, project_type="SUBPROJECT"
+    )
+    count = rows.count()
+    page = rows.select_related("pm").order_by("project_id")[offset : offset + limit]
+    return {
+        "count": count,
+        "items": [
+            {
+                "project_id": row.pk,
+                "project_code": row.project_code,
+                "project_name": row.project_name,
+                "pm_name": row.pm.name,
+                "status": row.status,
+                "started_on": row.started_on,
+            }
+            for row in page
+        ],
+    }
+
+
 def projects(
     actor,
     *,

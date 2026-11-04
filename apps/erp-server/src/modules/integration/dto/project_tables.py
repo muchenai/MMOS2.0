@@ -40,9 +40,12 @@ OUTPUT_COLUMNS = tuple(
 class ProjectTableSourceError(ValueError):
     """Safe error code only; never expose upstream bodies or credentials."""
 
-    def __init__(self, code, *, read_mode=None):
+    def __init__(self, code, *, read_mode=None, missing_columns=()):
         super().__init__(code)
         self.read_mode = read_mode
+        self.missing_columns = tuple(
+            column for column in missing_columns if column in OUTPUT_COLUMNS
+        )
 
 
 @dataclass(frozen=True)

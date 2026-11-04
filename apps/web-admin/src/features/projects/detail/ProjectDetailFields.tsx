@@ -1,3 +1,4 @@
+import { ProjectChildren } from "./ProjectChildren";
 import { ProjectCustomerInformation } from "../ProjectCustomerInformation";
 import { useState, type ReactNode } from "react";
 import { Button, Tabs, Tooltip } from "antd";
@@ -47,6 +48,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
             <dd>{value ?? <span className="pd-empty">未填写</span>}</dd>
           </div>)}
         </dl>}
+        {group.title === "基本信息" && project.project_type === "ORDINARY" && <ProjectChildren key={project.project_id} projectId={project.project_id} navigate={navigate} onDenied={onDenied} />}
       </section>)}
     </div>
   </section>;

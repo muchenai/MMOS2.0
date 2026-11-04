@@ -52,6 +52,7 @@ from .schemas import (
     Options,
     PmoApplicationCreate,
     PmoRequirementPage,
+    ProjectChildPage,
     ProjectCreate,
     ProjectFilterOptions,
     ProjectHistory,
@@ -462,6 +463,11 @@ def create_project(request, payload: ProjectCreate):
 @router.get("projects/{project_id}", response={200: ProjectOut, **ERRORS})
 def project_detail(request, project_id: int):
     return services.project_detail(request.auth, project_id)
+
+
+@router.get("projects/{project_id}/children", response={200: ProjectChildPage, **ERRORS})
+def project_children(request, project_id: PositiveId, offset: Offset = 0, limit: Limit = 20):
+    return services.project_children(request.auth, project_id, offset=offset, limit=limit)
 
 
 @router.patch("projects/{project_id}", response={200: ProjectOut, **ERRORS})

@@ -169,6 +169,7 @@ from .use_cases.project_work_items import (
     reconcile_startup_work_items,
 )
 from .use_cases.projects import (
+    project_children,
     project_detail,
     project_filter_options,
     project_history,
@@ -384,6 +385,7 @@ __all__ = [
     "withdraw_application",
     "force_withdraw_application",
     "review_application",
+    "project_children",
     "project_detail",
     "project_filter_options",
     "project_history",

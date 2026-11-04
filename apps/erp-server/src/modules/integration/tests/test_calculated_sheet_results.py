@@ -77,7 +77,7 @@ def test_schema_preview_uses_same_reader_without_claiming_full_table_check(monke
     assert result.rows == ()
     assert result.scope == "SCHEMA" and result.read_mode == "CALCULATED"
     assert not result.deletion_verified
-    assert set(calls) == {(1, 1)}
+    assert set(calls) == {(1, 3)}
 
 
 def test_disabled_compatibility_never_calls_experimental_endpoint(monkeypatch, settings):

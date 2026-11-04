@@ -130,6 +130,10 @@ export const api = {
         signal,
       }),
     ),
+  projectChildren: (project_id: number, query: { offset: number; limit: number }, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/children", {
+      params: { path: { project_id }, query }, signal,
+    })),
   project: (project_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects/{project_id}", {

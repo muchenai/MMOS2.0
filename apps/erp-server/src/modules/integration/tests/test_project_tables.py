@@ -63,7 +63,7 @@ def test_missing_columns_are_snapshot_metadata():
     assert "有效产出量" in snapshot.missing_columns
 
 
-def test_schema_only_uses_header_only(monkeypatch):
+def test_schema_only_uses_bounded_header_discovery_without_returning_rows(monkeypatch):
     from modules.integration.dto.project_tables import ProjectTableLocator
     from modules.integration.feishu.table_client import FeishuTableClient
 
@@ -85,7 +85,7 @@ def test_schema_only_uses_header_only(monkeypatch):
     )
     assert result.headers == ("工号", "日期")
     assert result.rows == ()
-    assert calls[-1][0].endswith("s1%21A1%3AB1")
+    assert calls[-1][0].endswith("s1%21A1%3AB100")
 
 
 @pytest.mark.parametrize(

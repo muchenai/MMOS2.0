@@ -284,7 +284,8 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   }
   for (const title of titles) {
     fireEvent.click(within(fields).getByRole("tab", { name: title }));
-    if (!["规则与经营", "成本与利润"].includes(title)) expect(within(fields).getAllByRole("region")).toHaveLength(1);
+    for (const inactive of titles.filter(candidate => candidate !== title))
+      expect(within(fields).queryByRole("region", { name: inactive })).not.toBeInTheDocument();
     expect(within(fields).getByRole("region", { name: title })).toBeInTheDocument();
     expect(within(fields).queryByRole("heading", { name: title })).not.toBeInTheDocument();
   }
