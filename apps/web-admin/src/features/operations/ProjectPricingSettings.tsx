@@ -12,10 +12,10 @@ const costMethodLabel = (method: string) => method === "计件" ? "计件（元/
 const numericRules = [{ required: true, message: "请填写数值" }, { pattern: /^\d{1,18}(\.\d{1,6})?$/, message: "请输入非负数字，最多6位小数" }];
 const stageLabels: Record<string, string> = { TRIAL: "试标", PRODUCTION: "生产" };
 
-function conflictingRates(rates: ExternalRate[]) {
+function conflictingRates(rates: ExternalRate[], personTypeLabel: (value: string) => string) {
   const groups = new Map<string, Set<string>>();
   for (const row of rates) {
-    const key = `${row.person_type} · ${stageLabels[row.work_stage] ?? row.work_stage} · ${row.effective_from}`;
+    const key = `${personTypeLabel(row.person_type)} · ${stageLabels[row.work_stage] ?? row.work_stage} · ${row.effective_from}`;
     if (!groups.has(key)) groups.set(key, new Set());
     groups.get(key)!.add(row.pricing_method);
   }
@@ -39,7 +39,9 @@ function PricingContents({ projectId, navigate, canViewQuote, allowManage = true
   const [month, setMonth] = useState<MonthDays | "new">();
   const editable = allowManage && data.can_manage;
   const monthly = data.approved_quote?.pricing_method === "包月";
-  const conflicts = conflictingRates(data.rates.filter(row => row.work_stage !== "TRIAL"));
+  const typeOptions = data.person_type_options ?? data.person_types.map(value => ({ value, label: value, enabled: true }));
+  const personTypeLabel = (value: string) => { const option = typeOptions.find(item => item.value === value); return option ? `${option.label}${option.enabled ? '' : '（已停用）'}` : value; };
+  const conflicts = conflictingRates(data.rates.filter(row => row.work_stage !== "TRIAL"), personTypeLabel);
   return <section className="project-pricing" aria-label="项目计费参数">
     {saved && <Alert type="success" showIcon title="已保存，相关经营结果已进入重算队列" />}
     <section aria-label="客户计价">
@@ -56,7 +58,7 @@ function PricingContents({ projectId, navigate, canViewQuote, allowManage = true
       {conflicts.length > 0 && <Alert type="warning" showIcon title="同一人员类型、工作阶段和生效日期存在多种成本方式" description={<><p>{conflicts.join("；")}</p><p>冲突期间的成本无法确定。可新增更晚生效日期的费率，明确后续成本方式；历史冲突需单独核对。</p></>} />}
       {data.rates.some((row) => ["包天", "包月"].includes(row.pricing_method)) && <p className="project-pricing-note">历史包天、包月费率仍按单价 × 小时数计算，单价单位为元/小时，不作天数或月度换算。</p>}
       <Table<ExternalRate> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 760 }} dataSource={data.rates} columns={[
-        { title: "人员类型", dataIndex: "person_type" },
+        { title: "人员类型", dataIndex: "person_type", render: personTypeLabel },
         { title: "工作阶段", dataIndex: "work_stage", render: (value: string) => <>{stageLabels[value] ?? value}{value === "TRIAL" && <div className="project-pricing-note">不参与当前试标计算</div>}</> },
         { title: "成本结算方式", dataIndex: "pricing_method", render: costMethodLabel },
         { title: "生效日期", dataIndex: "effective_from" }, { title: "成本单价", dataIndex: "unit_rate", align: "right", render: (value: string, row) => <span>{value}<span className="project-pricing-note"> {row.pricing_method === "计件" ? "元/件" : "元/小时"}</span></span> },
@@ -77,17 +79,19 @@ function PricingContents({ projectId, navigate, canViewQuote, allowManage = true
   </section>;
 }
 
-function RateEditor({ projectId, row, options, onClose, onSaved, onDenied }: { projectId: number; row?: ExternalRate; options: Pick<OperatingSources, "person_types" | "pricing_methods" | "work_stages">; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
+function RateEditor({ projectId, row, options, onClose, onSaved, onDenied }: { projectId: number; row?: ExternalRate; options: Pick<OperatingSources, "person_types" | "person_type_options" | "pricing_methods" | "work_stages">; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
   const [form] = Form.useForm<Schema["ExternalRateInput"]>();
   const method = Form.useWatch("pricing_method", form) ?? row?.pricing_method ?? "包时";
   const legacy = Boolean(row && !["计件", "包时"].includes(row.pricing_method));
   const methods = [...new Set([...options.pricing_methods.filter(value => ["计件", "包时"].includes(value)), ...(row ? [row.pricing_method] : [])])];
   const mutation = useMutation(onDenied);
   const stage = Form.useWatch("work_stage", form) ?? row?.work_stage ?? "PRODUCTION";
+  const types = (options.person_type_options ?? options.person_types.map(value => ({ value, label: value, enabled: true }))).map(option => ({ value: option.value, label: `${option.label}${option.enabled ? '' : '（已停用）'}`, disabled: !option.enabled }));
+  if (row && !types.some(option => option.value === row.person_type)) types.push({ value: row.person_type, label: `${row.person_type}（历史类型）`, disabled: true });
   return <Modal open title={row ? "修改外包费率" : "新增外包费率"} onCancel={mutation.pending ? undefined : onClose} footer={<Button type="primary" loading={mutation.pending} onClick={() => form.submit()}>保存费率</Button>}>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     <Form form={form} layout="vertical" initialValues={row ?? { work_stage: "PRODUCTION", pricing_method: "包时" }} onFinish={(values) => { void mutation.run(() => sourceApi.rate(projectId, { ...values, version: row?.version ?? null }), () => { onClose(); onSaved(); }); }}>
-      <Form.Item name="person_type" label="人员类型" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={options.person_types.map((value) => ({ value, label: value }))} /></Form.Item>
+      <Form.Item name="person_type" label="人员类型" rules={[{ required: true }]} extra="显示当前类型名称，保存时使用固定计费键；停用类型仅保留历史费率。"><Select disabled={Boolean(row)} options={types} /></Form.Item>
       <Form.Item name="work_stage" label="工作阶段" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={options.work_stages.map((value) => ({ value, label: stageLabels[value] ?? value }))} /></Form.Item>
       <Form.Item name="pricing_method" label="成本结算方式" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={methods.map((value) => ({ value, label: costMethodLabel(value) }))} /></Form.Item>
       <Form.Item name="effective_from" label="生效日期" rules={[{ required: true }]}><DateInput disabled={Boolean(row)} /></Form.Item>

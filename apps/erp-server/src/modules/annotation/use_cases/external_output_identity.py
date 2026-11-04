@@ -110,7 +110,7 @@ def claim_legacy_source_identity_keys(project, *, logical_source_id):
 
 
 @transaction.atomic
-def merge_external_output_participation(project, *, job=None, apply=False):
+def merge_external_output_participation(project, *, job=None, apply=False, fact_ids=None):
     """Preview without writes; application serializes source resolution by project."""
     if apply:
         Project.objects.select_for_update().get(pk=project.pk)
@@ -119,10 +119,15 @@ def merge_external_output_participation(project, *, job=None, apply=False):
         )
         if job is not None:
             accepted = accepted.filter(last_job=job, logical_source_id=job.logical_source_id)
+        if fact_ids is not None:
+            accepted = accepted.filter(pk__in=fact_ids)
         accepted.filter(Q(person__isnull=False) | ~Q(record_kind="DETAIL")).update(
             external_subject=None, external_identity=None
         )
-    facts = list(external_candidate_facts(project, job=job))
+    candidates = external_candidate_facts(project, job=job)
+    if fact_ids is not None:
+        candidates = candidates.filter(pk__in=fact_ids)
+    facts = list(candidates)
     known_numbers = set(
         Person.objects.filter(
             employee_no__in=[fact.employee_no for fact in facts if fact.employee_no]

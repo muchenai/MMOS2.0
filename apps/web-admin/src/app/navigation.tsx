@@ -8,6 +8,7 @@ import { outputAttendanceAccess } from "../features/output-attendance/access";
 import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { financeApprovalSections, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
 import { approvalSections } from '../features/hr/approvalSections';
+import { canViewOutputPersonTypes } from '../features/output-person-types/access';
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -51,7 +52,7 @@ export function buildNavigation({
       label: "项目管理",
       children: management,
     });
-  if (['integration.configure_project_groups', 'approval.configure_project_approval', 'approval.reassign_project_approval'].some(code => capabilities.operations?.[code] === true)) {
+  if (canViewOutputPersonTypes(capabilities) || ['integration.configure_project_groups', 'approval.configure_project_approval', 'approval.reassign_project_approval'].some(code => capabilities.operations?.[code] === true)) {
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 

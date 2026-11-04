@@ -288,3 +288,24 @@ def test_empty_value_formula_upgrade_keeps_human_fields_and_does_not_repeat(repo
     assert (report.checked_quantity, report.first_submitted_at, report.version) == original
     assert report.result == old
     assert invalidate_legacy_calculations() == 0
+
+
+@pytest.mark.django_db
+def test_replacement_archives_previous_success_under_report_lock(report, monkeypatch):
+    from modules.annotation.models import OperatingReportCalculationSnapshot
+
+    type(report).objects.filter(pk=report.pk).update(
+        result={"profit": "80"},
+        calculation_version=1,
+        desired_version=2,
+        computed_at=timezone.now(),
+    )
+    monkeypatch.setattr(
+        "modules.annotation.use_cases.operations.recalculation.calculate_report",
+        lambda _: {"profit": "90"},
+    )
+    assert services.recalculate_operating_report(report.pk, 2) == "SUCCEEDED"
+    archived = OperatingReportCalculationSnapshot.objects.get(report=report, calculation_version=1)
+    assert archived.result == {"profit": "80"}
+    report.refresh_from_db()
+    assert report.result == {"profit": "90"}

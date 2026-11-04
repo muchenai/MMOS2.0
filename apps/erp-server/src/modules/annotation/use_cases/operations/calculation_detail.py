@@ -314,7 +314,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
                     "external_rate_date": row.external_rate_date.isoformat()
                     if row.external_rate_date
                     else None,
-                    "external_person_type": row.person_type,
+                    "external_person_type": row.external_person_type_name or row.person_type,
                     "cost_effective_month": str(cost_lineage[0])[:7]
                     if cost_lineage and cost_lineage[0]
                     else None,

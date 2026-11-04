@@ -15,6 +15,12 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it.each(['annotation.view_project_output', 'annotation.configure_output_person_types'])('opens project settings for the independent output-type operation %s', code => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', operations: { [code]: true } }, canReadAudit: false });
+  expect(JSON.stringify(items)).toContain('/project-group-settings');
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, operations: { [code]: false } }, canReadAudit: false }))).not.toContain('/project-group-settings');
+});
+
 it.each(["LEGACY", "GRANULAR"] as const)("shows the finance journal only with its explicit read operation in %s", permissions_mode => {
   const cashOnly: Capabilities = { ...base, permissions_mode, can_view_projects: false, operations: { "annotation.view_cash_journal": true } };
   const items = buildNavigation({ capabilities: cashOnly, canReadAudit: false });

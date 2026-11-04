@@ -10,6 +10,15 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: '合成CEO' }], department_ids: [9], departments: [{ id: 9, label: '合成PMO部门' }], execution_enabled: false };
 const caps = { ...legacyCapabilities, operations: { 'integration.configure_project_groups': true } };
 beforeEach(() => { get.mockReset(); put.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [{ id: 7, label: '合成CEO' }], departments: [{ id: 9, label: '合成PMO部门' }] } : [config]))); put.mockResolvedValue(ok({ ...config, version: 4 })); });
+it('opens only the readonly type tab for an output viewer', async () => {
+  get.mockResolvedValue(ok({ items: [], total: 0, revision: 1, can_manage: false }));
+  render(<App><ProjectGroupSettings capabilities={{ ...caps, operations: { 'annotation.view_project_output': true } }} /></App>);
+  expect(await screen.findByRole('tab', { name: '产出人员类型' })).toBeVisible();
+  expect(screen.queryByRole('tab', { name: '自动建群' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '立项审批' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '新增类型' })).not.toBeInTheDocument();
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/output-person-types', expect.any(Object)));
+});
 it('loads minimal contexts, keeps current labels and submits versioned choices only once', async () => {
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
   await screen.findByText('合成CEO');

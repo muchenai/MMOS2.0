@@ -65,6 +65,8 @@ class OutputInput:
     trial_cost: Decimal | MissingSourceColumn | None = None
     issues: tuple[str, ...] = ()
     person_key: str = ""
+    recognized_external_type: bool = False
+    external_person_type_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -138,7 +140,7 @@ def external_output_cost(row, pricing_method=None):
     """
     if is_trial_work(row.work_type):
         return external_trial_fee(row)
-    if row.person_type not in EXTERNAL_TYPES:
+    if not row.recognized_external_type and row.person_type not in EXTERNAL_TYPES:
         return FormulaResult(None, ("unknown:external_person_type",))
     method = row.external_pricing_method
     if row.external_rate is None:

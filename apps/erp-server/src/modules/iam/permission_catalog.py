@@ -20,6 +20,7 @@ LEGACY_CATALOG = {
     "annotation.manage_customer_visits": ("维护客户拜访", ["all"]),
     "annotation.manage_project_customers": ("维护全部项目客户信息", ["all"]),
     "annotation.manage_external_people": ("维护外部产出人员", ["all"]),
+    "annotation.configure_output_person_types": ("配置产出人员类型", ["all"]),
     "annotation.view_project_signing": ("查看项目签单", ["self", "all"]),
     "annotation.manage_project_signing": ("维护项目签单", ["self", "all"]),
     "approval.configure_project_approval": ("配置项目审批", ["all"]),
@@ -53,6 +54,9 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.configure_output_person_types": PermissionDefinition(
+        "配置产出人员类型", "output_person_type", "configure", ("all",), "integrated"
+    ),
     "annotation.view_customer_contacts": PermissionDefinition(
         "查看全部客户联系人", "customer_contact", "view", ("all",), "integrated"
     ),

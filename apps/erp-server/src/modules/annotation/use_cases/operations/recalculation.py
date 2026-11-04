@@ -9,7 +9,7 @@ from django.db import InterfaceError, OperationalError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from ...models import OperatingWeeklyReport, Project
+from ...models import OperatingReportCalculationSnapshot, OperatingWeeklyReport, Project
 from .numeric_policy import BASELINE
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ def schedule_operating_report_recalculation(report_id):
 
 
 def invalidate_operating_sources(
-    project_id=None, *, date_from=None, date_to=None, calendar_months=None
+    project_id=None, *, date_from=None, date_to=None, calendar_months=None, week_starts=None
 ):
     with transaction.atomic():
         rows = OperatingWeeklyReport.objects.select_for_update().order_by("pk")
@@ -51,6 +51,8 @@ def invalidate_operating_sources(
             rows = rows.filter(week_start__gte=date_from - timedelta(days=6))
         if date_to:
             rows = rows.filter(week_start__lte=date_to)
+        if week_starts is not None:
+            rows = rows.filter(week_start__in=week_starts)
         if calendar_months is not None:
             affected = Q(pk__in=[])
             for month in set(calendar_months):
@@ -116,6 +118,12 @@ def recalculate_operating_report(report_id, target_version):
             current = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
             if current.desired_version != target_version:
                 return "STALE"
+            if current.result and current.calculation_version:
+                OperatingReportCalculationSnapshot.objects.get_or_create(
+                    report=current,
+                    calculation_version=current.calculation_version,
+                    defaults={"result": current.result, "computed_at": current.computed_at},
+                )
             current.result = computed
             current.calculation_version = target_version
             current.calculation_status = "SUCCEEDED"

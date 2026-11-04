@@ -62,6 +62,9 @@ def output_fixture(db, monkeypatch, settings):
 
 @pytest.fixture
 def sync_fixture(output_fixture, monkeypatch):
+    from tests.output_person_type_fixtures import ensure_output_person_type_seeds
+
+    ensure_output_person_type_seeds()
     f = output_fixture
     f.configure()
     config = models.ProjectOutputConfiguration.objects.get(project=f.project)

@@ -17,7 +17,11 @@ from modules.integration import services as integration
 
 from ..models import Project
 from ..project_names import NAME_WHITESPACE
-from .output_person_types import classify_output_person, external_category
+from .output_person_types import (
+    build_person_type_snapshot,
+    classify_output_person,
+    external_category,
+)
 from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
@@ -191,7 +195,7 @@ def is_non_data_output_note(values, *, source_kind="SHEETS"):
     return False
 
 
-def normalize_identity(project, row, *, source_kind, old=None):
+def normalize_identity(project, row, *, source_kind, old=None, registry=None):
     if not project_row_matches(project, row):
         raise RowError("project_name_mismatch")
     raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
@@ -225,6 +229,7 @@ def normalize_identity(project, row, *, source_kind, old=None):
                 normalized_fields={"外部人员类型": category},
             ),
             person.person_type if person else None,
+            registry=registry,
         )
         if classification.reason in {"IDENTITY_CONFLICT", "SOURCE_TYPE_CONFLICT"}:
             raise RowError("identity_type_conflict")
@@ -275,18 +280,18 @@ def normalize_identity(project, row, *, source_kind, old=None):
     return fields, canonical
 
 
-def normalize(project, row, *, source_kind, old=None, identity=None):
+def normalize(project, row, *, source_kind, old=None, identity=None, registry=None):
     fields, canonical = (
         identity
         if identity is not None
-        else normalize_identity(project, row, source_kind=source_kind, old=old)
+        else normalize_identity(project, row, source_kind=source_kind, old=old, registry=registry)
     )
     fields = dict(fields)
     fields["confirmation_status"] = text(canonical.get("确认状态"))
     for field, maximum in (
         ("employee_no", 64),
         ("person_name", 128),
-        ("person_type", 32),
+        ("person_type", 128),
         ("work_type", 128),
         ("subproject_identifier", 128),
         ("parent_record_key", 128),
@@ -388,7 +393,7 @@ def preserve_legacy_external_key(project, fields, canonical, keys):
         )
 
 
-def prepare(project, snapshot, kind, existing):
+def prepare(project, snapshot, kind, existing, *, registry=None):
     groups, errors = defaultdict(list), []
     external_keys = None
     # A conflicting stable source ID is unsafe even if one copy has bad identity.
@@ -416,7 +421,9 @@ def prepare(project, snapshot, kind, existing):
             if kind == "BASE" and not row.record_key:
                 raise RowError("missing_record_key")
             old = existing.get(row.record_key) if kind == "BASE" else None
-            identity = normalize_identity(project, row, source_kind=kind, old=old)
+            identity = normalize_identity(
+                project, row, source_kind=kind, old=old, registry=registry
+            )
             fields, canonical = identity
             if fields["person"] is None and fields["record_kind"] == "DETAIL":
                 if external_keys is None:
@@ -462,6 +469,42 @@ def prepare(project, snapshot, kind, existing):
                 if len(members) > 1 or business_key in multiline
                 else business_key
             )
+            previous = existing.get(key)
+            if previous is not None:
+                # Classification metadata must never alter a source identity or a manual split.
+                from .output_person_types import classification_inputs
+
+                candidate = SimpleNamespace(
+                    **fields, person_id=fields["person"].pk if fields["person"] else None
+                )
+                if classification_inputs(previous) == classification_inputs(candidate):
+                    fields["person_key"] = previous.person_key
+                    fields["business_key"] = digest(
+                        [
+                            project.pk,
+                            fields["subproject_identifier"],
+                            previous.person_key,
+                            fields["work_type"],
+                            fields["work_date"].isoformat(),
+                            fields["record_kind"],
+                        ]
+                    )
+            if registry is not None and fields["record_kind"] == "DETAIL":
+                candidate = SimpleNamespace(
+                    **fields,
+                    person_id=fields["person"].pk if fields["person"] else None,
+                    missing_columns=list(snapshot.missing_columns),
+                )
+                frozen = build_person_type_snapshot(
+                    candidate,
+                    registry,
+                    previous=previous,
+                    verified_person_type=fields["person"].person_type if fields["person"] else None,
+                )
+                if frozen["reason"] == "TYPE_DISABLED":
+                    errors.append((index, row, "person_type_disabled"))
+                    continue
+                fields["person_type_snapshot"] = frozen
             valid.append((index, row, key, fields))
     return valid, errors
 

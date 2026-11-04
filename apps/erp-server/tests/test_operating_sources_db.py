@@ -270,7 +270,11 @@ def test_generic_external_trial_sums_source_amounts_without_hr_rates_or_quantity
 
 @pytest.fixture
 def data(settings):
+    from tests.output_person_type_fixtures import ensure_output_person_type_seeds
+
     from granular_helpers import create_ready_actor
+
+    ensure_output_person_type_seeds()
 
     actor, person = create_ready_actor(settings, suffix="sources-manager")
     actor.is_superuser = True
@@ -1482,3 +1486,76 @@ def test_trial_source_needs_no_quote_and_uses_position_cost_for_trial_rows_only(
     assert result["calculation_detail"]["status"] == "COMPLETE"
     assert len(result["calculation_detail"]["rows"]) == 1
     assert result["cost_detail"]["rows"][0]["hourly_cost"] == "10"
+
+
+def test_custom_frozen_type_cost_and_display_are_stable_after_registry_rename(data):
+    from types import SimpleNamespace
+
+    from modules.annotation.models.operating_sources import OperatingExternalRate
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+    from modules.annotation.use_cases.output_person_type_registry import registry_snapshot
+    from modules.annotation.use_cases.output_person_type_settings import (
+        create_output_person_type,
+        update_output_person_type,
+    )
+
+    actor, _, project, config = data
+    item = create_output_person_type(
+        actor, name="自定义供应商", aliases=[], registry_version=registry_snapshot()["version"]
+    )
+    fact = add_week_detail(data, date(2026, 10, 16))
+    fact.person = None
+    fact.person_type = "自定义供应商"
+    fact.person_type_snapshot = {
+        "revision": registry_snapshot()["version"],
+        "source_kind": "external",
+        "reason": "",
+        "type_code": item["code"],
+        "billing_key": item["billing_key"],
+        "type_name": item["name"],
+    }
+    fact.attendance_hours = 8
+    fact.save()
+    report = SimpleNamespace(
+        pk=None,
+        project=project,
+        project_id=project.pk,
+        week_start=fact.work_date,
+        first_submitted_at=None,
+        checked_quantity=None,
+        subsidy=None,
+        extra_cost=None,
+        version=0,
+        desired_version=0,
+    )
+    missing = calculate_report(report, include_calculation_rows=True)
+    assert missing["total_cost"] is None
+    assert "missing:external_rate" in missing["issues"]
+    OperatingExternalRate.objects.create(
+        project=project,
+        person_type=item["billing_key"],
+        pricing_method="包时",
+        effective_from=fact.work_date,
+        unit_rate=25,
+        updated_by=actor,
+    )
+    original = calculate_report(report, include_calculation_rows=True)
+    assert original["total_cost"] == "200"
+    assert original["calculation_detail"]["rows"][0]["external_person_type"] == "自定义供应商"
+    update_output_person_type(
+        actor,
+        item["id"],
+        name="改名供应商",
+        aliases=[],
+        notes="",
+        enabled=False,
+        version=item["version"],
+        registry_version=registry_snapshot()["version"],
+    )
+    later = calculate_report(report, include_calculation_rows=True)
+    assert later["input_fingerprint"] == original["input_fingerprint"]
+    assert later["total_cost"] == original["total_cost"]
+    assert later["calculation_detail"]["rows"][0]["external_person_type"] == "自定义供应商"
+    fact.person_type_snapshot = {}
+    fact.save()
+    assert "person_type_classifications" not in load_report_sources(report)["snapshot"]

@@ -134,6 +134,29 @@ EXPECTED_BUSINESS_CODES = (
     BASE_BUSINESS_CODES
     | QUOTATION_AMENDMENT_SCOPES.keys()
     | {
+        "annotation.configure_output_person_types",
+        "annotation.manage_customer_contacts",
+        "annotation.manage_customer_visits",
+        "annotation.manage_external_people",
+        "annotation.manage_project_customers",
+        "annotation.manage_project_signing",
+        "annotation.view_contracts",
+        "annotation.view_customer_contacts",
+        "annotation.view_customer_visits",
+        "annotation.view_project_signing",
+        "integration.configure_contract_sources",
+        "integration.read_finance_approval",
+        "integration.retry_contract_sync",
+        "integration.sync_contracts",
+        "integration.view_contract_sync",
+        "integration.view_finance_approval",
+        "payroll.change_position_costs",
+        "payroll.create_position_costs",
+        "payroll.delete_position_costs",
+        "payroll.import_position_costs",
+        "payroll.retry_position_cost_recalculation",
+        "payroll.view_current_position_costs",
+        "payroll.view_position_costs",
         "annotation.view_operating_reports",
         "annotation.submit_operating_reports",
         "annotation.comment_operating_reports",
@@ -263,6 +286,29 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
     assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
     assert set(BUSINESS_CATALOG) - BASE_BUSINESS_CODES == set(QUOTATION_AMENDMENT_SCOPES) | {
+        "annotation.configure_output_person_types",
+        "annotation.manage_customer_contacts",
+        "annotation.manage_customer_visits",
+        "annotation.manage_external_people",
+        "annotation.manage_project_customers",
+        "annotation.manage_project_signing",
+        "annotation.view_contracts",
+        "annotation.view_customer_contacts",
+        "annotation.view_customer_visits",
+        "annotation.view_project_signing",
+        "integration.configure_contract_sources",
+        "integration.read_finance_approval",
+        "integration.retry_contract_sync",
+        "integration.sync_contracts",
+        "integration.view_contract_sync",
+        "integration.view_finance_approval",
+        "payroll.change_position_costs",
+        "payroll.create_position_costs",
+        "payroll.delete_position_costs",
+        "payroll.import_position_costs",
+        "payroll.retry_position_cost_recalculation",
+        "payroll.view_current_position_costs",
+        "payroll.view_position_costs",
         "annotation.view_operating_reports",
         "annotation.submit_operating_reports",
         "annotation.comment_operating_reports",
@@ -276,9 +322,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 125
+    assert len(BUSINESS_CATALOG) == 148
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 123
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 146
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (

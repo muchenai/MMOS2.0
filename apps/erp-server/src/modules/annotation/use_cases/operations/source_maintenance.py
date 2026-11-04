@@ -15,7 +15,7 @@ from modules.annotation.models.operating_sources import (
 from modules.annotation.pricing import PricingMethod
 from modules.audit.services import record_business_operation
 
-from .aggregation import EXTERNAL_TYPES
+from ..output_person_type_registry import billing_type_options
 
 EXTERNAL_COST_METHODS = (PricingMethod.HOURLY.value, PricingMethod.PIECEWORK.value)
 
@@ -88,7 +88,7 @@ def save_external_rate(
     project = _project(actor, project_id, True)
     # Serialize absent-key creation as well as updates.
     type(project).objects.select_for_update().get(pk=project.pk)
-    if person_type not in EXTERNAL_TYPES or pricing_method not in tuple(PricingMethod):
+    if pricing_method not in tuple(PricingMethod):
         raise HttpError(422, "人员类型或计价方式不在冻结公式范围内")
     if work_stage not in OperatingExternalRate.WorkStage.values:
         raise HttpError(422, "工作阶段必须为试标或生产")
@@ -99,6 +99,9 @@ def save_external_rate(
     }
     peers = OperatingExternalRate.objects.filter(project=project, **lookup)
     existing = peers.filter(pricing_method=pricing_method).exists()
+    options = {item["value"]: item for item in billing_type_options()}
+    if not existing and (person_type not in options or not options[person_type]["enabled"]):
+        raise HttpError(422, "新费率必须选择已启用的产出人员类型")
     if not existing and pricing_method not in EXTERNAL_COST_METHODS:
         raise HttpError(422, "新建外包费率仅支持包时或计件；历史包天、包月仅可修改已有费率")
     if peers.exclude(pricing_method=pricing_method).exists():
@@ -145,6 +148,7 @@ def list_operating_sources(actor, project_id):
         can_manage = True
     except PermissionDenied:
         can_manage = False
+    options = billing_type_options()
     return {
         "can_manage": can_manage,
         "project_code": project.project_code,
@@ -156,7 +160,8 @@ def list_operating_sources(actor, project_id):
         }
         if quote
         else None,
-        "person_types": sorted(EXTERNAL_TYPES),
+        "person_types": [item["value"] for item in options],
+        "person_type_options": options,
         "pricing_methods": list(EXTERNAL_COST_METHODS),
         "work_stages": OperatingExternalRate.WorkStage.values,
         "rates": list(
@@ -179,13 +184,15 @@ def operating_source_options(actor):
     from .access import require_source_permission, visible_operating_projects
 
     require_source_permission(actor)
+    options = billing_type_options()
     return {
         "projects": [
             {"id": row.pk, "label": row.project_name}
             for row in visible_operating_projects(actor).order_by("project_id")
         ],
         "companies": operating_calendar_companies(actor),
-        "person_types": sorted(EXTERNAL_TYPES),
+        "person_types": [item["value"] for item in options],
+        "person_type_options": options,
         "pricing_methods": list(EXTERNAL_COST_METHODS),
         "work_stages": OperatingExternalRate.WorkStage.values,
     }

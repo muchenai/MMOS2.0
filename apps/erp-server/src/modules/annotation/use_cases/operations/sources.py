@@ -29,10 +29,14 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
-from ..output_person_types import classify_output_person, source_field_value
+from ..output_person_types import (
+    classify_output_person,
+    external_billing_category,
+    recognized_external_type,
+    source_field_value,
+)
 from ..output_trial_scope import is_trial_project, is_trial_work, trial_output_filter
 from .aggregation import (
-    EXTERNAL_TYPES,
     OutputInput,
     allocate_week,
     automatic_quantity,
@@ -307,10 +311,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 cost.effective_month.isoformat() if cost.effective_month else None,
                 _hash(str(cost.daily_cost)),
             ]
-        category = fact.person_type if fact.person_type in EXTERNAL_TYPES else None
-        raw_category = source_field_value(fact, "外部人员类型")
-        if isinstance(raw_category, str) and raw_category.strip():
-            category = raw_category.strip()
+        category = external_billing_category(fact) or None
         stage = "TRIAL" if is_trial_work(fact.work_type) else "PRODUCTION"
         rate, rate_issues = (
             select_external_rate(rates, category, stage, fact.work_date)
@@ -348,6 +349,11 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 work_type=fact.work_type,
                 role=role,
                 person_type=category,
+                recognized_external_type=recognized_external_type(fact),
+                external_person_type_name=(getattr(fact, "person_type_snapshot", {}) or {}).get(
+                    "type_name"
+                )
+                or category,
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
                 output_quantity=_fact_number(fact, "output_quantity"),
@@ -408,6 +414,13 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "calendar_company_id": calendar_company_id,
         "cutoff": str(cutoff),
     }
+    classifications = {
+        str(fact.pk): fact.person_type_snapshot
+        for fact in facts
+        if getattr(fact, "person_type_snapshot", {})
+    }
+    if classifications:
+        snapshot["person_type_classifications"] = classifications
     return {
         "inputs": inputs,
         "trial_only": trial_only,
