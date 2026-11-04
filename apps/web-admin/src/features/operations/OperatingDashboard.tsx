@@ -1,6 +1,7 @@
 import { operatingAmount } from './amountDisplay';
 import { reportLink } from './reportLink';
 import { operatingIssueLabel } from './issueLabels';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useCallback, useState } from 'react';
 import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
@@ -56,13 +57,17 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
     {!data && !state.error && <Card loading />}
     {data && <>
       <Typography.Paragraph className="operating-method-note" type="secondary">含按周人工核定计费量均摊值，非每日实际产出；人工补贴、额外成本及包月周产值按公司工作日分摊。利润为经营测算值。</Typography.Paragraph>
-      <Typography.Text type="secondary">统计项目：{data.summary.project_count} 个</Typography.Text>
+      <Space wrap size={[24, 4]}>
+        <Typography.Text type="secondary">统计项目：{data.summary.project_count} 个</Typography.Text>
+        <Typography.Text type="secondary">统计范围：{data.summary.period.start} 至 {data.summary.period.end}</Typography.Text>
+        <Typography.Text type="secondary">参与汇总的最早计算时间（北京时间）：{data.summary.computed_at ? formatDateTime(data.summary.computed_at) : '暂无计算结果时间'}</Typography.Text>
+      </Space>
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods?.metrics[key];
         return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">合计{labels[key]}（元）</Typography.Text><div className="operating-amount">{money(displayedAmount(total))}</div>
           {!total.complete && <Button type="link" onClick={() => setExplanation({ category: 'incomplete', metric: key })}>{displayedAmount(total) == null ? '暂无可计算金额' : '可计算小计'} · {missingLabel(total)} · 查看原因</Button>}
           <div><Button type="link" disabled={!data.periods} onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods?.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : !data.periods ? '正在读取' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
-          {data.periods?.periods.through_yesterday && <Typography.Text type="secondary">截至昨日</Typography.Text>}
+          {data.periods?.periods.through_yesterday && <Typography.Text type="secondary">环比截至昨日{data.periods.periods.current_range?.end ? `（${data.periods.periods.current_range.end}）` : ''}</Typography.Text>}
         </Card>;
       })}</div>
       {(data.summary.source_issue_project_count ?? 0) > 0 && <Alert

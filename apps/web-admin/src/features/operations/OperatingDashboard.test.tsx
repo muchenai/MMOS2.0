@@ -223,3 +223,25 @@ it('keeps available comparisons with a separate empty-source warning', async () 
     && options.params.query.custom_end === '2026-10-22'
   )).toBe(true));
 });
+
+
+it.each([
+  ['2026-11-04T00:30:00Z', '2026-11-04 08:30'],
+  [null, '暂无计算结果时间'],
+])('separates the summary period from comparison cutoff and formats %s', async (computedAt, expected) => {
+  get.mockImplementation(async () => {
+    return ok({
+      trend: { points: [], project_ids: [] },
+      comparison: comparisonResult(), margin_comparison: comparisonResult(),
+      summary: { ...summary, period: { start: '2026-10-30', end: '2026-11-05' }, computed_at: computedAt },
+      periods: { ...periods, periods: { ...periods.periods,
+        current_range: { start: '2026-10-30', end: '2026-11-03' }, through_yesterday: true,
+      } },
+    });
+  });
+  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
+  expect(await screen.findByText('统计范围：2026-10-30 至 2026-11-05')).toBeVisible();
+  expect(screen.getByText(`参与汇总的最早计算时间（北京时间）：${expected}`)).toBeVisible();
+  expect(screen.getAllByText('环比截至昨日（2026-11-03）')).toHaveLength(3);
+  expect(screen.queryByText('截至昨日', { exact: true })).not.toBeInTheDocument();
+});
