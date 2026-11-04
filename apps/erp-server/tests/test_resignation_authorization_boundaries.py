@@ -136,6 +136,38 @@ def test_deadline_overrides_fresh_admin_permissions(pipeline, monkeypatch, granu
             iam.require_company_business_permission(pipeline["user"], "hr.edit_person")
 
 
+def test_deadline_denies_superuser_position_cost_access(pipeline, monkeypatch):
+    from modules.payroll import services as payroll
+
+    User.objects.filter(pk=pipeline["user"].pk).update(is_superuser=True)
+    event = process(ingest(*signed_request()))
+    change = PersonnelChange.objects.get(source_event=event)
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    assert iam.person_access_ended(pipeline["user"].pk)
+    with pytest.raises(PermissionDenied):
+        payroll.position_cost_options(pipeline["user"])
+
+
+def test_deadline_denies_superuser_position_cost_mapping_preview_and_apply(pipeline, monkeypatch):
+    from modules.payroll import services as payroll
+
+    User.objects.filter(pk=pipeline["user"].pk).update(is_superuser=True)
+    event = process(ingest(*signed_request()))
+    change = PersonnelChange.objects.get(source_event=event)
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at - timedelta(seconds=1))
+    preview = payroll.preview_position_cost_mapping(actor=pipeline["user"])
+    payroll.apply_position_cost_mapping(actor=pipeline["user"], preview_digest=preview["digest"])
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    assert iam.person_access_ended(pipeline["user"].pk)
+    assert User.objects.get(pk=pipeline["user"].pk).is_active
+    with pytest.raises(PermissionDenied):
+        payroll.preview_position_cost_mapping(actor=pipeline["user"])
+    with pytest.raises(PermissionDenied):
+        payroll.apply_position_cost_mapping(
+            actor=pipeline["user"], preview_digest=preview["digest"]
+        )
+
+
 @pytest.mark.parametrize("linked", [False, True])
 def test_canceled_plan_does_not_end_access(pipeline, monkeypatch, linked):
     from dataclasses import replace
@@ -333,3 +365,22 @@ def _person_link_at_deadline(
         assert not FeishuPersonMapping.objects.filter(person=target).exists()
     change.refresh_from_db()
     assert change.status == "WAITING" and change.applied_at is None
+
+
+@pytest.mark.parametrize(
+    "kind,identity", [("MAPPING", "a" * 64), ("CUTOVER", "00000000-0000-0000-0000-000000000001")]
+)
+def test_deadline_denies_superuser_position_cost_identity_retry(
+    pipeline, monkeypatch, kind, identity
+):
+    from modules.payroll import services as payroll
+
+    User.objects.filter(pk=pipeline["user"].pk).update(is_superuser=True)
+    event = process(ingest(*signed_request()))
+    change = PersonnelChange.objects.get(source_event=event)
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    assert iam.person_access_ended(pipeline["user"].pk)
+    with pytest.raises(PermissionDenied):
+        payroll.retry_position_cost_identity_job(
+            actor=pipeline["user"], kind=kind, identity=identity
+        )

@@ -28,6 +28,13 @@ from .use_cases.approval_processing import (
     process_due_approval_changes,
 )
 from .use_cases.approval_recovery import recover_approval_events
+from .use_cases.contract_fields import (
+    CONTRACT_FIELDS,
+    KNOWN_SOURCE_MAPPING,
+    filter_contract_fields,
+    validate_contract_mapping,
+)
+from .use_cases.contract_fields import field_status as contract_field_status
 from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
 from .use_cases.directory_accounts import preview_directory_accounts, provision_directory_accounts
 from .use_cases.directory_confirmation import cancel_directory_import, confirm_directory_import
@@ -529,3 +536,188 @@ def finance_approval_link_facts(actor, record_ids):
 
 
 __all__ += ["finance_approval_link_facts"]
+
+
+def authorize_contract(actor, code):
+    from .use_cases.contract_access import authorize_contract as execute
+
+    return execute(actor, code)
+
+
+__all__ += ["authorize_contract"]
+
+__all__ += [
+    "CONTRACT_FIELDS",
+    "KNOWN_SOURCE_MAPPING",
+    "contract_field_status",
+    "filter_contract_fields",
+    "validate_contract_mapping",
+]
+
+
+def configure_contract_source(*args, **kwargs):
+    from .use_cases.contract_configuration import configure_contract_source as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["configure_contract_source"]
+
+
+def request_contract_sync(*args, **kwargs):
+    from .use_cases.contract_sync import request_contract_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+def claim_contract_sync(*args, **kwargs):
+    from .use_cases.contract_sync import claim_contract_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_contract_sync(*args, **kwargs):
+    from .use_cases.contract_sync import retry_contract_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["request_contract_sync", "claim_contract_sync", "retry_contract_sync"]
+
+
+def provision_contract_source(*args, **kwargs):
+    from .use_cases.contract_configuration import provision_contract_source as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["provision_contract_source"]
+
+
+def publish_contract_sync_row(*args, **kwargs):
+    from .use_cases.contract_sync import publish_contract_sync_row as execute
+
+    return execute(*args, **kwargs)
+
+
+def record_contract_sync_error(*args, **kwargs):
+    from .use_cases.contract_sync import record_contract_sync_error as execute
+
+    return execute(*args, **kwargs)
+
+
+def finish_contract_sync(*args, **kwargs):
+    from .use_cases.contract_sync import finish_contract_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["publish_contract_sync_row", "record_contract_sync_error", "finish_contract_sync"]
+
+
+def execute_contract_sync(*args, **kwargs):
+    from .use_cases.contract_sync import execute_contract_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["execute_contract_sync"]
+
+
+def schedule_contract_syncs(*args, **kwargs):
+    from .use_cases.contract_sync import schedule_contract_syncs as execute
+
+    return execute(*args, **kwargs)
+
+
+def recover_contract_syncs(*args, **kwargs):
+    from .use_cases.contract_sync import recover_contract_syncs as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["schedule_contract_syncs", "recover_contract_syncs"]
+
+
+def get_contract_sync_status(*args, **kwargs):
+    from .use_cases.contract_sync import get_contract_sync_status as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["get_contract_sync_status"]
+
+
+def list_contract_sources(*args, **kwargs):
+    from .use_cases.contract_configuration import list_contract_sources as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["list_contract_sources"]
+
+
+def preflight_contract_source(*args, **kwargs):
+    from .use_cases.contract_configuration import preflight_contract_source as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["preflight_contract_source"]
+
+
+def list_contract_sync_sources(*args, **kwargs):
+    from .use_cases.contract_sync import list_contract_sync_sources as execute
+
+    return execute(*args, **kwargs)
+
+
+def list_contract_sync_jobs(*args, **kwargs):
+    from .use_cases.contract_sync import list_contract_sync_jobs as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["list_contract_sync_sources", "list_contract_sync_jobs"]
+
+
+def contract_configuration_companies(actor):
+    from .use_cases.contract_configuration import contract_configuration_companies as execute
+
+    return execute(actor)
+
+
+__all__ += ["contract_configuration_companies"]
+
+
+def contract_capabilities(actor):
+    from .use_cases.contract_access import contract_capabilities as execute
+
+    return execute(actor)
+
+
+__all__ += ["contract_capabilities"]
+
+
+def contract_source_page(*args, **kwargs):
+    from .use_cases.contract_access import contract_source_page as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["contract_source_page"]
+
+
+def contract_sync_jobs_page(*args, **kwargs):
+    from .use_cases.contract_sync import contract_sync_jobs_page as execute
+
+    return execute(*args, **kwargs)
+
+
+def contract_retry_options_page(*args, **kwargs):
+    from .use_cases.contract_sync import contract_retry_options_page as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["contract_sync_jobs_page", "contract_retry_options_page"]

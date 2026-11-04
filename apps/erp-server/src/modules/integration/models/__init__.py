@@ -8,6 +8,14 @@ from .approval_execution import (
     ApprovalExecutionPolicy,
 )
 from .approval_mapping import ApprovalTargetMapping
+from .contract_sync import (
+    ContractSource,
+    ContractSyncDiagnostic,
+    ContractSyncJob,
+    ContractSyncReceipt,
+    ContractSyncRetryRequest,
+    ContractSyncScheduleCursor,
+)
 from .directory_accounts import DirectoryAccountConfirmation, DirectoryAccountEntry
 from .directory_execution import DirectoryImportConfirmation, DirectoryImportEntry
 from .feishu import (
@@ -29,6 +37,12 @@ from .sync import (
 )
 
 __all__ = [
+    "ContractSource",
+    "ContractSyncDiagnostic",
+    "ContractSyncScheduleCursor",
+    "ContractSyncJob",
+    "ContractSyncReceipt",
+    "ContractSyncRetryRequest",
     "PersonIdentityLinkBatch",
     "PersonIdentityLinkItem",
     "ApprovalDisplayMetadata",

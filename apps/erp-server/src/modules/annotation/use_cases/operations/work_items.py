@@ -652,3 +652,20 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         if changed >= limit:
             break
     return changed
+
+
+def reconcile_unsubmitted_position_cost_week(project_id, week):
+    """Return exact work-item evidence, including a report created since discovery."""
+    _ensure_unsubmitted_week(project_id, week)
+    report = OperatingWeeklyReport.objects.filter(project_id=project_id, week_start=week).first()
+    if report:
+        return {
+            "reconciled": True,
+            "report_id": report.pk,
+            "desired_version": report.desired_version,
+        }
+    present = _current_source_facts(project_id, week).exists()
+    item = ProjectWorkItem.objects.filter(
+        source_key=f"operating:{project_id}:{week}", status="OPEN", assignee_id__isnull=False
+    ).exists()
+    return {"reconciled": present and item, "report_id": None, "desired_version": None}

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -28,6 +28,95 @@ from modules.organization.models import Organization
 from modules.organization.services import company_calendar_projection, save_calendar_day
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.mark.parametrize("batched", [False, True])
+@pytest.mark.parametrize("mapped", [False, True])
+def test_position_cost_identity_separates_companies_and_blocks_unmapped(data, batched, mapped):
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.operations.source_reads import ReportSourceReads
+    from modules.hr.models import Person
+    from modules.organization.models import Position
+    from modules.payroll.models import PositionCostVersion
+
+    actor, _, project, config = data
+    first = project.pm
+    first.company = data[1]
+    first.save(update_fields=["company"])
+    first.position.company = data[1]
+    first.position.save(update_fields=["company"])
+    company = Organization.objects.create(
+        organization_code="other-company", organization_name="Other", organization_type="COMPANY"
+    )
+    second_position = Position.objects.create(
+        position_code="other-position", position_name=first.position.position_name, company=company
+    )
+    second = Person.objects.create(
+        employee_no="other-person", name="Other", position=second_position, company=company
+    )
+    start = date(2026, 10, 16)
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=start,
+        date_to=start,
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    for index, person in enumerate((first, second)):
+        if mapped or index == 0:
+            PositionCostVersion.objects.create(
+                position=person.position if mapped else None,
+                position_name=person.position.position_name,
+                effective_month=date(2026, 10, 1),
+                daily_cost=80 * (index + 1),
+            )
+        ProjectOutputFact.objects.create(
+            project=project,
+            last_job=job,
+            logical_source_id=config.logical_source_id,
+            source_version=config.version,
+            source_record_key=f"identity-{index}",
+            business_key=f"identity-{index}",
+            person_key=f"identity-{index}",
+            person=person,
+            person_name=person.name,
+            person_type="INTERNAL",
+            work_date=start,
+            work_type="标注",
+            attendance_hours=8,
+            settlement_hours=8,
+        )
+    report = SimpleNamespace(
+        pk=None,
+        project=project,
+        project_id=project.pk,
+        week_start=start,
+        first_submitted_at=None,
+        checked_quantity=None,
+        subsidy="0",
+        extra_cost="0",
+        version=0,
+        desired_version=0,
+    )
+    reads = ReportSourceReads([report]) if batched else None
+    result = calculate_report(
+        report, source_reads=reads, include_calculation_rows=True, include_cost_detail=True
+    )
+    if mapped:
+        assert result["total_cost"] == "240"
+        assert [row["hourly_cost"] for row in result["cost_detail"]["rows"]] == ["10", "20"]
+        assert [row["cost_effective_month"] for row in result["calculation_detail"]["rows"]] == [
+            "2026-10",
+            "2026-10",
+        ]
+    else:
+        assert result["total_cost"] is None
+        assert "missing:position_cost_mapping" in result["issues"]
+        assert all(row["hourly_cost"] is None for row in result["cost_detail"]["rows"])
+        assert result["details"]["external_cost"]["value"] == "0"
 
 
 @pytest.mark.parametrize(
@@ -360,7 +449,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         extra_cost="10",
         deviation="无",
         measures="无",
-        first_submitted_at=timezone.now(),
+        first_submitted_at=timezone.make_aware(datetime(2026, 10, 16)),
         created_by=actor,
         idempotency_key="report",
         request_digest="digest",
@@ -786,9 +875,14 @@ def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data, standa
 
     actor, _, project, config = data
     person = Person.objects.get(employee_no="P-sources-manager")
+    person.company = data[1]
+    person.save(update_fields=["company"])
+    person.position.company = data[1]
+    person.position.save(update_fields=["company"])
     start = date(2026, 10, 16)
     if standard != "absent":
         PositionCostVersion.objects.create(
+            position=person.position,
             position_name=person.position.position_name,
             effective_month=date(2026, 11 if standard == "future" else 10, 1),
             daily_cost=None if standard == "blank_amount" else Decimal("80"),
@@ -860,7 +954,7 @@ def test_verified_employee_with_blank_source_type_uses_hr_role_cost(data, standa
     assert services.recalculate_operating_report(saved.pk, 1) == "SUCCEEDED"
     saved.refresh_from_db()
     assert saved.result["source_snapshot"]["role_costs"][
-        f"{person.position.position_name}:2026-10"
+        f"{person.position_id}:{person.company_id}:2026-10"
     ][0] == (expected_month + "-01" if expected_month else None)
     assert saved.result["total_cost"] == expected_cost
 
@@ -1327,11 +1421,16 @@ def test_trial_source_needs_no_quote_and_uses_position_cost_for_trial_rows_only(
 
     actor, _, project, config = data
     person = project.pm
+    person.company = data[1]
+    person.save(update_fields=["company"])
+    person.position.company = data[1]
+    person.position.save(update_fields=["company"])
     person.person_type = "INTERNAL"
     person.save(update_fields=["person_type"])
     project.status = "TRIAL"
     project.save(update_fields=["status"])
     PositionCostVersion.objects.create(
+        position=person.position,
         position_name=person.position.position_name,
         effective_month=date(2026, 10, 1),
         daily_cost=Decimal(80),

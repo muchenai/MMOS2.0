@@ -16,6 +16,7 @@ const SecurityEventsPage = lazy(() =>
   })),
 );
 const OutputAttendancePage = lazy(() => import("../features/output-attendance/OutputAttendancePage"));
+const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -58,9 +59,13 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <CompanyCalendarPage canManage={capabilities.operations?.['annotation.manage_operating_sources'] === true} />;
   }
+  if (path === '/contracts') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`} capabilities={capabilities} />;
+  }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return capabilities.manage_position_costs === true ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true) ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

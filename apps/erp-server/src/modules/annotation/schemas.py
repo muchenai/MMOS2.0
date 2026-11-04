@@ -30,6 +30,8 @@ RoleIds = Annotated[
 class Capabilities(Schema):
     can_manage_project_signing: bool = False
     manage_position_costs: bool = False
+    position_costs: dict[str, bool] = Field(default_factory=dict)
+    contracts: dict[str, bool] = Field(default_factory=dict)
     can_view_own_project_notifications: bool = False
     flow_revision: int = 1
     can_view_settlement: bool = False

@@ -130,6 +130,13 @@ def seed(fixtures):
         company=company,
     )
 
+    for number, name in enumerate(
+        ("合成成本岗位A", "合成缺失岗位", "合成零值岗位", "合成成本岗位A辅助"), 1
+    ):
+        Position.objects.create(
+            position_code=f"SYNTH-COST-{number}", position_name=name, company=company
+        )
+
     def ready_person(number, name, *, pmo=False):
         row = Person.objects.create(
             employee_no=number,
@@ -163,6 +170,7 @@ def seed(fixtures):
         "subproject_revoked": ("合成撤权子项目PM", "ERP Project PM"),
         "outsider": ("合成非项目人员", None),
         "permission_admin": ("合成权限管理员", None),
+        "cost_summary_reader": ("合成岗位成本摘要读者", None),
         "recipient": ("合成细权接收人", None),
         "retained_recipient": ("合成账号审计接收人", None),
         "assignment_only": ("合成任职维护员", None),
@@ -428,6 +436,25 @@ def seed(fixtures):
         )
         assert converted["mode"] == "GRANULAR"
         print("Signed public conversion completed on owned synthetic database", flush=True)
+        summary_permission = Permission.objects.get(
+            content_type__app_label="payroll", codename="view_current_position_costs"
+        )
+        summary_role = RoleProfile.objects.create(
+            group=Group.objects.create(name="合成成本摘要角色")
+        )
+        summary_role.permissions.add(summary_permission)
+        summary_binding = AuthorizationBinding.objects.create(
+            role=summary_role,
+            target_type="person",
+            person_id=output["cost_summary_reader"]["person_id"],
+            reason="隔离成本摘要验收",
+        )
+        PermissionScope.objects.create(
+            binding=summary_binding,
+            permission=summary_permission,
+            scope="all",
+            reason="隔离成本摘要验收",
+        )
     from datetime import timedelta
 
     from modules.integration.dto.project_tables import OUTPUT_COLUMNS
@@ -656,10 +683,12 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 129
+        assert len(BUSINESS_CATALOG) == 142
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
-        assert len(coverage["implemented_operations"]) == 91
+        assert len(coverage["implemented_operations"]) == 92
+        assert len(coverage["manual_only_operations"]) == 50
+        assert coverage["version"] == "contract-position-cost-manual-grants.v12"
         assert {
             "annotation.request_quotation_amendment",
             "annotation.review_quotation_amendment",
@@ -670,6 +699,18 @@ def main(mode, arguments, *, partition=None):
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "payroll.view_position_costs",
+            "payroll.view_current_position_costs",
+            "payroll.create_position_costs",
+            "payroll.change_position_costs",
+            "payroll.delete_position_costs",
+            "payroll.import_position_costs",
+            "payroll.retry_position_cost_recalculation",
+            "annotation.view_contracts",
+            "integration.configure_contract_sources",
+            "integration.sync_contracts",
+            "integration.retry_contract_sync",
+            "integration.view_contract_sync",
             "integration.view_finance_approval",
             "integration.read_finance_approval",
             "annotation.view_project_signing",
@@ -761,6 +802,13 @@ def main(mode, arguments, *, partition=None):
             from routing_fixture import seed as seed_routing
 
             seed_routing(fixtures)
+            if any(
+                Path(argument.replace("\\", "/")).name == "contracts.spec.ts"
+                for argument in arguments
+            ):
+                from contract_fixture import seed as seed_contracts
+
+                seed_contracts(fixtures)
             if os.environ.get("PROJECT_E2E_FINANCE_APPROVALS") == "1":
                 from finance_approval_fixture import seed as seed_finance_approvals
 

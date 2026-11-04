@@ -337,3 +337,12 @@ CELERY_BEAT_SCHEDULE["recover-finance-approval-reads"] = {
     "task": "modules.integration.tasks.recover_finance_approval_reads_task",
     "schedule": 60.0,
 }
+
+CELERY_BEAT_SCHEDULE["schedule-contract-syncs"] = {
+    "task": "modules.integration.tasks.schedule_contract_syncs_task",
+    "schedule": 60.0,
+}
+CELERY_BEAT_SCHEDULE["recover-contract-syncs"] = {
+    "task": "modules.integration.tasks.recover_contract_syncs_task",
+    "schedule": 60.0,
+}

@@ -19,7 +19,28 @@ MANIFEST = (
 pytestmark = pytest.mark.django_db
 
 
+def create_manifest_positions():
+    from modules.organization.models import Organization, Position
+
+    company = Organization.objects.create(
+        organization_code="manifest", organization_name="manifest", organization_type="COMPANY"
+    )
+    names = sorted(
+        {
+            row.position_name
+            for row in services.parse_position_cost_csv(MANIFEST.read_text(encoding="utf-8"))
+        }
+    )
+    Position.objects.bulk_create(
+        [
+            Position(position_code=f"manifest-{index}", position_name=name, company=company)
+            for index, name in enumerate(names)
+        ]
+    )
+
+
 def test_user_history_preserves_latest_missing_and_continuing_roles():
+    create_manifest_positions()
     actor = User.objects.create_user(username="cost-manifest-admin", is_superuser=True)
     content = MANIFEST.read_text(encoding="utf-8")
     parsed = services.parse_position_cost_csv(content)
@@ -66,6 +87,7 @@ def test_user_history_preserves_latest_missing_and_continuing_roles():
 
 
 def test_historical_backfill_after_current_import_keeps_current_rates():
+    create_manifest_positions()
     actor = User.objects.create_user(username="cost-backfill-admin", is_superuser=True)
     header, *lines = MANIFEST.read_text(encoding="utf-8").splitlines()
     current = "\n".join([header, *(line for line in lines if line.startswith("2026-10,"))])
