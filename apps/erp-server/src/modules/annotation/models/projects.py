@@ -1,6 +1,7 @@
 """所属模块数据；历史 JSON 骨架仅保留存量结构，不代表业务实现完成。"""
 
 from django.db import models
+from django.db.models.functions import NullIf
 
 from ..project_names import project_name_key
 from ..project_status import PROJECT_STATUS_VALUES, ProjectStatus
@@ -239,6 +240,12 @@ class ProjectRequirement(models.Model):
 
     class Meta:
         db_table = "project_requirement"
+        constraints = [
+            models.UniqueConstraint(
+                NullIf(project_name_key("name"), models.Value("")),
+                name="requirement_name_normalized_uq",
+            )
+        ]
         permissions = [
             ("view_available_requirements", "查看可承接需求"),
             ("view_all_requirements", "查看全部需求"),

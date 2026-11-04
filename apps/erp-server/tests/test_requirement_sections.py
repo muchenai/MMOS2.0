@@ -148,7 +148,7 @@ def test_granular_deny_self_never_reads_previous_claimant(context, settings):
 
 def test_all_requirements_keeps_drafts_and_incomplete(context):
     for status in ("DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMING", "CLAIMED", "OFFLINE"):
-        expiry.requirement(context, status=status)
+        expiry.requirement(context, status=status, name=f"限时需求-{status}")
     assert context[1].get(BASE).json()["count"] == 6
     for status in ("AVAILABLE", "CLAIMING", "CLAIMED", "OFFLINE"):
         result = context[1].get(BASE, {"status": status})
