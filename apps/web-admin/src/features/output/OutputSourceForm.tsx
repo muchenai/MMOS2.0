@@ -15,7 +15,7 @@ import type { Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ApiError } from "../projects/api";
 import { outputApi, sourceStatus, type OutputConfig } from "./api";
-import { outputError } from "./presentation";
+import { outputError, outputSourceError } from "./presentation";
 import "./output-source-form.css";
 import { OutputMetricBasis } from "./OutputMetricBasis";
 export type OutputSourceDraft = { getDraft: () => Promise<Schema["OutputConfigurationInput"] | null>; refreshVersion: () => Promise<void> };
@@ -602,7 +602,7 @@ export function OutputSourceForm({
         <Alert
           type="error"
           showIcon
-          title={error.message}
+          title={outputSourceError(error.message)}
           action={
             error instanceof ApiError && error.status === 409 ? (
               <Button loading={pending} onClick={() => void refreshVersion()}>

@@ -422,3 +422,11 @@ it("shows skipped columns and adopts suggestions only on request with confirmati
     field_mapping: { 产出量: "实际产量" }, mapping_confirmed: true,
   })));
 });
+it("explains a project app configuration failure during source preview", async () => {
+  preview.mockRejectedValue(new ApiError(503, "feishu_app_not_configured"));
+  const denied = vi.fn();
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s" }} onSaved={vi.fn()} onDenied={denied} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  expect(await screen.findByText(/项目飞书应用未配置/)).toBeVisible();
+  expect(denied).not.toHaveBeenCalled();
+});

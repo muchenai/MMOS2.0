@@ -1405,3 +1405,12 @@ def operating_dashboard_read(actor, **query):
 
 
 __all__ += ["operating_dashboard_read"]
+
+
+def output_runtime_health(actor):
+    from .use_cases.output_health import output_runtime_health as execute
+
+    return execute(actor)
+
+
+__all__ += ["output_runtime_health"]

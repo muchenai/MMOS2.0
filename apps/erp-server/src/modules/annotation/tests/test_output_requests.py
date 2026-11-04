@@ -370,8 +370,12 @@ def test_bypass_revocation_during_read_preserves_existing_fact(request_fixture, 
     "code,retry",
     [
         ("permission_denied", False),
+        ("source_permission_denied", False),
         ("feishu_unavailable", True),
         ("feishu_rejected", False),
+        ("feishu_app_not_configured", False),
+        ("feishu_credentials_invalid", False),
+        ("feishu_rate_limited", True),
         ("unknown secret", False),
     ],
 )
@@ -976,3 +980,18 @@ def test_transient_failure_keeps_active_reservation_before_wrapper_followup(
     saved.refresh_from_db()
     assert saved.status == "QUEUED" and saved.attempt == 1 and saved.dispatch_attempt == 2
     assert models.ProjectOutputSyncJob.objects.count() == 1
+
+
+def test_retry_exhaustion_keeps_original_source_error(request_fixture):
+    from modules.annotation.use_cases.output_dispatch import terminal_failure
+
+    f = request_fixture
+    result = services.request_output_sync(f.actor, f.project.pk, f.payload())
+    job = models.ProjectOutputSyncJob.objects.get(pk=result["id"])
+    job.error_code = "feishu_unavailable"
+    job.attempt = 4
+    terminal_failure(job)
+    job.refresh_from_db()
+    assert job.status == "FAILED"
+    assert job.error_code == "feishu_unavailable"
+    assert job.finished_at is not None

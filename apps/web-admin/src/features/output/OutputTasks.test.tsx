@@ -153,3 +153,33 @@ it.each([
   );
   expect(await screen.findByText(message)).toBeVisible();
 });
+it("distinguishes retry waiting from queueing and shows attempts and an estimated retry", async () => {
+  job.mockReset();
+  job.mockResolvedValue({ job: { ...outputJobFixture, status: "QUEUED", waiting_reason: "retry_wait", attempt: 2, max_attempts: 4, next_retry_at: "2026-11-04T08:05:00Z", error_code: "feishu_rate_limited" }, errors: [], error_count: 0 });
+  render(<AppProviders><OutputJobDetail jobId={3} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("等待重试")).toBeVisible();
+  expect(screen.getByText("2 / 4")).toBeVisible();
+  expect(screen.getByText("预计下次重试")).toBeVisible();
+  expect(screen.getByText(/飞书请求频率受限/)).toBeVisible();
+  expect(screen.queryByText("排队中")).not.toBeInTheDocument();
+});
+
+it("shows terminal retry exhaustion without claiming another retry is scheduled", async () => {
+  job.mockReset();
+  job.mockResolvedValue({ job: { ...outputJobFixture, status: "FAILED", attempt: 4, max_attempts: 4, retry_exhausted: true, error_code: "feishu_unavailable" }, errors: [], error_count: 0 });
+  render(<AppProviders><OutputJobDetail jobId={3} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText(/已达到自动重试上限/)).toBeVisible();
+  expect(screen.getByText("4 / 4")).toBeVisible();
+  expect(screen.queryByText("预计下次重试")).not.toBeInTheDocument();
+});
+it("keeps a fresh queued task distinct from a retry in the task list", async () => {
+  jobs.mockResolvedValue({ count: 2, items: [
+    { ...outputJobFixture, id: 1, status: "QUEUED", waiting_reason: "queued", attempt: 0 },
+    { ...outputJobFixture, id: 2, status: "QUEUED", waiting_reason: "retry_wait", attempt: 2 },
+  ] });
+  render(<AppProviders><OutputTasks projectId={12} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("排队中")).toBeVisible();
+  expect(screen.getByText("等待重试")).toBeVisible();
+  expect(screen.getByText("0 / 4 次")).toBeVisible();
+  expect(screen.getByText("2 / 4 次")).toBeVisible();
+});

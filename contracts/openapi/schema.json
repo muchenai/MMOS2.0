@@ -21404,6 +21404,23 @@
             "title": "Logical Source Id",
             "type": "string"
           },
+          "max_attempts": {
+            "default": 4,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "next_retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Retry At"
+          },
           "notification_status": {
             "title": "Notification Status",
             "type": "string"
@@ -21428,6 +21445,11 @@
             "format": "date-time",
             "title": "Requested At",
             "type": "string"
+          },
+          "retry_exhausted": {
+            "default": false,
+            "title": "Retry Exhausted",
+            "type": "boolean"
           },
           "source_version": {
             "title": "Source Version",
@@ -21475,6 +21497,18 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "waiting_reason": {
+            "default": "",
+            "enum": [
+              "",
+              "queued",
+              "retry_wait",
+              "dispatch_retry",
+              "stalled"
+            ],
+            "title": "Waiting Reason",
+            "type": "string"
           }
         },
         "required": [
@@ -21824,6 +21858,46 @@
           "items"
         ],
         "title": "OutputProjectOptions",
+        "type": "object"
+      },
+      "OutputRuntimeHealth": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OutputRuntimeIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "issues"
+        ],
+        "title": "OutputRuntimeHealth",
+        "type": "object"
+      },
+      "OutputRuntimeIssue": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "OutputRuntimeIssue",
         "type": "object"
       },
       "OutputSchemaAttempt": {
@@ -22512,6 +22586,16 @@
             "format": "date",
             "title": "Recent Date From",
             "type": "string"
+          },
+          "runtime_health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputRuntimeHealth"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "today": {
             "format": "date",

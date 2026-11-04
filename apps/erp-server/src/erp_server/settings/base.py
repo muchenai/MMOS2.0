@@ -5,6 +5,8 @@ from pathlib import Path
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
+from .project_app import load_project_app_config
+
 
 def env_bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).lower() in {"1", "true", "yes", "on"}
@@ -247,6 +249,15 @@ FEISHU_CLIENT_SECRET = os.getenv("FEISHU_CLIENT_SECRET", "")
 # Login remains independent; a missing business credential must never use another bot.
 FEISHU_PROJECT_APP_ID = os.getenv("FEISHU_PROJECT_APP_ID", "")
 FEISHU_PROJECT_APP_SECRET = os.getenv("FEISHU_PROJECT_APP_SECRET", "")
+FEISHU_PROJECT_APP_CONFIG_FILE = os.getenv("FEISHU_PROJECT_APP_CONFIG_FILE", "")
+OUTPUT_RUNTIME_MONITORING_ENABLED = env_bool("OUTPUT_RUNTIME_MONITORING_ENABLED", False)
+FEISHU_PROJECT_APP_CONFIG_VERSION = ""
+if FEISHU_PROJECT_APP_CONFIG_FILE:
+    _project_app_config = load_project_app_config(FEISHU_PROJECT_APP_CONFIG_FILE)
+    FEISHU_PROJECT_APP_ID = _project_app_config["FEISHU_PROJECT_APP_ID"]
+    FEISHU_PROJECT_APP_SECRET = _project_app_config["FEISHU_PROJECT_APP_SECRET"]
+    FEISHU_PROJECT_APP_CONFIG_VERSION = _project_app_config["version"]
+    del _project_app_config
 FEISHU_FINANCE_APP_ID = os.getenv("FEISHU_FINANCE_APP_ID", "")
 FEISHU_FINANCE_APP_SECRET = os.getenv("FEISHU_FINANCE_APP_SECRET", "")
 # Finance source access is separate from login and HR. No unreviewed workflow defaults.

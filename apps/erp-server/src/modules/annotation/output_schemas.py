@@ -162,6 +162,10 @@ class OutputJobOut(Schema):
     dispatch_status: str
     dispatch_attempt: int
     notification_status: str
+    waiting_reason: Literal["", "queued", "retry_wait", "dispatch_retry", "stalled"] = ""
+    next_retry_at: datetime | None = None
+    max_attempts: int = 4
+    retry_exhausted: bool = False
 
 
 class OutputJobPage(Schema):
@@ -285,6 +289,16 @@ class OutputWorkspaceItem(Schema):
     summary: OutputSummaryOut | None
 
 
+class OutputRuntimeIssue(Schema):
+    code: str
+    count: int
+
+
+class OutputRuntimeHealth(Schema):
+    checked_at: datetime
+    issues: list[OutputRuntimeIssue]
+
+
 class OutputWorkspacePage(Schema):
     count: int
     items: list[OutputWorkspaceItem]
@@ -292,6 +306,7 @@ class OutputWorkspacePage(Schema):
     date_from: date
     date_to: date
     recent_date_from: date
+    runtime_health: OutputRuntimeHealth | None = None
 
 
 class ProjectMetricValue(Schema):

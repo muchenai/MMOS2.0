@@ -33,11 +33,17 @@ from .output_trial_scope import is_trial_project
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
 MAX_ATTEMPTS = 4
-RETRYABLE_ERRORS = frozenset({"feishu_unavailable", "sync_failed", "calculated_source_changed"})
+RETRYABLE_ERRORS = frozenset(
+    {"feishu_unavailable", "feishu_rate_limited", "sync_failed", "calculated_source_changed"}
+)
 SAFE_SOURCE_ERRORS = frozenset(
     {
         "permission_denied",
+        "source_permission_denied",
         "feishu_unavailable",
+        "feishu_app_not_configured",
+        "feishu_credentials_invalid",
+        "feishu_rate_limited",
         "feishu_rejected",
         "upstream_invalid",
         "file_unavailable",

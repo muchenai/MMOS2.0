@@ -13067,6 +13067,13 @@ export interface components {
             id: number;
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Max Attempts
+             * @default 4
+             */
+            max_attempts: number;
+            /** Next Retry At */
+            next_retry_at?: string | null;
             /** Notification Status */
             notification_status: string;
             /** Processed Count */
@@ -13082,6 +13089,11 @@ export interface components {
              * Format: date-time
              */
             requested_at: string;
+            /**
+             * Retry Exhausted
+             * @default false
+             */
+            retry_exhausted: boolean;
             /** Source Version */
             source_version: number;
             /** Started At */
@@ -13100,6 +13112,12 @@ export interface components {
             updated_count: number;
             /** Version */
             version: number;
+            /**
+             * Waiting Reason
+             * @default
+             * @enum {string}
+             */
+            waiting_reason: "" | "queued" | "retry_wait" | "dispatch_retry" | "stalled";
         };
         /** OutputJobPage */
         OutputJobPage: {
@@ -13224,6 +13242,23 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["OutputProjectOption"][];
+        };
+        /** OutputRuntimeHealth */
+        OutputRuntimeHealth: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Issues */
+            issues: components["schemas"]["OutputRuntimeIssue"][];
+        };
+        /** OutputRuntimeIssue */
+        OutputRuntimeIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
         };
         /** OutputSchemaAttempt */
         OutputSchemaAttempt: {
@@ -13504,6 +13539,7 @@ export interface components {
              * Format: date
              */
             recent_date_from: string;
+            runtime_health?: components["schemas"]["OutputRuntimeHealth"] | null;
             /**
              * Today
              * Format: date
