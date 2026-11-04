@@ -4,6 +4,8 @@
   --project-stage-pending: #cbd5e1;
   --project-stage-error: #dc2626;
   --project-stage-paused: #f59e0b;
+  --project-stage-waiting-start: #0891B2;
+  --project-stage-inapplicable: #8040DC;
   --project-stage-active-ring: #dbeafe;
 }
 .erp-stage-tone--complete { --stage-color: var(--project-stage-complete); }
@@ -11,6 +13,8 @@
 .erp-stage-tone--pending { --stage-color: var(--project-stage-pending); }
 .erp-stage-tone--error { --stage-color: var(--project-stage-error); }
 .erp-stage-tone--paused { --stage-color: var(--project-stage-paused); }
+.erp-stage-tone--waiting-start { --stage-color: var(--project-stage-waiting-start); }
+.erp-stage-tone--inapplicable { --stage-color: var(--project-stage-inapplicable); }
 .erp-stage-progress { width: max-content; }
 .erp-stage-progress .erp-stage-steps { width: max-content; height: 28px; align-items: center; gap: 0; }
 .erp-stage-progress .ant-steps-item { flex: none; width: 24px; min-width: 0; padding: 0; margin: 0; }

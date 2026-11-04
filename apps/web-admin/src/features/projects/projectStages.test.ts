@@ -11,7 +11,7 @@ it("does not treat imported operating status as historical approval evidence", (
 
 it("marks child trial inapplicable and embedded quote confirmed without fake historical trial evidence", () => {
   const stages = projectStageItems({ project_id: 12, status: "OPERATING", project_type: "SUBPROJECT", non_applicable_stages: ["TRIAL", "REQUIREMENT", "QUOTATION_REVIEW"] });
-  expect(stages.find(stage => stage.key === "trial")).toMatchObject({ stateLabel: "不适用", href: "/projects/12" });
+  expect(stages.find(stage => stage.key === "trial")).toMatchObject({ tone: "inapplicable", stateLabel: "不适用", href: "/projects/12" });
   expect(stages.find(stage => stage.key === "quotation")).toMatchObject({ stateLabel: "随立项确认", tone: "complete", href: "/quotations/12" });
 });
 
@@ -102,7 +102,7 @@ it("keeps the trial link inside project records when trial access is absent", ()
 it("shows waiting startup after quotation without inventing acceptance", () => {
   const items = projectStageItems({ project_id: 8, status: "WAITING_START" });
   expect(items.find(item => item.key === "quotation")?.tone).toBe("complete");
-  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "paused", stateLabel: "待启动" });
+  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "waiting-start", stateLabel: "待启动" });
   expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
 });
 

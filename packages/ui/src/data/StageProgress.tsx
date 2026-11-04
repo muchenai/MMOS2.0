@@ -1,6 +1,6 @@
 import { Steps, Tooltip } from "antd";
 
-export type StageTone = "complete" | "active" | "pending" | "error" | "paused";
+export type StageTone = "complete" | "active" | "pending" | "error" | "paused" | "waiting-start" | "inapplicable";
 export type StageProgressItem = {
   key: string;
   label: string;

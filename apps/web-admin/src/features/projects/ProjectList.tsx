@@ -175,6 +175,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         <StageProgressLegend items={[
           { tone: "complete", label: "已完成" }, { tone: "active", label: "进行中" },
           { tone: "pending", label: "未开始 / 待确认" }, { tone: "error", label: "试标失败" },
+          { tone: "waiting-start", label: "待启动" }, { tone: "paused", label: "已暂停" },
+          { tone: "inapplicable", label: "不适用" },
         ]} />
       </div>}
       <Table<Project>

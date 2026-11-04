@@ -48,6 +48,8 @@
 .pd-stage--active { --stage-color: var(--project-stage-active); }
 .pd-stage--error { --stage-color: var(--project-stage-error); }
 .pd-stage--paused { --stage-color: var(--project-stage-paused); }
+.pd-stage--waiting-start { --stage-color: var(--project-stage-waiting-start); }
+.pd-stage--inapplicable { --stage-color: var(--project-stage-inapplicable); }
 .pd-stage button, .pd-stage-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--pd-ink); padding: 0 5px 5px; font: inherit; font-size: 12px; }
 .pd-stage button { cursor: pointer; border-radius: 6px; }
 .pd-stage button:hover { background: var(--mmos-hover); color: var(--pd-accent); }

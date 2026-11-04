@@ -31,7 +31,7 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
     let tone: StageProgressItem["tone"] = "pending";
     let stateLabel = "未开始或暂无完成记录";
     if (project.project_origin === "HISTORICAL_IMPORT" && ["initiation", "trial", "quotation"].includes(key)) return { key, label, tone: "pending", stateLabel: "历史资料未提供", href: `/projects/${id}/stages/${key}` };
-    if (project.project_type === "SUBPROJECT" && key === "trial" && project.non_applicable_stages?.includes("TRIAL")) return { key, label, tone: "pending", stateLabel: "不适用", href: `/projects/${id}` };
+    if (project.project_type === "SUBPROJECT" && key === "trial" && project.non_applicable_stages?.includes("TRIAL")) return { key, label, tone: "inapplicable", stateLabel: "不适用", href: `/projects/${id}` };
     if (project.project_type === "SUBPROJECT" && key === "quotation" && project.non_applicable_stages?.includes("QUOTATION_REVIEW")) return { key, label, tone: "complete", stateLabel: "随立项确认", href: `/quotations/${id}` };
     // A persisted project proves initiation. Never infer all earlier stages from an index.
     if (key === "initiation") { tone = "complete"; stateLabel = "已立项"; }
@@ -49,7 +49,7 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
     if (key === "quotation" && status === "ESTABLISHED") { tone = "complete"; stateLabel = "已完成"; }
     if (key === "execution" && status === "PAUSED") { tone = "paused"; stateLabel = "已暂停"; }
     if (key === "quotation" && status === "WAITING_START") { tone = "complete"; stateLabel = "已完成"; }
-    if (key === "execution" && status === "WAITING_START") { tone = "paused"; stateLabel = "待启动"; }
+    if (key === "execution" && status === "WAITING_START") { tone = "waiting-start"; stateLabel = "待启动"; }
     if (key === "execution" && ["STAGE_DELIVERED", "FINAL_DELIVERED"].includes(status)) { tone = "complete"; stateLabel = status === "STAGE_DELIVERED" ? "阶段交付" : "最终交付"; }
     if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     if (key === "acceptance" && ["DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
@@ -67,7 +67,7 @@ export function projectStageItems(project: StageProject, history: readonly Stage
   for (const row of [...history].sort((a, b) => a.history_id - b.history_id)) {
     for (const status of [row.from_status, row.to_status]) {
       for (const item of stageItemsForStatus({ ...project, status: status as Project["status"] })) {
-        if (["complete", "error", "active", "paused"].includes(item.tone)) evidence.set(item.key, item);
+        if (["complete", "error", "active", "paused", "waiting-start"].includes(item.tone)) evidence.set(item.key, item);
       }
     }
     if (["SETTLING", "DELIVERY_COMPLETED"].includes(row.from_status) && row.to_status === "CLOSED") {

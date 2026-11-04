@@ -27,10 +27,12 @@ describe("business value presentation", () => {
     render(<EnumTag domain="permissionScope" value="restricted" />);
     expect(screen.getByText("限定部门 / 人员范围")).toBeInTheDocument();
   });
-  it("renders operating projects as 进行中 with the processing tone", () => {
-    render(<EnumTag domain="project" value="OPERATING" />);
+  it("distinguishes operating, waiting startup and paused project colors", () => {
+    render(<><EnumTag domain="project" value="OPERATING" /><EnumTag domain="project" value="WAITING_START" /><EnumTag domain="project" value="PAUSED" /></>);
     expect(screen.getByText("进行中")).toBeInTheDocument();
     expect(enumPresentation("project", "OPERATING").tone).toBe("processing");
+    expect(screen.getByText("待启动")).toHaveClass("ant-tag-cyan");
+    expect(screen.getByText("已暂停")).toHaveClass("ant-tag-warning");
   });
   it("keeps project history and current trial outcomes distinct", () => {
     expect(enumPresentation("project", "TRIAL_SUCCEEDED")).toMatchObject({ label: "试标成功", tone: "success" });
