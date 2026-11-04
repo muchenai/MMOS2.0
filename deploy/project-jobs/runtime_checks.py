@@ -51,6 +51,44 @@ def inspect_schedule(path):
     }
 
 
+def check_identity_configuration():
+    # Read effective Django settings, not os.environ: custom settings may override env_file.
+    # Loading settings alone does not initialize apps, query the DB, or publish tasks.
+    from django.conf import settings
+
+    tenants = getattr(settings, "FEISHU_ALLOWED_TENANT_KEYS", None)
+    if (
+        not isinstance(tenants, (list, tuple, set, frozenset))
+        or not tenants
+        or any(not isinstance(key, str) or not key.strip() or key != key.strip() for key in tenants)
+    ):
+        raise RuntimeError(
+            "FEISHU_ALLOWED_TENANT_KEYS must be a non-empty collection of tenant keys "
+            "in effective Django settings; copy the approved web allowlist to the private app env "
+            "and verify the settings module loads it."
+        )
+    canonical = sorted(set(tenants))
+    client_id = getattr(settings, "FEISHU_CLIENT_ID", None)
+    if not isinstance(client_id, str) or not client_id.strip() or client_id != client_id.strip():
+        raise RuntimeError(
+            "FEISHU_CLIENT_ID must be the approved web login app ID in effective Django settings; "
+            "project and finance app IDs cannot replace the login identity namespace."
+        )
+    return {
+        "allowed_tenant_count": len(canonical),
+        "allowed_tenant_fingerprint": hashlib.sha256(
+            json.dumps(canonical, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "iam_configuration_fingerprint": hashlib.sha256(
+            json.dumps(
+                {"allowed_tenant_keys": canonical, "client_id": client_id},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest(),
+    }
+
+
 def check_runtime():
     import django
     from django.conf import settings
@@ -58,6 +96,7 @@ def check_runtime():
     from redis import Redis
 
     django.setup()
+    tenant_configuration = check_identity_configuration()
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
         if cursor.fetchone() != (1,):
@@ -78,6 +117,7 @@ def check_runtime():
         key: settings.DATABASES["default"][key] for key in ("NAME", "USER", "PASSWORD")
     }
     return {
+        **tenant_configuration,
         "db": "ok",
         "redis": "ok",
         "media": "accessible",
@@ -114,6 +154,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
+    commands.add_parser("check-identity")
+    start = commands.add_parser("start")
+    start.add_argument("process", nargs=argparse.REMAINDER)
     snapshot = commands.add_parser("snapshot")
     snapshot.add_argument("source")
     snapshot.add_argument("target")
@@ -130,9 +173,20 @@ def main():
         print(json.dumps(inspect_schedule(args.path), sort_keys=True))
     elif args.command == "check":
         print(json.dumps(check_runtime(), sort_keys=True, default=str))
+    elif args.command == "check-identity":
+        print(json.dumps(check_identity_configuration(), sort_keys=True))
+    elif args.command == "start":
+        if not args.process:
+            parser.error("start requires a process command")
+        print(json.dumps(check_identity_configuration(), sort_keys=True), flush=True)
+        # Replace the guard so the existing Docker init forwards signals to Celery.
+        os.execvp(args.process[0], args.process)
     else:
         probe_queues(args.queue)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from None

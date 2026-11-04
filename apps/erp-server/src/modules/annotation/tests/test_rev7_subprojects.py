@@ -29,6 +29,8 @@ def command(row):
 
 
 def pm_only(f):
+    f.parent.pm = f.person
+    f.parent.save(update_fields=["pm"])
     PermissionScope.objects.filter(
         person=f.person, permission__codename__in=["direct_create_project", "assign_application_pm"]
     ).delete()

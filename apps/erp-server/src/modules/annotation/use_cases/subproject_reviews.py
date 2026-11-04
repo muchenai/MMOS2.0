@@ -34,6 +34,7 @@ from ..subproject_queries import (
     INHERITED_FIELDS,
     inheritance,
     parent_for_inheritance,
+    require_subproject_parent,
     subproject_creator,
 )
 from ..subproject_schemas import (
@@ -139,11 +140,12 @@ def _business_valid(row):
         raise HttpError(422, "请补充客户、任务类型及起始日期")
     # Frozen labels remain unchanged; current validity is independently checked.
     parent = parent_for_inheritance(row.parent_id, lock=True)
-    if (
+    pmo_entry = (
         row.details.get("initiation_entry") == "PMO"
         or row.flow_revision < 7
         and pmo_initiation_allowed(row.actor)
-    ):
+    )
+    if pmo_entry:
         require_pmo_initiator(row.actor)
         if row.details.get("quotation_composite") or row.status != "SUBMITTED":
             require_subproject_assignment_scope(
@@ -154,6 +156,7 @@ def _business_valid(row):
         selected_pm(row.responsible_pm_id)
     elif active_person_id(row.actor) != row.responsible_pm_id:
         raise HttpError(409, "创建人ERP身份已失效，请退回修正")
+    require_subproject_parent(parent, person_id=active_person_id(row.actor), pmo_entry=pmo_entry)
     valid_pm(row.responsible_pm_id)
     role_snapshots(row.snapshot, existing=row.snapshot)
     from .customer_contacts import validate_application_customer_fields
@@ -170,11 +173,13 @@ def _business_valid(row):
 @transaction.atomic
 def submit_subproject_application(actor, application_id, data):
     row = _locked(actor, application_id)
-    subproject_creator(actor, flow_revision=row.flow_revision)
+    person = subproject_creator(actor, flow_revision=row.flow_revision)
     if row.actor_id != actor.pk:
         raise PermissionDenied
     if row.flow_revision < 7 and row.details.get("initiation_entry") != "PMO":
         raise PermissionDenied
+    if row.details.get("initiation_entry") == "PMO":
+        require_pmo_initiator(actor)
     if row.details.get("initiation_entry") == "PMO" or row.flow_revision >= 7:
         require_subproject_assignment_scope(
             actor,
@@ -182,6 +187,14 @@ def submit_subproject_application(actor, application_id, data):
             quotation=row.flow_revision < 7 or row.quotation is not None,
         )
     require_application_operation(actor, row, "submit_application")
+    # Authorization must precede idempotent replay and use the current locked
+    # parent, not the inheritance snapshot captured when the draft was saved.
+    parent = get_object_or_404(Project.objects.select_for_update(), pk=row.parent_id)
+    require_subproject_parent(
+        parent,
+        person_id=person.pk,
+        pmo_entry=row.details.get("initiation_entry") == "PMO",
+    )
     payload = validated(SubprojectAction, data)
     replay, fingerprint = _command(actor, row, payload, "SUBMIT")
     if replay:

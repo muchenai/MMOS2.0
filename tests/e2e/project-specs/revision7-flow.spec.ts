@@ -158,10 +158,19 @@ for (const signing of [false, true]) {
 
 test("PM child has no quotation fields, PMO child may omit price and assign PM", async ({ browser }, info) => {
   const a = await actors(browser);
+  const otherPm = await session(browser, "pm2");
   try {
     await grant(a.admin, "pm1", ["create_subproject"], "self");
     await grant(a.admin, "pmo", ["create_subproject", "assign_application_pm", "edit_application", "submit_application", "view_application"]);
-    const parent = await candidate(a, `R7主项目-${Date.now()}`); await priceApi(a, parent.id); await linksApi(a.pm, parent.id);
+    // Parent selection permits an active trial project; quotation/startup are separate flows.
+    const parent = await candidate(a, `R7主项目-${Date.now()}`);
+    await grant(a.admin, "pm2", ["create_subproject"], "self");
+    const foreignPreview = await otherPm.request.get(`${base}subprojects/parents/${parent.id}/inheritance`);
+    expect(foreignPreview.status()).toBe(403);
+    const choices = await read(otherPm, `subprojects/parent-options?search=${encodeURIComponent("R7主项目")}&offset=0&limit=100`);
+    expect(choices.items.some((row: { id: number }) => row.id === parent.id)).toBe(false);
+    const ownPreview = await read(a.pm, `subprojects/parents/${parent.id}/inheritance`);
+    await write(otherPm, "subprojects/applications", { parent_id: parent.id, parent_version: ownPreview.parent_version, inheritance_token: ownPreview.inheritance_token, entry_source: "CREATE", entry_parent_id: null, initiation_entry: "PM", project_name: "不得创建的越权子项目", project_fields: {}, quotation: null, idempotency_key: randomUUID() }, 403);
     const pmPage = await a.pm.newPage(); await pmPage.goto(`/applications/subprojects/new/parent/${parent.id}`);
     await expect(pmPage.getByRole("button", { name: "发起立项申请", exact: true })).toBeVisible();
     await expect(pmPage.getByLabel("单价（CNY）", { exact: true })).toHaveCount(0);
@@ -184,7 +193,7 @@ test("PM child has no quotation fields, PMO child may omit price and assign PM",
     await expect(pmoPage.getByRole("button", { name: "确认立项", exact: true })).toBeVisible();
     await expect(pmoPage.getByLabel("单价（CNY）", { exact: true })).toBeVisible();
     await pmoPage.screenshot({ path: info.outputPath("pmo-child-optional-quotation.png"), fullPage: true, animations: "disabled" });
-  } finally { await a.close(); }
+  } finally { await otherPm.close(); await a.close(); }
 });
 
 test("failed trial saves sparse responsibility then review link without closing project", async ({ browser }, info) => {
