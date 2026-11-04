@@ -163,8 +163,8 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
       if (Object.hasOwn(changed, "customer_id")) { setCustomerChanged(true); form.setFieldValue("quote_confirmed", false); }
     }}>
       <Typography.Title level={4}>基础信息</Typography.Title>
-      <Form.Item label="主项目" required>
-        {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(parentName ?? "加载中…")} /> : <RemoteSelect key={`${parent ?? ""}:${String(parentName ?? "")}`} kind="parents" value={parent ?? undefined} onChange={value => { if (parent && value !== parent) setPendingParent(value ?? null); else changeParent(value); }} initialLabel={String(parentName ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
+      <Form.Item label="主项目" htmlFor="subproject-parent" required>
+        {fixed || !editable ? <Input aria-label="固定主项目" readOnly disabled value={String(parentName ?? "加载中…")} /> : <RemoteSelect id="subproject-parent" paginated kind="parents" value={parent ?? undefined} onChange={value => { if (parent && value !== parent) setPendingParent(value ?? null); else changeParent(value); }} initialLabel={String(parentName ?? "")} loadOptions={loadParents} disabled={mutation.pending} />}
       </Form.Item>
       <Typography.Paragraph type="secondary">选择主项目后自动预填，可按子项目实际情况修改。修改不影响主项目，保存后不会被主项目资料覆盖。</Typography.Paragraph>
       <div className="application-fields-grid">

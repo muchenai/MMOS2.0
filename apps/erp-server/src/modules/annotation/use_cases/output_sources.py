@@ -262,6 +262,28 @@ def _state(row):
     )
 
 
+def _record_validation_failure(actor, project_id, kind, error):
+    from modules.audit.services import record_business_operation
+
+    code = str(error) if str(error) in SOURCE_ERROR_MESSAGES else "source_validation_failed"
+    record_business_operation(
+        actor=actor,
+        action="project.output_source_validation_failed",
+        object_type="project",
+        object_id=project_id,
+        after={
+            "source_kind": kind,
+            "error_code": code,
+            "missing_columns": [
+                name
+                for name in getattr(error, "missing_columns", ())
+                if name in integration.OUTPUT_COLUMNS
+            ],
+        },
+        reason=SOURCE_ERROR_MESSAGES[code],
+    )
+
+
 def save_output_source(actor, project_id, data, *, _project_for_update=None, _before_publish=None):
     mapping = data.get("field_mapping", {})
     if mapping and data.get("mapping_confirmed") is not True:
@@ -273,7 +295,10 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
     disable = kind == "FEISHU" and not url
     token = uuid4().hex
     # Reserve a bounded lease under a short project lock, then release before external IO.
-    with transaction.atomic():
+    # This command owns its transaction boundaries. In particular, failure
+    # audit must not be enrolled in a caller's subsequently rolled-back atomic.
+    # Django permits its own TestCase wrapper, but rejects real nested callers.
+    with transaction.atomic(durable=True):
         project = (
             _project_for_update()
             if _project_for_update
@@ -316,7 +341,9 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
                 locator = {
                     k: getattr(resolved, k) for k in ("kind", "document_id", "table_id", "view_id")
                 }
-                snapshot = integration.read_project_table_source(resolved, schema_only=True)
+                snapshot = integration.read_project_table_source(
+                    resolved, schema_only=True, field_mapping=mapping
+                )
             else:
                 file = FileObject.objects.filter(
                     pk=data.get("file_id"), project_id=project_id, purpose="OUTPUT", status="READY"
@@ -324,12 +351,26 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
                 if not file:
                     raise HttpError(422, "请选择本项目可用的产出文件")
                 snapshot = integration.inspect_project_output_file(
-                    file.storage_key, file.original_name, sheet_name=data.get("sheet_name", "")
+                    file.storage_key,
+                    file.original_name,
+                    sheet_name=data.get("sheet_name", ""),
+                    field_mapping=mapping,
                 )
                 locator = {"kind": "FILE"}
             if snapshot.errors or not snapshot.complete:
-                raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构")
-        mapping_preview = preview_mapping(snapshot.headers if snapshot else (), mapping)
+                raise integration.ProjectTableSourceError("source_validation_failed")
+        try:
+            mapping_preview = preview_mapping(snapshot.headers if snapshot else (), mapping)
+        except HttpError:
+            # Mapping errors are controlled local validation failures. Preserve
+            # their precise safe response, but never audit raw source labels.
+            _record_validation_failure(
+                actor,
+                project_id,
+                kind,
+                integration.ProjectTableSourceError("invalid_field_mapping"),
+            )
+            raise
         if not disable:
             validate_output_headers(mapping_preview["mapped_columns"])
         with transaction.atomic():
@@ -396,11 +437,15 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
     except (PermissionDenied, HttpError):
         raise
     except integration.ProjectTableSourceError as error:
+        # All configuration atomic blocks have exited before this write.
+        # One event per save attempt; preview and adapter retries never call it.
+        _record_validation_failure(actor, project_id, kind, error)
         raise HttpError(
             422,
             SOURCE_ERROR_MESSAGES.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构"),
         ) from None
-    except Exception:
+    except Exception as error:
+        _record_validation_failure(actor, project_id, kind, error)
         raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构") from None
     finally:
         # Only the holder can release its lease; expired holders cannot clear a replacement.
@@ -417,7 +462,9 @@ def preview_output_source(actor, project_id, data):
     try:
         if data.get("kind", "FEISHU") == "FEISHU":
             locator = integration.resolve_project_table_source(data.get("table_url", "").strip())
-            snapshot = integration.read_project_table_source(locator, schema_only=True)
+            snapshot = integration.read_project_table_source(
+                locator, schema_only=True, field_mapping=data.get("field_mapping", {})
+            )
         elif data.get("kind") == "FILE":
             file = FileObject.objects.filter(
                 pk=data.get("file_id"), project_id=project_id, purpose="OUTPUT", status="READY"
@@ -425,7 +472,10 @@ def preview_output_source(actor, project_id, data):
             if not file:
                 raise HttpError(422, "请选择本项目可用的产出文件")
             snapshot = integration.inspect_project_output_file(
-                file.storage_key, file.original_name, sheet_name=data.get("sheet_name", "")
+                file.storage_key,
+                file.original_name,
+                sheet_name=data.get("sheet_name", ""),
+                field_mapping=data.get("field_mapping", {}),
             )
         else:
             raise HttpError(422, "来源类型无效")

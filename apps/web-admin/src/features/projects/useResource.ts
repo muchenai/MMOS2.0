@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
-export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false, refreshOnPermissionsChanged = false }: { preserveDataOnReload?: boolean; refreshOnPermissionsChanged?: boolean } = {}) {
+export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { preserveDataOnReload = false, preserveDataOnError = false, refreshOnPermissionsChanged = false }: { preserveDataOnReload?: boolean; preserveDataOnError?: boolean; refreshOnPermissionsChanged?: boolean } = {}) {
   const [state, setState] = useState<{
     data?: T;
     error?: Error;
@@ -11,7 +11,10 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const denied = useRef(false);
+  const activeController = useRef<AbortController | null>(null);
+  const previousLoader = useRef(loader);
   const reload = useCallback(() => {
+    activeController.current?.abort();
     denied.current = false;
     generation.current++;
     setState((current) => ({ loading: true, data: preserveDataOnReload ? current.data : undefined }));
@@ -39,6 +42,9 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     // Automatic permission events cannot clear terminal denial; only explicit retry can.
     if (denied.current) return;
     const controller = new AbortController();
+    activeController.current = controller;
+    if (preserveDataOnReload && previousLoader.current !== loader) setState({ loading: true });
+    previousLoader.current = loader;
     const token = ++generation.current;
     void loader(controller.signal).then(
       (data) => {
@@ -51,16 +57,17 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
           deny(error);
           return;
         }
-        setState({
+        setState((current) => ({
           loading: false,
+          data: preserveDataOnError && !(error instanceof ApiError && [401, 403, 404].includes(error.status)) ? current.data : undefined,
           error: error instanceof Error ? error : new Error("加载失败"),
-        });
+        }));
       },
     );
     return () => {
       controller.abort();
     };
-  }, [loader, revision, refreshOnPermissionsChanged, deny]);
+  }, [loader, revision, refreshOnPermissionsChanged, preserveDataOnReload, preserveDataOnError, deny]);
   return { ...state, reload, deny };
 }
 export function useMutation(onDenied?: (error: Error) => void) {

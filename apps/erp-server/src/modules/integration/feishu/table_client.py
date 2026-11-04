@@ -8,13 +8,12 @@ from django.views.decorators.debug import sensitive_variables
 
 from ..dto.project_tables import ProjectTableSourceError
 from .apps import business_app
-from .oauth_client import TENANT_TOKEN_URL, FeishuOAuthClient, identifier, object_field
+from .oauth_client import TENANT_TOKEN_URL, identifier, object_field
 
 
 class FeishuTableClient:
     def __init__(self, transport=None):
         self.transport = transport
-        self.oauth = FeishuOAuthClient(transport)
 
     @sensitive_variables()
     def get(self, path, params=None):
@@ -63,6 +62,43 @@ class FeishuTableClient:
         )
 
     @sensitive_variables()
+    def _json(self, client, method, url, **kwargs):
+        """Keep deterministic failures out of retries; never expose upstream text."""
+        from .oauth_client import FeishuError
+
+        token_request = url == TENANT_TOKEN_URL
+        try:
+            response = client.request(method, url, **kwargs)
+        except httpx.HTTPError:
+            raise FeishuError("feishu_unavailable") from None
+        if response.status_code == 429:
+            raise FeishuError("feishu_rate_limited")
+        if response.status_code >= 500:
+            raise FeishuError("feishu_unavailable")
+        if response.status_code in (401, 403):
+            raise FeishuError(
+                "feishu_credentials_invalid" if token_request else "source_permission_denied"
+            )
+        if response.is_error:
+            raise FeishuError("feishu_rejected")
+        try:
+            body = response.json()
+        except ValueError:
+            raise FeishuError("upstream_invalid") from None
+        if not isinstance(body, dict):
+            raise FeishuError("upstream_invalid")
+        code = body.get("code", 0)
+        if code == 99991400:
+            raise FeishuError("feishu_rate_limited")
+        if code != 0 or body.get("error"):
+            if token_request:
+                raise FeishuError("feishu_credentials_invalid")
+            if code in (99991672, 99991676, 99991679, 99991401, 91403):
+                raise FeishuError("source_permission_denied")
+            raise FeishuError("feishu_rejected")
+        return body
+
+    @sensitive_variables()
     def _request(self, method, path, **kwargs):
         from .oauth_client import FeishuError
 
@@ -71,7 +107,7 @@ class FeishuTableClient:
             with httpx.Client(
                 timeout=15, follow_redirects=False, transport=self.transport
             ) as client:
-                body = self.oauth._json(
+                body = self._json(
                     client,
                     "POST",
                     TENANT_TOKEN_URL,
@@ -81,7 +117,7 @@ class FeishuTableClient:
                     },
                 )
                 token = identifier(body, "tenant_access_token", 4096)
-                body = self.oauth._json(
+                body = self._json(
                     client,
                     method,
                     "https://open.feishu.cn/open-apis/" + path,
@@ -91,10 +127,12 @@ class FeishuTableClient:
                 return object_field(body, "data")
         except FeishuError as exc:
             code = str(exc)
-            if code == "feishu_app_not_configured":
-                code = "feishu_unavailable"
             if code not in {
                 "feishu_unavailable",
+                "feishu_app_not_configured",
+                "feishu_credentials_invalid",
+                "feishu_rate_limited",
+                "source_permission_denied",
                 "feishu_rejected",
                 "upstream_invalid",
                 "identity_incomplete",

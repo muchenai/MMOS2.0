@@ -901,7 +901,8 @@ def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_
     ).json()
     assert pm.get(BASE + f"projects/{parent['project_id']}").status_code == 404
     visible = pm.get(BASE + f"projects/{child['project_id']}").json()
-    assert set(visible["parent"]) == {"project_code", "project_name"}
+    assert set(visible["parent"]) == {"project_id", "project_code", "project_name"}
+    assert visible["parent"]["project_id"] is None
     assert (
         post(
             admin,

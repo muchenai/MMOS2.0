@@ -4,8 +4,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
@@ -72,6 +74,7 @@ it("keeps same-person same-day rows separate and exposes task and support notes"
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   mocks.project.mockResolvedValue(project);
   mocks.workspace.mockResolvedValue({ items: [{ incomplete_metrics: [] }] });
   mocks.records.mockResolvedValue({
@@ -99,6 +102,22 @@ beforeEach(() => {
     error_code: "",
   });
   mocks.jobs.mockResolvedValue({ count: 0, items: [] });
+});
+it.each(["project", "person"])("exposes quality and external category source fields in the %s detail entry", async (entry) => {
+  const sourceRow = { ...row, normalized_fields: { 质检通过量: "0", 外部人员类型: "供应商" } };
+  mocks.records.mockResolvedValue({ count: 1, items: [sourceRow] });
+  mocks.person.mockResolvedValue({ count: 1, items: [sourceRow] });
+  render(
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+      {entry === "project" ? <OutputDetail projectId={12} navigate={vi.fn()} /> : <OutputPersonDetail projectId={12} personKey={row.person_key} navigate={vi.fn()} />}
+      </ConfigProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "全部字段" }));
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(within(dialog).getByRole("row", { name: "质检通过量 0" })).toBeVisible());
+  expect(within(dialog).getByRole("row", { name: "外部人员类型 供应商" })).toBeVisible();
 });
 it("keeps summary nonclickable, external names clickable, labels retired history and requests filters/pages", async () => {
   const navigate = vi.fn();

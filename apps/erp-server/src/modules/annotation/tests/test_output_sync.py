@@ -12,6 +12,28 @@ def test_sync_public_service_exists():
     assert callable(getattr(services, "execute_output_sync", None))
 
 
+def test_header_offset_and_blank_rows_preserve_fact_identity_and_error_row(sync_fixture):
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    f = sync_fixture
+    good = f.row()
+    headers = list(good.values)
+    first = _snapshot([headers, list(good.values.values())], "SOURCE")
+    assert f.sync(first.rows, headers=headers).status == "SUCCEEDED"
+    fact = models.ProjectOutputFact.objects.get()
+    revisions = models.ProjectOutputRevision.objects.count()
+    shifted = _snapshot([["说明"], [], headers, [], list(good.values.values())], "SOURCE")
+    job = f.sync(shifted.rows, headers=headers)
+    assert job.updated_count == job.deleted_count == 0
+    assert models.ProjectOutputFact.objects.get().pk == fact.pk
+    assert models.ProjectOutputRevision.objects.count() == revisions
+    bad = f.row(产出量="invalid")
+    shifted = _snapshot([["说明"], [], headers, [], list(bad.values.values())], "SOURCE")
+    job = f.sync(shifted.rows, headers=headers)
+    assert job.row_errors.get().row_index == 5
+    assert models.ProjectOutputFact.objects.get().pk == fact.pk
+
+
 @pytest.mark.parametrize("value", [46305, 46305.75, "46305", "46305.75", Decimal("46305")])
 def test_sheet_serial_date_imports_fact_inside_requested_window(sync_fixture, value):
     f = sync_fixture

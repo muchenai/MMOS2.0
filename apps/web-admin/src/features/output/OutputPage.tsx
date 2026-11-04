@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   App,
@@ -17,7 +17,7 @@ import { clickableRow } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
 import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
 import { OutputSyncForm } from "./OutputSyncForm";
-import { jobStatuses, outputValue } from "./presentation";
+import { jobStatuses, outputValue, outputJobStatus, outputRuntimeIssues } from "./presentation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
 import {
@@ -29,6 +29,7 @@ import { ApiError, type Capabilities, type Schema } from "../projects/api";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
 import { OutputJobDetail } from "./OutputTasks";
+import { useWorkspacePolling } from "./useWorkspacePolling";
 import { ResourceState } from "../projects/ResourceState";
 import "../output-attendance/workspace.css";
 const workspaceModalBounds = {
@@ -190,28 +191,24 @@ function Workspace({
           }),
       [search, projectId, source, syncStatus, page, dates],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
-  const reload = state.reload,
-    denyState = state.deny;
-  const polls = useRef(0);
-  const running = state.data?.items.some((row) =>
+  const runtimeHealth = state.data?.runtime_health;
+  const healthIssues = outputRuntimeIssues(runtimeHealth);
+  const denyState = state.deny;
+  const running = Boolean(state.data?.items.some((row) =>
     ["QUEUED", "RUNNING"].includes(row.sync_status),
-  );
-  useEffect(() => {
-    if (!running || polls.current >= 24) return;
-    const timer = window.setTimeout(() => {
-      polls.current++;
-      reload();
-    }, 5000);
-    return () => window.clearTimeout(timer);
-  }, [running, state.data, reload]);
+  ));
+  const refresh = useWorkspacePolling({
+    running, loading: state.loading, error: state.error, snapshot: state.data,
+    queryKey: JSON.stringify([search, projectId, source, syncStatus, page, dates]),
+    reload: state.reload,
+  });
   useEffect(() => {
     const clear = () => {
       setSelected(undefined);
       setSync(undefined);
       setPicker(false);
-      polls.current = 0;
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -261,7 +258,6 @@ function Workspace({
   };
   const change = () => {
     setPage(1);
-    polls.current = 0;
   };
   const metric = (row: Item, field: string) =>
     row.incomplete_metrics?.includes(field)
@@ -374,16 +370,16 @@ function Workspace({
           </Button>
         )}
         <Button
-          onClick={() => {
-            polls.current = 0;
-            state.reload();
-          }}
+          disabled={state.loading}
+          onClick={refresh}
         >
           刷新
         </Button>
       </div>
+      {healthIssues.length > 0 && <Alert showIcon type="warning" title="产出同步运行异常" description={<><div>{healthIssues.join("；")}</div><small>检查时间：{formatDateTime(runtimeHealth?.checked_at)} · 请处理原因后刷新状态</small></>} />}
+      {state.error && state.data && <Alert type="warning" title="刷新失败，当前显示上次加载的数据" action={<Button onClick={refresh}>重试</Button>} />}
       {!state.data ? (
-        <ResourceState error={state.error} reload={state.reload} />
+        <ResourceState error={state.error} reload={refresh} />
       ) : (
         <Table
           className="oa-scroll-table"
@@ -460,7 +456,7 @@ function Workspace({
             {
               title: "同步状态",
               dataIndex: "sync_status",
-              render: (value) => <Tag>{jobStatuses[value] || "未连接"}</Tag>,
+              render: (value, row) => <Tag>{row.latest_job && row.latest_job.status === value ? outputJobStatus(row.latest_job) : jobStatuses[value] || "未连接"}</Tag>,
             },
             {
               title: "操作",
@@ -551,7 +547,7 @@ function Workspace({
                 denied={deny}
                 saved={() => {
                   setSelected(undefined);
-                  state.reload();
+                  refresh();
                   refreshTodos();
                 }}
               />
@@ -578,12 +574,11 @@ function Workspace({
             onDenied={deny}
             onRefresh={() => {
               setSync(undefined);
-              state.reload();
+              refresh();
             }}
             onAccepted={(job) => {
               setSync(undefined);
-              polls.current = 0;
-              state.reload();
+              refresh();
               refreshTodos();
               void message.success(
                 job.status === "PENDING_APPROVAL"

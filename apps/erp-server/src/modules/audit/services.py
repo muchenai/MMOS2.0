@@ -374,6 +374,7 @@ BUSINESS_ACTIONS = {
     "output_person_type.saved",
     "output_person_type_reclassification.previewed",
     "output_person_type_reclassification.applied",
+    "project.output_source_validation_failed",
     "operating_report.failed",
     "operating_report.created",
     "operating_report.updated",
@@ -526,6 +527,7 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "status",
     "version",
 }
+BUSINESS_FIELDS["project"].update({"source_kind", "error_code", "missing_columns"})
 BUSINESS_ACTIONS.add("project.output_personnel_reconciled")
 BUSINESS_FIELDS["project_output_personnel"] = {"project_id", "created", "updated", "skipped"}
 BUSINESS_ACTIONS.update(

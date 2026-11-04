@@ -33,11 +33,17 @@ from .output_trial_scope import is_trial_project
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
 MAX_ATTEMPTS = 4
-RETRYABLE_ERRORS = frozenset({"feishu_unavailable", "sync_failed", "calculated_source_changed"})
+RETRYABLE_ERRORS = frozenset(
+    {"feishu_unavailable", "feishu_rate_limited", "sync_failed", "calculated_source_changed"}
+)
 SAFE_SOURCE_ERRORS = frozenset(
     {
         "permission_denied",
+        "source_permission_denied",
         "feishu_unavailable",
+        "feishu_app_not_configured",
+        "feishu_credentials_invalid",
+        "feishu_rate_limited",
         "feishu_rejected",
         "upstream_invalid",
         "file_unavailable",
@@ -46,6 +52,9 @@ SAFE_SOURCE_ERRORS = frozenset(
         "view_not_found",
         "unsupported_source",
         "invalid_headers",
+        "output_headers_not_found",
+        "ambiguous_output_headers",
+        "empty_output_file",
         "invalid_field_mapping",
         "source_too_large",
         "incomplete_pagination",
@@ -115,11 +124,16 @@ def read_source(job, *, original=False):
         if not file:
             raise integration.ProjectTableSourceError("file_unavailable")
         snapshot = integration.inspect_project_output_file(
-            file.storage_key, file.original_name, sheet_name=source["sheet_name"]
+            file.storage_key,
+            file.original_name,
+            sheet_name=source["sheet_name"],
+            field_mapping=source.get("field_mapping", {}),
         )
     else:
         snapshot = integration.read_project_table_source(
-            integration.ProjectTableLocator(**source["locator"]), original_table=original
+            integration.ProjectTableLocator(**source["locator"]),
+            original_table=original,
+            field_mapping=source.get("field_mapping", {}),
         )
     return snapshot
 
@@ -359,7 +373,7 @@ def execute_output_sync(job_id):
                     scoped_errors.append((index, row, code))
                     ProjectOutputError.objects.create(
                         job=current,
-                        row_index=index,
+                        row_index=row.source_row if row.source_row is not None else index,
                         source_record_key=error_record_key(current.project, row, kind),
                         code=code,
                         raw_fields={

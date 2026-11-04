@@ -672,6 +672,10 @@ def project_result(
         customer_name=project.customer.customer_name,
         pm_name=project.pm.name,
         parent={
+            "project_id": project.parent_id
+            if not project.parent.is_legacy
+            and permitted(actor, "annotation.view_project", owner_person_id=project.parent.pm_id)
+            else None,
             "project_code": project.parent.project_code,
             "project_name": project.parent.project_name,
         }

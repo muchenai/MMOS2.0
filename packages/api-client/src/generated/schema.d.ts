@@ -2167,6 +2167,23 @@ export interface paths {
         patch: operations["modules_annotation_api_update_project"];
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Children */
+        get: operations["modules_annotation_api_project_children"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/cost-profit": {
         parameters: {
             query?: never;
@@ -13166,6 +13183,13 @@ export interface components {
             id: number;
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Max Attempts
+             * @default 4
+             */
+            max_attempts: number;
+            /** Next Retry At */
+            next_retry_at?: string | null;
             /** Notification Status */
             notification_status: string;
             /** Processed Count */
@@ -13181,6 +13205,11 @@ export interface components {
              * Format: date-time
              */
             requested_at: string;
+            /**
+             * Retry Exhausted
+             * @default false
+             */
+            retry_exhausted: boolean;
             /** Source Version */
             source_version: number;
             /** Started At */
@@ -13199,6 +13228,12 @@ export interface components {
             updated_count: number;
             /** Version */
             version: number;
+            /**
+             * Waiting Reason
+             * @default
+             * @enum {string}
+             */
+            waiting_reason: "" | "queued" | "retry_wait" | "dispatch_retry" | "stalled";
         };
         /** OutputJobPage */
         OutputJobPage: {
@@ -13511,6 +13546,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["OutputProjectOption"][];
         };
+        /** OutputRuntimeHealth */
+        OutputRuntimeHealth: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Issues */
+            issues: components["schemas"]["OutputRuntimeIssue"][];
+        };
+        /** OutputRuntimeIssue */
+        OutputRuntimeIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+        };
         /** OutputSchemaAttempt */
         OutputSchemaAttempt: {
             /** Actual Columns */
@@ -13790,6 +13842,7 @@ export interface components {
              * Format: date
              */
             recent_date_from: string;
+            runtime_health?: components["schemas"]["OutputRuntimeHealth"] | null;
             /**
              * Today
              * Format: date
@@ -13800,6 +13853,8 @@ export interface components {
         ParentSummary: {
             /** Project Code */
             project_code: string;
+            /** Project Id */
+            project_id?: number | null;
             /** Project Name */
             project_name: string;
         };
@@ -14920,6 +14975,27 @@ export interface components {
             /** Row Count */
             row_count: number;
             total_days: components["schemas"]["ProjectMetricValue"];
+        };
+        /** ProjectChildOut */
+        ProjectChildOut: {
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Started On */
+            started_on: string | null;
+            status: components["schemas"]["ProjectStatus"];
+        };
+        /** ProjectChildPage */
+        ProjectChildPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectChildOut"][];
         };
         /** ProjectCostIssue */
         ProjectCostIssue: {
@@ -29573,6 +29649,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_project_children: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectChildPage"];
                 };
             };
             /** @description Unauthorized */

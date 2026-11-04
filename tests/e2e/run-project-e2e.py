@@ -808,6 +808,13 @@ def main(mode, arguments, *, partition=None):
 
             seed_routing(fixtures)
             if any(
+                Path(argument.replace("\\", "/")).name == "seven-confirmed-bugs.spec.ts"
+                for argument in arguments
+            ):
+                from seven_bugs_fixture import seed as seed_seven_bugs
+
+                seed_seven_bugs(fixtures)
+            if any(
                 Path(argument.replace("\\", "/")).name == "contracts.spec.ts"
                 for argument in arguments
             ):
@@ -878,6 +885,7 @@ def main(mode, arguments, *, partition=None):
         (directory / "group-protocol.json").unlink(missing_ok=True)
         (directory / "attendance-protocol.json").unlink(missing_ok=True)
         (directory / "attendance-clock.json").unlink(missing_ok=True)
+        (directory / "seven-empty.xlsx").unlink(missing_ok=True)
         if child and child.poll() is None:
             if os.name == "nt":
                 subprocess.run(

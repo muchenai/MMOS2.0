@@ -15,7 +15,7 @@ from .output_sync import MAX_ATTEMPTS
 
 def terminal_failure(job):
     job.status = "FAILED"
-    job.error_code = "retry_exhausted"
+    job.error_code = job.error_code or "retry_exhausted"
     job.finished_at = timezone.now()
     job.lease_token = ""
     job.lease_expires_at = None
