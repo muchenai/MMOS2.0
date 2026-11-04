@@ -126,20 +126,66 @@ it('shows five detail groups and unknown values without granting write actions t
   mocks.detail.mockResolvedValue({ ...report, can_edit: false, can_comment: false });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   await screen.findByText('甲项目');
-  for (const name of ['经营数据', '内部岗位与出勤', '周补充', '开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+  for (const name of ['计费与成本', '内部岗位与出勤', '周补充']) expect(screen.getByRole('heading', { name })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '财务与记录' }));
+  for (const name of ['开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '来源与核对' }));
   expect(screen.queryByRole('button', { name: '填写周补充' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '保存批注' })).not.toBeInTheDocument();
   expect(screen.getByText('缺少报价')).toBeInTheDocument();
   expect(screen.queryByText('0.00%')).not.toBeInTheDocument();
 });
 
+it('keeps the overview compact and opens source issues and cumulative finance on demand', async () => {
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole('tab', { name: '周报概览' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('heading', { name: '产值明细' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '操作记录' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '待核对 1 项' }));
+  expect(await screen.findByText('缺少报价')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '财务与记录' }));
+  expect(await screen.findByText('项目累计财务汇总，不限于本周。')).toBeVisible();
+  expect(screen.queryByText('计算基线')).not.toBeInTheDocument();
+});
+
+it('retains an unsaved comment across tabs and keeps refresh paused until cancelled', async () => {
+  mocks.detail.mockResolvedValue({ ...report, can_comment: true });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '编辑批注' }));
+  fireEvent.change(screen.getByLabelText('PMO批注'), { target: { value: '尚未保存的批注' } });
+  fireEvent.click(screen.getByRole('tab', { name: '计算明细' }));
+  expect(screen.getByRole('button', { name: /刷\s*新/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('tab', { name: '周报概览' }));
+  expect(screen.getByLabelText('PMO批注')).toHaveValue('尚未保存的批注');
+  fireEvent.click(screen.getByRole('button', { name: '取消编辑' }));
+  expect(screen.getByRole('button', { name: /刷\s*新/ })).toBeEnabled();
+  expect(mocks.comment).not.toHaveBeenCalled();
+});
+
 it('saves PMO comment with its independent version', async () => {
   mocks.detail.mockResolvedValue({ ...report, can_comment: true, comment_version: 3 });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '编辑批注' }));
   fireEvent.change(await screen.findByLabelText('PMO批注'), { target: { value: '关注进度' } });
   fireEvent.click(screen.getByRole('button', { name: '保存批注' }));
   await waitFor(() => expect(mocks.comment).toHaveBeenCalledWith(1, { version: 3, comment: '关注进度' }));
   expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it('keeps a saved comment and its new version when the follow-up refresh fails', async () => {
+  mocks.detail.mockResolvedValueOnce({ ...report, can_comment: true, pmo_comment: '原批注', comment_version: 3 }).mockRejectedValue(new Error('网络中断'));
+  mocks.comment.mockResolvedValue({ ...report, can_comment: true, pmo_comment: '已保存的新批注', comment_version: 4 });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '编辑批注' }));
+  fireEvent.change(screen.getByLabelText('PMO批注'), { target: { value: '已保存的新批注' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存批注' }));
+  await screen.findByText('刷新失败，当前保留上次成功结果');
+  expect(screen.getByText('已保存的新批注')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '编辑批注' }));
+  expect(screen.getByLabelText('PMO批注')).toHaveValue('已保存的新批注');
+  fireEvent.change(screen.getByLabelText('PMO批注'), { target: { value: '继续修改' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存批注' }));
+  await waitFor(() => expect(mocks.comment).toHaveBeenLastCalledWith(1, { version: 4, comment: '继续修改' }));
 });
 
 it('requests server pagination and project filters and hides unauthorized editing', async () => {
@@ -284,12 +330,15 @@ it('shows known list subtotals and missing counts separately from complete profi
 it('groups detail provenance and exposes actionable dates without repeating financial cascades', async () => {
   mocks.detail.mockResolvedValue({ ...report, calculation_detail: partialCalculation });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
-  for (const name of ['产值明细', '成本明细', '来源核对', '周补充']) expect(await screen.findByRole('heading', { name })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '周补充' })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '计算明细' }));
+  for (const name of ['产值明细', '成本明细']) expect(await screen.findByRole('heading', { name })).toBeVisible();
+  expect(screen.getByText(/自动行产值/)).toBeVisible();
   expect(screen.getAllByText('测试成员')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('tab', { name: '来源与核对' }));
   expect(screen.getByText('缺少出勤工时 · 13项')).toBeVisible();
   expect(screen.getByText('2026-10-27、2026-10-28')).toBeVisible();
   expect(screen.getByRole('link', { name: '打开来源表' })).toHaveAttribute('href', 'https://example.feishu.cn/base/source');
-  expect(screen.getByText(/自动行产值/)).toBeVisible();
 });
 
 it('keeps preview unsubmitted while showing known values and no incomplete profit', async () => {
@@ -320,6 +369,7 @@ it('offers only an authorized latest sync task and revokes its link when permiss
   mocks.detail.mockResolvedValue({ ...report, calculation_detail: partialCalculation });
   const navigate = vi.fn();
   render(<AppProviders><WeeklyReportDetail id={1} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '来源与核对' }));
   fireEvent.click(await screen.findByRole('button', { name: '查看同步任务 #17' }));
   expect(navigate).toHaveBeenCalledWith('/outputs/jobs/17');
   outputMocks.job.mockRejectedValue(new ApiError(403, '权限已撤销'));
@@ -331,6 +381,7 @@ it('offers only an authorized latest sync task and revokes its link when permiss
 it('keeps authorized report detail when its raw sync task is forbidden', async () => {
   mocks.detail.mockResolvedValue({ ...report, calculation_detail: partialCalculation });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '来源与核对' }));
   expect(await screen.findByText('同步任务 #17')).toBeVisible();
   expect(screen.queryByRole('button', { name: '查看同步任务 #17' })).not.toBeInTheDocument();
   expect(screen.getByText('甲项目')).toBeVisible();
@@ -371,13 +422,16 @@ it('keeps preview subtotal context in the creation drawer without treating previ
 it.each([['计件', '有效产量（件）'], ['包时', '结算工时（小时）'], ['包天', '结算工时（小时）'], ['包月', '结算工时（小时）']])('labels value operands using backend pricing method %s', async (pricingMethod, header) => {
   mocks.detail.mockResolvedValue({ ...report, lookups: { pricing_method: pricingMethod }, calculation_detail: { ...partialCalculation, pricing_method: pricingMethod } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '计算明细' }));
   expect(await screen.findByRole('columnheader', { name: header })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '周报概览' }));
   expect(screen.getByText(pricingMethod)).toBeVisible();
 });
 
 it('shows the cost standard effective month and the exact hourly cost behind a rounded display', async () => {
   mocks.detail.mockResolvedValue({ ...report, calculation_detail: { ...partialCalculation, rows: [{ ...partialCalculation.rows[0], attendance_hours: '6', hourly_cost: '30.123456', cost_pricing_method: '包时', cost_quantity_field: 'attendance_hours', cost_quantity: '6', cost_quantity_unit: '小时', cost_unit_price: '30.123456', cost: '180.740736', cost_effective_month: '2026-09' }] } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '计算明细' }));
   expect(await screen.findByRole('columnheader', { name: '成本生效月份' })).toBeVisible();
   const cost = screen.getByRole('heading', { name: '成本明细' }).closest('section')!;
   expect(within(cost).getByText('2026-09')).toBeVisible();
@@ -438,6 +492,7 @@ it('shows independent piecework and hourly cost operands even when customer pric
     { ...row, source_id: 62, person_name: '按时人员', attendance_hours: '8', cost_pricing_method: '包时', cost_quantity_field: 'attendance_hours', cost_quantity: '8', cost_quantity_unit: '小时', cost_unit_price: '30', cost: '240' },
   ] } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '计算明细' }));
   await screen.findByRole('heading', { name: '成本明细' });
   const cost = screen.getByRole('heading', { name: '成本明细' }).closest('section')!;
   const piece = within(cost).getByText('按件人员').closest('tr')!;
@@ -498,6 +553,7 @@ it('shows additional trial fees already included in line cost and distinguishes 
     { ...row, source_id: 63, person_name: '旧结果人员' },
   ] } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '计算明细' }));
   const cost = (await screen.findByRole('heading', { name: '成本明细' })).closest('section')!;
   const feeRow = within(cost).getByText('附加试标费用人员').closest('tr')!;
   expect(within(feeRow).getByText('12 件')).toBeVisible();
