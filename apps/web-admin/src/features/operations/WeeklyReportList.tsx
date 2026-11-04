@@ -136,8 +136,8 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
     } catch { /* Optional navigation context never grants access. */ }
     navigate(`/workbench/projects/${row.project_id}/weeks/${row.week_start}`);
   }
-  return <section className="weekly-report-list" aria-label="未提交项目周">
-    <div className="weekly-report-toolbar"><Space wrap><h3 style={{ margin: 0 }}>未提交项目周（{state.data?.total ?? '—'}）</h3><Input aria-label="搜索未提交项目周" placeholder="项目、经理或业务周" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Button onClick={state.reload}>刷新未提交周</Button></div>
+  return <section className="weekly-report-list" aria-label="未提交项目周报">
+    <div className="weekly-report-toolbar"><Space wrap><h3 style={{ margin: 0 }}>未提交项目周报</h3><Input aria-label="搜索未提交周报" placeholder="项目、经理或业务周" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Button onClick={state.reload}>刷新未提交周报</Button></div>
     <p className="weekly-note">按该业务周内的项目状态与实际产出纳入；符合条件且有提交权限时，可提交本周或补报历史周。</p>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
@@ -151,7 +151,7 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
       { title: '成本预览（元）', key: 'cost', align: 'right', width: 170, render: (_, row) => <WeeklyAmount report={row} metricKey="cost" /> },
       { title: '利润预览（元）', key: 'profit', align: 'right', width: 150, render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },
       { title: '利润率', key: 'margin', align: 'right', width: 130, render: (_, row) => <WeeklyAmount report={row} metricKey="margin" /> },
-      { title: '操作', key: 'action', fixed: 'right', width: 150, render: (_, row) => <Button type="link" onClick={() => open(row)}>查看未提交周</Button> },
+      { title: '操作', key: 'action', fixed: 'right', width: 150, render: (_, row) => <Button type="link" onClick={() => open(row)}>查看未提交周报</Button> },
     ]} />}
   </section>;
 }

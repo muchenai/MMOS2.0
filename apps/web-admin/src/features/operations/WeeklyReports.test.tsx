@@ -205,7 +205,7 @@ it('includes unsubmitted weeks by default and switches submitted status filters 
   const navigate = vi.fn();
   render(<AppProviders><WeeklyReportList navigate={navigate} /></AppProviders>);
   await screen.findByText('未交项目');
-  fireEvent.click(screen.getByRole('button', { name: '查看未提交周' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看未提交周报' }));
   expect(navigate).toHaveBeenCalledWith('/workbench/projects/8/weeks/2026-10-23');
   fireEvent.click(screen.getByText('数据或计算异常'));
   await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ has_issues: true }), expect.any(AbortSignal)));
