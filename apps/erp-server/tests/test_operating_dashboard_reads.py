@@ -46,7 +46,12 @@ def portfolio(settings, monkeypatch):
     company = Organization.objects.create(
         organization_code="READ", organization_name="Read company", organization_type="COMPANY"
     )
+    person.company = company
+    person.save(update_fields=["company"])
+    person.position.company = company
+    person.position.save(update_fields=["company"])
     PositionCostVersion.objects.create(
+        position=person.position,
         position_name=person.position.position_name,
         effective_month=date(2026, 10, 1),
         daily_cost=Decimal("200"),
@@ -416,6 +421,7 @@ def test_one_week_uses_distinct_position_cost_versions_across_month_boundary(
     project = projects[0]
     monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 11, 2, 6, tzinfo=UTC))
     PositionCostVersion.objects.create(
+        position=project.pm.position,
         position_name=project.pm.position.position_name,
         effective_month=date(2026, 11, 1),
         daily_cost=400,

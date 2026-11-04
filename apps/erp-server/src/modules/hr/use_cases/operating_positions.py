@@ -18,6 +18,7 @@ def operating_position_projection(person_ids):
         row.pk: {
             "person_id": row.pk,
             "person_type": row.person_type,
+            "position_id": row.position_id,
             "position_name": row.position.position_name if row.position_id else None,
             "company_id": row.company_id,
         }

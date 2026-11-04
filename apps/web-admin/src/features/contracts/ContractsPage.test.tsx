@@ -1,0 +1,357 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { AppProviders } from '../../app/AppProviders';
+import { legacyCapabilities } from '../../test/fixtures';
+import ContractsPage from './ContractsPage';
+import { ContractDetail } from './ContractDetail';
+import { contractsApi } from './api';
+import { ApiError } from '../projects/api';
+
+const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({
+  AUTH_EXPIRED_EVENT: 'erp:auth-expired', csrfCookie: () => '', erpApi: { GET: get, POST: post, PUT: put },
+}));
+vi.mock('@mmos/api-client', () => ({ createErpApiClient: () => ({ GET: get }) }));
+beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); });
+
+it('shows the read-only ledger without contract write controls', async () => {
+  get.mockResolvedValue({ data: { items: [{ id: 1, name: '合成合同', number: 'C1', contract_type: '未知类型', status: '新状态', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 }], count: 1, offset: 0, limit: 20 }, response: new Response() });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  expect(await screen.findByText('合成合同')).toBeInTheDocument();
+  expect(screen.getByText('0')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /新增合同|编辑合同|删除合同/ })).not.toBeInTheDocument();
+});
+
+it('allows a configuration-only actor without loading contract values', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path?.endsWith('/companies') ? [{ id: 1, name: '公司 A' }] : { items: [], count: 0, offset: 0, limit: 20 }, response: new Response(),
+  }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: '公司' }));
+  expect(await screen.findByText('公司 A')).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path === '/api/v1/annotation-projects/contracts')).toBe(false);
+});
+
+
+it('clears selected contract after permissions change', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [{ id: 1, name: '私密合同', number: 'C', company_id: 1, owner: null, amount: null }], count: 1, offset: 0, limit: 20 } : undefined, response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  expect(await screen.findByText('私密合同')).toBeInTheDocument();
+  get.mockImplementation(() => new Promise(() => {}));
+  act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
+  expect(screen.queryByText('私密合同')).not.toBeInTheDocument();
+});
+
+
+
+it('clears the ledger when background history access is revoked', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve(path?.endsWith('/contracts')
+    ? { data: { items: [{ id: 1, name: '私密合同', number: 'C', company_id: 1, owner: null, amount: null }], count: 1, offset: 0, limit: 20 }, response: new Response() }
+    : { error: { detail: '无权访问' }, response: new Response(null, { status: 403 }) }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true, history: true } }} /></AppProviders>);
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+  expect(screen.queryByText('私密合同')).not.toBeInTheDocument();
+});
+
+
+it('requires an explicit weekday and time before enabling a configured source', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/companies') ? [{ id: 1, name: '公司 A' }] : path?.endsWith('/contract-sources') ? { items: [{ id: 3, company_id: 1, mapping_version: 2, field_mapping: { '合同名称': 'field1' }, sync_enabled: false, weekday: null, scheduled_time: null }], count: 1, offset: 0, limit: 20 } : [], response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '编辑调度' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '启用每周同步' }));
+  expect(screen.getByRole('button', { name: '保存调度' })).toBeDisabled();
+});
+
+it('renders all canonical detail slots, distinguishes missing from null and blocks unsafe links', async () => {
+  const fields = ['合同编号','申请编号','合同名称','合同类型','合同扫描件','双签合同附件','合同附件（超链接）','申请事由','工位数','合同状态','签订日期','合同开始日期','合同到期日期','甲方名称','乙方名称','甲方银行账户信息','乙方银行账户信息（含账号、开户行、名称）','单价','数量（面积/台数等）','合同总金额','标的物（项目/用途/地点）','合同主要条款（付款周期/单价/计价方式/付款周期及方式等）','负责人','创建人','创建时间','最后更新时间','合同期','AI提取结果','合同扫描件附件','人工已复核','智能文档处理错误','智能文档处理文件ID','智能文档处理状态','合同月数','月均费用','预算科目','本月费用','采购发生月份','采购发生金额','是否物资采购'];
+  const missing = ['合同扫描件附件','合同月数','月均费用','预算科目','本月费用'];
+  const values: Record<string, string | null> = Object.fromEntries(fields.map(field => [field, null]));
+  values['合同总金额'] = '0'; values['合同附件（超链接）'] = 'javascript:alert(1)';
+  const field_status = Object.fromEntries(fields.map(field => [field, { status: missing.includes(field) ? 'source_unavailable' : 'mapped', source_field_id: null }]));
+  const row = { id: 1, name: '合成合同', number: 'C1', company_id: 1, owner: null, amount: '0', missing_from_scan: false, last_success_at: '2026-11-03T00:15:00Z' };
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [row], count: 1, offset: 0, limit: 20 } : { ...row, values, field_status, source_entry_url: null }, response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '合成合同' }));
+  expect(await screen.findByText('智能文档处理文件ID')).toBeInTheDocument();
+  for (const field of fields) expect(screen.getAllByText(field).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('源字段未提供')).toHaveLength(5);
+  expect(screen.getByText('上次成功读取（北京时间）：2026-11-03 08:15')).toBeInTheDocument();
+  expect(screen.getByText('链接不可用')).toBeInTheDocument();
+  expect(screen.getByText('来源入口不可用，请联系来源管理员。')).toBeInTheDocument();
+});
+
+it('reports a manual request as queued without claiming completion', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/sync-options') ? { items: [{ id: 3, company_id: 1 }], count: 1, offset: 0, limit: 20 } : [], response: new Response() }));
+  post.mockResolvedValue({ data: { id: 'synthetic-job', state: 'PENDING' }, response: new Response() });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { sync: true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '手动同步' }));
+  expect(await screen.findByText('已排队')).toBeInTheDocument();
+  expect(screen.queryByText('同步成功')).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path === '/api/v1/annotation-projects/contracts')).toBe(false);
+});
+
+
+it('retains the source version on configuration conflict and displays the error', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contract-sources') ? { items: [{ id: 3, company_id: 1, mapping_version: 7, field_mapping: { '合同名称': 'field1' }, sync_enabled: false, weekday: null, scheduled_time: null }], count: 1, offset: 0, limit: 20 } : [], response: new Response() }));
+  put.mockResolvedValue({ error: { detail: '配置已变更或校验失败，请重新读取后检查' }, response: new Response(null, { status: 409 }) });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '编辑调度' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存调度' }));
+  expect(await screen.findByText('配置已变更或校验失败，请重新读取后检查')).toBeInTheDocument();
+  expect(put.mock.calls[0][1].body.expected_version).toBe(7);
+  expect(screen.getByText('来源 3 调度（Asia/Shanghai）')).toBeInTheDocument();
+});
+
+
+
+it('pages authorized sync sources using the server total', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/sync-options') ? { items: [{ id: 3, company_id: 1 }], count: 25, offset: 0, limit: 20 } : [], response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { sync: true } }} /></AppProviders>);
+  expect(await screen.findByRole('button', { name: '手动同步' })).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('2'));
+  await waitFor(() => expect(get.mock.calls.some(([path, options]) => path?.endsWith('/sync-options') && options.params.query.offset === 20)).toBe(true));
+});
+
+it.each([401, 403])('ignores a canceled list request that later rejects with %s', async status => {
+  let rejectOld!: (error: Error) => void;
+  const old = new Promise<never>((_, reject) => { rejectOld = reject; });
+  const row = { id: 2, name: '新合同', number: 'N', company_id: 1, owner: null, amount: null };
+  get.mockImplementation((_path: string, options: { params: { query: { search: string } } }) =>
+    options.params.query.search ? Promise.resolve({ data: { items: [row], count: 1, offset: 0, limit: 20 }, response: new Response() }) : old,
+  );
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('搜索合同'), { target: { value: 'new' } });
+  expect(await screen.findByText('新合同')).toBeInTheDocument();
+  await act(async () => { rejectOld(new ApiError(status, '已撤权')); await Promise.resolve(); });
+  expect(screen.getByText('新合同')).toBeInTheDocument();
+  expect(screen.queryByText('对象不存在或当前账号无权访问')).not.toBeInTheDocument();
+});
+
+it.each([401, 403])('ignores canceled detail request %s after switching contracts', async status => {
+  let rejectOld!: (error: Error) => void;
+  const old = new Promise<never>((_, reject) => { rejectOld = reject; });
+  get.mockImplementation((_path: string, options: { params: { path: { contract_id: number } } }) =>
+    options.params.path.contract_id === 1 ? old : new Promise(() => {}),
+  );
+  const onClose = vi.fn();
+  const onDenied = vi.fn();
+  const view = render(<AppProviders><ContractDetail id={1} onClose={onClose} onDenied={onDenied} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  view.rerender(<AppProviders><ContractDetail id={2} onClose={onClose} onDenied={onDenied} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await act(async () => { rejectOld(new ApiError(status, '已撤权')); await Promise.resolve(); });
+  expect(onDenied).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('does not broadcast an expired list response as an authorization change', async () => {
+  let resolveOld!: (value: { error: { detail: string }; response: Response }) => void;
+  const old = new Promise<{ error: { detail: string }; response: Response }>(resolve => { resolveOld = resolve; });
+  const row = { id: 2, name: '当前合同', number: 'N', company_id: 1, owner: null, amount: null };
+  get.mockImplementation((_path: string, options: { params: { query: { search: string } } }) =>
+    options.params.query.search ? Promise.resolve({ data: { items: [row], count: 1, offset: 0, limit: 20 }, response: new Response() }) : old,
+  );
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+    fireEvent.change(screen.getByLabelText('搜索合同'), { target: { value: 'current' } });
+    expect(await screen.findByText('当前合同')).toBeInTheDocument();
+    await act(async () => {
+      resolveOld({ error: { detail: '已撤权' }, response: new Response(null, { status: 403 }) });
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(listener).not.toHaveBeenCalled();
+    expect(screen.getByText('当前合同')).toBeInTheDocument();
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
+
+it('broadcasts current 401 as identity expiry through the contract reader', async () => {
+  get.mockResolvedValue({ error: { detail: 'expired' }, response: new Response(null, { status: 401 }) });
+  const listener = vi.fn();
+  window.addEventListener('erp:auth-expired', listener);
+  try {
+    await expect(contractsApi.list({ search: '', type: '', status: '', offset: 0, limit: 20 }, new AbortController().signal)).rejects.toMatchObject({ status: 401 });
+    expect(listener).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener('erp:auth-expired', listener); }
+});
+
+it.each([401, 403])('suppresses global events for canceled contract reader response %s', async status => {
+  let resolveOld!: (value: { error: { detail: string }; response: Response }) => void;
+  get.mockReturnValue(new Promise(resolve => { resolveOld = resolve; }));
+  const auth = vi.fn();
+  const permissions = vi.fn();
+  window.addEventListener('erp:auth-expired', auth);
+  window.addEventListener('erp:permissions-changed', permissions);
+  try {
+    const controller = new AbortController();
+    const request = contractsApi.list({ search: '', type: '', status: '', offset: 0, limit: 20 }, controller.signal);
+    controller.abort();
+    resolveOld({ error: { detail: 'expired' }, response: new Response(null, { status }) });
+    await expect(request).rejects.toMatchObject({ status });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(auth).not.toHaveBeenCalled();
+    expect(permissions).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('erp:auth-expired', auth);
+    window.removeEventListener('erp:permissions-changed', permissions);
+  }
+});
+
+it('identifies authorized configured sources by company and source coordinates', async () => {
+  get.mockImplementation((path?: string) => Promise.resolve({
+    data: path?.endsWith('/companies') ? [{ id: 1, name: '合成公司' }] : {
+      items: [{ id: 3, company_id: 1, tenant_key: 'tenant-a', app_id: 'app-a', base_id: 'base-a', table_id: 'table-a', view_id: 'view-a', mapping_version: 2, field_mapping: {}, sync_enabled: false, weekday: null, scheduled_time: null }], count: 1, offset: 0, limit: 20,
+    }, response: new Response(),
+  }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  expect(await screen.findByText(/合成公司/)).toBeInTheDocument();
+  expect(screen.getByText(/base-a/)).toHaveTextContent('tenant-a');
+  expect(screen.getByText(/base-a/)).toHaveTextContent('app-a');
+  expect(screen.getByText(/base-a/)).toHaveTextContent('table-a');
+  expect(screen.getByText(/base-a/)).toHaveTextContent('view-a');
+});
+
+it('broadcasts a current panel 403 even when the denied panel unmounts', async () => {
+  get.mockResolvedValue({ error: { detail: '无权访问' }, response: new Response(null, { status: 403 }) });
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+    expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+    await waitFor(() => expect(listener).toHaveBeenCalled());
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
+
+it('preserves contract reader success, failure parsing and current 403 event', async () => {
+  const data = { items: [], count: 0, offset: 0, limit: 20 };
+  const query = { search: '', type: '', status: '', offset: 0, limit: 20 };
+  get.mockResolvedValueOnce({ data, response: new Response() });
+  expect(await contractsApi.list(query, new AbortController().signal)).toEqual(data);
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    get.mockResolvedValueOnce({ error: { detail: 'scope denied' }, response: new Response(null, { status: 403 }) });
+    await expect(contractsApi.list(query, new AbortController().signal)).rejects.toMatchObject({ status: 403, message: 'scope denied' });
+    await waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    get.mockResolvedValueOnce({ error: { detail: 'network issue' }, response: new Response(null, { status: 500 }) });
+    await expect(contractsApi.list(query, new AbortController().signal)).rejects.toMatchObject({ status: 500, message: 'network issue' });
+    expect(listener).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
+
+it.each([401, 403])('suppresses canceled detail response %s global events', async status => {
+  let resolveOld!: (value: { error: { detail: string }; response: Response }) => void;
+  get.mockReturnValue(new Promise(resolve => { resolveOld = resolve; }));
+  const auth = vi.fn();
+  const permissions = vi.fn();
+  window.addEventListener('erp:auth-expired', auth);
+  window.addEventListener('erp:permissions-changed', permissions);
+  try {
+    const controller = new AbortController();
+    const request = contractsApi.detail(1, controller.signal);
+    controller.abort();
+    resolveOld({ error: { detail: 'expired' }, response: new Response(null, { status }) });
+    await expect(request).rejects.toMatchObject({ status });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(auth).not.toHaveBeenCalled();
+    expect(permissions).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('erp:auth-expired', auth);
+    window.removeEventListener('erp:permissions-changed', permissions);
+  }
+});
+
+it('keeps a confirmed 403 event after subsequent cancellation', async () => {
+  get.mockResolvedValue({ error: { detail: 'denied' }, response: new Response(null, { status: 403 }) });
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    const controller = new AbortController();
+    const request = contractsApi.detail(1, controller.signal);
+    await expect(request).rejects.toMatchObject({ status: 403 });
+    controller.abort();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(listener).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
+
+it('cancels an in-flight preset read on permission changes', async () => {
+  let resolvePreset!: (value: { error: { detail: string }; response: Response }) => void;
+  const pending = new Promise<{ error: { detail: string }; response: Response }>(resolve => { resolvePreset = resolve; });
+  get.mockImplementation((path?: string) => {
+    if (path?.endsWith('/preset')) return pending;
+    if (path?.endsWith('/companies')) return Promise.resolve({ data: [], response: new Response() });
+    return Promise.resolve({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+  });
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+    fireEvent.click(screen.getByRole('button', { name: '选择 35 字段预设' }));
+    act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
+    await act(async () => {
+      resolvePreset({ error: { detail: 'expired' }, response: new Response(null, { status: 403 }) });
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('对象不存在或当前账号无权访问')).not.toBeInTheDocument();
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
+
+it('does not abort an active preset lookup on a duplicate click', async () => {
+  get.mockImplementation((path?: string) => {
+    if (path?.endsWith('/preset')) return new Promise(() => {});
+    if (path?.endsWith('/companies')) return Promise.resolve({ data: [], response: new Response() });
+    return Promise.resolve({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+  });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  const button = screen.getByRole('button', { name: '选择 35 字段预设' });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  const calls = get.mock.calls.filter(([path]) => path?.endsWith('/preset'));
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1].signal.aborted).toBe(false);
+});
+
+it('broadcasts a current detail 403 when the detail closes after denial', async () => {
+  const row = { id: 1, name: '当前详情', number: 'D', company_id: 1, owner: null, amount: null };
+  get.mockImplementation((path?: string) => Promise.resolve(path?.endsWith('/contracts')
+    ? { data: { items: [row], count: 1, offset: 0, limit: 20 }, response: new Response() }
+    : { error: { detail: '无权访问' }, response: new Response(null, { status: 403 }) }));
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: '当前详情' }));
+    expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+    await waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
+
+it('broadcasts a confirmed detail 403 after its denial unmount aborts the signal', async () => {
+  let resolveRead!: (value: { error: { detail: string }; response: Response }) => void;
+  get.mockReturnValue(new Promise(resolve => { resolveRead = resolve; }));
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  let view: ReturnType<typeof render>;
+  const onDenied = vi.fn(() => view.unmount());
+  try {
+    view = render(<AppProviders><ContractDetail id={1} onClose={vi.fn()} onDenied={onDenied} /></AppProviders>);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    const signal: AbortSignal = get.mock.calls[0][1].signal;
+    vi.useFakeTimers();
+    await act(async () => {
+      resolveRead({ error: { detail: 'denied' }, response: new Response(null, { status: 403 }) });
+      await Promise.resolve();
+    });
+    expect(onDenied).toHaveBeenCalledTimes(1);
+    expect(signal.aborted).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+    await act(async () => { await vi.runAllTimersAsync(); });
+    expect(listener).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    window.removeEventListener('erp:permissions-changed', listener);
+  }
+});

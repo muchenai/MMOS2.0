@@ -14,7 +14,7 @@ from .recalculation import issue_message
 
 def build_calculation_detail(report, source, calculated, metrics, *, include_rows=False):
     from .report_queries import DETAIL_METRICS
-    from .sources import _decimal, amount_text
+    from .sources import _decimal, amount_text, position_cost_lineage
 
     rows = source["inputs"]
     facts = {fact.pk: fact for fact in source["facts"]}
@@ -276,7 +276,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         for row in rows:
             fact = facts[row.source_id]
             cost_lineage = (
-                source["snapshot"].get("role_costs", {}).get(f"{row.role}:{row.day:%Y-%m}")
+                position_cost_lineage(source, fact, row.role, row.day)
                 if row.source_kind == "internal"
                 else None
             )

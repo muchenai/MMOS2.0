@@ -630,6 +630,44 @@ BUSINESS_CATALOG.update(
 )
 
 
+POSITION_COST_DEFINITIONS = (
+    ("view_position_costs", "查看完整职位成本", "view"),
+    ("view_current_position_costs", "查看当月职位成本摘要", "view_current"),
+    ("create_position_costs", "新增职位成本", "create"),
+    ("change_position_costs", "修改职位成本", "change"),
+    ("delete_position_costs", "删除职位成本", "delete"),
+    ("import_position_costs", "导入职位成本", "import"),
+    ("retry_position_cost_recalculation", "重试职位成本重算", "retry"),
+)
+BUSINESS_CATALOG.update(
+    {
+        "payroll." + code: PermissionDefinition(
+            name,
+            "position_cost",
+            action,
+            ("all",),
+            "integrated",
+        )
+        for code, name, action in POSITION_COST_DEFINITIONS
+    }
+)
+
+
+for _code, _name, _object, _action, _status in (
+    ("annotation.view_contracts", "查看合同", "contract", "view", "integrated"),
+    (
+        "integration.configure_contract_sources",
+        "配置合同来源",
+        "contract_source",
+        "configure",
+        "integrated",
+    ),
+    ("integration.sync_contracts", "同步合同", "contract_sync", "sync", "integrated"),
+    ("integration.retry_contract_sync", "重试合同同步", "contract_sync", "retry", "integrated"),
+    ("integration.view_contract_sync", "查看合同同步", "contract_sync", "view", "integrated"),
+):
+    BUSINESS_CATALOG[_code] = PermissionDefinition(_name, _object, _action, ("all",), _status)
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

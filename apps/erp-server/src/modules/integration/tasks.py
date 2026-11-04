@@ -168,3 +168,18 @@ def process_finance_approval_read_task(job_id: int):
 @shared_task(max_retries=0)
 def recover_finance_approval_reads_task():
     return services.recover_finance_approval_reads()
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def execute_contract_sync_task(job_id):
+    services.execute_contract_sync(job_id)
+
+
+@shared_task(max_retries=0)
+def schedule_contract_syncs_task():
+    return services.schedule_contract_syncs()
+
+
+@shared_task(max_retries=0)
+def recover_contract_syncs_task():
+    return services.recover_contract_syncs()

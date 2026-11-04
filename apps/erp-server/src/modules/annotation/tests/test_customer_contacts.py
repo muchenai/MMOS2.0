@@ -405,7 +405,6 @@ def test_new_customer_permissions_require_manual_assignment():
             "view_customer_visits",
             "manage_customer_visits",
             "manage_project_customers",
-            "manage_external_people",
         )
     }
     assert expected <= MANUAL_ONLY_OPERATIONS

@@ -22,6 +22,15 @@ def csv(*rows):
 
 @pytest.fixture
 def admin(db):
+    from modules.organization.models import Organization, Position
+
+    company = Organization.objects.create(
+        organization_code="cost-versions",
+        organization_name="cost-versions",
+        organization_type="COMPANY",
+    )
+    for name in ("A", "B", "C", "D"):
+        Position.objects.create(position_code="cost-" + name, position_name=name, company=company)
     return User.objects.create_user(username="cost-admin", is_superuser=True)
 
 
@@ -170,8 +179,17 @@ def test_preview_and_noop_do_not_write_audit(admin):
     services.import_position_cost_csv(actor=admin, content=payload)
     assert BusinessOperation.objects.count() == baseline
     services.import_position_cost_csv(actor=admin, content=payload, apply=True)
-    audit = BusinessOperation.objects.get(action="position_cost_import.applied")
-    assert set(audit.after) == {"created_count", "unchanged_count", "digest"}
+    audit = BusinessOperation.objects.get(action="position_cost_batch.applied")
+    assert set(audit.after) == {
+        "change_id",
+        "position_id",
+        "company_id",
+        "changed_count",
+        "interval_count",
+        "before_version",
+        "after_version",
+        "permission_codes",
+    }
     assert audit.actor_id == admin.pk
     services.import_position_cost_csv(actor=admin, content=payload, apply=True)
     assert BusinessOperation.objects.count() == baseline + 1
@@ -182,10 +200,12 @@ def test_audit_failure_rolls_back_import(admin, monkeypatch):
     from modules.payroll.models import PositionCostVersion
 
     def fail(**kwargs):
-        raise RuntimeError("audit unavailable")
+        raise ValueError("audit unavailable")
 
-    monkeypatch.setattr("modules.payroll.use_cases.position_costs.record_business_operation", fail)
-    with pytest.raises(RuntimeError):
+    monkeypatch.setattr(
+        "modules.payroll.use_cases.position_cost_commands.record_business_operation", fail
+    )
+    with pytest.raises(ValueError):
         services.import_position_cost_csv(actor=admin, content=csv("2026-07,A,1,"), apply=True)
     assert not PositionCostVersion.objects.exists()
 

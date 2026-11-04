@@ -185,12 +185,14 @@ def invalidate_legacy_calculations(*, limit=100):
 def recover_operating_calculations():
     from zoneinfo import ZoneInfo
 
+    from .position_cost_impact import recover_position_cost_recalculations
     from .work_items import (
         ensure_operating_source_work_items,
         reconcile_source_work_item_absence,
         recover_operating_weekly_reminders,
     )
 
+    recover_position_cost_recalculations()
     ensure_operating_source_work_items()
     reconcile_source_work_item_absence()
     recover_operating_weekly_reminders()
@@ -217,10 +219,39 @@ def recover_operating_calculations():
 
 def operating_report_computation(report):
     data = {**report.result}
+    identity_stale = False
+    if (
+        report.calculation_status == "SUCCEEDED"
+        and report.calculation_version == report.desired_version
+        and report.result
+        and not (report.result.get("source_snapshot") or {}).get("position_cost_identity")
+    ):
+        from .position_cost_impact import _position_cost_targets
+
+        keys, blocked = _position_cost_targets(
+            position_id=None,
+            company_id=None,
+            intervals=[
+                {
+                    "start": report.week_start.isoformat(),
+                    "end": (report.week_start + timedelta(days=7)).isoformat(),
+                }
+            ],
+            include_unmapped=True,
+            scope_keys={(report.project_id, report.week_start)},
+        )
+        identity_stale = bool(keys) or blocked > 0
     issues = [
         item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
         for item in data.get("issues", [])
     ]
+    if identity_stale:
+        issues.append(
+            {
+                "code": "POSITION_COST_IDENTITY_PENDING",
+                "message": "职位成本身份切换尚未重新计算；显示金额为旧结果",
+            }
+        )
     if report.calculation_status == "FAILED":
         issues.append({"code": report.error_code, "message": "本次计算失败，保留上次成功结果"})
     elif (
@@ -236,7 +267,7 @@ def operating_report_computation(report):
             }
         )
     data.update(
-        calculation_status=report.calculation_status,
+        calculation_status="PENDING" if identity_stale else report.calculation_status,
         computed_at=report.computed_at,
         input_version=report.desired_version,
         baseline_version=report.result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
@@ -258,6 +289,8 @@ def issue_message(code):
         "output_columns": "产出表字段",
         "output_fact": "产出记录版本已过期",
         "hourly_cost": "岗位小时成本",
+        "position_cost_mapping": "岗位成本与人事职位的明确关联，请先完成映射预检和处理异常",
+        "position_cost_company": "人员与职位所属公司不一致，请核对人事任职",
         "external_rate": "外部人员单价",
         "cost_pricing_method": "人员成本结算方式",
         "external_pricing_method": "外部成本计费方式",

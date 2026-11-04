@@ -20,6 +20,7 @@ from .cash_journal import (
     CashJournalOperation,
     CashJournalRevision,
 )
+from .contract_read import ContractReadRecord
 from .customer_contacts import (
     ApplicationCustomerContactReference,
     CustomerContact,
@@ -79,6 +80,7 @@ from .partners import (
     CustomerNumberSequence,
     Supplier,
 )
+from .position_cost_recalculation import PositionCostRecalculation, PositionCostRecalculationTarget
 from .project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink, ProjectWorkItem
 from .project_group_events import ProjectGroupApprovalEvent
 from .project_signing import ProjectSigning, ProjectSigningRevision
@@ -118,6 +120,7 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "ContractReadRecord",
     "ExternalSourceIdentity",
     "ProjectOutputParticipation",
     "ProjectFlowCommand",
@@ -255,3 +258,4 @@ __all__ += [
 
 
 __all__ += ["CustomerMutation", "CustomerFinanceSync"]
+__all__ += ["PositionCostRecalculation", "PositionCostRecalculationTarget"]

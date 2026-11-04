@@ -355,7 +355,8 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
 
 def capabilities(actor):
-    from modules.payroll.services import can_manage_position_costs
+    from modules.integration.services import contract_capabilities
+    from modules.payroll.services import can_manage_position_costs, position_cost_capabilities
 
     from ..flow_revision import new_flow_revision
     from .pmo_initiation import pmo_initiation_allowed
@@ -390,6 +391,8 @@ def capabilities(actor):
     view_projects = scopes["annotation.view_project"] != "none"
     view_settlement = scopes["annotation.view_settlement"] != "none" and view_projects
     result = {
+        "position_costs": position_cost_capabilities(actor),
+        "contracts": contract_capabilities(actor),
         "manage_position_costs": can_manage_position_costs(actor),
         "can_view_settlement": not granular and view_settlement,
         "can_manage_settlement": scopes["annotation.manage_settlement"] != "none"

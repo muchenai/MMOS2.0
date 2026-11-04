@@ -12,7 +12,7 @@ COMPONENTS = ("internal_cost", "external_cost", "external_trial_cost", "subsidy"
 
 
 def project_cost_detail(report, source, calculated, metrics, charges):
-    from .sources import _decimal, _exact, amount_text
+    from .sources import _decimal, _exact, amount_text, position_cost_lineage
 
     def metric(item):
         return {
@@ -63,7 +63,7 @@ def project_cost_detail(report, source, calculated, metrics, charges):
         fact = facts[row.source_id]
         value = calculated.source_costs[row.source_id]
         issues = tuple(dict.fromkeys(value.issues + row.issues))
-        lineage = source["snapshot"]["role_costs"].get(f"{row.role}:{row.day:%Y-%m}")
+        lineage = position_cost_lineage(source, fact, row.role, row.day)
         lines.append(
             {
                 "id": fact.pk,

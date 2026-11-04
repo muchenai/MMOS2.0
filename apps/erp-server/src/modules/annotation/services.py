@@ -1283,3 +1283,116 @@ def retry_customer_finance_sync(*args, **kwargs):
 
 
 __all__ += ["process_customer_finance_sync", "retry_customer_finance_sync"]
+
+
+def apply_contract_source_row(*args, **kwargs):
+    from .use_cases.contracts import apply_contract_source_row as execute
+
+    return execute(*args, **kwargs)
+
+
+def list_contracts(*args, **kwargs):
+    from .use_cases.contracts import list_contracts as execute
+
+    return execute(*args, **kwargs)
+
+
+def get_contract(*args, **kwargs):
+    from .use_cases.contracts import get_contract as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["apply_contract_source_row", "list_contracts", "get_contract"]
+
+
+def preview_position_cost_impact(*, position_id, company_id, intervals):
+    from .use_cases.operations.position_cost_impact import preview_position_cost_impact as execute
+
+    return execute(position_id=position_id, company_id=company_id, intervals=intervals)
+
+
+def invalidate_position_cost_changes(*, change_ids):
+    from .use_cases.operations.position_cost_impact import (
+        invalidate_position_cost_changes as execute,
+    )
+
+    return execute(change_ids=change_ids)
+
+
+def position_cost_recalculation_status(*, change_ids):
+    from .use_cases.operations.position_cost_impact import (
+        position_cost_recalculation_status as execute,
+    )
+
+    return execute(change_ids=change_ids)
+
+
+def recover_position_cost_recalculations(*, limit=100):
+    from .use_cases.operations.position_cost_impact import (
+        recover_position_cost_recalculations as execute,
+    )
+
+    return execute(limit=limit)
+
+
+def retry_position_cost_recalculation(*, change_id, generation):
+    from .use_cases.operations.position_cost_impact import (
+        retry_position_cost_recalculation as execute,
+    )
+
+    return execute(change_id=change_id, generation=generation)
+
+
+def invalidate_position_cost_mapping(*, mapping_digest, mappings, generation):
+    from .use_cases.operations.position_cost_impact import (
+        invalidate_position_cost_mapping as execute,
+    )
+
+    return execute(mapping_digest=mapping_digest, mappings=mappings, generation=generation)
+
+
+def invalidate_legacy_position_cost_snapshots(*, cutover_id, limit=100):
+    from .use_cases.operations.position_cost_impact import (
+        invalidate_legacy_position_cost_snapshots as execute,
+    )
+
+    return execute(cutover_id=cutover_id, limit=limit)
+
+
+__all__ += [
+    "preview_position_cost_impact",
+    "invalidate_position_cost_changes",
+    "position_cost_recalculation_status",
+    "retry_position_cost_recalculation",
+    "recover_position_cost_recalculations",
+    "invalidate_position_cost_mapping",
+    "invalidate_legacy_position_cost_snapshots",
+    "retry_position_cost_identity_job",
+]
+
+
+def retry_position_cost_identity_job(*, kind, identity):
+    from .use_cases.operations.position_cost_impact import (
+        retry_position_cost_identity_job as execute,
+    )
+
+    return execute(kind=kind, identity=identity)
+
+
+def apply_contract_sync_row(*args, **kwargs):
+    from .use_cases.contracts import apply_contract_sync_row as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["apply_contract_sync_row"]
+
+
+def mark_contract_sync_missing(*args, **kwargs):
+    from .use_cases.contracts import mark_contract_sync_missing as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["mark_contract_sync_missing"]

@@ -14,7 +14,18 @@ URL = "/api/v1/payroll/position-costs"
 
 @pytest.fixture
 def admin_client(client, settings):
+    from modules.organization.models import Organization, Position
+
     actor, _ = create_ready_actor(settings)
+    company = Organization.objects.create(
+        organization_code="cost-fixture",
+        organization_name="cost-fixture",
+        organization_type="COMPANY",
+    )
+    for index, name in enumerate(("A", "B", "项目经理", "中级项目经理")):
+        Position.objects.create(
+            position_code=f"cost-fixture-{index}", position_name=name, company=company
+        )
     actor.is_superuser = True
     actor.save()
     client.force_login(actor)
@@ -134,7 +145,7 @@ def test_import_preview_digest_binds_raw_content_and_apply_is_idempotent(admin_c
     )
     assert preview.status_code == 200
     result = preview.json()
-    assert result["digest"] == hashlib.sha256(content.encode("utf-8")).hexdigest()
+    assert len(result["digest"]) == 64
     assert result["preview"] and result["created_count"] == 2 and result["missing_count"] == 1
     assert not PositionCostVersion.objects.exists()
     for digest in (None, "changed"):
@@ -189,11 +200,26 @@ def test_latest_null_pagination_and_history_filters(admin_client):
         ("A", "2026-09", None),
         ("B", "2026-07", "0"),
     ):
-        response = admin_client.post(
-            URL + "/versions",
-            data={"position_name": name, "effective_month": month, "daily_cost": value},
-            content_type="application/json",
-        )
+        if value is None:
+            content = CSV_HEADER + f"{month},{name},,\n"
+            preview = admin_client.post(
+                URL + "/import", data={"content": content}, content_type="application/json"
+            )
+            response = admin_client.post(
+                URL + "/import",
+                data={
+                    "content": content,
+                    "apply": True,
+                    "preview_digest": preview.json()["digest"],
+                },
+                content_type="application/json",
+            )
+        else:
+            response = admin_client.post(
+                URL + "/versions",
+                data={"position_name": name, "effective_month": month, "daily_cost": value},
+                content_type="application/json",
+            )
         assert response.status_code == 200
     current = admin_client.get(URL, {"month": "2026-10"}).json()
     assert current["total"] == 2

@@ -1,0 +1,119 @@
+"""Permission-scoped read-only contract projections."""
+
+from datetime import date, datetime
+from typing import Literal
+
+from ninja import Query, Router, Schema
+from ninja.errors import HttpError
+from pydantic import Field, create_model
+
+from erp_server.business import ERRORS, PositiveId
+from modules.integration.services import CONTRACT_FIELDS
+
+from . import services
+
+router = Router()
+
+
+class ContractPerson(Schema):
+    id: str
+    name: str | None = None
+
+
+class ContractLink(Schema):
+    url: str
+    text: str | None = None
+
+
+class ContractAttachment(Schema):
+    token: str
+    name: str | None = None
+    mime: str | None = None
+    size: int | None = None
+    url: str | None = None
+
+
+class ContractFieldStatus(Schema):
+    status: Literal["mapped", "source_unavailable"]
+    source_field_id: str | None
+
+
+Link = str | ContractLink
+Formula = str | bool | list[str | bool | None] | None
+field_types = {name: str | None for name in CONTRACT_FIELDS}
+field_types.update(
+    {
+        "申请编号": Link | None,
+        "合同附件（超链接）": Link | None,
+        "双签合同附件": list[Link] | None,
+        "合同扫描件": list[ContractAttachment] | None,
+        "合同扫描件附件": list[ContractAttachment] | None,
+        "负责人": list[ContractPerson] | None,
+        "创建人": list[ContractPerson] | None,
+        "人工已复核": bool | None,
+        **{
+            name: Formula
+            for name in ("合同月数", "月均费用", "预算科目", "本月费用", "是否物资采购")
+        },
+    }
+)
+ContractValues = create_model(
+    "ContractValues", __base__=Schema, **{name: (kind, ...) for name, kind in field_types.items()}
+)
+ContractStatuses = create_model(
+    "ContractStatuses",
+    __base__=Schema,
+    **{name: (ContractFieldStatus, ...) for name in CONTRACT_FIELDS},
+)
+
+
+class ContractRow(Schema):
+    id: int
+    company_id: int
+    number: str | None
+    name: str | None
+    contract_type: str | None
+    status: str | None
+    party_a: str | None
+    party_b: str | None
+    owner: list[ContractPerson] | None
+    amount: str | None
+    signing_date: date | None
+    start_date: date | None
+    end_date: date | None
+    source_updated_at: datetime | None
+    last_success_at: datetime | None
+    missing_from_scan: bool
+
+
+class ContractDetail(ContractRow):
+    values: ContractValues
+    field_status: ContractStatuses
+    source_entry_url: str | None
+
+
+class ContractPage(Schema):
+    items: list[ContractRow]
+    count: int
+    offset: int
+    limit: int
+
+
+class ContractQuery(Schema):
+    search: str = Field("", max_length=1024)
+    type: str = Field("", max_length=1024)
+    status: str = Field("", max_length=1024)
+    offset: int = Field(0, ge=0)
+    limit: int = Field(50, ge=1, le=100)
+
+
+@router.get("contracts", response={200: ContractPage, **ERRORS})
+def contracts(request, query: Query[ContractQuery]):
+    if set(request.GET) - {"search", "type", "status", "offset", "limit"}:
+        raise HttpError(422, "不支持的查询参数")
+    return services.list_contracts(request.auth, **query.model_dump())
+
+
+@router.get("contracts/{contract_id}", response={200: ContractDetail, **ERRORS})
+def contract_detail(request, contract_id: PositiveId):
+    return services.get_contract(request.auth, contract_id)
