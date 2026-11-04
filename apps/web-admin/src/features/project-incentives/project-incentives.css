@@ -1,0 +1,11 @@
+.incentive-plans, .incentive-detail, .incentive-settings, .incentive-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.incentive-plan-list, .incentive-attachment-list { list-style: none; padding: 0; margin: 0; }
+.incentive-plan-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+.incentive-plan-list .ant-btn { padding-inline: 0; height: auto; white-space: normal; text-align: start; }
+.incentive-attachment-list li { padding-block: 8px; overflow-wrap: anywhere; }
+.incentive-panel { padding: 20px; border: 1px solid var(--mmos-border); border-radius: 8px; }
+.incentive-panel h3, .incentive-detail h5 { margin: 0; }
+.incentive-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.incentive-form-grid .ant-input-number { width: 100%; }
+.incentive-drawer .ant-drawer-content-wrapper { max-width: 100vw; }
+@media (max-width: 700px) { .incentive-form-grid { grid-template-columns: 1fr; gap: 0; } .incentive-panel { padding: 12px; } }

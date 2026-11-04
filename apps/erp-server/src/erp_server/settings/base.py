@@ -359,3 +359,32 @@ CELERY_BEAT_SCHEDULE["recover-contract-syncs"] = {
     "task": "modules.integration.tasks.recover_contract_syncs_task",
     "schedule": 60.0,
 }
+
+# Enable only after reviewed project-bot APPROVED sample and controlled-download validation.
+PROJECT_INCENTIVE_SYNC_ENABLED = (
+    os.getenv("PROJECT_INCENTIVE_SYNC_ENABLED", "false").lower() == "true"
+)
+PROJECT_INCENTIVE_LIVE_VERIFIED = (
+    os.getenv("PROJECT_INCENTIVE_LIVE_VERIFIED", "false").lower() == "true"
+)
+PROJECT_INCENTIVE_ATTACHMENT_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        "PROJECT_INCENTIVE_ATTACHMENT_HOSTS", "internal-api-drive-stream.feishu.cn"
+    ).split(",")
+    if host.strip()
+]
+# Operational resource bounds, not business attachment policy. Fail visibly when exceeded.
+PROJECT_INCENTIVE_MAX_ATTACHMENT_BYTES = int(
+    os.getenv("PROJECT_INCENTIVE_MAX_ATTACHMENT_BYTES", "104857600")
+)
+PROJECT_INCENTIVE_MAX_FILES_PER_GROUP = int(
+    os.getenv("PROJECT_INCENTIVE_MAX_FILES_PER_GROUP", "100")
+)
+PROJECT_INCENTIVE_ATTACHMENT_READ_SECONDS = int(
+    os.getenv("PROJECT_INCENTIVE_ATTACHMENT_READ_SECONDS", "60")
+)
+CELERY_BEAT_SCHEDULE["recover-project-incentive-approvals"] = {
+    "task": "modules.integration.tasks.recover_project_incentive_jobs_task",
+    "schedule": 600.0,
+}

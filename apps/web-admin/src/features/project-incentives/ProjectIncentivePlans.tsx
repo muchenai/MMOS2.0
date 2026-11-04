@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Descriptions, Drawer, Empty, Pagination, Space, Spin, Table, Tag, Typography } from 'antd';
+import { ApiError } from '../projects/api';
+import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { useResource } from '../projects/useResource';
+import { incentiveApi, type IncentivePlan } from './api';
+import { incentiveTime, officialIncentiveEntry } from './presentation';
+import './project-incentives.css';
+
+export function IncentiveReadState({ error, reload }: { error?: Error; reload: () => void }) {
+  if (!error) return <Spin aria-label="正在加载激励方案" />;
+  const denied = error instanceof ApiError && [403, 404].includes(error.status);
+  return <Alert showIcon type={denied ? 'info' : 'error'} title={denied ? '暂无激励方案查看权限' : error.message} action={<Button onClick={reload}>重新加载</Button>} />;
+}
+
+const statuses: Record<string, string> = { APPROVED: '已通过', REJECTED: '已拒绝', CANCELED: '已撤销', DELETED: '已删除', PENDING: '审批中', UNKNOWN: '来源状态未知' };
+export function IncentiveStatus({ plan }: { plan: IncentivePlan }) {
+  const syncLabels: Record<string, string> = { PENDING: '等待同步', FAILED: '同步失败', PARTIAL: '部分附件未归档', PROCESSING: '正在同步' };
+  return <Space wrap><Tag color={plan.is_current && plan.source_status === 'APPROVED' ? 'green' : 'default'}>{statuses[plan.source_status] ?? '来源状态待核实'}</Tag>{!plan.is_current && <Tag>当前不可用</Tag>}{plan.sync_status && !['SUCCEEDED', 'COMPLETE'].includes(plan.sync_status) && <Tag color="warning">{syncLabels[plan.sync_status] ?? '同步状态待核实'}</Tag>}</Space>;
+}
+
+export function ProjectIncentivePlans({ projectId, onDenied }: { projectId: number; onDenied: (error: Error) => void }) {
+  const [page, setPage] = useState(1);
+  return <PlanPage key={`${projectId}:${page}`} projectId={projectId} page={page} setPage={setPage} onDenied={onDenied} />;
+}
+
+function PlanPage({ projectId, page, setPage, onDenied }: { projectId: number; page: number; setPage: (page: number) => void; onDenied: (error: Error) => void }) {
+  const state = useResource(useCallback((signal: AbortSignal) => incentiveApi.plans(projectId, (page - 1) * 20, signal), [projectId, page]), { refreshOnPermissionsChanged: true });
+  const [selected, setSelected] = useState<number>();
+  useEffect(() => {
+    const close = () => setSelected(undefined);
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
+  }, []);
+  useEffect(() => { if (state.error instanceof ApiError && state.error.status === 401) onDenied(state.error); }, [state.error, onDenied]);
+  if (!state.data) return <IncentiveReadState error={state.error} reload={state.reload} />;
+  return <div className="incentive-plans">
+    <Typography.Text type="secondary">共 {state.data.total} 份方案</Typography.Text>
+    {!state.data.total ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无已归档激励方案" /> : <>
+      <ul className="incentive-plan-list">{state.data.items.map(plan => <li key={plan.id}>
+        <Button type="link" onClick={() => setSelected(plan.id)}>{plan.serial_number || `方案 #${plan.id}`}</Button>
+        <IncentiveStatus plan={plan} />
+        <Typography.Text type="secondary">执行日期：{plan.execution_date || '未提供'}</Typography.Text>
+      </li>)}</ul>
+      <Pagination size="small" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} />
+    </>}
+    {selected !== undefined && <IncentivePlanDrawer planId={selected} onClose={() => setSelected(undefined)} onDenied={error => { if (error instanceof ApiError && error.status === 401) onDenied(error); else state.deny(error); }} />}
+  </div>;
+}
+
+export function IncentivePlanDrawer({ planId, onClose, onDenied }: { planId: number; onClose: () => void; onDenied?: (error: Error) => void }) {
+  return <Drawer title="激励方案详情" open onClose={onClose} size={680} destroyOnHidden className="incentive-drawer"><PlanDetail key={planId} planId={planId} onDenied={onDenied} /></Drawer>;
+}
+
+function PlanDetail({ planId, onDenied }: { planId: number; onDenied?: (error: Error) => void }) {
+  const state = useResource(useCallback((signal: AbortSignal) => incentiveApi.detail(planId, signal), [planId]), { refreshOnPermissionsChanged: true });
+  useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied?.(state.error); }, [state.error, onDenied]);
+  if (!state.data) return <IncentiveReadState error={state.error} reload={state.reload} />;
+  const plan = state.data;
+  const sourceEntry = officialIncentiveEntry(plan.source_entry_url);
+  const groups = [{ key: 'rules', name: '激励考核细则' }, { key: 'financial', name: '理论利润率测算表' }, { key: 'supplemental', name: '补充附件' }];
+  return <div className="incentive-detail">
+    <IncentiveStatus plan={plan} />
+    {sourceEntry && <a href={sourceEntry} target="_blank" rel="noreferrer">在飞书查看审批</a>}
+    {plan.sync_reason && <Alert showIcon type="warning" title="同步尚未完成" description={plan.sync_reason} />}
+    <Descriptions column={1} items={[
+      { key: 'number', label: '审批编号', children: plan.serial_number || '—' },
+      { key: 'project', label: '来源项目名称', children: plan.source_project_name },
+      { key: 'date', label: '执行开始日期', children: plan.execution_date || '—' },
+      { key: 'applicant', label: '申请人', children: plan.applicant_name || '—' },
+      { key: 'approved', label: '审批通过时间', children: incentiveTime(plan.approved_at) },
+      { key: 'version', label: '方案版本', children: plan.version },
+    ]} />
+    {groups.map(group => <section key={group.key} aria-label={group.name}>
+      <Typography.Title level={5}>{group.name}</Typography.Title>
+      <ul className="incentive-attachment-list">{plan.attachments.filter(file => file.group === group.key).map(file => {
+        const expected = `/api/v1/integrations/project-incentives/plans/${plan.id}/attachments/${file.id}`;
+        const downloadable = plan.is_current && plan.source_status === 'APPROVED' && file.status === 'READY' && file.download_url === expected;
+        return <li key={file.id}>{downloadable ? <a href={expected}>{file.name}</a> : <span>{file.name}（暂不可下载）</span>} <Typography.Text type="secondary">{file.size == null ? '' : `${file.size} 字节`}</Typography.Text></li>;
+      })}</ul>
+      {!plan.attachments.some(file => file.group === group.key) && <Typography.Text type="secondary">{group.key === 'rules' ? '暂无可用附件' : '暂无可查看附件；此组需敏感附件权限'}</Typography.Text>}
+    </section>)}
+    <section aria-label="版本历史"><Typography.Title level={5}>版本历史</Typography.Title><Table rowKey="version" size="small" pagination={false} dataSource={plan.history} scroll={{ x: 480 }} columns={[
+      { title: '版本', dataIndex: 'version', width: 70 }, { title: '来源状态', dataIndex: 'source_status', render: (value: string) => statuses[value] ?? '来源状态待核实' }, { title: '来源项目名称', dataIndex: 'source_project_name' }, { title: '记录时间', dataIndex: 'recorded_at', render: incentiveTime },
+    ]} /></section>
+  </div>;
+}

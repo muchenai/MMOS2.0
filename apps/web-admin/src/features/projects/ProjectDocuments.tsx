@@ -11,6 +11,7 @@ import type { OutputSourceDraft } from "../output/OutputSourceForm";
 import { refreshTodos } from "../todos/api";
 import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
+import { ProjectIncentivePlans } from "../project-incentives/ProjectIncentivePlans";
 const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
 
 function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef, managementOnly }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }>; managementOnly: boolean }) {
@@ -109,7 +110,7 @@ export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind, on
     <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button disabled={repair.pending} onClick={() => { if (!repair.pending) setOpen(true); }}>维护文档</Button></div>
     <dl className="pd-field-grid">
       <div className="pd-field"><dt>管理文档</dt><dd>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">打开管理文档</a> : "—"}</dd></div>
-      <div className="pd-field"><dt>激励方案</dt><dd>暂未接入</dd></div>
+      <div className="pd-field"><dt>激励方案</dt><dd><ProjectIncentivePlans key={projectId} projectId={projectId} onDenied={onDenied} /></dd></div>
       <div className="pd-field"><dt>出勤表链接</dt><dd>{safeLink(detail.latest_attendance_url || "") ? <a href={detail.latest_attendance_url} target="_blank" rel="noreferrer">查看最近出勤表</a> : "—"}</dd></div>
     </dl>
     <Modal title="维护文档" open={open} destroyOnHidden footer={null} width={960} className="project-documents-modal" style={{ maxWidth: "calc(100vw - 24px)" }} onCancel={() => editor.current?.cancel()} afterClose={() => { if (refreshAfterClose.current) { refreshAfterClose.current = false; refreshTodos(); onChanged(); } }}>

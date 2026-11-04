@@ -9,8 +9,21 @@ const detail = { project_id: 7, flow_revision: 7, project_version: 4, project_st
 const config = { project_id: 7, version: 3, kind: "FEISHU", table_url: "https://tenant.feishu.cn/sheets/book?sheet=s1", file_id: null, file_name: "", sheet_name: "", status: "CONFIGURED", can_edit: true, field_mapping: {}, present_columns: [], missing_columns: [], validated_at: null, schema_status: "NOT_READ", schema_error_code: "", collection_status: "NOT_CONNECTED", sync_ready: false, document_id: "book", table_id: "s1", view_id: "", resource_kind: "SHEETS", logical_source_id: "" };
 beforeEach(() => {
   vi.clearAllMocks();
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : detail, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : path.endsWith("/output-config") ? config : detail, response: new Response() }));
   post.mockResolvedValue({ data: detail, response: new Response() });
+});
+
+it("keeps management editing available when optional incentive access is denied", async () => {
+  get.mockImplementation(async (path: string) => path.endsWith("/incentive-plans")
+    ? { error: { detail: "无激励方案权限" }, response: new Response(null, { status: 403 }) }
+    : { data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : path.endsWith("/output-config") ? config : detail, response: new Response() });
+  const denied = vi.fn();
+  show({ focusKind: undefined, onDenied: denied });
+  expect(await screen.findByText("暂无激励方案查看权限")).toBeVisible();
+  expect(screen.getByRole("link", { name: "打开管理文档" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "维护文档" }));
+  await waitFor(() => expect(screen.getByLabelText("项目管理文档链接")).toBeVisible());
+  expect(denied).not.toHaveBeenCalled();
 });
 
 it("startup management entry contains only the management form", async () => {
@@ -54,7 +67,7 @@ it("retains both drafts and reuses the command after a failed request", async ()
   expect(post.mock.calls[0][1].body.output).toBeUndefined();
 });
 it("saves output alone when management is read only", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : { ...detail, can_submit_management: false }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : path.endsWith("/output-config") ? config : { ...detail, can_submit_management: false }, response: new Response() }));
   show();
   const output = await screen.findByLabelText("飞书产出表格链接");
   expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
@@ -86,7 +99,7 @@ it("closes successful saves even when asynchronous progression fails", async () 
   expect(changed).toHaveBeenCalledTimes(1);
 });
 it("prevents opening an editor while a page-level progression retry may reload the project", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : { ...detail, progression_status: "FAILED", can_retry: true }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : path.endsWith("/output-config") ? config : { ...detail, progression_status: "FAILED", can_retry: true }, response: new Response() }));
   let finish!: (value: unknown) => void;
   post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const changed = show({ focusKind: undefined });
@@ -106,7 +119,7 @@ it("refreshes conflicting versions without replacing either edited document", as
   fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://tenant.feishu.cn/sheets/new?sheet=s2" } });
   fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
   await screen.findByText(/配置已更新/);
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? { ...config, version: 8 } : { ...detail, project_version: 10 }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : path.endsWith("/output-config") ? { ...config, version: 8 } : { ...detail, project_version: 10 }, response: new Response() }));
   fireEvent.click(screen.getByRole("button", { name: "刷新版本并保留输入" }));
   await waitFor(() => expect(screen.queryByText(/配置已更新/)).not.toBeInTheDocument());
   expect(screen.getByLabelText("项目管理文档链接")).toHaveValue("https://example.com/new");
@@ -146,7 +159,7 @@ it("omits an output source restored to its original value when saving management
   expect(post.mock.calls[0][1].body).toEqual({ version: 4, management_url: "https://example.com/new", idempotency_key: expect.any(String) });
 });
 it("protects unsaved document edits from a progression-only retry", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : { ...detail, progression_status: "FAILED", can_retry: true }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : path.endsWith("/output-config") ? config : { ...detail, progression_status: "FAILED", can_retry: true }, response: new Response() }));
   show();
   const retry = await screen.findByRole("button", { name: "重试更新" });
   expect(retry).toBeEnabled();
@@ -156,7 +169,7 @@ it("protects unsaved document edits from a progression-only retry", async () => 
 it("saves management without reading output configuration when output read access is absent", async () => {
   get.mockImplementation(async (path: string) => path.endsWith("/output-config")
     ? { error: { detail: "无产出配置查看权限" }, response: new Response(null, { status: 403 }) }
-    : { data: { ...detail, can_view_output: false, can_manage_output: false, links: { OUTPUT: { url: "https://tenant.feishu.cn/sheets/existing?sheet=s1", source_kind: "FEISHU" } } }, response: new Response() });
+    : { data: path.endsWith("/incentive-plans") ? { items: [], total: 0 } : { ...detail, can_view_output: false, can_manage_output: false, links: { OUTPUT: { url: "https://tenant.feishu.cn/sheets/existing?sheet=s1", source_kind: "FEISHU" } } }, response: new Response() });
   show();
   const management = await screen.findByLabelText("项目管理文档链接");
   expect(get.mock.calls.some(([path]) => path.endsWith("/output-config"))).toBe(false);

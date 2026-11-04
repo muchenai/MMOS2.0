@@ -94,6 +94,11 @@ from .partners import (
 from .position_cost_recalculation import PositionCostRecalculation, PositionCostRecalculationTarget
 from .project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink, ProjectWorkItem
 from .project_group_events import ProjectGroupApprovalEvent
+from .project_incentives import (
+    ProjectIncentiveAssociation,
+    ProjectIncentivePlan,
+    ProjectIncentiveRevision,
+)
 from .project_signing import ProjectSigning, ProjectSigningRevision
 from .projects import (
     Project,
@@ -271,6 +276,7 @@ __all__ += [
 
 
 __all__ += ["CustomerMutation", "CustomerFinanceSync"]
+__all__ += ["ProjectIncentiveAssociation", "ProjectIncentivePlan", "ProjectIncentiveRevision"]
 __all__ += ["PositionCostRecalculation", "PositionCostRecalculationTarget"]
 __all__ += [
     "OutputPersonType",

@@ -36,6 +36,11 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "annotation.view_project_incentive_plans",
+    "annotation.view_project_incentive_sensitive_attachments",
+    "annotation.link_project_incentive_plans",
+    "integration.manage_project_incentive_sync",
+    "integration.retry_project_incentive_sync",
     "annotation.view_customer_contacts",
     "annotation.manage_customer_contacts",
     "annotation.view_customer_visits",
@@ -134,6 +139,8 @@ def permission_scope_from_context(user, person, info, legacy, permission_code):
             if permission_code
             in (
                 *PROJECT_PERMISSIONS[:2],
+                "annotation.view_project_incentive_plans",
+                "annotation.view_project_incentive_sensitive_attachments",
                 "annotation.view_quotation",
                 "annotation.change_quotation",
                 "annotation.request_quotation_amendment",

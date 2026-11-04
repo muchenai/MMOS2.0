@@ -183,3 +183,18 @@ def schedule_contract_syncs_task():
 @shared_task(max_retries=0)
 def recover_contract_syncs_task():
     return services.recover_contract_syncs()
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def process_project_incentive_job_task(job_id):
+    return services.process_project_incentive_job(job_id)
+
+
+@shared_task(max_retries=0)
+def recover_project_incentive_jobs_task():
+    return services.recover_project_incentive_jobs()
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def preview_project_incentive_backfill_task(preview_id):
+    return services.process_project_incentive_backfill_preview(preview_id)

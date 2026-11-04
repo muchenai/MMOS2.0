@@ -29,8 +29,13 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "output-person-types-manual-grants.v14"
+    assert coverage["version"] == "project-incentive-manual-grants.v15"
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "annotation.view_project_incentive_plans",
+        "annotation.view_project_incentive_sensitive_attachments",
+        "annotation.link_project_incentive_plans",
+        "integration.manage_project_incentive_sync",
+        "integration.retry_project_incentive_sync",
         "annotation.configure_output_person_types",
         "annotation.view_customer_contacts",
         "annotation.manage_customer_contacts",

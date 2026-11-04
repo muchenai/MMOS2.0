@@ -15,6 +15,12 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it.each(['integration.manage_project_incentive_sync', 'integration.retry_project_incentive_sync', 'annotation.link_project_incentive_plans'])('opens project settings for incentive operation %s alone', code => {
+  const capabilities = { ...base, permissions_mode: 'GRANULAR' as const, operations: { [code]: true } };
+  expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).toContain('/project-group-settings');
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...capabilities, operations: {} }, canReadAudit: false }))).not.toContain('/project-group-settings');
+});
+
 it.each(['annotation.view_project_output', 'annotation.configure_output_person_types'])('opens project settings for the independent output-type operation %s', code => {
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', operations: { [code]: true } }, canReadAudit: false });
   expect(JSON.stringify(items)).toContain('/project-group-settings');

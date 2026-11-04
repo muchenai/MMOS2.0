@@ -766,3 +766,26 @@ BUSINESS_ACTIONS.update({"customer_contacts.replayed", "customer_contacts.unchan
 BUSINESS_ACTIONS.add("customer.unchanged")
 BUSINESS_FIELDS["contract_sync"] = {"retry_cycle"}
 BUSINESS_ACTIONS.add("contract_sync.retried")
+
+BUSINESS_FIELDS["project_incentive"] = {"project_id", "version", "source_id", "instance_code"}
+BUSINESS_ACTIONS.add("project_incentive.associated")
+BUSINESS_FIELDS["project_incentive_source"] = {"source_id", "generation", "enabled", "company_id"}
+BUSINESS_FIELDS["project_incentive_retry"] = {"source_id", "job_id", "generation"}
+BUSINESS_ACTIONS.update(
+    {
+        "project_incentive_source_created",
+        "project_incentive_source_updated",
+        "project_incentive_retry_requested",
+    }
+)
+
+BUSINESS_FIELDS["project_incentive_backfill"] = {
+    "source_id",
+    "generation",
+    "start_at",
+    "end_at",
+    "instance_count",
+}
+BUSINESS_ACTIONS.update(
+    {"project_incentive_backfill_previewed", "project_incentive_backfill_confirmed"}
+)

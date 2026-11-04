@@ -91,6 +91,11 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
 
     if not business_permissions_enabled():
         source_codes = (
+            "annotation.view_project_incentive_plans",
+            "annotation.view_project_incentive_sensitive_attachments",
+            "annotation.link_project_incentive_plans",
+            "integration.manage_project_incentive_sync",
+            "integration.retry_project_incentive_sync",
             "annotation.configure_output_person_types",
             "annotation.manage_external_people",
             "annotation.create_subproject",
@@ -238,6 +243,29 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             if all(code in scopes for code in source_codes)
             else project_authorization_summary(actor, permission_codes=source_codes)["scopes"]
         )
+        incentive_owners = {
+            "all": {"self", "other"},
+            "self": {"self"},
+            "all_except_self": {"other"},
+            "none": set(),
+        }
+        incentive_view = (
+            incentive_owners[source_scopes["annotation.view_project"]]
+            & incentive_owners[source_scopes["annotation.view_project_incentive_plans"]]
+        )
+        operations["annotation.view_project_incentive_plans"] = bool(incentive_view)
+        operations["annotation.view_project_incentive_sensitive_attachments"] = bool(
+            incentive_view
+            & incentive_owners[
+                source_scopes["annotation.view_project_incentive_sensitive_attachments"]
+            ]
+        )
+        for code in (
+            "annotation.link_project_incentive_plans",
+            "integration.manage_project_incentive_sync",
+            "integration.retry_project_incentive_sync",
+        ):
+            operations[code] = source_scopes[code] == "all"
         for code in (
             "view_customer_contacts",
             "manage_customer_contacts",
