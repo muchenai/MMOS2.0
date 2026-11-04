@@ -158,7 +158,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/customers",
-      expect.objectContaining({ body: { customer_name: "新客户", customer_full_name: "新客户有限公司", taxpayer_id: "TAX001", status: "ACTIVE", requires_quotation_signing: true } }),
+      expect.objectContaining({ body: { idempotency_key: expect.any(String), customer_name: "新客户", customer_full_name: "新客户有限公司", taxpayer_id: "TAX001", status: "ACTIVE", requires_quotation_signing: true } }),
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());

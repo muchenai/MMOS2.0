@@ -20,6 +20,20 @@ from .cash_journal import (
     CashJournalOperation,
     CashJournalRevision,
 )
+from .customer_contacts import (
+    ApplicationCustomerContactReference,
+    CustomerContact,
+    CustomerContactCommand,
+    CustomerContactVisit,
+    CustomerContactVisitHistory,
+    ProjectCustomerContact,
+    ProjectCustomerHistory,
+    ProjectCustomerProfile,
+)
+from .customer_finance_sync import (
+    CustomerFinanceSync,
+    CustomerMutation,
+)
 from .execution import (
     ExternalWorkSubject,
     ProjectMember,
@@ -226,3 +240,18 @@ __all__ += [
     "AcceptanceGroupHandoff",
     "AcceptanceGroupHandoffAttempt",
 ]
+
+
+__all__ += [
+    "CustomerContact",
+    "CustomerContactVisit",
+    "CustomerContactVisitHistory",
+    "ProjectCustomerProfile",
+    "ProjectCustomerContact",
+    "ProjectCustomerHistory",
+    "ApplicationCustomerContactReference",
+    "CustomerContactCommand",
+]
+
+
+__all__ += ["CustomerMutation", "CustomerFinanceSync"]

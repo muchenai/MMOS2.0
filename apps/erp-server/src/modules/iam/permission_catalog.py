@@ -14,6 +14,11 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.view_customer_contacts": ("查看全部客户联系人", ["all"]),
+    "annotation.manage_customer_contacts": ("维护客户联系人", ["all"]),
+    "annotation.view_customer_visits": ("查看客户拜访", ["all"]),
+    "annotation.manage_customer_visits": ("维护客户拜访", ["all"]),
+    "annotation.manage_project_customers": ("维护全部项目客户信息", ["all"]),
     "annotation.manage_external_people": ("维护外部产出人员", ["all"]),
     "annotation.view_project_signing": ("查看项目签单", ["self", "all"]),
     "annotation.manage_project_signing": ("维护项目签单", ["self", "all"]),
@@ -48,6 +53,21 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.view_customer_contacts": PermissionDefinition(
+        "查看全部客户联系人", "customer_contact", "view", ("all",), "integrated"
+    ),
+    "annotation.manage_customer_contacts": PermissionDefinition(
+        "维护客户联系人", "customer_contact", "manage", ("all",), "integrated"
+    ),
+    "annotation.view_customer_visits": PermissionDefinition(
+        "查看客户拜访", "customer_visit", "view", ("all",), "integrated"
+    ),
+    "annotation.manage_customer_visits": PermissionDefinition(
+        "维护客户拜访", "customer_visit", "manage", ("all",), "integrated"
+    ),
+    "annotation.manage_project_customers": PermissionDefinition(
+        "维护全部项目客户信息", "project_customer", "manage", ("all",), "integrated"
+    ),
     "annotation.manage_external_people": PermissionDefinition(
         "维护外部产出人员", "external_people", "manage", ("all",), "integrated"
     ),
@@ -434,6 +454,10 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
     if permission_code == "integration.read_finance_approval":
         return ("integration.view_finance_approval",)
+    if permission_code == "annotation.manage_customer_contacts":
+        return ("annotation.view_customer_contacts",)
+    if permission_code == "annotation.manage_customer_visits":
+        return ("annotation.view_customer_visits",)
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 

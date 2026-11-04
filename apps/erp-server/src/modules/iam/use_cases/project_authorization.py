@@ -36,6 +36,11 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "annotation.view_customer_contacts",
+    "annotation.manage_customer_contacts",
+    "annotation.view_customer_visits",
+    "annotation.manage_customer_visits",
+    "annotation.manage_project_customers",
     "annotation.manage_external_people",
     "annotation.view_project_signing",
     "annotation.manage_project_signing",

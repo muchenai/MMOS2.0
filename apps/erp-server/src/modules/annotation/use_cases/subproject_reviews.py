@@ -156,11 +156,14 @@ def _business_valid(row):
         raise HttpError(409, "创建人ERP身份已失效，请退回修正")
     valid_pm(row.responsible_pm_id)
     role_snapshots(row.snapshot, existing=row.snapshot)
+    from .customer_contacts import validate_application_customer_fields
+
+    validate_application_customer_fields(row.actor, row.snapshot.get("customer_id"), row.snapshot)
     customer = get_object_or_404(
         Customer.objects.select_for_update(), pk=row.snapshot.get("customer_id")
     )
-    if customer.status != "ACTIVE" or not customer.project_prefix:
-        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    if not customer.project_prefix:
+        raise HttpError(409, "客户须已配置项目编号前缀")
     return parent, customer
 
 
@@ -544,6 +547,9 @@ def _create(actor, row, customer, at, *, direct=False):
     from ..services import ensure_project_signing
 
     ensure_project_signing(project)
+    from .customer_contacts import initialize_project_customer_information
+
+    initialize_project_customer_information(actor, project, row)
     write_assignments(
         project,
         {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},

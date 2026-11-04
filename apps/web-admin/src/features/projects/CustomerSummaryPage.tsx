@@ -1,10 +1,12 @@
 import { useCallback, useState } from "react";
-import { Button, Descriptions, Input, Modal, Pagination, Table } from "antd";
+import { Button, Descriptions, Input, Modal, Pagination, Table, Tabs } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { result, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
+
+import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 
 type Summary = Schema["CustomerSummaryOut"];
 
@@ -26,12 +28,12 @@ export function CustomerSummaryPage() {
       ]} />
       <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setSelectedId(undefined); setPage(value); }} />
     </>}
-    <Modal title="客户详情" open={!!selected} footer={null} onCancel={() => setSelectedId(undefined)} destroyOnHidden>
-      {selected && <Descriptions column={1} items={[
+    <Modal title="客户详情" open={!!selected} footer={null} onCancel={() => setSelectedId(undefined)} destroyOnHidden width={1000}>
+      {selected && <Tabs destroyOnHidden items={[{ key: "details", label: "客户资料", children: <Descriptions column={1} items={[
         { key: "code", label: "客户编号", children: selected.customer_code },
         { key: "name", label: "客户名称", children: selected.customer_name },
         { key: "full", label: "客户全名", children: selected.customer_full_name || "—" },
-      ]} />}
+      ]} /> }, { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name} /> }, { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} /> }]} />}
     </Modal>
   </EntityListPage>;
 }

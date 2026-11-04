@@ -1,3 +1,4 @@
+import { customerContactValues } from "./customerContactDefinitions";
 import type { Schema } from "./api";
 
 export const applicationRoleFields = [
@@ -7,7 +8,7 @@ export const applicationRoleFields = [
   { name: "mentor_pm_id", snapshot: "mentor_pm", label: "带教 PM", multiple: false },
 ] as const;
 
-export const applicationBusinessNames = ["customer_id", "customer_manager", "task_type", "start_date", "terminal", "security_level", "pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id", "project_tag"] as const;
+export const applicationBusinessNames = ["customer_id", "customer_type", "customer_poc_ids", "customer_pm_ids", "resource_bp_ids", "task_type", "start_date", "terminal", "security_level", "pa_ids", "qa_lead_ids", "deputy_pm_id", "mentor_pm_id", "project_tag"] as const;
 
 function roleIds(snapshot: Record<string, unknown>, role: string): number[] {
   const value = snapshot[`${role}_ids`];
@@ -38,7 +39,7 @@ export function roleDisplay(snapshot: Record<string, unknown>, role: "pa" | "qa_
 }
 
 export function applicationBusinessValues(snapshot: Record<string, unknown>) {
-  return { ...Object.fromEntries(applicationBusinessNames.map(name => [name, snapshot[name] ?? undefined])), pa_ids: roleIds(snapshot, "pa"), qa_lead_ids: roleIds(snapshot, "qa_lead") };
+  return { ...Object.fromEntries(applicationBusinessNames.map(name => [name, snapshot[name] ?? undefined])), ...customerContactValues(snapshot), pa_ids: roleIds(snapshot, "pa"), qa_lead_ids: roleIds(snapshot, "qa_lead") };
 }
 
 export function applicationRoleChanges(values: Record<string, unknown>, snapshot: Record<string, unknown>, isTouched: (name: typeof applicationRoleFields[number]["name"]) => boolean = () => false): Partial<Schema["ApplicationUpdate"]> {

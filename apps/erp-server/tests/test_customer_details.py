@@ -290,6 +290,8 @@ def test_customer_edit_refreshes_pending_work_but_preserves_acceptance_snapshot(
         content_type="application/json",
     )
     assert response.status_code == 200, response.content
+    for job in project.customer.finance_syncs.exclude(status="COMPLETE"):
+        services.process_customer_finance_sync(job.pk)
     request.refresh_from_db()
     work.refresh_from_db()
     assert request.customer_name == original_name
@@ -311,6 +313,8 @@ def test_customer_edit_refreshes_pending_work_but_preserves_acceptance_snapshot(
         content_type="application/json",
     )
     assert response.status_code == 200, response.content
+    for job in project.customer.finance_syncs.exclude(status="COMPLETE"):
+        services.process_customer_finance_sync(job.pk)
     request.refresh_from_db()
     work.refresh_from_db()
     assert request.taxpayer_id == "NEW-TAX"

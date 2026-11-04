@@ -9,6 +9,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.approval.types import QuotationDecisionOut, RoutingAssignmentOut
 
+from .customer_contacts_schemas import CustomerContactOption
 from .pricing import PricingMethod
 from .project_status import ProjectStatus
 
@@ -56,7 +57,6 @@ class Capabilities(Schema):
 class CustomerFinancialFields(StrictSchema):
     customer_full_name: str = Field(default_factory=str, max_length=200)
     taxpayer_id: str = Field(default_factory=str, max_length=64)
-    contact_name: str = Field(default_factory=str, max_length=100)
     invoice_project_name: str = Field(default_factory=str, max_length=200)
     tax_classification_code: str = Field(default_factory=str, max_length=64)
     payment_terms_days: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
@@ -74,19 +74,19 @@ class CustomerCreate(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
     customer_full_name: NonEmpty = Field(max_length=200)
     taxpayer_id: NonEmpty = Field(max_length=64)
-    customer_code: NonEmpty | None = Field(default=None, max_length=64)
-    project_prefix: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9]{0,15}$")
+    idempotency_key: NonEmpty | None = Field(default=None, max_length=128)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
     requires_quotation_signing: bool = False
 
 
 class CustomerOut(Schema):
+    sync_status: str = "COMPLETE"
+    sync_error: str = ""
     customer_id: int
     customer_code: str
     customer_name: str
     customer_full_name: str
     taxpayer_id: str
-    contact_name: str = ""
     invoice_project_name: str = ""
     tax_classification_code: str = ""
     payment_terms_days: int | None
@@ -344,11 +344,14 @@ ApplicationStartDate = Annotated[date, AfterValidator(validate_application_start
 
 
 class ApplicationUpdate(StrictSchema):
+    customer_type: Literal["DIRECT", "RESELL"] | None = None
+    customer_poc_ids: list[PositiveId] = Field(default_factory=list)
+    customer_pm_ids: list[PositiveId] = Field(default_factory=list)
+    resource_bp_ids: list[PositiveId] = Field(default_factory=list)
     version: PositiveId
     pm_id: PositiveId | None = None
     project_name: str | None = Field(default=None, max_length=200)
     customer_id: PositiveId | None = None
-    customer_manager: str | None = Field(default=None, max_length=200)
     task_type: str | None = Field(default=None, max_length=100)
     start_date: ApplicationStartDate | None = None
     terminal: str | None = Field(default=None, max_length=200)
@@ -509,7 +512,6 @@ class ProjectUpdate(StrictSchema):
     version: PositiveId
     project_name: NonEmpty | None = Field(default=None, max_length=200)
     terminal: str | None = Field(default=None, max_length=200)
-    customer_manager: str | None = Field(default=None, max_length=200)
     project_tag: str | None = Field(default=None, max_length=1000)
     risk_level: Literal["LOW", "MEDIUM", "HIGH", ""] | None = None
     pa_ids: RoleIds = Field(default_factory=list)
@@ -595,6 +597,13 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    customer_type: Literal["DIRECT", "RESELL"] | None = None
+    customer_poc_ids: list[PositiveId] = Field(default_factory=list)
+    customer_pm_ids: list[PositiveId] = Field(default_factory=list)
+    resource_bp_ids: list[PositiveId] = Field(default_factory=list)
+    customer_poc: list[CustomerContactOption] = Field(default_factory=list)
+    customer_pm: list[CustomerContactOption] = Field(default_factory=list)
+    resource_bp: list[CustomerContactOption] = Field(default_factory=list)
     flow_revision: int = 1
     first_started_at: datetime | None = None
     project_origin: Literal["NATIVE", "HISTORICAL_IMPORT"] = "NATIVE"
@@ -607,7 +616,6 @@ class ProjectOut(Schema):
     quotation_summary: ProjectQuotationSummary | None = None
     execution_plan: str = ""
     terminal: str = ""
-    customer_manager: str = ""
     project_tag: str = ""
     pa_ids: list[int] = Field(default_factory=list)
     qa_lead_ids: list[int] = Field(default_factory=list)

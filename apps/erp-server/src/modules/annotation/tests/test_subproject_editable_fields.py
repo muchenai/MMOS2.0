@@ -26,6 +26,28 @@ case = pmo_tests.case
 pytestmark = pytest.mark.django_db
 
 
+def test_retired_field_keeps_existing_inheritance_tokens_valid(review_fixture):
+    import hashlib
+    import json
+
+    from modules.annotation.subproject_queries import inheritance
+
+    parent = review_fixture.parent
+    parent.customer_manager = "历史客户经理"
+    parent.save(update_fields=["customer_manager"])
+    preview = inheritance(parent)
+    assert "customer_manager" not in preview["snapshot"]
+    historical = {
+        "parent_id": parent.pk,
+        "parent_version": parent.version,
+        "snapshot": {**preview["snapshot"], "customer_manager": "历史客户经理"},
+    }
+    expected = hashlib.sha256(
+        json.dumps(historical, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert preview["inheritance_token"] == expected
+
+
 def edit(f, row, **extra):
     return f.save(
         application_id=row["id"],
@@ -46,7 +68,7 @@ def test_independent_fields_and_role_clear_survive_repreview(review_fixture):
     assert row["inheritance_snapshot"]["snapshot"]["pa_ids"] == [f.pa_person.pk]
     f.parent.terminal = "更新的主项目终端"
     f.parent.save(update_fields=["terminal"])
-    row = edit(f, row, project_fields={"customer_manager": "子项目客户经理"})
+    row = edit(f, row, project_fields={"project_tag": "子项目标记"})
     assert row["snapshot"]["terminal"] == "子项目终端"
     assert row["snapshot"]["pa_ids"] == []
     assert row["snapshot"]["qa_lead_ids"] == [f.pa_person.pk]
@@ -194,7 +216,7 @@ def test_extra_fields_cannot_override_identity_or_system_values(review_fixture, 
     assert not ProjectInitiationRequest.objects.exists()
 
 
-def test_rejects_ineligible_selected_role_and_inactive_customer(review_fixture):
+def test_rejects_ineligible_selected_role_but_allows_inactive_customer(review_fixture):
     f = review_fixture
     with pytest.raises(HttpError) as error:
         f.draft(project_fields={"qa_lead_ids": [f.person.pk]})
@@ -202,9 +224,8 @@ def test_rejects_ineligible_selected_role_and_inactive_customer(review_fixture):
     customer = Customer.objects.create(
         customer_code="OFF", customer_name="停用客户", project_prefix="OFF", status="INACTIVE"
     )
-    with pytest.raises(HttpError) as error:
-        f.draft(project_fields={"customer_id": customer.pk})
-    assert error.value.status_code == 422
+    draft = f.draft(project_fields={"customer_id": customer.pk})
+    assert draft["snapshot"]["customer_id"] == customer.pk
 
 
 def test_new_child_cannot_copy_departed_parent_but_saved_child_can_keep_and_remove_pa(
@@ -214,7 +235,7 @@ def test_new_child_cannot_copy_departed_parent_but_saved_child_can_keep_and_remo
     row = f.draft()
     f.pa_person.employment_status = "LEFT"
     f.pa_person.save()
-    kept = edit(f, row, project_fields={"customer_manager": "keep historic PA"})
+    kept = edit(f, row, project_fields={"project_tag": "keep historic PA"})
     assert kept["snapshot"]["pa_ids"] == [f.pa_person.pk]
     with pytest.raises(HttpError) as error:
         edit(f, kept, project_fields={"qa_lead_ids": [f.pa_person.pk]})

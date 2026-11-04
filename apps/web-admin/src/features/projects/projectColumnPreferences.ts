@@ -4,14 +4,16 @@ export const defaultProjectColumnKeys = [
   "acceptance_summary", "invoice_status", "receipt_status", "overdue_amount", "project_group",
 ] as const;
 
-export type ProjectColumnKey = (typeof defaultProjectColumnKeys)[number];
+export const optionalCustomerColumnKeys = ["customer_type", "customer_poc", "customer_pm", "resource_bp"] as const;
+export const allProjectColumnKeys = [...defaultProjectColumnKeys, ...optionalCustomerColumnKeys];
+export type ProjectColumnKey = (typeof allProjectColumnKeys)[number];
 
 const required = new Set<ProjectColumnKey>(["project_code", "project_name"]);
 const storageKey = (userId: number) => `erp.project-columns.v3.${userId}`;
 
 function normalize(keys: readonly string[]): ProjectColumnKey[] {
   const selected = new Set(keys);
-  return defaultProjectColumnKeys.filter((key) => required.has(key) || selected.has(key));
+  return allProjectColumnKeys.filter((key) => required.has(key) || selected.has(key));
 }
 
 export function readProjectColumns(userId: number): ProjectColumnKey[] {

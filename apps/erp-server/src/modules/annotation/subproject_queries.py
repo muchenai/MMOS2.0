@@ -39,7 +39,6 @@ INHERITED_FIELDS = {
     "risk_level": "risk_level",
     "execution_plan": "execution_plan",
     "terminal": "terminal",
-    "customer_manager": "customer_manager",
     "project_tag": "project_tag",
     "start_date": "started_on",
 }
@@ -124,8 +123,14 @@ def inheritance(parent):
     snapshot.update(assignment_people(parent))
     snapshot = json.loads(json.dumps(snapshot, cls=DjangoJSONEncoder))
     frozen = {"parent_id": parent.pk, "parent_version": parent.version, "snapshot": snapshot}
+    # Existing submitted applications carry this digest. Retain the retired field
+    # only in the hash input so removing its UI does not invalidate those approvals.
+    token_source = {
+        **frozen,
+        "snapshot": {**snapshot, "customer_manager": parent.customer_manager},
+    }
     token = hashlib.sha256(
-        json.dumps(frozen, sort_keys=True, separators=(",", ":")).encode()
+        json.dumps(token_source, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     return {**frozen, "inheritance_token": token}
 
@@ -209,7 +214,7 @@ def subproject_field_options(actor, kind, *, search="", offset=0, limit=20):
         label = lambda row: f"{row.name} · {row.employee_no}"  # noqa: E731
     elif kind == "customers":
         rows = (
-            Customer.objects.filter(status="ACTIVE")
+            Customer.objects.all()
             .exclude(project_prefix="")
             .filter(customer_name__icontains=data["search"])
             .order_by("customer_id")

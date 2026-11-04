@@ -1,3 +1,4 @@
+import { CustomerContactFields } from "./CustomerContactFields";
 import { Form, Input, Select, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
 import dayjs from "dayjs";
@@ -7,8 +8,8 @@ import { securityOptions } from "./fieldDefinitions";
 import { options } from "./api";
 import { applicationRoleFields, roleDisplay, rolePeople } from "./applicationFieldDefinitions";
 
-export function ApplicationBusinessFields({ snapshot, editable = true, loadPeople, loadCustomers, pending = false, required = true, tagMaxLength = 200 }: {
-  snapshot: Record<string, unknown>; editable?: boolean; pending?: boolean;
+export function ApplicationBusinessFields({ snapshot, applicationId, editable = true, loadPeople, loadCustomers, pending = false, required = true, tagMaxLength = 200 }: {
+  snapshot: Record<string, unknown>; applicationId?: number; editable?: boolean; pending?: boolean;
   required?: boolean; tagMaxLength?: number;
   loadPeople: typeof options; loadCustomers?: typeof options;
 }) {
@@ -19,7 +20,7 @@ export function ApplicationBusinessFields({ snapshot, editable = true, loadPeopl
     {editable ? <Form.Item name="customer_id" label="客户" rules={[{ required, message: "请选择客户" }]}>
       <RemoteSelect kind="customers" loadOptions={loadCustomers} initialLabel={String(snapshot.customer_name ?? "")} disabled={pending} />
     </Form.Item> : <Form.Item label="客户"><Input value={String(snapshot.customer_name ?? "—")} disabled /></Form.Item>}
-    <Form.Item name="customer_manager" label="客户经理"><Input maxLength={200} /></Form.Item>
+    <CustomerContactFields snapshot={snapshot} applicationId={applicationId} customerId={typeof snapshot.customer_id === "number" ? snapshot.customer_id : undefined} editable={editable} disabled={pending} />
     <Form.Item name="task_type" label="任务类型" rules={[{ required, whitespace: true, message: "请填写任务类型" }]}><Input maxLength={100} /></Form.Item>
     <Form.Item name="start_date" label="起始日期" extra="可选择今天前后两年以内的日期" rules={[{ required, message: "请选择起始日期" }, { validator: (_, value) => !value || (dayjs(value).isValid() && !dayjs(value).isBefore(minDate, "day") && !dayjs(value).isAfter(maxDate, "day")) ? Promise.resolve() : Promise.reject(new Error("起始日期只能选择今天前后两年以内的日期")) }]}><DateInput minDate={minDate} maxDate={maxDate} className="application-start-date" placeholder="请选择起始日期" allowClear showNow /></Form.Item>
     <Form.Item name="terminal" label="终端"><Input maxLength={200} /></Form.Item>

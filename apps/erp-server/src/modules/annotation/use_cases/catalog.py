@@ -1,5 +1,8 @@
+import hashlib
+import json
 from datetime import timedelta
 from decimal import Decimal
+from functools import wraps
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
@@ -41,6 +44,7 @@ from .access import (
     search_projects,
     visible_projects,
 )
+from .customer_finance_sync import customer_sync_result, schedule_customer_finance_sync
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import (
     DEADLINE_REASON,
@@ -51,6 +55,28 @@ from .requirement_lifecycle import (
 )
 
 REQUIREMENT_SUBMIT_STATES = frozenset({"ACTIVE", "DRAFT", "INCOMPLETE"})
+
+
+def _audited_customer_write(function):
+    @wraps(function)
+    def wrapped(actor, *args, **kwargs):
+        try:
+            return function(actor, *args, **kwargs)
+        except Exception as error:
+            record_business_operation(
+                actor=actor,
+                action="customer.denied"
+                if isinstance(error, PermissionDenied)
+                else "customer.failed",
+                object_type="customer",
+                object_id=kwargs.get("customer_id")
+                or (args[0] if args and isinstance(args[0], int) else 0),
+                after={},
+                reason=str(error) if isinstance(error, HttpError) else type(error).__name__,
+            )
+            raise
+
+    return wrapped
 
 
 def require_customer_admin(actor):
@@ -68,7 +94,10 @@ def customers(actor, *, search="", offset=0, limit=50):
     )
     return {
         "count": rows.count(),
-        "items": list(rows.order_by("customer_id")[offset : offset + limit]),
+        "items": [
+            customer_sync_result(row)
+            for row in rows.order_by("customer_id")[offset : offset + limit]
+        ],
     }
 
 
@@ -82,7 +111,17 @@ def customer_summary(actor, *, search="", offset=0, limit=50):
     )
     # A project or acceptance permission is not a global customer-directory grant.
     # Reuse the established project scope before filtering, counting or pagination.
-    if not project_has_permission(actor, "annotation.manage_customers"):
+    customer_domain = any(
+        authorization.scopes.get("annotation." + operation) == "all"
+        for operation in (
+            "view_customer_contacts",
+            "manage_customer_contacts",
+            "view_customer_visits",
+            "manage_customer_visits",
+            "manage_project_customers",
+        )
+    )
+    if not (project_has_permission(actor, "annotation.manage_customers") or customer_domain):
         projects = visible_projects(actor, authorization=authorization)
         rows = rows.filter(pk__in=projects.values("customer_id"))
     rows = rows.filter(
@@ -106,22 +145,42 @@ def customer_summary(actor, *, search="", offset=0, limit=50):
 
 def customer_detail(actor, customer_id):
     require_customer_admin(actor)
-    return get_object_or_404(Customer, pk=customer_id)
+    return customer_sync_result(get_object_or_404(Customer, pk=customer_id))
 
 
+@_audited_customer_write
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
     lock_structure_mutation()
     require_customer_admin(actor)
     supplied_fields = set(data)
     data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
+    from ..models.customer_finance_sync import CustomerMutation
+
+    request_key = data.pop("idempotency_key", None)
+    payload_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    if request_key:
+        previous = CustomerMutation.objects.filter(actor=actor, key=request_key).first()
+        if previous:
+            if previous.payload_hash != payload_hash:
+                raise HttpError(409, "幂等键已用于其他客户资料")
+            existing = Customer.objects.filter(pk=previous.customer_id).first()
+            if existing is None:
+                raise HttpError(409, "该创建操作对应客户已删除")
+            record_business_operation(
+                actor=actor,
+                action="customer.create_replayed",
+                object_type="customer",
+                object_id=existing.pk,
+                after={},
+            )
+            return customer_sync_result(existing)
     if customer_id is not None:
         # Older clients only maintain the name/status. Omission must not erase financial data.
         for field in (
             "status",
             "customer_full_name",
             "taxpayer_id",
-            "contact_name",
             "invoice_project_name",
             "tax_classification_code",
             "payment_terms_days",
@@ -135,6 +194,21 @@ def save_customer(actor, data, *, customer_id=None):
         if customer_id is not None
         else None
     )
+    if row is not None and row.status == "INACTIVE" and data.get("status") == "ACTIVE":
+        raise HttpError(409, "已停用客户不能重新启用")
+    if row is not None and all(
+        getattr(row, field) == value for field, value in data.items() if field != "version"
+    ):
+        record_business_operation(
+            actor=actor,
+            action="customer.disable_replayed"
+            if row.status == "INACTIVE" and data.get("status") == "INACTIVE"
+            else "customer.unchanged",
+            object_type="customer",
+            object_id=row.pk,
+            after={"status": row.status},
+        )
+        return customer_sync_result(row)
     if row is not None and row.version != data["version"]:
         raise HttpError(409, "客户资料已被其他操作更新，请重新读取后再保存")
     for field, label in (("customer_full_name", "客户全名"), ("taxpayer_id", "纳税人识别号")):
@@ -161,14 +235,14 @@ def save_customer(actor, data, *, customer_id=None):
             else:
                 sequence, _ = CustomerNumberSequence.objects.get_or_create(key="customer")
                 sequence = CustomerNumberSequence.objects.select_for_update().get(pk=sequence.pk)
-                if data["customer_code"] is None:
+                if "customer_code" not in data:
                     while True:
                         sequence.customer_code_value += 1
                         code = f"KH{sequence.customer_code_value:06d}"
                         if not Customer.objects.filter(customer_code=code).exists():
                             data["customer_code"] = code
                             break
-                if data["project_prefix"] is None:
+                if "project_prefix" not in data:
                     while True:
                         sequence.project_prefix_value += 1
                         prefix = f"C{sequence.project_prefix_value:04d}"
@@ -193,17 +267,21 @@ def save_customer(actor, data, *, customer_id=None):
         before=before,
         after={k: v for k, v in data.items() if k != "version"},
     )
+    if request_key:
+        CustomerMutation.objects.create(
+            actor=actor, key=request_key, payload_hash=payload_hash, customer_id=row.pk
+        )
     if before:
-        sync_pending_billing_customer(row)
-        if (
-            "payment_terms_days" in before
-            and before["payment_terms_days"] != row.payment_terms_days
-        ):
-            _recalculate_open_receivable_dates(actor, row)
-    return row
+        schedule_customer_finance_sync(
+            actor,
+            row,
+            recalculate_dates="payment_terms_days" in before
+            and before["payment_terms_days"] != row.payment_terms_days,
+        )
+    return customer_sync_result(row)
 
 
-def _recalculate_open_receivable_dates(actor, customer):
+def _recalculate_open_receivable_dates(actor, customer, *, receivable_id=None):
     """Recalculate unpaid invoice dates inside the customer-save transaction."""
     from ..models.settlement import ReceiptAllocation, SettlementReceivable
 
@@ -221,6 +299,8 @@ def _recalculate_open_receivable_dates(actor, customer):
         )
         .order_by("pk")
     )
+    if receivable_id is not None:
+        rows = rows.filter(pk=receivable_id)
     changed = []
     for row in rows:
         paid = sum((line.amount for line in row.paid_lines), Decimal("0.00"))
@@ -288,11 +368,29 @@ def sync_pending_billing_customer(customer):
     return updated
 
 
+@_audited_customer_write
 @transaction.atomic
 def delete_customer(actor, customer_id):
     lock_structure_mutation()
     require_customer_admin(actor)
-    row = get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
+    from modules.audit.models import BusinessOperation
+
+    from ..models.customer_finance_sync import CustomerFinanceSync
+
+    row = Customer.objects.select_for_update().filter(pk=customer_id).first()
+    if row is None:
+        if BusinessOperation.objects.filter(
+            action="customer.deleted", object_type="customer", object_id=str(customer_id)
+        ).exists():
+            record_business_operation(
+                actor=actor,
+                action="customer.delete_replayed",
+                object_type="customer",
+                object_id=customer_id,
+                after={"deleted": True},
+            )
+            return {"customer_id": customer_id, "deleted": True}
+        get_object_or_404(Customer, pk=customer_id)
     conflict = "客户已被需求、项目、立项申请或财务记录引用，不能删除；请改为停用客户"
     # Include historical/withdrawn applications: these snapshots remain business evidence.
     references = Q()
@@ -308,6 +406,8 @@ def delete_customer(actor, customer_id):
         raise HttpError(409, conflict)
     # Check every reverse FK, including financial records, without cascading any data.
     for relation in Customer._meta.related_objects:
+        if relation.related_model is CustomerFinanceSync:
+            continue
         if relation.related_model._base_manager.filter(**{relation.field.attname: row.pk}).exists():
             raise HttpError(409, conflict)
     before = {
@@ -353,7 +453,7 @@ def _visible_requirements(actor, *, authorization):
         raise PermissionDenied
     rows = ProjectRequirement.objects.select_related("customer").filter(is_legacy=False)
     if not is_pmo:
-        available = Q(status="AVAILABLE", customer__status="ACTIVE") & ~due_requirements()
+        available = Q(status="AVAILABLE") & ~due_requirements()
         # Choose the current claim before applying its owner's permission scope.
         # A withdrawn historical application must never grant access to a later claim.
         current = ProjectInitiationRequest.objects.filter(
@@ -432,7 +532,6 @@ def requirement_result(actor, row, *, authorization=None):
     row.can_claim = (
         row.status == "AVAILABLE"
         and row.customer_id is not None
-        and row.customer.status == "ACTIVE"
         and bool(person_id)
         and (
             permitted(actor, "annotation.claim_requirement", owner_person_id=person_id)
@@ -469,7 +568,6 @@ def visible_available_requirements(actor, *, search="", authorization=None):
         ProjectRequirement.objects.filter(
             is_legacy=False,
             status="AVAILABLE",
-            customer__status="ACTIVE",
         )
         .exclude(due_requirements())
         .filter(
@@ -593,8 +691,8 @@ def save_requirement(actor, data, *, requirement_id=None):
     check_dates(data["resource_start_date"], data["resource_end_date"])
     check_url(data["rule_document_url"])
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=data["customer_id"])
-    if customer.status != "ACTIVE" or not customer.project_prefix:
-        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    if not customer.project_prefix:
+        raise HttpError(409, "客户须已配置项目编号前缀")
     before = {}
     if requirement_id:
         row = get_object_or_404(
@@ -711,7 +809,7 @@ def options(actor, kind, *, search="", offset=0, limit=50):
         label = lambda row: f"{row.employee_no} · {row.name}"  # noqa: E731
     elif kind == "customers":
         query = Customer.objects.filter(
-            status="ACTIVE", project_prefix__isnull=False, customer_name__icontains=search
+            project_prefix__isnull=False, customer_name__icontains=search
         ).order_by("customer_id")
         label = lambda row: f"{row.customer_code} · {row.customer_name}"  # noqa: E731
     else:

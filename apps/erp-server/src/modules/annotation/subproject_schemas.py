@@ -25,7 +25,10 @@ class SubprojectParentQuery(StrictSchema):
 
 class SubprojectProjectFields(StrictSchema):
     customer_id: PositiveId | None = None
-    customer_manager: str | None = Field(default=None, max_length=200)
+    customer_type: Literal["DIRECT", "RESELL"] | None = None
+    customer_poc_ids: list[PositiveId] = Field(default_factory=list)
+    customer_pm_ids: list[PositiveId] = Field(default_factory=list)
+    resource_bp_ids: list[PositiveId] = Field(default_factory=list)
     task_type: str | None = Field(default=None, max_length=100)
     start_date: ApplicationStartDate | None = None
     terminal: str | None = Field(default=None, max_length=200)

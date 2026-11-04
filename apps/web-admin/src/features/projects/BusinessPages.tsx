@@ -95,7 +95,7 @@ function BusinessRoute({
   if (path === "/directory-sync" && (can('integration.view_sync') || can('integration.configure_hr_approvals'))) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
   if ((path === "/finance/customers" || path === "/customers") && capabilities.manage_customers)
     return <MasterDataPage key="customers" kind="customers" navigate={navigate} />;
-  if (path === "/customers" && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
+  if ((path === "/customers" || path === "/finance/customers") && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
   if (customer && capabilities.manage_customers) return <CustomerDetail key={path} id={Number(customer[1])} navigate={navigate} />;
   const section = requirementSection(path);

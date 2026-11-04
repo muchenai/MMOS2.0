@@ -158,7 +158,6 @@ def relistable(row):
         and row.status == "OFFLINE"
         and not deadline_reached(row)
         and bool(row.customer_id)
-        and row.customer.status == "ACTIVE"
         and bool(row.name.strip())
         and bool(row.business_type.strip())
         and not ProjectInitiationRequest.objects.filter(requirement=row)

@@ -9,6 +9,7 @@ from . import services
 from .acceptance_api import router as acceptance_router
 from .attendance_api import router as attendance_router
 from .cash_api import router as cash_router
+from .customer_contacts_api import router as customer_contacts_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .external_people_api import router as external_people_router
@@ -82,6 +83,7 @@ from .trial_resources_api import router as trial_resources_router
 from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
 router = Router(tags=["annotation-projects"])
+router.add_router("", customer_contacts_router)
 router.add_router("", cash_router)
 router.add_router("/operations", operations_router)
 router.add_router("/operating-sources", operating_sources_router)
@@ -524,3 +526,8 @@ def parent_options(request, search: str = "", offset: Offset = 0, limit: Limit =
 )
 def direct_initiate_application(request, application_id: int, payload: ApplicationAction):
     return services.direct_initiate_application(request.auth, application_id, payload.model_dump())
+
+
+@router.post("customers/{customer_id}/sync/retry", response={200: CustomerOut, **ERRORS})
+def retry_customer_finance_sync(request, customer_id: int):
+    return services.retry_customer_finance_sync(request.auth, customer_id)

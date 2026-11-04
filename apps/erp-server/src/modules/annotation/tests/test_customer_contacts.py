@@ -1,0 +1,563 @@
+"""Customer contact ownership, immutable history and visit privacy regressions."""
+
+from datetime import date
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from ninja.errors import HttpError
+from tests.granular_helpers import (
+    activate_granular_permissions,
+    create_ready_actor,
+    grant_operation,
+)
+
+from modules.annotation import models
+from modules.annotation.use_cases import customer_contacts as domain
+from modules.audit.models import BusinessOperation
+from modules.iam.models import User
+
+
+@pytest.fixture
+def contacts(db, settings):
+    actor = User.objects.create(username="contacts-admin", is_superuser=True)
+    customer = models.Customer.objects.create(customer_code="CC1", customer_name="客户一")
+    other = models.Customer.objects.create(customer_code="CC2", customer_name="客户二")
+    pm, person = create_ready_actor(settings, suffix="contact-pm")
+    requirement = models.ProjectRequirement.objects.create(customer=customer, is_legacy=False)
+    project = models.Project.objects.create(
+        project_code="CP1",
+        project_name="项目一",
+        customer=customer,
+        pm=person,
+        is_legacy=False,
+        requirement=requirement,
+    )
+    return SimpleNamespace(
+        actor=actor, customer=customer, other=other, pm=pm, person=person, project=project
+    )
+
+
+def add_contact(f, name="联系人", *, customer=None, key=None):
+    return domain.create_customer_contact(
+        f.actor,
+        {
+            "customer_id": (customer or f.customer).pk,
+            "name": name,
+            "idempotency_key": key or str(uuid4()),
+        },
+    )
+
+
+def selection(*ids, version=0, customer_type=None):
+    return {
+        "version": version,
+        "customer_type": customer_type,
+        "customer_poc_ids": list(ids),
+        "customer_pm_ids": [],
+        "resource_bp_ids": [],
+    }
+
+
+def visit(f, contact_id, day, *, key=None):
+    return domain.create_customer_visit(
+        f.actor,
+        contact_id,
+        {
+            "visit_date": day,
+            "content": "本次沟通",
+            "next_visit_ddl": "待定",
+            "idempotency_key": key or str(uuid4()),
+        },
+    )
+
+
+def test_trimmed_names_unique_within_customer_and_idempotency(contacts):
+    f = contacts
+    first = add_contact(f, "  同名  ", key="one")
+    assert first["name"] == "同名"
+    assert add_contact(f, "  同名  ", key="one")["id"] == first["id"]
+    with pytest.raises(HttpError, match="同名"):
+        add_contact(f, "同名")
+    assert add_contact(f, "同名", customer=f.other)["id"] != first["id"]
+    with pytest.raises(HttpError, match="幂等键"):
+        add_contact(f, "另一个", key="one")
+    with pytest.raises(HttpError):
+        add_contact(f, "  ")
+    assert models.CustomerContact.objects.count() == 2
+
+
+def test_visit_max_date_tracks_corrections_not_created_order(contacts):
+    f = contacts
+    contact = add_contact(f)
+    assert domain.customer_visit_summary(f.actor, contact["id"]) == {"last_visit_date": None}
+    visit(f, contact["id"], "2026-10-10")
+    newest = visit(f, contact["id"], "2026-10-20", key="visit-two")
+    assert visit(f, contact["id"], "2026-10-20", key="visit-two")["id"] == newest["id"]
+    visit(f, contact["id"], "2026-10-05")
+    assert domain.customer_visit_summary(f.actor, contact["id"])["last_visit_date"] == date(
+        2026, 10, 20
+    )
+    changed = domain.update_customer_visit(
+        f.actor,
+        newest["id"],
+        {
+            "version": 1,
+            "visit_date": "2026-10-08",
+            "content": "更正",
+            "next_visit_ddl": "搁置",
+        },
+    )
+    assert changed["version"] == 2
+    assert domain.customer_visit_summary(f.actor, contact["id"])["last_visit_date"] == date(
+        2026, 10, 10
+    )
+    history = domain.customer_visit_history(f.actor, newest["id"])["items"]
+    assert history[0].before["visit_date"] == "2026-10-20"
+    assert history[0].after["content"] == "更正"
+    assert models.CustomerContactVisit.objects.count() == 3
+
+
+def test_same_day_distinct_visits_and_stale_edits(contacts):
+    f = contacts
+    contact = add_contact(f)
+    first = visit(f, contact["id"], "2026-10-10")
+    assert visit(f, contact["id"], "2026-10-10")["id"] != first["id"]
+    data = {"version": 1, "visit_date": "2026-10-10", "content": "更正"}
+    domain.update_customer_visit(f.actor, first["id"], data)
+    domain.update_customer_visit(f.actor, first["id"], data)
+    with pytest.raises(HttpError, match="已更新"):
+        domain.update_customer_visit(f.actor, first["id"], {**data, "content": "过期覆盖"})
+    assert models.CustomerContactVisitHistory.objects.count() == 1
+    assert models.CustomerContactVisit.objects.get(pk=first["id"]).content == "更正"
+
+
+def test_current_names_change_history_and_approval_names_freeze(contacts):
+    f = contacts
+    rows = [add_contact(f, f"联系人{i}") for i in range(3)]
+    ids = [row["id"] for row in rows]
+    application = models.ProjectInitiationRequest.objects.create(
+        actor=f.actor,
+        responsible_pm=f.person,
+        snapshot={
+            "customer_type": "DIRECT",
+            "customer_poc_ids": ids + [ids[0]],
+            "customer_pm_ids": [ids[0]],
+            "resource_bp_ids": [ids[0]],
+        },
+    )
+    domain.initialize_project_customer_information(f.actor, f.project, application)
+    application.refresh_from_db()
+    assert application.snapshot["customer_poc_ids"] == ids
+    assert application.snapshot["customer_poc"][0]["name"] == "联系人0"
+    domain.update_customer_contact(
+        f.actor,
+        ids[0],
+        {
+            "customer_id": f.customer.pk,
+            "version": 1,
+            "name": "改名",
+        },
+    )
+    current = domain.project_customer_information(f.actor, f.project.pk)
+    assert current["customer_poc"][0]["name"] == "改名"
+    assert current["customer_pm_ids"] == [ids[0]]
+    domain.update_project_customer_information(f.actor, f.project.pk, selection(version=1))
+    domain.initialize_project_customer_information(f.actor, f.project, application)
+    assert domain.project_customer_information(f.actor, f.project.pk)["customer_poc_ids"] == []
+    application.refresh_from_db()
+    assert application.snapshot["customer_poc"][0]["name"] == "联系人0"
+    history = domain.project_customer_history(f.actor, f.project.pk)["items"]
+    assert history[0].before["customer_poc"][0]["name"] == "改名"
+    assert history[1].after["customer_poc"][0]["name"] == "联系人0"
+
+
+@pytest.mark.parametrize("reference", ["application", "project", "history", "visit"])
+def test_contact_move_protects_every_saved_reference(contacts, reference):
+    f = contacts
+    contact = add_contact(f)
+    if reference == "application":
+        application = models.ProjectInitiationRequest.objects.create(actor=f.actor)
+        domain.sync_application_customer_references(
+            application, {"customer_poc_ids": [contact["id"]]}
+        )
+        domain.sync_application_customer_references(application, {"customer_poc_ids": []})
+    elif reference == "visit":
+        visit(f, contact["id"], "2026-10-10")
+    else:
+        domain.update_project_customer_information(f.actor, f.project.pk, selection(contact["id"]))
+        if reference == "history":
+            domain.update_project_customer_information(f.actor, f.project.pk, selection(version=1))
+    with pytest.raises(HttpError, match="业务引用"):
+        domain.update_customer_contact(
+            f.actor,
+            contact["id"],
+            {
+                "customer_id": f.other.pk,
+                "name": contact["name"],
+                "version": 1,
+            },
+        )
+    assert models.CustomerContact.objects.get(pk=contact["id"]).customer_id == f.customer.pk
+
+
+def test_unreferenced_move_allowed_and_stale_contact_edit_rejected(contacts):
+    f = contacts
+    contact = add_contact(f)
+    moved = domain.update_customer_contact(
+        f.actor,
+        contact["id"],
+        {
+            "customer_id": f.other.pk,
+            "name": "迁移",
+            "version": 1,
+        },
+    )
+    assert moved["customer_id"] == f.other.pk
+    with pytest.raises(HttpError, match="已更新"):
+        domain.update_customer_contact(
+            f.actor,
+            contact["id"],
+            {
+                "customer_id": f.customer.pk,
+                "name": "过期",
+                "version": 1,
+            },
+        )
+
+
+def test_bad_selection_atomic_and_project_optimistic_version(contacts):
+    f = contacts
+    contact = add_contact(f)
+    foreign = add_contact(f, customer=f.other)
+    domain.update_project_customer_information(f.actor, f.project.pk, selection(contact["id"]))
+    with pytest.raises(HttpError):
+        domain.update_project_customer_information(
+            f.actor, f.project.pk, selection(foreign["id"], version=1)
+        )
+    with pytest.raises(HttpError, match="已更新"):
+        domain.update_project_customer_information(f.actor, f.project.pk, selection(version=0))
+    current = domain.project_customer_information(f.actor, f.project.pk)
+    assert current["customer_poc_ids"] == [contact["id"]]
+    assert current["version"] == 1
+    assert models.ProjectCustomerHistory.objects.count() == 1
+
+
+def test_pm_detail_access_depends_on_current_own_links_not_candidates(contacts):
+    f = contacts
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "self")
+    grant_operation(f.person, "annotation.edit_project_basics", "self")
+    contact = add_contact(f)
+    options = domain.customer_contact_options(
+        f.pm, customer_id=f.customer.pk, project_id=f.project.pk
+    )
+    assert options["items"] == [{"id": contact["id"], "name": contact["name"]}]
+    with pytest.raises(Http404):
+        domain.customer_contact_detail(f.pm, contact["id"])
+    domain.update_project_customer_information(f.pm, f.project.pk, selection(contact["id"]))
+    assert domain.customer_contact_detail(f.pm, contact["id"])["id"] == contact["id"]
+    domain.update_project_customer_information(f.pm, f.project.pk, selection(version=1))
+    with pytest.raises(Http404):
+        domain.customer_contact_detail(f.pm, contact["id"])
+    assert domain.project_customer_history(f.pm, f.project.pk)["count"] == 2
+
+
+def test_contacts_and_project_authority_do_not_grant_visits(contacts):
+    f = contacts
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_customer_contacts")
+    grant_operation(f.person, "annotation.manage_project_customers")
+    contact = add_contact(f)
+    entry = visit(f, contact["id"], "2026-10-10")
+    assert domain.customer_contact_detail(f.pm, contact["id"])["can_view_visits"] is False
+    assert domain.customer_projects(f.pm, customer_id=f.customer.pk)["count"] == 1
+    for function, object_id in [
+        (domain.customer_visits, contact["id"]),
+        (domain.customer_visit_summary, contact["id"]),
+        (domain.customer_visit_history, entry["id"]),
+    ]:
+        with pytest.raises(PermissionDenied):
+            function(f.pm, object_id)
+    with pytest.raises(PermissionDenied):
+        domain.create_customer_visit(
+            f.pm,
+            contact["id"],
+            {
+                "visit_date": "2026-10-10",
+                "content": "不得保存",
+                "idempotency_key": "denied",
+            },
+        )
+    assert (
+        BusinessOperation.objects.filter(action="customer_contacts.denied", actor=f.pm).count() == 4
+    )
+    assert "本次沟通" not in str(list(BusinessOperation.objects.values("before", "after")))
+
+
+def test_explicit_visit_read_deny_blocks_manage_allow(contacts):
+    f = contacts
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_customer_visits")
+    grant_operation(f.person, "annotation.manage_customer_visits")
+    grant_operation(f.person, "annotation.view_customer_visits", effect="deny")
+    assert domain.customer_contact_capabilities(f.pm)["can_manage_visits"] is False
+    with pytest.raises(PermissionDenied):
+        domain.create_customer_visit(
+            f.pm,
+            add_contact(f)["id"],
+            {
+                "visit_date": "2026-10-10",
+                "content": "拒绝",
+                "idempotency_key": "deny",
+            },
+        )
+
+
+def test_inactive_customer_keeps_contacts_and_visits_usable(contacts):
+    f = contacts
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    contact = add_contact(f)
+    visit(f, contact["id"], "2026-10-10")
+    result = domain.update_project_customer_information(
+        f.actor, f.project.pk, selection(contact["id"])
+    )
+    assert result["customer_poc_ids"] == [contact["id"]]
+
+
+def test_manual_last_visit_input_and_blank_content_rejected(contacts):
+    f = contacts
+    contact = add_contact(f)
+    for extra in [{"last_visit_date": "2026-10-11"}, {"content": "  "}]:
+        with pytest.raises(HttpError):
+            domain.create_customer_visit(
+                f.actor,
+                contact["id"],
+                {
+                    "visit_date": "2026-10-10",
+                    "content": "有效",
+                    "idempotency_key": str(uuid4()),
+                    **extra,
+                },
+            )
+    assert models.CustomerContactVisit.objects.count() == 0
+
+
+def test_patch_omitted_fields_keep_existing_roles_and_null_clears_type(contacts):
+    f = contacts
+    contact = add_contact(f)
+    domain.update_project_customer_information(
+        f.actor, f.project.pk, selection(contact["id"], customer_type="DIRECT")
+    )
+    result = domain.update_project_customer_information(
+        f.actor, f.project.pk, {"version": 1, "customer_type": None}
+    )
+    assert result["customer_type"] is None
+    assert result["customer_poc_ids"] == [contact["id"]]
+
+
+def test_application_fields_reject_foreign_contacts_and_allow_empty_without_customer(contacts):
+    f = contacts
+    contact = add_contact(f, customer=f.other)
+    with pytest.raises(HttpError):
+        domain.validate_application_customer_fields(
+            f.actor, f.customer.pk, {"customer_poc_ids": [contact["id"]]}
+        )
+    assert domain.validate_application_customer_fields(f.actor, None, {})["customer_poc_ids"] == []
+
+
+def test_project_projection_is_batch_loaded(contacts, django_assert_num_queries):
+    f = contacts
+    contact = add_contact(f)
+    domain.update_project_customer_information(f.actor, f.project.pk, selection(contact["id"]))
+    projects = list(models.Project.objects.all())
+    with django_assert_num_queries(2):
+        domain.prepare_project_customer_projections(projects)
+    with django_assert_num_queries(0):
+        assert domain.project_customer_projection(projects[0])["customer_poc_ids"] == [
+            contact["id"]
+        ]
+
+
+def test_options_require_real_new_application_creation_qualification(contacts):
+    f = contacts
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.claim_requirement", "self")
+    with pytest.raises(PermissionDenied):
+        domain.customer_contact_options(f.pm, customer_id=f.customer.pk)
+
+
+def test_new_customer_permissions_require_manual_assignment():
+    from modules.iam.permission_catalog import BUSINESS_CATALOG
+    from modules.iam.use_cases.permission_conversion import (
+        IMPLEMENTED_CONVERSION_OPERATIONS,
+        MANUAL_ONLY_OPERATIONS,
+    )
+
+    expected = {
+        "annotation." + name
+        for name in (
+            "view_customer_contacts",
+            "manage_customer_contacts",
+            "view_customer_visits",
+            "manage_customer_visits",
+            "manage_project_customers",
+            "manage_external_people",
+        )
+    }
+    assert expected <= MANUAL_ONLY_OPERATIONS
+    assert not BUSINESS_CATALOG.keys() - IMPLEMENTED_CONVERSION_OPERATIONS - MANUAL_ONLY_OPERATIONS
+
+
+def test_replay_and_unchanged_requests_audited_without_extra_business_history(contacts):
+    f = contacts
+    contact = add_contact(f, key="audited-create")
+    add_contact(f, key="audited-create")
+    domain.update_customer_contact(
+        f.actor,
+        contact["id"],
+        {
+            "version": 1,
+            "name": contact["name"],
+            "customer_id": f.customer.pk,
+        },
+    )
+    entry = visit(f, contact["id"], "2026-10-10", key="audited-visit")
+    visit(f, contact["id"], "2026-10-10", key="audited-visit")
+    domain.update_customer_visit(
+        f.actor,
+        entry["id"],
+        {
+            "version": 1,
+            "visit_date": "2026-10-10",
+            "content": "本次沟通",
+            "next_visit_ddl": "待定",
+        },
+    )
+    domain.update_project_customer_information(f.actor, f.project.pk, selection(contact["id"]))
+    domain.update_project_customer_information(
+        f.actor, f.project.pk, selection(contact["id"], version=1)
+    )
+    assert BusinessOperation.objects.filter(action="customer_contacts.replayed").count() == 2
+    assert BusinessOperation.objects.filter(action="customer_contacts.unchanged").count() == 3
+    assert models.ProjectCustomerHistory.objects.count() == 1
+    assert models.CustomerContactVisitHistory.objects.count() == 0
+
+
+def test_failed_visit_transaction_keeps_previous_history_and_records_failure(contacts, monkeypatch):
+    f = contacts
+    contact = add_contact(f)
+    saved = visit(f, contact["id"], "2026-10-10")
+
+    def fail_history(*args, **kwargs):
+        raise RuntimeError("simulated storage failure")
+
+    monkeypatch.setattr(models.CustomerContactVisitHistory.objects, "create", fail_history)
+    with pytest.raises(RuntimeError):
+        domain.update_customer_visit(
+            f.actor,
+            saved["id"],
+            {
+                "version": 1,
+                "visit_date": "2026-10-20",
+                "content": "未保存内容",
+            },
+        )
+    current = models.CustomerContactVisit.objects.get(pk=saved["id"])
+    assert current.visit_date == date(2026, 10, 10)
+    assert current.version == 1
+    assert models.CustomerContactVisitHistory.objects.count() == 0
+    assert BusinessOperation.objects.filter(action="customer_contacts.failed").exists()
+
+
+def test_initializing_empty_profile_does_not_invent_change_history(contacts):
+    f = contacts
+    application = models.ProjectInitiationRequest.objects.create(actor=f.actor, snapshot={})
+    domain.initialize_project_customer_information(f.actor, f.project, application)
+    domain.initialize_project_customer_information(f.actor, f.project, application)
+    assert models.ProjectCustomerProfile.objects.filter(project=f.project).count() == 1
+    assert models.ProjectCustomerHistory.objects.filter(project=f.project).count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_replay_creates_one_contact_and_stale_project_edit_loses(contacts):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import close_old_connections
+
+    f = contacts
+
+    def create_once():
+        close_old_connections()
+        try:
+            return add_contact(f, key="concurrent-create")["id"]
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        ids = list(executor.map(lambda _: create_once(), range(2)))
+    assert ids[0] == ids[1]
+    assert models.CustomerContact.objects.count() == 1
+
+    def update_once(customer_type):
+        close_old_connections()
+        try:
+            domain.update_project_customer_information(
+                f.actor, f.project.pk, selection(ids[0], customer_type=customer_type)
+            )
+            return "saved"
+        except HttpError as error:
+            assert error.status_code == 409
+            return "conflict"
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(executor.map(update_once, ["DIRECT", "RESELL"]))
+    assert sorted(outcomes) == ["conflict", "saved"]
+    assert models.ProjectCustomerProfile.objects.get(project=f.project).version == 1
+    assert models.ProjectCustomerHistory.objects.filter(project=f.project).count() == 1
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "view_customer_contacts",
+        "manage_customer_contacts",
+        "view_customer_visits",
+        "manage_customer_visits",
+        "manage_project_customers",
+    ],
+)
+def test_customer_domain_authority_opens_only_basic_customer_directory(contacts, mode, operation):
+    from modules.annotation.use_cases.catalog import customer_detail, customer_summary
+    from modules.iam.models import BusinessPermissionCutover
+
+    f = contacts
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": mode})
+    grant_operation(f.person, "annotation." + operation)
+    f.customer.taxpayer_id = "restricted-tax-id"
+    f.customer.save(update_fields=["taxpayer_id"])
+    page = customer_summary(f.pm)
+    assert page["count"] == 2
+    assert {item["customer_id"] for item in page["items"]} == {f.customer.pk, f.other.pk}
+    assert all(
+        set(item) == {"customer_id", "customer_code", "customer_name", "customer_full_name"}
+        for item in page["items"]
+    )
+    with pytest.raises(PermissionDenied):
+        customer_detail(f.pm, f.customer.pk)
+    contact = add_contact(f)
+    if operation != "view_customer_contacts":
+        with pytest.raises(Http404):
+            domain.customer_contact_detail(f.pm, contact["id"])
+    if operation != "view_customer_visits":
+        with pytest.raises(PermissionDenied):
+            domain.customer_visit_summary(f.pm, contact["id"])
+    grant_operation(f.person, "annotation." + operation, effect="deny")
+    with pytest.raises(PermissionDenied):
+        customer_summary(f.pm)

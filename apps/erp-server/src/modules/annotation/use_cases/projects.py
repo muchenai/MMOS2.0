@@ -159,7 +159,11 @@ def projects(
             .values("project_plan")[:1]
         ),
     )
-    page = list(rows.order_by("-project_id")[offset : offset + limit])
+    from .customer_contacts import prepare_project_customer_projections
+
+    page = prepare_project_customer_projections(
+        rows.order_by("-project_id")[offset : offset + limit]
+    )
     quotation_summaries = project_quotation_summaries(actor, page, authorization=authorization)
     signing_summaries = project_signing_summaries(
         actor, page, authorization=authorization, quotation_summaries=quotation_summaries

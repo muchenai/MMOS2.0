@@ -15,8 +15,8 @@ def editable_snapshot(base, values):
             changes.update(customer_name="", customer_code="")
         else:
             customer = get_object_or_404(Customer, pk=changes["customer_id"])
-            if customer.status != "ACTIVE" or not customer.project_prefix:
-                raise HttpError(422, "客户须有效且已配置项目编号前缀")
+            if not customer.project_prefix:
+                raise HttpError(422, "客户须已配置项目编号前缀")
             changes.update(
                 customer_name=customer.customer_name, customer_code=customer.customer_code
             )

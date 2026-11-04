@@ -34,7 +34,7 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     }
     const capabilities = await (await actor.request.get(`${base}capabilities`)).json();
     expect(capabilities.operations["annotation.assign_application_pm"]).toBe(true);
-    const customer = await write(admin, `${base}customers`, { customer_name: `合成PMO指定客户-${entry}`, customer_full_name: `合成PMO指定客户-${entry}有限公司`, taxpayer_id: `SYNTHETIC-PMO-${entry}`, project_prefix: entry === "applications" ? "PME" : entry === "requirements-list" ? "PML" : entry === "shared-claim" ? "PMS" : "PMD" });
+    const customer = await write(admin, `${base}customers`, { customer_name: `合成PMO指定客户-${entry}`, customer_full_name: `合成PMO指定客户-${entry}有限公司`, taxpayer_id: `SYNTHETIC-PMO-${entry}` });
     const requirementName = `合成PMO指定需求-${entry}`;
     const requirement = await write(actor, `${base}requirements`, { name: requirementName, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件", resource_start_date: "2026-10-19" });
     const available = await write(actor, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });

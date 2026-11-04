@@ -87,7 +87,7 @@ def pm_fact(person):
 def inspect_rows(data):
     """Run in a transaction: lock customer then PM rows in ascending identity order."""
     customer = Customer.objects.select_for_update().filter(pk=data["customer_id"]).first()
-    customer_valid = customer is not None and customer.status == "ACTIVE"
+    customer_valid = customer is not None
     rows = [
         {**row, "project_name": row["project_name"].strip(NAME_WHITESPACE)} for row in data["rows"]
     ]

@@ -1,3 +1,4 @@
+import { ProjectCustomerInformation } from "../ProjectCustomerInformation";
 import { useState, type ReactNode } from "react";
 import { Button, Tabs, Tooltip } from "antd";
 import { InfoCircleOutlined, LinkOutlined } from "@ant-design/icons";
@@ -35,6 +36,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={group.title}>
+        {group.kind === "signing" && <ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} />}
         {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} />}
         {group.kind === "people" ? <>
           <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} navigate={navigate}

@@ -1,7 +1,6 @@
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
-from django.http import Http404
 from ninja.errors import HttpError
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
@@ -50,8 +49,7 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
         "requires_quotation_signing": False,
     }
     assert audit.after == {}
-    with pytest.raises(Http404):
-        services.delete_customer(user, pk)
+    assert services.delete_customer(user, pk) == {"customer_id": pk, "deleted": True}
     following = services.save_customer(
         user,
         {

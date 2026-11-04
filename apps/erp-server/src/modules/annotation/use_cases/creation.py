@@ -89,8 +89,8 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         Customer.objects.select_for_update(),
         pk=snapshot.get("customer_id", requirement.customer_id),
     )
-    if customer.status != "ACTIVE" or not customer.project_prefix:
-        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    if not customer.project_prefix:
+        raise HttpError(409, "客户须已配置项目编号前缀")
     pm = valid_pm(application.responsible_pm_id)
     name = validate_project_name(snapshot.get("project_name", snapshot.get("name", "")))
     with project_name_write():
@@ -110,7 +110,6 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
             risk_level=snapshot.get("risk_level") or None,
             started_on=snapshot.get("start_date"),
             terminal=snapshot.get("terminal") or "",
-            customer_manager=snapshot.get("customer_manager") or "",
             project_tag=snapshot.get("project_tag") or "",
             deputy_pm_id=snapshot.get("deputy_pm_id"),
             mentor_pm_id=snapshot.get("mentor_pm_id"),
@@ -118,6 +117,9 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
     from ..services import ensure_project_signing
 
     ensure_project_signing(project)
+    from .customer_contacts import initialize_project_customer_information
+
+    initialize_project_customer_information(actor, project, application)
     write_assignments(
         project,
         {f"{role}_ids": role_ids(snapshot, role) for role in MULTI_ROLES},
@@ -221,8 +223,8 @@ def create_project(actor, data):
         or requirement.status != "ACTIVE"
     ):
         raise HttpError(409, "需求已变更或不可用，请刷新后重试")
-    if customer.status != "ACTIVE" or not customer.project_prefix:
-        raise HttpError(409, "客户须有效且已配置项目编号前缀")
+    if not customer.project_prefix:
+        raise HttpError(409, "客户须已配置项目编号前缀")
     pm = valid_pm(data["pm_id"])
     parent = None
     if data["parent_id"]:

@@ -103,6 +103,11 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",
+            "annotation.view_customer_contacts",
+            "annotation.manage_customer_contacts",
+            "annotation.view_customer_visits",
+            "annotation.manage_customer_visits",
+            "annotation.manage_project_customers",
         )
         authorization = authorization or project_authorization_summary(
             actor, permission_codes=source_codes
@@ -232,6 +237,20 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             if all(code in scopes for code in source_codes)
             else project_authorization_summary(actor, permission_codes=source_codes)["scopes"]
         )
+        for code in (
+            "view_customer_contacts",
+            "manage_customer_contacts",
+            "view_customer_visits",
+            "manage_customer_visits",
+            "manage_project_customers",
+        ):
+            operations["annotation." + code] = source_scopes["annotation." + code] == "all"
+        operations["annotation.manage_customer_contacts"] &= operations[
+            "annotation.view_customer_contacts"
+        ]
+        operations["annotation.manage_customer_visits"] &= operations[
+            "annotation.view_customer_visits"
+        ]
         operations["annotation.view_project_output_configuration"] = (
             _scope(actor, authorization=source_scopes, granular=False) != "none"
         )
@@ -360,6 +379,11 @@ def capabilities(actor):
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",
+            "annotation.view_customer_contacts",
+            "annotation.manage_customer_contacts",
+            "annotation.view_customer_visits",
+            "annotation.manage_customer_visits",
+            "annotation.manage_project_customers",
         ),
     )
     scopes = authorization["scopes"]
@@ -533,7 +557,6 @@ def project_snapshot(project):
         "project_type",
         "project_name",
         "terminal",
-        "customer_manager",
         "project_tag",
         "deputy_pm_id",
         "mentor_pm_id",
@@ -582,6 +605,9 @@ def project_result(
     granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
+    from .customer_contacts import project_customer_projection
+
+    result.update(project_customer_projection(project))
     if quotation_summaries is None:
         quotation_summaries = project_quotation_summaries(
             actor, [project], authorization=authorization

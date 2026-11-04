@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
+import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
@@ -76,6 +77,7 @@ function MasterForm({
   canSetStatus: boolean;
 }) {
   const mutation = useMutation(onDenied);
+  const createAttempt = useRef<{ content: string; key: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const people = kind === "people";
   const form = (
@@ -89,19 +91,23 @@ function MasterForm({
             if (row) return api.updatePerson(row.id, category === "status" ? { status: values.status } : { employee_no: values.employee_no, name: values.name });
             return api.savePerson({ employee_no: values.employee_no, name: values.name, status: canSetStatus ? values.status : "ACTIVE" });
           }
-          if (!row)
+          if (!row) {
+            const content = JSON.stringify(values);
+            if (createAttempt.current?.content !== content) createAttempt.current = { content, key: createIdempotencyKey() };
             return api.createCustomer({
+              idempotency_key: createAttempt.current.key,
               customer_name: values.customer_name,
               customer_full_name: values.customer_full_name ?? "",
               taxpayer_id: values.taxpayer_id ?? "",
               status: values.status,
               requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
+          }
           return api.updateCustomer(row.id, {
             customer_name: values.customer_name,
             customer_full_name: values.customer_full_name,
             taxpayer_id: values.taxpayer_id,
-            status: values.status,
+            status: row.status === "INACTIVE" ? "INACTIVE" : values.status,
             requires_quotation_signing: values.requires_quotation_signing ?? false,
             version: row.version!,
           });
@@ -130,7 +136,7 @@ function MasterForm({
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
-      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields} />
+      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => field.name !== "status" || row?.status !== "INACTIVE")} />
       {!people && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求，PMO 可在立项后填写签单资料；不影响报价和启动，也不改变已有项目。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>

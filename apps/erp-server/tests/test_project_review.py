@@ -208,11 +208,9 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_code": "RC",
             "customer_name": "审核客户",
             "customer_full_name": "审核客户有限公司",
             "taxpayer_id": "TEST-RC",
-            "project_prefix": "RC",
         },
         content_type="application/json",
     ).json()
@@ -221,11 +219,9 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
         alternate_customer = pmo.post(
             "/api/v1/annotation-projects/customers",
             {
-                "customer_code": "AC",
                 "customer_name": "申请客户",
                 "customer_full_name": "申请客户有限公司",
                 "taxpayer_id": "TEST-AC",
-                "project_prefix": "AC",
             },
             content_type="application/json",
         ).json()
@@ -521,7 +517,7 @@ def test_application_customer_edit_is_private_and_approved_project_uses_it():
     assert approved.status_code == 200, approved.content
     project = Project.objects.get(pk=approved.json()["project_id"])
     assert project.customer == Customer.objects.get(customer_name="申请客户")
-    assert project.project_code.startswith("AC")
+    assert project.project_code.startswith(project.customer.project_prefix)
     assert project.business_type == "质检"
     assert (
         ProjectRequirement.objects.get(pk=application.requirement_id).customer_id

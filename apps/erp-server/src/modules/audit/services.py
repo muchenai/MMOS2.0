@@ -681,3 +681,44 @@ BUSINESS_FIELDS["project_signing"] = {
 BUSINESS_ACTIONS.add("project_signing.saved")
 BUSINESS_ACTIONS.add("project.signing_reconciled")
 BUSINESS_FIELDS["project"].add("state")
+
+
+# Restricted visit text belongs only to its separately authorized business history.
+BUSINESS_FIELDS["customer_contacts"] = {
+    "customer_id",
+    "contact_id",
+    "project_id",
+    "name",
+    "version",
+    "operation",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "customer_contacts.created",
+        "customer_contacts.updated",
+        "customer_contacts.read",
+        "customer_contacts.denied",
+        "customer_contacts.failed",
+        "customer_contacts.visit_created",
+        "customer_contacts.visit_updated",
+        "customer_contacts.project_initialized",
+        "customer_contacts.project_updated",
+    }
+)
+
+BUSINESS_FIELDS["customer"].update({"target_type", "target_id", "error", "deleted"})
+BUSINESS_ACTIONS.update(
+    {
+        "customer.create_replayed",
+        "customer.disable_replayed",
+        "customer.delete_replayed",
+        "customer.finance_sync",
+        "customer.finance_sync_retried",
+    }
+)
+
+BUSINESS_ACTIONS.update({"customer.failed", "customer.denied"})
+
+BUSINESS_ACTIONS.update({"customer_contacts.replayed", "customer_contacts.unchanged"})
+
+BUSINESS_ACTIONS.add("customer.unchanged")

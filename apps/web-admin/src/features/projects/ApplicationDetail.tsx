@@ -39,7 +39,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
   const openWithdrawal = (mode: "ordinary" | "force") => { setWithdrawReason(""); setWithdrawMode(mode); };
   const changed = () => { refreshTodos(); state.reload(); };
   const initialValues = { ...Object.fromEntries(
-    ["project_name", "customer_id", "customer_manager", "task_type",
+    ["project_name", "customer_id", "customer_type", "customer_poc_ids", "customer_pm_ids", "resource_bp_ids", "task_type",
       "start_date", "terminal", "security_level", "deputy_pm_id", "mentor_pm_id",
       "project_tag"].map((field) => [
       field, snapshot[field] ?? (field === "project_name" ? snapshot.name : undefined),
@@ -51,6 +51,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
     return api.updateApplication(id, {
       ...Object.fromEntries(Object.entries(values).filter(([key]) => !personRoles.some(role => role.name === key))),
       ...(application.can_assign_pm ? { pm_id } : {}),
+      customer_type: values.customer_type || null,
       security_level: values.security_level || "",
       customer_id: values.customer_id ?? null,
       start_date: values.start_date || null,
@@ -126,7 +127,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
         <div className="application-fields-grid">
           {editable && application.can_assign_pm && <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(snapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item>}
           <Form.Item name="project_name" label="项目名称" rules={[{ required: true, whitespace: true, message: "请填写项目名称" }]}><Input /></Form.Item>
-          <ApplicationBusinessFields snapshot={snapshot} editable={editable} loadPeople={loadPeople} pending={mutation.pending} />
+          <ApplicationBusinessFields applicationId={id} snapshot={snapshot} editable={editable} loadPeople={loadPeople} pending={mutation.pending} />
         </div>
         {editable && <Space wrap>
           {!application.can_submit && !application.can_direct_initiate && <Button type="primary" loading={mutation.pending}

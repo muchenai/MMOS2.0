@@ -656,7 +656,7 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 129
+        assert len(BUSINESS_CATALOG) == 135
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 91
@@ -670,6 +670,12 @@ def main(mode, arguments, *, partition=None):
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         assert set(coverage["manual_only_operations"]) == {
+            "annotation.manage_external_people",
+            "annotation.view_customer_contacts",
+            "annotation.manage_customer_contacts",
+            "annotation.view_customer_visits",
+            "annotation.manage_customer_visits",
+            "annotation.manage_project_customers",
             "integration.view_finance_approval",
             "integration.read_finance_approval",
             "annotation.view_project_signing",

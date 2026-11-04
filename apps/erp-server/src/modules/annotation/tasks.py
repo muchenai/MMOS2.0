@@ -128,3 +128,12 @@ def recover_operating_calculations_task():
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def source_operating_work_items_task(project_id=None):
     return {"created": services.source_operating_work_items(project_id)}
+
+
+@shared_task(
+    bind=True, max_retries=3, autoretry_for=(OperationalError, InterfaceError), retry_backoff=True
+)
+def customer_finance_sync_task(self, sync_id):
+    if not services.process_customer_finance_sync(sync_id):
+        raise self.retry(countdown=min(60 * (2**self.request.retries), 300))
+    return {"complete": True}

@@ -270,6 +270,19 @@ def _pm_person(actor):
     return get_object_or_404(Person, pk=person_id, status="ACTIVE", person_type="INTERNAL")
 
 
+def _customer_snapshot_response(value):
+    """Keep retired free-text fields in storage, omit them from normal responses."""
+    if isinstance(value, dict):
+        return {
+            key: _customer_snapshot_response(item)
+            for key, item in value.items()
+            if key != "customer_manager"
+        }
+    if isinstance(value, list):
+        return [_customer_snapshot_response(item) for item in value]
+    return value
+
+
 def _application_result(
     application,
     actor,
@@ -474,7 +487,7 @@ def _application_result(
         and operation(actor, application, "direct_create_project"),
         "todo_id": task.pk if task else None,
         "initiation_method": application.details.get("initiation", {}).get("method"),
-        "initiation": application.details.get("initiation"),
+        "initiation": _customer_snapshot_response(application.details.get("initiation")),
         "review_history": attach_user_names(
             [dict(row) for row in application.details.get("review_history", [])],
             id_field="reviewer_id",
@@ -488,7 +501,9 @@ def _application_result(
         "parent_id": application.parent_id,
         "parent_name": application.parent.project_name if child and application.parent_id else None,
         "parent_version": application.parent_version,
-        "inheritance_snapshot": application.inheritance_snapshot if own else {},
+        "inheritance_snapshot": _customer_snapshot_response(application.inheritance_snapshot)
+        if own
+        else {},
         "quotation": application.quotation if quote_read else None,
         "can_view_quotation": quote_read,
         "withdrawal_history": application.details.get("withdrawal_history", []),
@@ -500,7 +515,14 @@ def _application_result(
         "status": application.status,
         "version": application.version,
         "snapshot": {
-            **snapshot_projection(application.snapshot, people=role_people),
+            **snapshot_projection(
+                {
+                    key: value
+                    for key, value in application.snapshot.items()
+                    if key != "customer_manager"
+                },
+                people=role_people,
+            ),
             "pm_name": application.snapshot.get("pm_name") or application.responsible_pm.name,
         },
         "project_id": application.project_id,
@@ -564,10 +586,6 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
     )
     if requirement.status != "AVAILABLE" or deadline_reached(requirement):
         raise HttpError(409, "需求当前不可承接")
-    if (
-        business_permissions_enabled() or new_flow_revision() >= 7
-    ) and requirement.customer.status != "ACTIVE":
-        raise HttpError(409, "客户已停用")
     if requirement.version != payload["version"]:
         raise HttpError(409, "需求已更新，请刷新后重试")
     snapshot = {
@@ -964,14 +982,25 @@ def save_application(actor, application_id, data):
     changes.update(role_snapshots(changes, existing=application.snapshot))
     if "customer_id" in changes and changes["customer_id"] is not None:
         customer = get_object_or_404(Customer, pk=changes["customer_id"])
-        if customer.status != "ACTIVE" or not customer.project_prefix:
-            raise HttpError(422, "客户须有效且已配置项目编号前缀")
+        if not customer.project_prefix:
+            raise HttpError(422, "客户须已配置项目编号前缀")
         changes.update(customer_name=customer.customer_name, customer_code=customer.customer_code)
     elif "customer_id" in changes:
         changes.update(customer_name="", customer_code="")
     if "start_date" in changes:
         changes["start_date"] = changes["start_date"].isoformat() if changes["start_date"] else None
     application.snapshot = {**application.snapshot, **changes}
+    from .customer_contacts import (
+        sync_application_customer_references,
+        validate_application_customer_fields,
+    )
+
+    application.snapshot.update(
+        validate_application_customer_fields(
+            actor, application.snapshot.get("customer_id"), application.snapshot
+        )
+    )
+    sync_application_customer_references(application, application.snapshot)
     application.version += 1
     application.save(update_fields=["responsible_pm", "snapshot", "version", "updated_at"])
     if previous_pm != application.responsible_pm_id:
@@ -1025,6 +1054,11 @@ def submit_application(actor, application_id, data):
         {"version": application.version, "start_date": application.snapshot.get("start_date")},
     )
     role_snapshots(application.snapshot, existing=application.snapshot)
+    from .customer_contacts import validate_application_customer_fields
+
+    validate_application_customer_fields(
+        actor, application.snapshot.get("customer_id"), application.snapshot
+    )
     missing = [
         label
         for field, label in required.items()
@@ -1170,6 +1204,11 @@ def direct_initiate_application(actor, application_id, data):
     }:
         raise HttpError(409, "申请已更新或当前不可直接立项")
     role_snapshots(application.snapshot, existing=application.snapshot)
+    from .customer_contacts import validate_application_customer_fields
+
+    validate_application_customer_fields(
+        actor, application.snapshot.get("customer_id"), application.snapshot
+    )
     if any(
         (not application.snapshot.get(field) or not str(application.snapshot.get(field)).strip())
         for field in ("project_name", "customer_id", "task_type", "start_date")

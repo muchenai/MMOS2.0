@@ -108,9 +108,7 @@ def setup_project(admin):
         {
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
-            "customer_code": "CLIENT",
             "customer_name": "客户",
-            "project_prefix": "AC",
         },
     )
     assert customer.status_code == 200, customer.content
@@ -256,11 +254,9 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     from modules.annotation.models import Customer
 
     data = {
-        "customer_code": "ZERO-CUSTOMER",
         "customer_name": "零号客户",
         "customer_full_name": "零号客户有限公司",
         "taxpayer_id": "SYNTH-ZERO",
-        "project_prefix": "ZC",
         "status": "ACTIVE",
     }
 
@@ -394,7 +390,9 @@ def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
     project = result.json()
     assert project["status"] == "WAITING_TRIAL"
     assert project["version"] == 1
-    assert project["project_code"].startswith("AC")
+    assert project["project_code"].startswith(
+        Project.objects.get(pk=project["project_id"]).customer.project_prefix
+    )
     assert ProjectInitiationRequest.objects.filter(project_id=project["project_id"]).count() == 1
     assert ProjectStatusHistory.objects.filter(project_id=project["project_id"]).count() == 1
     assert post(admin, BASE + "projects", payload).json()["project_id"] == project["project_id"]
@@ -592,9 +590,7 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
         {
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
-            "customer_code": "STAGED-STATES",
             "customer_name": "分阶段客户",
-            "project_prefix": "SS",
         },
     )
     assert customer.status_code == 200, customer.content
@@ -693,11 +689,15 @@ def test_project_basics_roles_are_current_data_and_do_not_rewrite_application(ad
     person = Person.objects.create(
         employee_no="ROLE-01", name="负责人", employment_status="EMPLOYED"
     )
+    assert (
+        patch(pm, path, {"version": project["version"], "customer_manager": "旧字段"}).status_code
+        == 422
+    )
+    assert "customer_manager" not in project
     values = {
         "version": project["version"],
         "project_name": "新名称",
         "terminal": "平台A",
-        "customer_manager": "客户对接人",
         "project_tag": "新标记",
         "risk_level": "LOW",
         "pa_ids": [person.pk],
@@ -814,7 +814,6 @@ def test_project_master_filter_options_only_include_visible_projects(admin, setu
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "隔离客户",
-            "project_prefix": "BC",
         },
     ).json()
     other_requirement = post(
@@ -1151,18 +1150,19 @@ def test_create_audit_failure_rolls_back_everything(admin, setup_project, mocker
 def test_number_uses_shanghai_date_and_overflow_is_not_truncated(admin, setup_project, mocker):
     from datetime import datetime
 
-    from modules.annotation.models import ProjectCodeSequence
+    from modules.annotation.models import Customer, ProjectCodeSequence
 
     _, _, _, payload = setup_project
+    prefix = Customer.objects.get().project_prefix
     instant = datetime(2026, 12, 31, 17, 0, tzinfo=UTC)
     from types import SimpleNamespace
 
     mocker.patch(
         "modules.annotation.use_cases.creation.timezone", new=SimpleNamespace(now=lambda: instant)
     )
-    ProjectCodeSequence.objects.create(prefix="AC", business_date="2027-01-01", value=9999)
+    ProjectCodeSequence.objects.create(prefix=prefix, business_date="2027-01-01", value=9999)
     response = post(admin, BASE + "projects", payload)
-    assert response.json()["project_code"] == "AC2027010110000"
+    assert response.json()["project_code"] == f"{prefix}2027010110000"
 
 
 def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
@@ -1180,9 +1180,12 @@ def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
         "modules.annotation.use_cases.creation.timezone", new=SimpleNamespace(now=lambda: instant)
     )
     customer = Customer.objects.get()
-    Project.objects.create(project_code="AC202701010001", project_name="历史", customer=customer)
+    prefix = customer.project_prefix
+    Project.objects.create(
+        project_code=f"{prefix}202701010001", project_name="历史", customer=customer
+    )
     project = post(admin, BASE + "projects", payload).json()
-    assert project["project_code"] == "AC202701010002"
+    assert project["project_code"] == f"{prefix}202701010002"
     assert (
         patch(
             admin,
@@ -1196,10 +1199,10 @@ def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
         BASE + "projects",
         {**payload, "idempotency_key": "next", "project_name": "测试项目-next"},
     ).json()
-    assert next_project["project_code"] == "AC202701010003"
+    assert next_project["project_code"] == f"{prefix}202701010003"
     assert (
         admin.get(BASE + f"projects/{project['project_id']}").json()["project_code"]
-        == "AC202701010002"
+        == f"{prefix}202701010002"
     )
 
 

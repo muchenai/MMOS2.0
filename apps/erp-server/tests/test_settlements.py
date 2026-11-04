@@ -186,6 +186,13 @@ def test_unaccepted_batch_cannot_be_invoiced(ledger_project):
     assert not SettlementInvoice.objects.exists()
 
 
+def _process_customer_syncs(customer):
+    from modules.annotation.use_cases.customer_finance_sync import process_customer_finance_sync
+
+    for job in customer.finance_syncs.exclude(status="COMPLETE"):
+        process_customer_finance_sync(job.pk)
+
+
 def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(ledger_project):
     from django.core.files.uploadedfile import SimpleUploadedFile
     from tests.test_controlled_files import PNG
@@ -252,6 +259,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
         },
         customer_id=customer.pk,
     )
+    _process_customer_syncs(customer)
     assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
         old_due + timedelta(days=10),
         old_due,
@@ -275,6 +283,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
         },
         customer_id=customer.pk,
     )
+    _process_customer_syncs(customer)
     assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
         None,
         old_due,
@@ -282,7 +291,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     ]
 
 
-def test_customer_term_date_overflow_rolls_back_customer_and_receivable(ledger_project):
+def test_customer_term_date_overflow_retains_customer_and_failed_sync(ledger_project):
     from modules.annotation import services
     from modules.annotation.models.settlement import SettlementReceivable
     from modules.audit.models import BusinessOperation
@@ -294,25 +303,27 @@ def test_customer_term_date_overflow_rolls_back_customer_and_receivable(ledger_p
         SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)
     )
     before_audit = BusinessOperation.objects.count()
-    with pytest.raises(HttpError) as error:
-        services.save_customer(
-            user,
-            {
-                "customer_name": customer.customer_name,
-                "version": customer.version,
-                "payment_terms_days": 2147483647,
-            },
-            customer_id=customer.pk,
-        )
-    assert error.value.status_code == 422
+    services.save_customer(
+        user,
+        {
+            "customer_name": customer.customer_name,
+            "version": customer.version,
+            "payment_terms_days": 2147483647,
+        },
+        customer_id=customer.pk,
+    )
+    _process_customer_syncs(customer)
+    from modules.annotation.use_cases.customer_finance_sync import customer_sync_result
+
+    assert customer_sync_result(customer).sync_status == "FAILED"
     customer.refresh_from_db()
-    assert customer.payment_terms_days == 0
-    assert customer.version == 1
+    assert customer.payment_terms_days == 2147483647
+    assert customer.version == 2
     assert (
         list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True))
         == before_dates
     )
-    assert BusinessOperation.objects.count() == before_audit
+    assert BusinessOperation.objects.count() > before_audit
     assert not SettlementReceipt.objects.exists()
     assert not ReceiptAllocation.objects.exists()
 

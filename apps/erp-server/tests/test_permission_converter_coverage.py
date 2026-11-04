@@ -29,8 +29,14 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "project-routing-manual-grants.v11"
+    assert coverage["version"] == "customer-contacts-manual-grants.v12"
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "annotation.manage_external_people",
+        "annotation.view_customer_contacts",
+        "annotation.manage_customer_contacts",
+        "annotation.view_customer_visits",
+        "annotation.manage_customer_visits",
+        "annotation.manage_project_customers",
         "annotation.view_operating_reports",
         "annotation.submit_operating_reports",
         "annotation.comment_operating_reports",

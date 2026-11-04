@@ -62,7 +62,9 @@ export function canViewRequirements(capabilities: Capabilities): boolean {
 
 export function canViewCustomerSummary(capabilities: Capabilities): boolean {
   return (capabilities.permissions_mode === "LEGACY" && capabilities.manage_all_projects)
-    || ["annotation.view_project", "annotation.manage_all_projects", "annotation.view_acceptance", "annotation.approve_acceptance"]
+    || ["annotation.view_project", "annotation.manage_all_projects", "annotation.view_acceptance", "annotation.approve_acceptance",
+      "annotation.view_customer_contacts", "annotation.manage_customer_contacts",
+      "annotation.view_customer_visits", "annotation.manage_customer_visits", "annotation.manage_project_customers"]
       .some(code => hasBusinessAccess(capabilities, code));
 }
 

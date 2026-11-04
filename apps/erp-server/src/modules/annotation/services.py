@@ -1152,3 +1152,134 @@ __all__ += [
     "signing_todo_count",
     "reconcile_project_signing",
 ]
+
+
+def customer_contact_capabilities(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_contact_capabilities as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_contacts(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_contacts as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_contact_detail(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_contact_detail as execute
+
+    return execute(*args, **kwargs)
+
+
+def create_customer_contact(*args, **kwargs):
+    from .use_cases.customer_contacts import create_customer_contact as execute
+
+    return execute(*args, **kwargs)
+
+
+def update_customer_contact(*args, **kwargs):
+    from .use_cases.customer_contacts import update_customer_contact as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_contact_projects(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_contact_projects as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_contact_options(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_contact_options as execute
+
+    return execute(*args, **kwargs)
+
+
+def project_customer_information(*args, **kwargs):
+    from .use_cases.customer_contacts import project_customer_information as execute
+
+    return execute(*args, **kwargs)
+
+
+def update_project_customer_information(*args, **kwargs):
+    from .use_cases.customer_contacts import update_project_customer_information as execute
+
+    return execute(*args, **kwargs)
+
+
+def project_customer_history(*args, **kwargs):
+    from .use_cases.customer_contacts import project_customer_history as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_projects(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_projects as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_visits(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visits as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_visit_summary(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visit_summary as execute
+
+    return execute(*args, **kwargs)
+
+
+def create_customer_visit(*args, **kwargs):
+    from .use_cases.customer_contacts import create_customer_visit as execute
+
+    return execute(*args, **kwargs)
+
+
+def update_customer_visit(*args, **kwargs):
+    from .use_cases.customer_contacts import update_customer_visit as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_visit_history(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visit_history as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "customer_contact_capabilities",
+    "customer_contacts",
+    "customer_contact_detail",
+    "create_customer_contact",
+    "update_customer_contact",
+    "customer_contact_projects",
+    "customer_contact_options",
+    "project_customer_information",
+    "update_project_customer_information",
+    "project_customer_history",
+    "customer_projects",
+    "customer_visits",
+    "customer_visit_summary",
+    "create_customer_visit",
+    "update_customer_visit",
+    "customer_visit_history",
+]
+
+
+def process_customer_finance_sync(*args, **kwargs):
+    from .use_cases.customer_finance_sync import process_customer_finance_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_customer_finance_sync(*args, **kwargs):
+    from .use_cases.customer_finance_sync import retry_customer_finance_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["process_customer_finance_sync", "retry_customer_finance_sync"]

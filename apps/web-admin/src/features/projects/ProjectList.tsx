@@ -1,3 +1,4 @@
+import { contactNames, customerTypeLabel } from "./customerContactDefinitions";
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Input, Modal, Select, Space, Table, Typography, type TableProps } from "antd";
@@ -10,7 +11,7 @@ import { ProjectGroupLink } from "../project-groups/ProjectGroupLink";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ProjectFilterSelect } from "./ProjectFilterSelect";
-import { defaultProjectColumnKeys, readProjectColumns, saveProjectColumns, type ProjectColumnKey } from "./projectColumnPreferences";
+import { allProjectColumnKeys, defaultProjectColumnKeys, readProjectColumns, saveProjectColumns, type ProjectColumnKey } from "./projectColumnPreferences";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import "./project-list.css";
@@ -28,6 +29,7 @@ const projectPhases: Partial<Record<Project["status"], string>> = {
 const statusOptions = (Object.keys(projectPhases) as Project["status"][]).map((value) => ({ value, label: enumLabel("project", value) }));
 
 const columnLabels: Record<ProjectColumnKey, string> = {
+  customer_type: "客户类型", customer_poc: "客户POC", customer_pm: "客户PM", resource_bp: "资源BP",
   project_group: "项目群",
   acceptance_summary: "验收进度", invoice_status: "开票进度", receipt_status: "回款进度", overdue_amount: "逾期未收（元）",
   project_code: "项目编号", project_name: "项目名称", customer_name: "客户",
@@ -111,6 +113,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", render: (value: string) => <CodeValue value={value} /> },
     projectNameColumn,
     { key: "customer_name", title: "客户", dataIndex: "customer_name" },
+    ...(["customer_type", "customer_poc", "customer_pm", "resource_bp"] as const).map(key => ({ key, title: columnLabels[key], dataIndex: key, render: key === "customer_type" ? customerTypeLabel : contactNames })),
     { key: "pm_name", title: "PM", dataIndex: "pm_name" },
     { key: "business_type", title: "任务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
     { key: "status", title: "项目状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
@@ -197,7 +200,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     >
       <Typography.Paragraph type="secondary">选择要显示的字段。项目编号和项目名称始终显示。</Typography.Paragraph>
       <Checkbox.Group className="project-column-options" value={draftKeys} onChange={(values) => setDraftKeys(values as ProjectColumnKey[])}>
-        {defaultProjectColumnKeys.map((key) => <Checkbox key={key} value={key} disabled={key === "project_code" || key === "project_name"}>{columnLabels[key]}</Checkbox>)}
+        {allProjectColumnKeys.map((key) => <Checkbox key={key} value={key} disabled={key === "project_code" || key === "project_name"}>{columnLabels[key]}</Checkbox>)}
       </Checkbox.Group>
       <Button type="link" onClick={() => setDraftKeys([...defaultProjectColumnKeys])}>恢复默认</Button>
     </Modal>}

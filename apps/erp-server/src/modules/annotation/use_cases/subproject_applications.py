@@ -166,6 +166,14 @@ def save_subproject_application(actor, data):
     )
     edits = {key: payload["project_fields"][key] for key in (data.get("project_fields") or {})}
     snapshot = editable_snapshot(base, edits)
+    from .customer_contacts import (
+        sync_application_customer_references,
+        validate_application_customer_fields,
+    )
+
+    snapshot.update(
+        validate_application_customer_fields(actor, snapshot.get("customer_id"), snapshot)
+    )
     # A parent's frozen assignments are new selections for a new child. Only the
     # child's already saved assignments qualify for historical retention.
     role_snapshots(snapshot, existing=application.snapshot if application.pk else {})
@@ -222,6 +230,7 @@ def save_subproject_application(actor, data):
     if application.status == "WITHDRAWN":
         application.status = "EDITING"
     application.save()
+    sync_application_customer_references(application, application.snapshot)
     if previous_pm_id != assigned.pk:
         record_business_operation(
             actor=actor,

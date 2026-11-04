@@ -79,6 +79,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     const hasQuote = Boolean(existing.pricing_method || existing.unit_price);
     form.setFieldsValue({
       ...applicationBusinessValues(displayed.snapshot),
+      customer_type: null, customer_poc_ids: [], customer_pm_ids: [], resource_bp_ids: [],
       ...(canAssignPm ? { pm_id: displayed.default_pm_id ?? undefined } : {}),
       ...(!hasQuote && (!revision7 || pmoEntry) && displayed.quotation ? { pricing_method: displayed.quotation.pricing_method ?? undefined, unit_price: displayed.quotation.unit_price == null ? "" : String(displayed.quotation.unit_price) } : {}),
       quote_confirmed: false,
@@ -170,7 +171,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
         <Form.Item name="project_name" label="子项目名称" rules={[{ required: true, whitespace: true, message: "请填写子项目名称" }, { max: projectNameMaxLength, message: "子项目名称最多 200 字" }]}><Input maxLength={projectNameMaxLength} /></Form.Item>
         <Form.Item label="发起人"><Input aria-label="发起人" readOnly disabled value={current?.initiator_name || (pmoEntry ? "当前 PMO（本人）" : String(current?.snapshot.pm_name ?? "当前发起人（本人）"))} /></Form.Item>
         {canAssignPm ? <Form.Item name="pm_id" label="项目 PM" rules={[{ required: true, message: "请选择项目 PM" }]}><PmoPmSelect initialLabel={String(current?.snapshot.pm_name ?? fieldSnapshot.pm_name ?? "")} disabled={mutation.pending} /></Form.Item> : <Form.Item label="子项目 PM"><Input aria-label="子项目 PM" readOnly disabled value={String(current?.snapshot.pm_name ?? "当前发起人（本人）")} /></Form.Item>}
-        <ApplicationBusinessFields snapshot={fieldSnapshot} editable={editable} pending={mutation.pending} loadPeople={loadPeople} loadCustomers={loadCustomers} required={!current || current.requires_business_fields} tagMaxLength={1000} />
+        <ApplicationBusinessFields applicationId={current?.id} snapshot={fieldSnapshot} editable={editable} pending={mutation.pending} loadPeople={loadPeople} loadCustomers={loadCustomers} required={!current || current.requires_business_fields} tagMaxLength={1000} />
       </div>
       {(!revision7 || pmoEntry) && <>
       <Typography.Title level={4}>子项目报价</Typography.Title>

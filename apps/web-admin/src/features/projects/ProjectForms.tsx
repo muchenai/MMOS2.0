@@ -26,7 +26,6 @@ export function ProjectEdit({
   const basics: Field[] = [
     ...projectFields.filter((field) => field.name !== "purpose"),
     { name: "terminal", label: "终端", max: 200 },
-    { name: "customer_manager", label: "客户经理", max: 200 },
     { name: "project_tag", label: "项目标签", max: 1000 },
     { name: "risk_level", label: "风险等级", kind: "select", options: [
       { value: "LOW", label: "低" }, { value: "MEDIUM", label: "中" }, { value: "HIGH", label: "高" },
