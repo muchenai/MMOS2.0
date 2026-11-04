@@ -33,11 +33,17 @@ from .output_trial_scope import is_trial_project
 TERMINAL = {"SUCCEEDED", "PARTIAL", "FAILED", "REJECTED", "CANCELED"}
 LEASE_SECONDS = 600
 MAX_ATTEMPTS = 4
-RETRYABLE_ERRORS = frozenset({"feishu_unavailable", "sync_failed", "calculated_source_changed"})
+RETRYABLE_ERRORS = frozenset(
+    {"feishu_unavailable", "feishu_rate_limited", "sync_failed", "calculated_source_changed"}
+)
 SAFE_SOURCE_ERRORS = frozenset(
     {
         "permission_denied",
+        "source_permission_denied",
         "feishu_unavailable",
+        "feishu_app_not_configured",
+        "feishu_credentials_invalid",
+        "feishu_rate_limited",
         "feishu_rejected",
         "upstream_invalid",
         "file_unavailable",
@@ -234,6 +240,10 @@ def execute_output_sync(job_id):
             job.save()
             return result(job)
         job.status = "RUNNING"
+        if "person_type_registry" not in job.frozen_source:
+            from .output_person_type_registry import registry_snapshot
+
+            job.frozen_source = {**job.frozen_source, "person_type_registry": registry_snapshot()}
         job.attempt += 1
         job.version += 1
         job.lease_token = token
@@ -282,7 +292,13 @@ def execute_output_sync(job_id):
                 project_id=job.project_id, logical_source_id=job.logical_source_id
             )
         }
-        valid, errors = prepare(job.project, snapshot, kind, existing)
+        valid, errors = prepare(
+            job.project,
+            snapshot,
+            kind,
+            existing,
+            registry=job.frozen_source["person_type_registry"],
+        )
         skipped = len(snapshot.rows) - len(valid) - len(errors)
         if (
             snapshot.rows
@@ -415,6 +431,7 @@ def execute_output_sync(job_id):
                     or before != fields["normalized_fields"]
                     or fact.parent_record_key != row.parent_record_key
                     or fact.record_kind != fields["record_kind"]
+                    or fact.person_type_snapshot != fields.get("person_type_snapshot", {})
                 )
                 if not changed:
                     fact.last_job = current
@@ -443,7 +460,18 @@ def execute_output_sync(job_id):
                 fact.missing_columns = list(snapshot.missing_columns)
                 fact.save()
                 ProjectOutputRevision.objects.create(
-                    fact=fact, job=current, before=before, after=fields["normalized_fields"]
+                    fact=fact,
+                    job=current,
+                    before={
+                        **before,
+                        "person_type_snapshot": existing.get(key).person_type_snapshot
+                        if existing.get(key)
+                        else {},
+                    },
+                    after={
+                        **fields["normalized_fields"],
+                        "person_type_snapshot": fact.person_type_snapshot,
+                    },
                 )
                 updated += 1
             current.processed_count = accepted_count + len(scoped_errors)

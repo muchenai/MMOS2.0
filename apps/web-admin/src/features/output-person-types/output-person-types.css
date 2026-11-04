@@ -1,0 +1,22 @@
+.output-type-settings { min-width: 0; }
+.output-type-settings > .ant-alert { margin-bottom: 16px; }
+.output-type-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+.output-type-heading p { margin: 0; }
+.output-type-filters { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0; }
+.output-type-filters > .ant-input-affix-wrapper { flex: 1 1 240px; max-width: 400px; }
+.output-type-filters > .ant-select { width: 140px; }
+.output-type-identity { overflow-wrap: anywhere; }
+.output-type-settings .ant-table-cell { overflow-wrap: anywhere; }
+.output-type-reclassification { min-width: 0; }
+.output-type-reclassification .ant-select { width: 100%; }
+.output-type-reclassification > .ant-alert { margin: 12px 0; }
+.output-type-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.output-type-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 24px; min-width: 0; }
+.output-type-preview > * { min-width: 0; overflow-wrap: anywhere; }
+.output-type-preview h3, .output-type-preview .ant-typography { margin: 0; }
+.output-type-preview > .ant-btn { justify-self: start; }
+@media (max-width: 600px) {
+  .output-type-filters > .ant-input-affix-wrapper { max-width: none; }
+  .output-type-dates { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .output-type-heading .ant-btn, .output-type-preview > .ant-btn { min-height: 44px; }
+}

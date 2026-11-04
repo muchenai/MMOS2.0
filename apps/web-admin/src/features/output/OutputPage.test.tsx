@@ -415,3 +415,13 @@ it.each(["draft", "pending", "denied"])(
     }
   },
 );
+it("deduplicates runtime health warnings and clears them when the server stops authorizing health", async () => {
+  mocks.workspace.mockResolvedValue({ count: 1, items: [row], runtime_health: { checked_at: "2026-11-04T08:00:00Z", issues: [{ code: "worker_unavailable", count: 1 }, { code: "worker_unavailable", count: 1 }, { code: "project_app_not_configured", count: 2 }] } });
+  render(<AppProviders><OutputPage capabilities={capabilities} /></AppProviders>);
+  expect(await screen.findByText("产出同步运行异常")).toBeVisible();
+  expect(screen.getByText(/同步执行服务不可用/).textContent?.match(/同步执行服务不可用/g)).toHaveLength(1);
+  expect(screen.getByText(/项目飞书应用未配置/)).toBeVisible();
+  mocks.workspace.mockResolvedValue({ count: 1, items: [row], runtime_health: null });
+  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  await waitFor(() => expect(screen.queryByText("产出同步运行异常")).not.toBeInTheDocument());
+});

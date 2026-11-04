@@ -173,7 +173,10 @@ def output_workspace(actor, query):
                 summary=summary,
             )
         )
+    from ..services import output_runtime_health
+
     return dict(
+        runtime_health=output_runtime_health(actor),
         count=count,
         items=items,
         today=today,

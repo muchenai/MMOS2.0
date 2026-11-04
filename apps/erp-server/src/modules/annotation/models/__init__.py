@@ -60,7 +60,11 @@ from .monthly_attendance import (
     MonthlyAttendanceRow,
     MonthlyAttendanceSubmission,
 )
-from .operating_reports import OperatingReportEvent, OperatingWeeklyReport
+from .operating_reports import (
+    OperatingReportCalculationSnapshot,
+    OperatingReportEvent,
+    OperatingWeeklyReport,
+)
 from .operating_sources import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
@@ -75,6 +79,13 @@ from .output_facts import (
     ProjectOutputSyncJob,
 )
 from .output_participation import ExternalSourceIdentity, ProjectOutputParticipation
+from .output_person_types import (
+    OutputPersonType,
+    OutputPersonTypeAlias,
+    OutputPersonTypeReclassification,
+    OutputPersonTypeRegistry,
+    OutputPersonTypeRegistryRevision,
+)
 from .partners import (
     Customer,
     CustomerNumberSequence,
@@ -227,6 +238,7 @@ __all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttend
 
 __all__ += ["ProjectGroupApprovalEvent"]
 __all__ += ["OperatingWeeklyReport", "OperatingReportEvent"]
+__all__ += ["OperatingReportCalculationSnapshot"]
 __all__ += ["OperatingCustomerMonthDays", "OperatingExternalRate"]
 __all__ += [
     "CashJournalAllocation",
@@ -259,3 +271,10 @@ __all__ += [
 
 __all__ += ["CustomerMutation", "CustomerFinanceSync"]
 __all__ += ["PositionCostRecalculation", "PositionCostRecalculationTarget"]
+__all__ += [
+    "OutputPersonType",
+    "OutputPersonTypeAlias",
+    "OutputPersonTypeReclassification",
+    "OutputPersonTypeRegistry",
+    "OutputPersonTypeRegistryRevision",
+]

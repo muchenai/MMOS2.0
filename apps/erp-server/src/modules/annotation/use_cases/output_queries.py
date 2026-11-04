@@ -92,6 +92,31 @@ def output_records(actor, project_id, query):
     )
 
 
+def job_waiting_state(row, *, now=None):
+    """An estimate, not a promised execution time: recovery runs periodically."""
+    from .output_sync import MAX_ATTEMPTS
+
+    now = now or timezone.now()
+    reason, next_retry = "", None
+    if row.status == "QUEUED":
+        reason = "retry_wait" if row.attempt and row.error_code else "queued"
+        if row.dispatch_status == "FAILED":
+            reason = "dispatch_retry"
+        if row.dispatched_at:
+            next_retry = row.dispatched_at + timedelta(seconds=300)
+        if now - (row.dispatched_at or row.started_at or row.requested_at) >= timedelta(minutes=10):
+            reason = "stalled"
+    elif row.status == "RUNNING" and row.lease_expires_at and row.lease_expires_at <= now:
+        reason = "stalled"
+    return {
+        "waiting_reason": reason,
+        "next_retry_at": next_retry,
+        "max_attempts": MAX_ATTEMPTS,
+        "retry_exhausted": row.status == "FAILED"
+        and (row.attempt >= MAX_ATTEMPTS or row.dispatch_attempt >= MAX_ATTEMPTS),
+    }
+
+
 def job_result(row, names):
     result = {
         k: getattr(row, k)
@@ -122,6 +147,7 @@ def job_result(row, names):
             "notification_status",
         )
     }
+    result.update(job_waiting_state(row))
     result.update(
         actor_name=names.get(row.actor_id, "姓名未维护") if row.actor_id else "系统定时同步",
         project_code=row.project.project_code,

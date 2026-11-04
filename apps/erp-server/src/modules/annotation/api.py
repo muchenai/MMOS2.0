@@ -27,6 +27,10 @@ from .notification_api import router as notification_router
 from .operating_sources_api import router as operating_sources_router
 from .operations_api import router as operations_router
 from .output_api import router as output_router
+from .output_person_type_reclassification_api import (
+    router as output_person_type_reclassification_router,
+)
+from .output_person_types_api import router as output_person_types_router
 from .personnel_schemas import ProjectPersonnelOut
 from .project_cost_api import router as project_cost_router
 from .project_status import ProjectStatus
@@ -101,6 +105,8 @@ router.add_router("", signing_router)
 router.add_router("", quotation_amendment_router)
 router.add_router("", notification_router)
 router.add_router("", output_router)
+router.add_router("", output_person_type_reclassification_router)
+router.add_router("", output_person_types_router)
 router.add_router("", attendance_router)
 router.add_router("", execution_recruitment_router)
 router.add_router("", external_people_router)

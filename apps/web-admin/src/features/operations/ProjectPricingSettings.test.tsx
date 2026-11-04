@@ -11,6 +11,26 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const data = { can_manage: true, approved_quote: { id: 4, pricing_method: "包月", unit_price: "3000.000000" }, person_types: ["兼职"], pricing_methods: ["包时", "计件"], work_stages: ["TRIAL", "PRODUCTION"], logical_source_id: "source", source_version: 1, present_columns: [], rates: [{ id: 2, project_id: 3, person_type: "兼职", work_stage: "PRODUCTION", pricing_method: "计件", effective_from: "2026-10-01", unit_rate: "1.25", version: 3 }], monthly_days: [] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(data)); post.mockResolvedValue(ok(data.rates[0])); });
 
+it('displays current names and preserves immutable billing keys including disabled historical rates', async () => {
+  get.mockResolvedValue(ok({ ...data, person_types: ['TYPE_NEW'], person_type_options: [{ value: '兼职', label: '历史兼职新名', enabled: false }, { value: 'TYPE_NEW', label: '新供应商', enabled: true }] }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
+  expect(await screen.findByRole('cell', { name: '历史兼职新名（已停用）' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '修改费率' }));
+  expect(screen.getByLabelText('人员类型')).toBeDisabled();
+  await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('历史兼职新名（已停用）')).toBeVisible());
+  fireEvent.change(screen.getByLabelText('成本单价（元/件）'), { target: { value: '1.5' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存费率' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ person_type: '兼职' }) })));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '新增费率' })); fireEvent.mouseDown(screen.getByLabelText('人员类型'));
+  const disabled = await screen.findByText('历史兼职新名（已停用）', { selector: '.ant-select-item-option-content' });
+  expect(disabled.closest('.ant-select-item-option')).toHaveClass('ant-select-item-option-disabled');
+  fireEvent.click(await screen.findByText('新供应商', { selector: '.ant-select-item-option-content' }));
+  fireEvent.change(screen.getByLabelText('生效日期'), { target: { value: '2026-11-01' } }); fireEvent.keyDown(screen.getByLabelText('生效日期'), { key: 'Enter' }); fireEvent.blur(screen.getByLabelText('生效日期'));
+  fireEvent.change(screen.getByLabelText('成本单价（元/小时）'), { target: { value: '25' } }); fireEvent.click(screen.getByRole('button', { name: '保存费率' }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ person_type: 'TYPE_NEW' }) })));
+});
+
 it("loads the current project without another project selector and shows approved pricing", async () => {
   render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} canViewQuote />);
   expect(await screen.findByText("3000.000000")).toBeInTheDocument();

@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Literal
 
 from ninja import Schema
+from pydantic import Field
 
 
 class ExternalRateInput(Schema):
@@ -45,12 +46,19 @@ class OperatingApprovedQuote(Schema):
     unit_price: Decimal | None
 
 
+class OperatingPersonTypeOption(Schema):
+    value: str
+    label: str
+    enabled: bool
+
+
 class OperatingSourcesOut(Schema):
     project_code: str
     project_name: str
     can_manage: bool
     approved_quote: OperatingApprovedQuote | None
     person_types: list[str]
+    person_type_options: list[OperatingPersonTypeOption] = Field(default_factory=list)
     pricing_methods: list[str]
     work_stages: list[str]
     rates: list[ExternalRateOut]
@@ -69,5 +77,6 @@ class OperatingSourceOptionsOut(Schema):
     projects: list[OperatingSourceOption]
     companies: list[OperatingSourceOption]
     person_types: list[str]
+    person_type_options: list[OperatingPersonTypeOption] = Field(default_factory=list)
     pricing_methods: list[str]
     work_stages: list[str]

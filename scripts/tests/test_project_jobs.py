@@ -82,21 +82,30 @@ class ProjectJobsTests(unittest.TestCase):
                 self.assertIn("FEISHU_CLIENT_ID", result.stderr)
                 self.assertNotIn("env-login-app-must-not-mask-settings", result.stderr)
 
-    def test_start_refuses_empty_settings_before_running_command(self):
-        result = self.run_tenant_check(
-            [], "start", sys._base_executable, "-c", "print('consumer-started')"
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("FEISHU_ALLOWED_TENANT_KEYS", result.stderr)
-        self.assertNotIn("consumer-started", result.stdout)
-
-    def test_start_runs_command_after_validating_effective_settings(self):
-        result = self.run_tenant_check(
-            ["synthetic-tenant"], "start", sys._base_executable, "-c", "print('consumer-started')"
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("consumer-started", result.stdout)
-        self.assertNotIn("synthetic-tenant", result.stdout + result.stderr)
+    def test_run_refuses_invalid_iam_before_running_command_or_infrastructure_checks(self):
+        for tenants, client_id, field in (
+            ([], "synthetic-login-app", "FEISHU_ALLOWED_TENANT_KEYS"),
+            (["synthetic-tenant"], "", "FEISHU_CLIENT_ID"),
+        ):
+            with self.subTest(field=field):
+                result = self.run_tenant_check(
+                    tenants,
+                    "run",
+                    "--role",
+                    "worker",
+                    "--node",
+                    "synthetic@worker",
+                    "--queues",
+                    "synthetic-project",
+                    "--",
+                    sys._base_executable,
+                    "-c",
+                    "print('consumer-started')",
+                    client_id=client_id,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stderr.strip(), f"runtime_check_failed:{field}_invalid")
+                self.assertNotIn("consumer-started", result.stdout)
 
     @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI is not installed")
     def test_compose_delivers_app_env_and_guards_both_services(self):
@@ -157,9 +166,11 @@ class ProjectJobsTests(unittest.TestCase):
                     service["environment"]["FEISHU_ALLOWED_TENANT_KEYS"], "synthetic-tenant"
                 )
                 self.assertEqual(service["environment"]["FEISHU_CLIENT_ID"], "synthetic-login-app")
-                self.assertEqual(
-                    service.get("entrypoint"), ["python", "/ops/runtime_checks.py", "start"]
-                )
+                self.assertFalse(service.get("entrypoint"))
+                command = service["command"]
+                self.assertEqual(command[:3], ["python", "/ops/runtime_checks.py", "run"])
+                self.assertEqual(command.count("/ops/runtime_checks.py"), 1)
+                self.assertEqual(command[command.index("--") + 1 :][:3], ["python", "-m", "celery"])
 
     def helper(self):
         path = Path(__file__).parents[2] / "deploy/project-jobs/runtime_checks.py"
@@ -206,3 +217,206 @@ class ProjectJobsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 helper.snapshot_schedule(source, target)
             self.assertFalse(target.exists())
+
+    def test_preflight_rejects_missing_credentials_task_and_wrong_queue(self):
+        from types import SimpleNamespace
+
+        helper = self.helper()
+        task = "modules.annotation.tasks.execute_output_sync_task"
+        settings = SimpleNamespace(
+            FEISHU_PROJECT_APP_ID="app",
+            FEISHU_PROJECT_APP_SECRET="secret",
+            FEISHU_PROJECT_APP_CONFIG_FILE="private.json",
+            FEISHU_PROJECT_APP_CONFIG_VERSION="v1",
+        )
+        helper.validate_essentials(settings, {task}, "project", ["project"])
+        for field in (
+            "FEISHU_PROJECT_APP_ID",
+            "FEISHU_PROJECT_APP_SECRET",
+            "FEISHU_PROJECT_APP_CONFIG_FILE",
+            "FEISHU_PROJECT_APP_CONFIG_VERSION",
+        ):
+            previous = getattr(settings, field)
+            setattr(settings, field, "")
+            with self.assertRaises(RuntimeError):
+                helper.validate_essentials(settings, {task}, "project", ["project"])
+            setattr(settings, field, previous)
+        with self.assertRaises(RuntimeError):
+            helper.validate_essentials(settings, set(), "project", ["project"])
+        with self.assertRaises(RuntimeError):
+            helper.validate_essentials(settings, {task}, "project", ["attendance"])
+
+    def test_combined_preflight_requires_iam_and_project_config_before_manifest(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+
+        helper = self.helper()
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "REVISION").write_text("synthetic-reviewed-revision")
+            settings = SimpleNamespace(
+                FEISHU_ALLOWED_TENANT_KEYS=["synthetic-tenant"],
+                FEISHU_CLIENT_ID="synthetic-login-app",
+                FEISHU_PROJECT_APP_ID="synthetic-project-app",
+                FEISHU_PROJECT_APP_SECRET="synthetic-project-secret",
+                FEISHU_PROJECT_APP_CONFIG_FILE="synthetic-private.json",
+                FEISHU_PROJECT_APP_CONFIG_VERSION="v1",
+                CELERY_BROKER_URL="redis://synthetic-broker/0",
+                CELERY_RESULT_BACKEND="redis://synthetic-backend/1",
+                BASE_DIR=folder,
+            )
+            app = MagicMock()
+            app.amqp.router.route.return_value = {"queue": "project"}
+            app.tasks = {helper.OUTPUT_TASK}
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value.fetchone.return_value = (1,)
+            cache = MagicMock()
+            cache.get.return_value = True
+            redis = MagicMock()
+            with patch.dict(
+                sys.modules,
+                {
+                    "django": SimpleNamespace(setup=lambda: None),
+                    "django.conf": SimpleNamespace(settings=settings),
+                    "django.core.cache": SimpleNamespace(cache=cache),
+                    "django.db": SimpleNamespace(connection=connection),
+                    "erp_server.celery": SimpleNamespace(app=app),
+                    "redis": SimpleNamespace(Redis=redis),
+                },
+            ):
+                for field, empty, reason in (
+                    ("FEISHU_ALLOWED_TENANT_KEYS", [], "FEISHU_ALLOWED_TENANT_KEYS_invalid"),
+                    ("FEISHU_CLIENT_ID", "", "FEISHU_CLIENT_ID_invalid"),
+                    ("FEISHU_PROJECT_APP_CONFIG_VERSION", "", "project_app_configuration_missing"),
+                ):
+                    previous = getattr(settings, field)
+                    setattr(settings, field, empty)
+                    with self.assertRaisesRegex(RuntimeError, reason):
+                        helper.preflight(["project"])
+                    setattr(settings, field, previous)
+                connection.cursor.assert_not_called()
+                cache.set.assert_not_called()
+                self.assertEqual(
+                    helper.preflight(["project"]),
+                    {
+                        "revision": "synthetic-reviewed-revision",
+                        "config_version": "v1",
+                        "credential_presence": True,
+                    },
+                )
+
+    def test_audit_comparison_fails_unknown_revision_or_mismatch(self):
+        helper = self.helper()
+        manifest = {"revision": "abc", "config_version": "v1", "credential_presence": True}
+        self.assertTrue(helper.compare_manifests([manifest, dict(manifest)]))
+        for changed in (
+            {**manifest, "revision": "unknown"},
+            {**manifest, "config_version": "v2"},
+            {**manifest, "credential_presence": False},
+        ):
+            self.assertFalse(helper.compare_manifests([manifest, changed]))
+
+    def test_supervisor_refreshes_heartbeat_while_child_busy_and_preserves_exit(self):
+        import subprocess
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+
+        helper = self.helper()
+        cache = MagicMock()
+        cache.get.return_value = {"node": "worker@node"}
+        child = MagicMock()
+        child.poll.side_effect = [None, None, 7]
+        child.wait.side_effect = [subprocess.TimeoutExpired("celery", 30), 7]
+        with (
+            patch.object(helper, "preflight", return_value={"revision": "abc"}),
+            patch.object(helper, "wait_worker_ready"),
+            patch.object(helper.subprocess, "Popen", return_value=child),
+            patch.object(helper.signal, "signal"),
+            patch.dict(sys.modules, {"django.core.cache": SimpleNamespace(cache=cache)}),
+        ):
+            self.assertEqual(
+                helper.supervise("worker", "worker@node", ["project"], ["celery", "worker"]), 7
+            )
+        self.assertEqual(cache.set.call_count, 2)
+        self.assertEqual(cache.set.call_args.kwargs["timeout"], 120)
+        self.assertEqual(cache.set.call_args.args[1]["queues"], ["project"])
+        self.assertEqual(cache.delete.call_args.args, ("project-jobs:heartbeat:worker",))
+
+    def test_actual_revision_does_not_trust_environment_claim(self):
+        from unittest.mock import patch
+
+        helper = self.helper()
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "REVISION").write_text("baked-revision")
+            with patch.dict("os.environ", {"PROJECT_RUNTIME_REVISION": "fake"}):
+                self.assertEqual(helper.actual_revision(folder), "baked-revision")
+
+    def test_readiness_rejects_old_nonce_and_reports_dead_child(self):
+        from unittest.mock import MagicMock
+
+        helper = self.helper()
+        cache = MagicMock()
+        cache.get.return_value = {
+            "nonce": "old",
+            "node": "node",
+            "revision": "rev",
+            "config_version": "v1",
+        }
+        child = MagicMock()
+        child.poll.return_value = 2
+        with self.assertRaisesRegex(RuntimeError, "worker_exited_before_ready"):
+            helper.wait_worker_ready(
+                child, cache, "new", "node", {"revision": "rev", "config_version": "v1"}
+            )
+
+    def test_readiness_requires_matching_node_revision_and_version(self):
+        helper = self.helper()
+        manifest = {"revision": "rev", "config_version": "v1"}
+        ready = {"nonce": "nonce", "node": "node", **manifest}
+        self.assertTrue(helper.ready_matches(ready, "nonce", "node", manifest))
+        for field in ("nonce", "node", "revision", "config_version"):
+            self.assertFalse(
+                helper.ready_matches({**ready, field: "old"}, "nonce", "node", manifest)
+            )
+
+    def test_readiness_times_out_for_stale_generation(self):
+        from unittest.mock import MagicMock, patch
+
+        helper = self.helper()
+        cache = MagicMock()
+        cache.get.return_value = {"nonce": "old"}
+        child = MagicMock()
+        child.poll.return_value = None
+        with (
+            patch.object(helper.time, "monotonic", side_effect=[0, 0, 61]),
+            patch.object(helper.time, "sleep"),
+            self.assertRaisesRegex(RuntimeError, "worker_ready_timeout"),
+        ):
+            helper.wait_worker_ready(
+                child, cache, "new", "node", {"revision": "rev", "config_version": "v1"}
+            )
+        cache.delete.assert_not_called()
+
+    def test_supervisor_never_publishes_healthy_when_startup_fails(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+
+        helper = self.helper()
+        cache = MagicMock()
+        cache.get.return_value = None
+        child = MagicMock()
+        child.poll.return_value = None
+        with (
+            patch.object(helper, "preflight", return_value={"revision": "abc"}),
+            patch.object(
+                helper, "wait_worker_ready", side_effect=RuntimeError("worker_ready_timeout")
+            ),
+            patch.object(helper.subprocess, "Popen", return_value=child),
+            patch.object(helper.signal, "signal"),
+            patch.dict(sys.modules, {"django.core.cache": SimpleNamespace(cache=cache)}),
+            self.assertRaisesRegex(RuntimeError, "worker_ready_timeout"),
+        ):
+            helper.supervise("worker", "worker@node", ["project"], ["celery", "worker"])
+        cache.set.assert_not_called()
+        child.terminate.assert_called_once()

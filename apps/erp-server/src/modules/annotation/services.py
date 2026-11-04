@@ -948,10 +948,12 @@ def schedule_operating_report_recalculation(report_id):
     return execute(report_id)
 
 
-def invalidate_operating_sources(project_id=None, *, date_from=None, date_to=None):
+def invalidate_operating_sources(
+    project_id=None, *, date_from=None, date_to=None, week_starts=None
+):
     from .use_cases.operations.recalculation import invalidate_operating_sources as execute
 
-    return execute(project_id, date_from=date_from, date_to=date_to)
+    return execute(project_id, date_from=date_from, date_to=date_to, week_starts=week_starts)
 
 
 def invalidate_operating_calendar(company_id, day):
@@ -1407,3 +1409,82 @@ def operating_dashboard_read(actor, **query):
 
 
 __all__ += ["operating_dashboard_read"]
+
+
+def person_type_permissions(actor):
+    from .use_cases.output_person_type_settings import person_type_permissions as execute
+
+    return execute(actor)
+
+
+def require_person_type_access(actor, *, manage=False):
+    from .use_cases.output_person_type_settings import require_person_type_access as execute
+
+    return execute(actor, manage=manage)
+
+
+def list_output_person_types(actor, **query):
+    from .use_cases.output_person_type_settings import list_output_person_types as execute
+
+    return execute(actor, **query)
+
+
+def create_output_person_type(actor, **data):
+    from .use_cases.output_person_type_settings import create_output_person_type as execute
+
+    return execute(actor, **data)
+
+
+def update_output_person_type(actor, type_id, **data):
+    from .use_cases.output_person_type_settings import update_output_person_type as execute
+
+    return execute(actor, type_id, **data)
+
+
+__all__ += [
+    "person_type_permissions",
+    "require_person_type_access",
+    "list_output_person_types",
+    "create_output_person_type",
+    "update_output_person_type",
+]
+
+
+def output_person_type_reclassification_projects(actor, **query):
+    from .use_cases.output_person_type_reclassification import (
+        output_person_type_reclassification_projects as execute,
+    )
+
+    return execute(actor, **query)
+
+
+def preview_output_person_type_reclassification(actor, **data):
+    from .use_cases.output_person_type_reclassification import (
+        preview_output_person_type_reclassification as execute,
+    )
+
+    return execute(actor, **data)
+
+
+def confirm_output_person_type_reclassification(actor, preview_id, **data):
+    from .use_cases.output_person_type_reclassification import (
+        confirm_output_person_type_reclassification as execute,
+    )
+
+    return execute(actor, preview_id, **data)
+
+
+__all__ += [
+    "output_person_type_reclassification_projects",
+    "preview_output_person_type_reclassification",
+    "confirm_output_person_type_reclassification",
+]
+
+
+def output_runtime_health(actor):
+    from .use_cases.output_health import output_runtime_health as execute
+
+    return execute(actor)
+
+
+__all__ += ["output_runtime_health"]

@@ -30,6 +30,26 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "output_person_type": {
+        "code",
+        "billing_key",
+        "name",
+        "aliases",
+        "enabled",
+        "notes",
+        "version",
+        "registry_version",
+    },
+    "output_type_reclassification": {
+        "reclassification_id",
+        "project_id",
+        "registry_version",
+        "source_version",
+        "changed_count",
+        "conflict_count",
+        "unchanged_count",
+        "status",
+    },
     "operating_report_attempt": {"operation", "reason_code", "project_id", "report_id"},
     "operating_report": {
         "project_id",
@@ -351,6 +371,9 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "output_person_type.saved",
+    "output_person_type_reclassification.previewed",
+    "output_person_type_reclassification.applied",
     "project.output_source_validation_failed",
     "operating_report.failed",
     "operating_report.created",

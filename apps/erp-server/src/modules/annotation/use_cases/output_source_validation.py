@@ -5,6 +5,9 @@ from modules.integration import services as integration
 from .output_trial_scope import is_trial_project
 
 SOURCE_ERROR_MESSAGES = {
+    "feishu_app_not_configured": "项目应用未配置，请联系管理员补齐同步服务配置后重新同步",
+    "feishu_credentials_invalid": "项目应用凭据无效，请联系管理员核对应用配置后重新同步",
+    "feishu_rate_limited": "飞书请求受到限流，系统将按重试计划再次尝试",
     "source_validation_failed": "来源暂时无法完成校验，请检查访问权限和表格结构",
     "invalid_field_mapping": "字段映射无效，请检查来源列和标准字段映射；原有数据已保留",
     "feishu_rejected": "飞书拒绝读取，请检查应用权限、表格访问授权和应用配置",
@@ -17,7 +20,8 @@ SOURCE_ERROR_MESSAGES = {
     "ambiguous_source": "无法确定唯一子表，请打开具体子表后复制链接",
     "worksheet_selection_required": "文件包含多个工作表，请填写工作表名称",
     "worksheet_not_found": "找不到指定工作表，请检查工作表名称",
-    "permission_denied": "来源无访问权限，请为应用授予表格读取权限",
+    "permission_denied": "当前操作或来源访问权限不足，请核对系统权限与来源授权",
+    "source_permission_denied": "飞书来源无访问权限，请为项目应用授予表格读取权限",
     "invalid_source_url": "请填写有效的飞书表格 HTTPS 链接",
     "invalid_headers": "未读到有效表头或列名重复，请检查表头；历史数据已保留",
     "output_headers_not_found": (

@@ -21,8 +21,8 @@ if ($composeArgs[0] -in @('up', 'start', 'restart', 'run')) {
         throw 'Missing imported Beat state. Refusing to silently create a new schedule.'
     }
 }
-# The shared Compose entrypoint validates effective tenant settings before any
-# process starts, including start/restart and automatic Docker restarts. Keep it
-# enabled; a shell-side env check cannot detect custom Django settings overrides.
+# Both service commands run the combined IAM/project preflight supervisor before
+# Celery, including automatic restarts of recreated containers. Keep that command;
+# a shell-side env check cannot detect custom Django settings overrides.
 & docker compose -f "$PSScriptRoot/compose.yaml" @composeArgs
 exit $LASTEXITCODE

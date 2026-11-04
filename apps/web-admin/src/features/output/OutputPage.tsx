@@ -17,7 +17,7 @@ import { clickableRow } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
 import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
 import { OutputSyncForm } from "./OutputSyncForm";
-import { jobStatuses, outputValue } from "./presentation";
+import { jobStatuses, outputValue, outputJobStatus, outputRuntimeIssues } from "./presentation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
 import {
@@ -193,6 +193,8 @@ function Workspace({
     ),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
+  const runtimeHealth = state.data?.runtime_health;
+  const healthIssues = outputRuntimeIssues(runtimeHealth);
   const denyState = state.deny;
   const running = Boolean(state.data?.items.some((row) =>
     ["QUEUED", "RUNNING"].includes(row.sync_status),
@@ -374,6 +376,7 @@ function Workspace({
           刷新
         </Button>
       </div>
+      {healthIssues.length > 0 && <Alert showIcon type="warning" title="产出同步运行异常" description={<><div>{healthIssues.join("；")}</div><small>检查时间：{formatDateTime(runtimeHealth?.checked_at)} · 请处理原因后刷新状态</small></>} />}
       {state.error && state.data && <Alert type="warning" title="刷新失败，当前显示上次加载的数据" action={<Button onClick={refresh}>重试</Button>} />}
       {!state.data ? (
         <ResourceState error={state.error} reload={refresh} />
@@ -453,7 +456,7 @@ function Workspace({
             {
               title: "同步状态",
               dataIndex: "sync_status",
-              render: (value) => <Tag>{jobStatuses[value] || "未连接"}</Tag>,
+              render: (value, row) => <Tag>{row.latest_job && row.latest_job.status === value ? outputJobStatus(row.latest_job) : jobStatuses[value] || "未连接"}</Tag>,
             },
             {
               title: "操作",

@@ -11,23 +11,27 @@ import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { groupApi, type GroupConfiguration } from './api';
 import './project-groups.css';
+import { OutputPersonTypeSettings } from '../output-person-types/OutputPersonTypeSettings';
+import { canManageOutputPersonTypes, canViewOutputPersonTypes } from '../output-person-types/access';
 
 export default function ProjectGroupSettings({ capabilities }: { capabilities: Capabilities }) {
   const group = capabilities.operations?.['integration.configure_project_groups'] === true;
   const configure = capabilities.operations?.['approval.configure_project_approval'] === true;
   const reassign = capabilities.operations?.['approval.reassign_project_approval'] === true;
+  const viewTypes = canViewOutputPersonTypes(capabilities);
   const [selected, setSelected] = useState('approval');
   const items = [
     ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
     ...(configure ? [{ key: 'quotation', label: '报价审批', children: <QuotationPolicySettings /> }] : []),
     ...(group ? [{ key: 'groups', label: '自动建群', children: <ConfigurationPage /> }] : []),
     ...(reassign ? [{ key: 'tasks', label: '待办改派', children: <RoutingTaskQueue /> }] : []),
+    ...(viewTypes ? [{ key: 'output-types', label: '产出人员类型', children: <OutputPersonTypeSettings allowManage={canManageOutputPersonTypes(capabilities)} /> }] : []),
   ];
   const activeKey = items.some(item => item.key === selected) ? selected : items[0]?.key;
-  if (!group && !configure && !reassign) return <PageState state="forbidden" />;
+  if (!group && !configure && !reassign && !viewTypes) return <PageState state="forbidden" />;
   return <div className="project-group-settings">
     <h1 id="page-title" tabIndex={-1}>项目配置</h1>
-    <p className="group-note settings-intro">集中管理项目审批规则、自动建群与待办分派。</p>
+    <p className="group-note settings-intro">集中管理项目审批规则、自动建群、待办分派与产出人员类型。</p>
     <Tabs className="project-settings-tabs" activeKey={activeKey} onChange={setSelected} destroyOnHidden items={items} />
   </div>;
 }

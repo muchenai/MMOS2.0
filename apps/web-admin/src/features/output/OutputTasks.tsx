@@ -19,13 +19,14 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { jobStatuses, outputError } from "./presentation";
-function JobStatus({ status }: { status: string }) {
+import { outputJobStatus, outputError } from "./presentation";
+function JobStatus({ job }: { job: Schema["OutputJobOut"] }) {
+  const { status } = job;
   const color = status === "FAILED" || status === "REJECTED" ? "error"
     : status === "PARTIAL" || status === "PENDING_APPROVAL" ? "warning"
     : status === "SUCCEEDED" ? "success"
     : status === "CANCELED" ? "default" : "processing";
-  return <Tag color={color}>{jobStatuses[status] || status}</Tag>;
+  return <Tag color={color}>{outputJobStatus(job)}</Tag>;
 }
 function JobCounts({ job, compact = false }: { job: Schema["OutputJobOut"]; compact?: boolean }) {
   return <dl className={compact ? "output-job-counts output-job-counts--compact" : "output-job-counts"}>
@@ -88,7 +89,7 @@ export function OutputTasks({
           title: "状态",
           width: 106,
           dataIndex: "status",
-          render: (value) => <JobStatus status={value} />,
+          render: (_, job) => <><JobStatus job={job} /><div>{job.attempt} / {job.max_attempts ?? 4} 次</div></>,
         },
         {
           title: "同步日期", width: 208,
@@ -146,7 +147,7 @@ export function OutputJobDetail({
       <header className="output-job-header">
         <div className="output-job-heading">
           <Button type="text" icon={<LeftOutlined aria-hidden />} onClick={() => navigate(`/outputs/projects/${job.project_id}`)}>返回项目产出</Button>
-          <div><div className="output-job-title"><h1>同步任务 #{job.id}</h1><JobStatus status={job.status} /></div>
+          <div><div className="output-job-title"><h1>同步任务 #{job.id}</h1><JobStatus job={job} /></div>
             <div className="output-job-project">{job.project_name}</div></div>
         </div>
         <Button icon={<ReloadOutlined aria-hidden />} onClick={state.reload}>刷新状态</Button>
@@ -162,6 +163,8 @@ export function OutputJobDetail({
             children: `${job.date_from} 至 ${job.date_to}`,
           },
           { key: "actor", label: "操作人", children: outputValue(job.actor_name) },
+          { key: "attempts", label: "执行次数 / 上限", children: `${job.attempt} / ${job.max_attempts ?? 4}` },
+          ...(job.next_retry_at && !job.retry_exhausted && ["QUEUED", "RUNNING"].includes(job.status) ? [{ key: "retry", label: "预计下次重试", children: formatDateTime(job.next_retry_at) }] : []),
           {
             key: "requested",
             label: "发起时间",
@@ -175,6 +178,7 @@ export function OutputJobDetail({
         ]}
       />
       <JobCounts job={job} />
+      {job.retry_exhausted && <Alert className="output-job-alert" showIcon type="error" title="已达到自动重试上限，请检查失败原因后重新同步。" />}
       {(job.error_code || job.status === "FAILED" || schemaFailed) && (
         <Alert
           className="output-job-alert" showIcon

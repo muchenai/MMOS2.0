@@ -78,3 +78,22 @@ class OperatingReportEvent(models.Model):
 
     def __str__(self):
         return f"OperatingReportEvent:{self.pk}"
+
+
+class OperatingReportCalculationSnapshot(models.Model):
+    report = models.ForeignKey(OperatingWeeklyReport, on_delete=models.PROTECT)
+    calculation_version = models.PositiveIntegerField()
+    result = models.JSONField(default=dict)
+    computed_at = models.DateTimeField(null=True, blank=True)
+    archived_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "annotation_operating_report_calculation_snapshot"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["report", "calculation_version"], name="operating_report_calc_snapshot_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"OperatingReportCalculationSnapshot:{self.pk}"

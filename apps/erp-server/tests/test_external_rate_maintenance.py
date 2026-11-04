@@ -21,6 +21,9 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def rate_context(settings):
+    from tests.output_person_type_fixtures import ensure_output_person_type_seeds
+
+    ensure_output_person_type_seeds()
     actor, person = create_ready_actor(settings, suffix="external-rate-manager")
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
@@ -198,3 +201,44 @@ def test_stage_migration_preserves_legacy_cost_rows_as_production(rate_context):
         assert preserved.project_id == project.pk
     finally:
         MigrationExecutor(connection).migrate(latest)
+
+
+def test_custom_rate_uses_billing_key_and_disabled_existing_rate_remains_editable(rate_context):
+    from modules.annotation.use_cases.output_person_type_registry import registry_snapshot
+    from modules.annotation.use_cases.output_person_type_settings import (
+        create_output_person_type,
+        update_output_person_type,
+    )
+
+    actor, project = rate_context
+    item = create_output_person_type(
+        actor, name="定制团队", aliases=[], registry_version=registry_snapshot()["version"]
+    )
+    rate = save_external_rate(actor, project.pk, **rate_values(person_type=item["billing_key"]))
+    listed = list_operating_sources(actor, project.pk)
+    assert {"value": item["billing_key"], "label": "定制团队", "enabled": True} in listed[
+        "person_type_options"
+    ]
+    update_output_person_type(
+        actor,
+        item["id"],
+        name="改名团队",
+        aliases=[],
+        notes="",
+        enabled=False,
+        version=item["version"],
+        registry_version=registry_snapshot()["version"],
+    )
+    edited = save_external_rate(
+        actor,
+        project.pk,
+        **rate_values(person_type=item["billing_key"], unit_rate="30", version=rate.version),
+    )
+    assert edited.unit_rate == 30
+    with pytest.raises(HttpError) as denied:
+        save_external_rate(
+            actor,
+            project.pk,
+            **rate_values(person_type=item["billing_key"], effective_from=date(2026, 11, 1)),
+        )
+    assert denied.value.status_code == 422

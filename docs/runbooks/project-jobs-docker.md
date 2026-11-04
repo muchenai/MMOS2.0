@@ -25,11 +25,11 @@ docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compo
 docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml run --rm --no-deps project-worker python /ops/runtime_checks.py check
 ```
 
-上面的临时容器仅运行指定检查，不启动消费者或调度。把`runtime_checks.py check`分别在旧环境和容器中运行，对比有效配置指纹、队列、调度和时区，确认数据库身份及飞书配置未变化。该指纹不能代替逐项核对调度。不要运行会输出密钥的完整`compose config`。
+上面的临时容器仅运行指定检查，不启动消费者或调度。把`runtime_checks.py check`分别在旧环境和容器中运行，对比代码 revision、配置 version、队列、调度和时区，并单独确认数据库身份。检查不再发布密钥摘要；版本一致不能代替逐项核对调度。不要运行会输出密钥的完整`compose config`。
 
 在Web后端的实际运行环境中用同一份工具执行`python runtime_checks.py check-identity`，与容器比较`allowed_tenant_count`、`allowed_tenant_fingerprint`和`iam_configuration_fingerprint`。摘要按去重排序后的租户集合生成，IAM摘要还包括登录应用ID；工具不输出租户键、应用ID或Token，也不连接数据库或发送飞书请求。非空但错误的配置需要通过两边摘要一致性识别，单边启动检查不能自动证明它与Web相同。自定义设置模块必须读取上述变量，不能以空常量覆盖；检查以Django最终生效的值为准。
 
-两个服务共用Compose `entrypoint`，每次真正启动Celery前先检查以上两项有效配置；缺失、空值或无效结构会退出，消费者/调度器不会启动。该路径覆盖新建容器、直接Compose启动和Docker自动重启。已有旧容器必须先按下述切换流程用更新后的Compose重建，单纯`start`/`restart`不会更新旧容器的环境或entrypoint。修正私有env后同样需要重建以应用新环境；不要用`--entrypoint`绕过检查。
+两个服务的Compose命令均使用同一条`runtime_checks.py run`监督路径；它先检查以上两项IAM有效配置，再执行项目应用、任务路由与基础设施预检，最后启动Celery并维护就绪心跳。缺失、空值或无效结构会退出，消费者/调度器不会启动；不会额外嵌套另一个启动器。该路径覆盖新建容器、直接Compose启动和Docker自动重启。已有旧容器必须先按下述切换流程用更新后的Compose重建，单纯`start`/`restart`不会更新旧容器的环境或命令。修正私有env后同样需要重建以应用新环境；不要覆盖服务命令绕过监督路径。显式`compose run ... python ...`仅用于上面的维护检查，不启动消费者。
 
 Windows包装器：用一个私有、可信的PowerShell文件设置上述`$env:PROJECT_JOBS_*`变量，然后设置`$env:PROJECT_JOBS_ENV_SCRIPT`为该文件路径。包装器会执行该文件，因此不得指向下载或不可信脚本。它在up/start/restart/run时检查本机Celery与已有调度文件，并使用包含启动前身份配置检查的Compose模板；若正在做旧服务不停机的只读预检，可直接使用上面的Compose命令。Linux需人工检查旧进程，不依赖Windows检查器。
 
@@ -70,3 +70,30 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-job
 回滚先停止容器Beat、等待Worker空闲后停止Worker；从容器最新状态制作完整快照，备份旧文件并处理原WAL/SHM，再恢复原生入口。不要用迁移前旧时间直接覆盖，否则可能重放定时任务。
 
 2026-10-28已完成一次运行迁移：基于86cf507和既有默认子表选择修补，11项调度、原两个队列与时区保持一致；分钟任务恢复，Worker pong和无业务副作用探针通过。运行配置、密钥和状态仍位于私有发布目录，未随本次入库。这里只保存可复用模板与检查工具，未自动切换现有服务到本模板。
+
+
+## 共享项目应用配置与启动保护
+
+Web、项目 Worker 与 Beat 显式设置 `FEISHU_PROJECT_APP_CONFIG_FILE` 指向同一份私有 JSON（容器模板为 `/runtime/project-settings.json`）。文件只允许三个非空字符串键：`FEISHU_PROJECT_APP_ID`、`FEISHU_PROJECT_APP_SECRET`、`version`。version 是人工发布版本（例如日期加递增编号），不能由密钥计算；轮换凭据时同步更新 version。不要将文件提交 Git 或输出内容。读取失败、重复键、多余字段或空值会直接阻止 Django 启动，不回退到环境变量。没有配置文件的开发环境仍支持显式项目应用环境变量，生产任务启动器要求文件和版本齐全。私有 settings 不应再次覆盖项目凭据。
+
+新镜像必须将真实源码版本写入 `/app/REVISION`；未提交改动用提交号加源码摘要标识，不能标成干净提交。源码部署使用 Git HEAD 并标识 dirty；审计不接受 unknown 或 dirty。启动器先检查有效IAM租户名单及登录应用ID，然后检查项目凭据、数据库、Broker/Backend、共享 Django 缓存、产出执行任务注册和 `PROJECT_JOBS_QUEUES` 对实际路由的覆盖，再保留原参数启动 Celery。缺少必需项即非零退出。保持唯一 Beat 与原 `/state/celerybeat-schedule` 挂载，禁止重置调度历史。
+
+监督进程每 30 秒向共享 Django cache 写 `project-jobs:heartbeat:worker` / `project-jobs:heartbeat:beat`，120 秒过期。仅包含 revision、config_version、credential_presence、node、queues、timestamp、ready；不含凭据或密钥摘要。心跳与 solo 执行任务独立，表示进程存活，不代表业务任务一定成功；进程退出后清理自身心跳。一个部署只能运行一个对应角色，使用不同缓存命名空间隔离不同部署。Web 与任务服务须使用相同 Django cache 地址、数据库编号和 KEY_PREFIX，Web 开启 `OUTPUT_RUNTIME_MONITORING_ENABLED=true` 后展示该信号。
+
+只读审计（不会派发业务任务，默认不会请求源表）：
+
+```sh
+python deploy/project-jobs/runtime_checks.py manifest
+python deploy/project-jobs/runtime_checks.py audit --expect-revision '<actual-source-revision>' --compare /private/web-manifest.json
+python deploy/project-jobs/runtime_checks.py audit --token-check
+python deploy/project-jobs/runtime_checks.py audit --source-url '<explicitly-authorized-source-url>'
+```
+
+`manifest` 必须分别在真实 Web/Worker/Beat 环境运行；保存其安全 JSON 后用 `--compare` 对比。`audit` 同时核对共享心跳与 Celery active_queues 的实际消费节点；忙碌 solo 节点可能无法及时响应 inspect，此时审计返回未通过，不能凭此断言业务失败。`--token-check` 仅申请项目应用 tenant token、不输出 token；`--source-url` 仅显式读取源表元数据/列结构（schema_only），不常规扫描全表，也不导入数据。返回非零时不要发布；诊断输出只保留异常类型以免泄漏 URL 或响应正文。`probe` 是另一个显式的队列往返操作，会派发无业务写入的 accumulate 任务。
+
+
+### 就绪与发布边界
+
+Worker 启动时先清除旧角色心跳，监督器给子进程传入本次唯一 nonce。只有 Celery `worker_ready` 信号回写相同 nonce、节点、源码 revision 和配置 version 后（最多等待 60 秒），监督器才发布 `ready=true` 心跳；启动失败或超时会终止子进程并返回非零。Compose healthcheck 因而不会在仅创建 Python 进程时放行 Beat。启动握手完成后的心跳是独立进程存活信号，不能保证 Broker 始终连接，也不替代审计的 active_queues 或任务业务结果。
+
+本变更目前仅修改隔离分支代码和模板，未切换现有 Web、Worker 或 Beat。按当前 main 发布偏好，应先完成代码审查、验证并由用户确认提交/合并，再从 main 构建包含实际源码 revision 的镜像。部署前备份私有配置和 Beat 状态、统一共享 JSON/版本、确认旧 Worker 空闲；按本手册停止唯一旧 Beat 并切换，随后执行 manifest/队列审计。不要将未合并分支直接替换正在运行的服务。

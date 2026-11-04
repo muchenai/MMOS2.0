@@ -133,6 +133,7 @@ def metric_rows(project, source, start, end):
             "record_kind",
             "source_record_key",
             "person_type",
+            "person_type_snapshot",
             "output_quantity",
             "attendance_hours",
             "effective_quantity",

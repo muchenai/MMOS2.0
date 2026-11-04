@@ -1824,6 +1824,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/output-person-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Output Person Types */
+        get: operations["modules_annotation_output_person_types_api_list_output_person_types"];
+        put?: never;
+        /** Create Output Person Type */
+        post: operations["modules_annotation_output_person_types_api_create_output_person_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/output-person-types/reclassification-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Output Person Type Reclassification Projects */
+        get: operations["modules_annotation_output_person_type_reclassification_api_output_person_type_reclassification_projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/output-person-types/reclassifications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Output Person Type Reclassification */
+        post: operations["modules_annotation_output_person_type_reclassification_api_preview_output_person_type_reclassification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/output-person-types/reclassifications/{preview_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Output Person Type Reclassification */
+        post: operations["modules_annotation_output_person_type_reclassification_api_confirm_output_person_type_reclassification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/output-person-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Output Person Type */
+        patch: operations["modules_annotation_output_person_types_api_update_output_person_type"];
+        trace?: never;
+    };
     "/api/v1/annotation-projects/output-projects": {
         parameters: {
             query?: never;
@@ -12173,6 +12259,15 @@ export interface components {
             periods: components["schemas"]["OperatingComparisonPeriods"];
             previous: components["schemas"]["OperatingTotals"] | null;
         };
+        /** OperatingPersonTypeOption */
+        OperatingPersonTypeOption: {
+            /** Enabled */
+            enabled: boolean;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /** OperatingPositionAttendance */
         OperatingPositionAttendance: {
             /** Attendance Days */
@@ -12399,6 +12494,8 @@ export interface components {
         OperatingSourceOptionsOut: {
             /** Companies */
             companies: components["schemas"]["OperatingSourceOption"][];
+            /** Person Type Options */
+            person_type_options?: components["schemas"]["OperatingPersonTypeOption"][];
             /** Person Types */
             person_types: string[];
             /** Pricing Methods */
@@ -12436,6 +12533,8 @@ export interface components {
             logical_source_id: string | null;
             /** Monthly Days */
             monthly_days: components["schemas"]["MonthDaysOut"][];
+            /** Person Type Options */
+            person_type_options?: components["schemas"]["OperatingPersonTypeOption"][];
             /** Person Types */
             person_types: string[];
             /** Present Columns */
@@ -13084,6 +13183,13 @@ export interface components {
             id: number;
             /** Logical Source Id */
             logical_source_id: string;
+            /**
+             * Max Attempts
+             * @default 4
+             */
+            max_attempts: number;
+            /** Next Retry At */
+            next_retry_at?: string | null;
             /** Notification Status */
             notification_status: string;
             /** Processed Count */
@@ -13099,6 +13205,11 @@ export interface components {
              * Format: date-time
              */
             requested_at: string;
+            /**
+             * Retry Exhausted
+             * @default false
+             */
+            retry_exhausted: boolean;
             /** Source Version */
             source_version: number;
             /** Started At */
@@ -13117,6 +13228,12 @@ export interface components {
             updated_count: number;
             /** Version */
             version: number;
+            /**
+             * Waiting Reason
+             * @default
+             * @enum {string}
+             */
+            waiting_reason: "" | "queued" | "retry_wait" | "dispatch_retry" | "stalled";
         };
         /** OutputJobPage */
         OutputJobPage: {
@@ -13192,6 +13309,193 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** OutputPersonTypeApplyOut */
+        OutputPersonTypeApplyOut: {
+            /** Affected Report Count */
+            affected_report_count: number;
+            /** Conflict Count */
+            conflict_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+            /** Updated Count */
+            updated_count: number;
+        };
+        /** OutputPersonTypeConfirmIn */
+        OutputPersonTypeConfirmIn: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
+        /** OutputPersonTypeCreateIn */
+        OutputPersonTypeCreateIn: {
+            /** Aliases */
+            aliases?: string[];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Registry Version */
+            registry_version: number;
+        };
+        /** OutputPersonTypeListOut */
+        OutputPersonTypeListOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Items */
+            items: components["schemas"]["OutputPersonTypeOut"][];
+            /** Revision */
+            revision: number;
+            /** Total */
+            total: number;
+        };
+        /** OutputPersonTypeOut */
+        OutputPersonTypeOut: {
+            /** Aliases */
+            aliases: string[];
+            /** Billing Key */
+            billing_key: string;
+            /** Code */
+            code: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version */
+            version: number;
+        };
+        /** OutputPersonTypePreviewIn */
+        OutputPersonTypePreviewIn: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /** Project Id */
+            project_id: number;
+        };
+        /** OutputPersonTypePreviewItemOut */
+        OutputPersonTypePreviewItemOut: {
+            /** After Kind */
+            after_kind: string;
+            /** Before Kind */
+            before_kind: string;
+            /** Can Apply */
+            can_apply: boolean;
+            /** Fact Id */
+            fact_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Reason */
+            reason: string;
+            /** Source External Type */
+            source_external_type: string;
+            /** Source Type */
+            source_type: string;
+            /** Type Name */
+            type_name: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** OutputPersonTypePreviewOut */
+        OutputPersonTypePreviewOut: {
+            /** Affected Report Count */
+            affected_report_count: number;
+            /** Changed Count */
+            changed_count: number;
+            /** Conflict Count */
+            conflict_count: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["OutputPersonTypePreviewItemOut"][];
+            /** Items Truncated */
+            items_truncated: boolean;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Registry Version */
+            registry_version: number;
+            /** Status */
+            status: string;
+            /** Total Count */
+            total_count: number;
+            /** Unchanged Count */
+            unchanged_count: number;
+        };
+        /** OutputPersonTypeProjectListOut */
+        OutputPersonTypeProjectListOut: {
+            /** Items */
+            items: components["schemas"]["OutputPersonTypeProjectOut"][];
+            /** Total */
+            total: number;
+        };
+        /** OutputPersonTypeProjectOut */
+        OutputPersonTypeProjectOut: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** OutputPersonTypeUpdateIn */
+        OutputPersonTypeUpdateIn: {
+            /** Aliases */
+            aliases?: string[];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Registry Version */
+            registry_version: number;
+            /** Version */
+            version: number;
+        };
         /** OutputProjectDetail */
         OutputProjectDetail: {
             active_job: components["schemas"]["OutputJobOut"] | null;
@@ -13241,6 +13545,23 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["OutputProjectOption"][];
+        };
+        /** OutputRuntimeHealth */
+        OutputRuntimeHealth: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Issues */
+            issues: components["schemas"]["OutputRuntimeIssue"][];
+        };
+        /** OutputRuntimeIssue */
+        OutputRuntimeIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
         };
         /** OutputSchemaAttempt */
         OutputSchemaAttempt: {
@@ -13521,6 +13842,7 @@ export interface components {
              * Format: date
              */
             recent_date_from: string;
+            runtime_health?: components["schemas"]["OutputRuntimeHealth"] | null;
             /**
              * Today
              * Format: date
@@ -27715,6 +28037,425 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputNoticeRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_person_types_api_list_output_person_types: {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputPersonTypeListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_person_types_api_create_output_person_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputPersonTypeCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputPersonTypeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_person_type_reclassification_api_output_person_type_reclassification_projects: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputPersonTypeProjectListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_person_type_reclassification_api_preview_output_person_type_reclassification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputPersonTypePreviewIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputPersonTypePreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_person_type_reclassification_api_confirm_output_person_type_reclassification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputPersonTypeConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputPersonTypeApplyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_output_person_types_api_update_output_person_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputPersonTypeUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputPersonTypeOut"];
                 };
             };
             /** @description Unauthorized */

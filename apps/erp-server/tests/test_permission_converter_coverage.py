@@ -29,8 +29,9 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "customer-contract-position-cost-manual-grants.v13"
+    assert coverage["version"] == "output-person-types-manual-grants.v14"
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+        "annotation.configure_output_person_types",
         "annotation.view_customer_contacts",
         "annotation.manage_customer_contacts",
         "annotation.view_customer_visits",
