@@ -87,7 +87,6 @@ export function TrialActions({ trial, onChanged, mutation }: {
 
   return (
     <>
-      {missingOutput && <Alert type="warning" title="请先上传并绑定产出表" description={!trial.can_configure_output ? "当前账号没有产出来源维护权限，请联系管理员授权。" : "预览或选择来源后仍需保存，保存成功才可登记结果。"} />}
       {trial.can_configure_output && trial.project_id && <><Button onClick={() => setOutputOpen(true)}>配置产出表</Button><Modal title="试标产出来源" open={outputOpen} destroyOnHidden footer={null} onCancel={() => setOutputOpen(false)}>{outputOpen && <ProjectOutputConfig projectId={trial.project_id} embedded onSaved={() => { setOutputOpen(false); changed(); }} />}</Modal></>}
       <Space wrap>
         {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), changed)}>重试待办更新</Button>}

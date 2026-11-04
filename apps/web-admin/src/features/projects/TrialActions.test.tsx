@@ -22,12 +22,13 @@ beforeEach(() => {
   post.mockResolvedValue({ data: trialFixture, response: new Response() });
 });
 
-it("blocks both new results when the required saved binding is missing", () => {
-  render(<Actions trial={{ ...activeTrial, flow_revision: 7, output_binding_required: true, output_binding_valid: false, can_configure_output: false }} />);
+it.each([false, true])("keeps results blocked without an output reminder (can configure: %s)", (canConfigureOutput) => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, output_binding_required: true, output_binding_valid: false, can_configure_output: canConfigureOutput }} />);
   expect(screen.getByRole("button", { name: "试标通过" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "试标失败" })).toBeDisabled();
-  expect(screen.getByText("请先上传并绑定产出表")).toBeVisible();
-  expect(screen.getByText("当前账号没有产出来源维护权限，请联系管理员授权。")).toBeVisible();
+  expect(screen.queryByText("请先上传并绑定产出表")).not.toBeInTheDocument();
+  expect(screen.queryByText("预览或选择来源后仍需保存，保存成功才可登记结果。")).not.toBeInTheDocument();
+  expect(screen.queryByText("当前账号没有产出来源维护权限，请联系管理员授权。")).not.toBeInTheDocument();
 });
 
 it("cancels a failure without recording a result", async () => {
