@@ -38,6 +38,7 @@ from .file_api import router as file_router
 from .finance_approval_api import router as finance_approval_router
 from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
+from .project_incentive_api import router as project_incentive_router
 
 router = Router(tags=["integration"])
 router.add_router("contract-sources", contract_router)
@@ -217,3 +218,6 @@ def feishu_approval_event(request):
             "message": "审批事件接收暂未开放",
         },
     )
+
+
+router.add_router("project-incentives", project_incentive_router)

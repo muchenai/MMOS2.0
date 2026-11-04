@@ -29,6 +29,13 @@ from .files import (
 )
 from .finance_approval import FinanceApprovalReadJob, FinanceApprovalRecord
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
+from .project_incentives import (
+    ProjectIncentiveAttachment,
+    ProjectIncentiveBackfill,
+    ProjectIncentiveJob,
+    ProjectIncentiveReceipt,
+    ProjectIncentiveSource,
+)
 from .sync import (
     IntegrationInboxEvent,
     IntegrationSyncBatch,
@@ -80,3 +87,10 @@ __all__ += ["ProjectGroupDepartment", "ProjectGroupPerson"]
 
 
 __all__ += ["FinanceApprovalRecord", "FinanceApprovalReadJob"]
+__all__ += [
+    "ProjectIncentiveSource",
+    "ProjectIncentiveJob",
+    "ProjectIncentiveReceipt",
+    "ProjectIncentiveAttachment",
+    "ProjectIncentiveBackfill",
+]

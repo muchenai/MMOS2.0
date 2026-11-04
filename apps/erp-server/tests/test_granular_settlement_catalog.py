@@ -134,6 +134,11 @@ EXPECTED_BUSINESS_CODES = (
     BASE_BUSINESS_CODES
     | QUOTATION_AMENDMENT_SCOPES.keys()
     | {
+        "annotation.view_project_incentive_plans",
+        "annotation.view_project_incentive_sensitive_attachments",
+        "annotation.link_project_incentive_plans",
+        "integration.manage_project_incentive_sync",
+        "integration.retry_project_incentive_sync",
         "annotation.configure_output_person_types",
         "annotation.manage_customer_contacts",
         "annotation.manage_customer_visits",
@@ -286,6 +291,11 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
     assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
     assert set(BUSINESS_CATALOG) - BASE_BUSINESS_CODES == set(QUOTATION_AMENDMENT_SCOPES) | {
+        "annotation.view_project_incentive_plans",
+        "annotation.view_project_incentive_sensitive_attachments",
+        "annotation.link_project_incentive_plans",
+        "integration.manage_project_incentive_sync",
+        "integration.retry_project_incentive_sync",
         "annotation.configure_output_person_types",
         "annotation.manage_customer_contacts",
         "annotation.manage_customer_visits",
@@ -322,9 +332,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 148
+    assert len(BUSINESS_CATALOG) == 153
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 146
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 151
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (

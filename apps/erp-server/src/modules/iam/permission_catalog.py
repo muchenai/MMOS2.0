@@ -54,6 +54,21 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.view_project_incentive_plans": PermissionDefinition(
+        "查看项目专项激励方案", "project_incentive", "view", ("self", "all"), "integrated"
+    ),
+    "annotation.view_project_incentive_sensitive_attachments": PermissionDefinition(
+        "查看专项激励敏感附件", "project_incentive", "view_sensitive", ("self", "all"), "integrated"
+    ),
+    "annotation.link_project_incentive_plans": PermissionDefinition(
+        "关联项目专项激励方案", "project_incentive", "link", ("all",), "integrated"
+    ),
+    "integration.manage_project_incentive_sync": PermissionDefinition(
+        "配置项目专项激励同步", "project_incentive_sync", "manage", ("all",), "integrated"
+    ),
+    "integration.retry_project_incentive_sync": PermissionDefinition(
+        "重试项目专项激励同步", "project_incentive_sync", "retry", ("all",), "integrated"
+    ),
     "annotation.configure_output_person_types": PermissionDefinition(
         "配置产出人员类型", "output_person_type", "configure", ("all",), "integrated"
     ),
@@ -456,6 +471,10 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code == "annotation.view_project_incentive_plans":
+        return ("annotation.view_project",)
+    if permission_code == "annotation.view_project_incentive_sensitive_attachments":
+        return ("annotation.view_project", "annotation.view_project_incentive_plans")
     if permission_code == "integration.read_finance_approval":
         return ("integration.view_finance_approval",)
     if permission_code == "annotation.manage_customer_contacts":

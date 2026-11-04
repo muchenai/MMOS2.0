@@ -721,3 +721,112 @@ def contract_retry_options_page(*args, **kwargs):
 
 
 __all__ += ["contract_sync_jobs_page", "contract_retry_options_page"]
+
+
+# Project approval ingestion stays separate from HR/finance application contexts.
+def project_incentive_sources(actor):
+    from .use_cases.project_incentive_configuration import sources
+
+    return sources(actor)
+
+
+def create_project_incentive_source(actor, values):
+    from .use_cases.project_incentive_configuration import create_source
+
+    return create_source(actor, values)
+
+
+def update_project_incentive_source(actor, source_id, values):
+    from .use_cases.project_incentive_configuration import update_source
+
+    return update_source(actor, source_id, values)
+
+
+def project_incentive_jobs(actor, **query):
+    from .use_cases.project_incentive_jobs import jobs
+
+    return jobs(actor, **query)
+
+
+def retry_project_incentive_job(actor, job_id, request_id):
+    from .use_cases.project_incentive_jobs import retry_job
+
+    return retry_job(actor, job_id, request_id)
+
+
+def process_project_incentive_job(job_id):
+    from .use_cases.project_incentive_jobs import process_job
+
+    return process_job(job_id)
+
+
+def recover_project_incentive_jobs():
+    from .use_cases.project_incentive_jobs import recover_jobs
+
+    return recover_jobs()
+
+
+def observe_project_incentive_event(body):
+    from .use_cases.project_incentive_jobs import observe_event
+
+    return observe_event(body)
+
+
+def project_incentive_attachment_metadata(actor, plan_id):
+    from .use_cases.project_incentive_files import attachment_metadata
+
+    return attachment_metadata(actor, plan_id)
+
+
+def project_incentive_attachment_download(actor, plan_id, attachment_id):
+    from .use_cases.project_incentive_files import download_file
+
+    return download_file(actor, plan_id, attachment_id)
+
+
+def project_incentive_sync_summary(source_id, instance_code, generation=None):
+    from .use_cases.project_incentive_files import sync_summary
+
+    return sync_summary(source_id, instance_code, generation=generation)
+
+
+def create_project_incentive_backfill_preview(actor, source_id, start_at, end_at):
+    from .use_cases.project_incentive_backfill import create_preview
+
+    return create_preview(actor, source_id, start_at, end_at)
+
+
+def project_incentive_backfill_preview(actor, preview_id):
+    from .use_cases.project_incentive_backfill import detail
+
+    return detail(actor, preview_id)
+
+
+def confirm_project_incentive_backfill(actor, preview_id, request_id):
+    from .use_cases.project_incentive_backfill import confirm
+
+    return confirm(actor, preview_id, request_id)
+
+
+def process_project_incentive_backfill_preview(preview_id):
+    from .use_cases.project_incentive_backfill import process_preview
+
+    return process_preview(preview_id)
+
+
+def project_incentive_sync_summaries(identities):
+    from .use_cases.project_incentive_files import sync_summaries
+
+    return sync_summaries(identities)
+
+
+def project_incentive_accessible_source_ids(actor):
+    from .use_cases.project_incentive_configuration import source_rows
+
+    return source_rows(actor).filter(company__status="ACTIVE").values_list("pk", flat=True)
+
+
+def project_incentive_source_options(actor):
+    from .use_cases.project_incentive_configuration import source_options
+
+    return source_options(actor)

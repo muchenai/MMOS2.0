@@ -1488,3 +1488,56 @@ def output_runtime_health(actor):
 
 
 __all__ += ["output_runtime_health"]
+
+
+def apply_project_incentive_source(source_id, generation, instance_code, values):
+    from .use_cases.project_incentives import apply_project_incentive_source as execute
+
+    return execute(source_id, generation, instance_code, values)
+
+
+def project_incentive_plans(actor, project_id, offset=0, limit=20):
+    from .use_cases.project_incentives import project_incentive_plans as execute
+
+    return execute(actor, project_id, offset=offset, limit=limit)
+
+
+def project_incentive_plan_detail(actor, plan_id):
+    from .use_cases.project_incentives import project_incentive_plan_detail as execute
+
+    return execute(actor, plan_id)
+
+
+def unmatched_project_incentive_plans(actor, offset=0, limit=20):
+    from .use_cases.project_incentives import unmatched_project_incentive_plans as execute
+
+    return execute(actor, offset=offset, limit=limit)
+
+
+def project_incentive_association_options(actor, plan_id, search="", offset=0, limit=20):
+    from .use_cases.project_incentives import project_incentive_association_options as execute
+
+    return execute(actor, plan_id, search=search, offset=offset, limit=limit)
+
+
+def associate_project_incentive_plan(actor, plan_id, values):
+    from .use_cases.project_incentives import associate_project_incentive_plan as execute
+
+    return execute(actor, plan_id, values)
+
+
+def authorize_project_incentive_attachment(actor, plan_id, sensitive=False):
+    from .use_cases.project_incentives import authorize_project_incentive_attachment as execute
+
+    return execute(actor, plan_id, sensitive=sensitive)
+
+
+__all__ += [
+    "apply_project_incentive_source",
+    "project_incentive_plans",
+    "project_incentive_plan_detail",
+    "unmatched_project_incentive_plans",
+    "project_incentive_association_options",
+    "associate_project_incentive_plan",
+    "authorize_project_incentive_attachment",
+]

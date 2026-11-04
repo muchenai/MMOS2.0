@@ -33,6 +33,7 @@ from .output_person_type_reclassification_api import (
 from .output_person_types_api import router as output_person_types_router
 from .personnel_schemas import ProjectPersonnelOut
 from .project_cost_api import router as project_cost_router
+from .project_incentive_api import router as project_incentive_router
 from .project_status import ProjectStatus
 from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
@@ -545,3 +546,6 @@ def direct_initiate_application(request, application_id: int, payload: Applicati
 @router.post("customers/{customer_id}/sync/retry", response={200: CustomerOut, **ERRORS})
 def retry_customer_finance_sync(request, customer_id: int):
     return services.retry_customer_finance_sync(request.auth, customer_id)
+
+
+router.add_router("", project_incentive_router)
