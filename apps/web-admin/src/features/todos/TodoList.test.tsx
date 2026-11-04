@@ -18,7 +18,7 @@ it("opens an invoice return link ahead of saved categories without stacking othe
   get.mockImplementation(async (path: string) => ok(path.endsWith("capabilities")
     ? { can_view: true, can_supervise: true, can_submit: true }
     : { count: 1, items: [invoiceWorkFixture] }));
-  render(<TodoList navigate={vi.fn()} canViewOutputTasks={false} canViewInvoiceTasks canProcessInvoices />);
+  render(<TodoList navigate={vi.fn()} canViewInvoiceTasks canProcessInvoices />);
   expect(await screen.findByRole("table", { name: "待开票事项" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "开票待办" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("tab", { name: "待我处理" })).not.toBeInTheDocument();
@@ -29,7 +29,7 @@ it("opens an invoice return link ahead of saved categories without stacking othe
 });
 
 it("combines context and omits redundant pending fields without duplicate row navigation", async () => {
-  const navigate = vi.fn(); render(<TodoList navigate={navigate} canViewOutputTasks={false} />);
+  const navigate = vi.fn(); render(<TodoList navigate={navigate} />);
   await screen.findByText(row.title);
   expect(screen.getByText(row.customer_name)).toBeVisible();
   expect(screen.getByText(row.initiator_department_name)).toBeVisible();
@@ -40,7 +40,7 @@ it("combines context and omits redundant pending fields without duplicate row na
 });
 
 it("resets pagination and switches time and status columns for handled tasks", async () => {
-  render(<TodoList navigate={vi.fn()} canViewOutputTasks={false} />);
+  render(<TodoList navigate={vi.fn()} />);
   await screen.findByText(row.title);
   fireEvent.click(screen.getByTitle("2"));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "PENDING", offset: 10, limit: 10 } } })));
@@ -50,19 +50,17 @@ it("resets pagination and switches time and status columns for handled tasks", a
   expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "HANDLED", offset: 0, limit: 10 } } }));
 });
 
-it("loads notifications only on demand and retains both notification channels", async () => {
-  get.mockImplementation(async (path: string) => ok(path.endsWith("capabilities") ? { permissions_mode: "GRANULAR", operations: { "annotation.view_project_notifications": true } } : { count: 0, unread_count: 0, items: [] }));
-  render(<TodoList navigate={vi.fn()} canViewOutputTasks={false} />);
-  await screen.findByText("当前没有需要你处理的事项");
-  expect(get.mock.calls.some(([path]) => String(path).includes("notices") || String(path).includes("notifications"))).toBe(false);
-  fireEvent.click(screen.getByRole("tab", { name: "通知" }));
-  await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).endsWith("project-notifications"))).toBe(true));
-  fireEvent.click(screen.getByText("产出通知", { exact: true }));
-  await screen.findByText(/产出同步失败或部分完成/);
+it("falls back from retired notification preferences and deep links to approvals", async () => {
+  sessionStorage.setItem("mmos.todo-view.category", "NOTIFICATIONS");
+  window.history.replaceState(null, "", "/todos?todo_category=NOTIFICATIONS");
+  render(<TodoList navigate={vi.fn()} />);
+  await screen.findByText(row.title);
+  expect(screen.getByRole("tab", { name: "审批待办" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("tab", { name: "通知" })).not.toBeInTheDocument();
 });
 
 it("removes loaded task names immediately when permission refresh is denied", async () => {
-  render(<TodoList navigate={vi.fn()} canViewOutputTasks={false} />);
+  render(<TodoList navigate={vi.fn()} />);
   await screen.findByText(row.title);
   get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));

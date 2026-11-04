@@ -1,12 +1,27 @@
-.reminder-toolbar, .reminder-heading, .reminder-meta { display: flex; align-items: center; gap: 12px; }
-.reminder-toolbar, .reminder-heading { justify-content: space-between; }
-.reminder-toolbar { flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.notification-popover .ant-popover-container { border: 1px solid #e8ebef; box-shadow: 0 6px 24px rgb(25 40 60 / 12%); overflow: visible; }
+.notification-center { display: flex; flex-direction: column; width: min(400px, calc(100vw - 24px)); max-height: min(560px, calc(100dvh - 100px)); background: #fff; }
+.notification-header { flex: none; padding: 12px 16px; border-bottom: 1px solid #edf0f3; }
+.notification-title, .notification-filters, .reminder-heading, .reminder-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notification-title h5 { margin: 0; }
+.notification-header .ant-tabs-nav { margin-bottom: 12px; }
+.notification-filters { position: relative; font-size: 12px; }
+.notification-filters .ant-select { width: 112px; flex-shrink: 0; }
+.notification-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.notification-body > .ant-alert { margin: 12px; }
 .reminder-list { margin: 0; padding: 0; list-style: none; }
-.reminder-item { padding: 16px 0; border-bottom: 1px solid var(--ant-color-border-secondary, #f0f0f0); overflow-wrap: anywhere; }
+.reminder-item { padding: 14px 16px 8px; border-bottom: 1px solid #edf0f3; overflow-wrap: anywhere; }
+.reminder-item:hover { background: #fafbfc; }
+.notification-row { width: 100%; display: block; border: 0; padding: 0; text-align: left; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.notification-row:disabled { cursor: default; }
+.notification-row:focus-visible { outline: 2px solid #1677ff; outline-offset: 4px; border-radius: 2px; }
+.notification-subject { font-weight: 400; }
+.reminder-unread .notification-subject { font-weight: 600; }
+.notification-unread-dot { display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: middle; border-radius: 50%; background: #1677ff; }
 .reminder-heading { align-items: flex-start; }
 .reminder-heading .ant-tag { flex-shrink: 0; margin-inline-end: 0; }
-.reminder-project { margin-top: 6px; }
-.reminder-reason { margin: 8px 0; color: var(--ant-color-text-secondary, #666); }
-.reminder-meta { color: var(--ant-color-text-secondary, #666); font-size: 12px; margin-bottom: 8px; }
+.reminder-project, .reminder-reason { display: block; margin-top: 6px; font-size: 13px; }
+.reminder-reason { color: #667085; line-height: 1.55; }
+.reminder-meta { justify-content: flex-start; color: #667085; font-size: 12px; margin: 8px 0 4px; }
+.reminder-item > .ant-space { margin-left: -8px; }
 .reminder-loading { display: grid; place-items: center; min-height: 160px; }
-.reminder-pagination { margin-top: 20px; justify-content: flex-end; }
+.notification-load-more { margin: 8px 0; }

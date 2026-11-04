@@ -24,6 +24,7 @@ from .historical_import_schemas import (
 from .maintenance_api import router as maintenance_router
 from .models import TrialStatus
 from .notification_api import router as notification_router
+from .notification_center_api import router as notification_center_router
 from .operating_sources_api import router as operating_sources_router
 from .operations_api import router as operations_router
 from .output_api import router as output_router
@@ -105,6 +106,7 @@ router.add_router("", quotation_router)
 router.add_router("", signing_router)
 router.add_router("", quotation_amendment_router)
 router.add_router("", notification_router)
+router.add_router("", notification_center_router)
 router.add_router("", reminder_router)
 router.add_router("", output_router)
 router.add_router("", output_person_type_reclassification_router)

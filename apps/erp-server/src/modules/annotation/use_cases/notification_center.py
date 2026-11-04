@@ -1,0 +1,263 @@
+"""Authorized union of durable historical notices and current incident generations."""
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import BooleanField, Case, CharField, Exists, F, OuterRef, Q, Value, When
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from ..models import ProjectNotification, ProjectNotificationRead, ProjectOutputNotice, ReminderRead
+from .output_access import output_project_allowed
+from .output_notifications import output_notice_rows
+from .project_notifications import _notifications
+from .reminders import _visible
+
+CATEGORIES = {"output_sync": "output", "runtime": "system"}
+
+
+def _sources(actor):
+    actor, incidents, costs = _visible(actor)
+    actor, outputs, output_auth = output_notice_rows(actor)
+    try:
+        projects = _notifications(actor)
+    except PermissionDenied:
+        projects = ProjectNotification.objects.none().annotate(is_read=Value(False))
+    # A read of the current job after the occurrence preserves legacy state. A
+    # read of an earlier job (or earlier generation) cannot acknowledge a recurrence.
+    legacy_read = outputs.filter(
+        job_id=OuterRef("source_job_id"), read_at__gte=OuterRef("last_occurred_at")
+    )
+    incidents = incidents.annotate(legacy_read=Exists(legacy_read)).annotate(
+        is_read=Case(
+            When(Q(is_read=True) | Q(legacy_read=True), then=Value(True)),
+            default=Value(False),
+            output_field=BooleanField(),
+        )
+    )
+    # Suppress only notices covered by an incident this user can actually read.
+    # In particular REVIEW recipients without VIEW keep their historical notices.
+    covering = incidents.filter(
+        kind="output_sync",
+        project_id=OuterRef("job__project_id"),
+        source_job__logical_source_id=OuterRef("job__logical_source_id"),
+        last_occurred_at__gte=Coalesce(OuterRef("job__finished_at"), OuterRef("job__requested_at")),
+    )
+    outputs = outputs.annotate(
+        covered=Exists(covering),
+        is_read=Case(
+            When(read_at__isnull=False, then=Value(True)),
+            default=Value(False),
+            output_field=BooleanField(),
+        ),
+    )
+    return (
+        actor,
+        {"project": projects, "output": outputs.filter(covered=False), "reminder": incidents},
+        outputs,
+        costs,
+        output_auth,
+    )
+
+
+def _unread(sources):
+    return sum(
+        (rows.filter(resolved_at__isnull=True) if source == "reminder" else rows)
+        .filter(is_read=False)
+        .count()
+        for source, rows in sources.items()
+    )
+
+
+def notification_center_unread_count(actor):
+    _, sources, _, _, _ = _sources(actor)
+    return {"unread_count": _unread(sources)}
+
+
+def _filter(source, rows, status, category):
+    if category != "all":
+        if source != "reminder":
+            if source != category:
+                return rows.none()
+        elif category == "output":
+            rows = rows.filter(kind="output_sync")
+        elif category == "system":
+            rows = rows.filter(kind="runtime")
+        elif category == "operating":
+            rows = rows.filter(kind__in=["weekly_calculation", "position_cost"])
+        else:
+            return rows.none()
+    if status in {"open", "resolved"}:
+        if source != "reminder":
+            return rows.none()
+        rows = rows.filter(resolved_at__isnull=status == "open")
+    elif status == "unread":
+        rows = rows.filter(is_read=False)
+        if source == "reminder":
+            rows = rows.filter(resolved_at__isnull=True)
+    return rows
+
+
+def _item(source, row, actor, costs, output_auth):
+    if source == "reminder":
+        category = CATEGORIES.get(row.kind, "operating")
+        target = ""
+        if row.kind == "output_sync":
+            target = f"/outputs/projects/{row.project_id}"
+        elif row.kind in {"weekly_calculation", "position_cost"}:
+            can_manage = costs["allowed"] and (
+                costs["company_id"] is None or row.evidence.get("company_id") == costs["company_id"]
+            )
+            target = (
+                "/position-costs"
+                if row.kind == "position_cost" and can_manage
+                else (
+                    f"/workbench/reports/{row.report_id}"
+                    if row.report_id
+                    else f"/workbench?tab=reports&project={row.project_id}"
+                )
+            )
+        project = row.project
+        title, reason, kind = row.title, row.reason, row.kind
+        first, last, resolved = row.first_occurred_at, row.last_occurred_at, row.resolved_at
+        severity = row.severity
+    elif source == "project":
+        category, project = "project", row.project
+        title = {
+            "PAUSE": "项目暂停",
+            "RESUME": "恢复执行",
+            "QUOTE_READY": "报价完成，准备启动",
+        }.get(row.event, "项目动态")
+        reason, kind = row.reason, row.event
+        first = last = row.created_at
+        resolved, severity = None, "info"
+        target = f"/projects/{row.project_id}"
+    else:
+        category, project = "output", row.job.project
+        title, kind = "产出同步通知", "output_notice"
+        # Do not expose arbitrary legacy JSON or raw external errors.
+        reason = f"任务#{row.job_id} · {row.job.date_from}至{row.job.date_to}：产出同步未全部完成。"
+        first = last = row.created_at
+        resolved, severity = None, "warning"
+        target = (
+            f"/outputs/projects/{project.pk}"
+            if output_project_allowed(actor, project, authorization=output_auth)
+            else ""
+        )
+    return dict(
+        id=f"{source}:{row.pk}",
+        kind=kind,
+        category=category,
+        title=title,
+        reason=reason,
+        project_id=project.pk if project else None,
+        project_name=project.project_name if project else "",
+        first_occurred_at=first,
+        last_occurred_at=last,
+        resolved_at=resolved,
+        is_anomaly=source == "reminder",
+        is_read=row.is_read,
+        target_url=target,
+        action_label="查看处理" if target else "",
+        severity=severity,
+    )
+
+
+def notification_center_list(actor, *, status="all", category="all", offset=0, limit=20):
+    if (
+        status not in {"all", "open", "unread", "resolved"}
+        or category not in {"all", "project", "output", "operating", "system"}
+        or type(offset) is not int
+        or offset < 0
+        or type(limit) is not int
+        or not 1 <= limit <= 100
+    ):
+        raise HttpError(422, "通知查询参数无效")
+    actor, sources, _, costs, output_auth = _sources(actor)
+    unread = _unread(sources)
+    filtered = {s: _filter(s, rows, status, category) for s, rows in sources.items()}
+    keys = [
+        rows.order_by()
+        .annotate(
+            entry_id=F("pk"),
+            source=Value(source, output_field=CharField()),
+            occurred_at=F("last_occurred_at" if source == "reminder" else "created_at"),
+        )
+        .values("entry_id", "source", "occurred_at")
+        for source, rows in filtered.items()
+    ]
+    combined = keys[0].union(*keys[1:], all=True).order_by("-occurred_at", "-entry_id", "source")
+    count = combined.count()
+    page = list(combined[offset : offset + limit])
+    hydrated = {}
+    for source, rows in filtered.items():
+        ids = [key["entry_id"] for key in page if key["source"] == source]
+        if source == "reminder":
+            rows = rows.select_related("project")
+        hydrated[source] = {row.pk: row for row in rows.filter(pk__in=ids)}
+    items = [
+        _item(key["source"], hydrated[key["source"]][key["entry_id"]], actor, costs, output_auth)
+        for key in page
+        if key["entry_id"] in hydrated[key["source"]]
+    ]
+    return {"count": count, "unread_count": unread, "items": items}
+
+
+def _read_incident_outputs(outputs, incident):
+    if incident.kind == "output_sync" and incident.source_job_id:
+        outputs.filter(
+            job__project_id=incident.project_id,
+            job__logical_source_id=incident.source_job.logical_source_id,
+            read_at__isnull=True,
+        ).annotate(occurred_at=Coalesce("job__finished_at", "job__requested_at")).filter(
+            occurred_at__lte=incident.last_occurred_at,
+        ).update(read_at=timezone.now())
+
+
+@transaction.atomic
+def notification_center_read(actor, notification_id):
+    actor, sources, outputs, _, _ = _sources(actor)
+    try:
+        source, raw_id = notification_id.split(":", 1)
+        pk = int(raw_id)
+    except (ValueError, AttributeError):
+        raise HttpError(404, "通知不存在") from None
+    rows = outputs if source == "output" else sources.get(source)
+    row = rows.filter(pk=pk).first() if rows is not None else None
+    if row is None:
+        raise HttpError(404, "通知不存在")
+    if source == "project":
+        ProjectNotificationRead.objects.get_or_create(notification=row, user=actor)
+    elif source == "output":
+        ProjectOutputNotice.objects.filter(pk=row.pk, read_at__isnull=True).update(
+            read_at=timezone.now()
+        )
+    else:
+        ReminderRead.objects.update_or_create(
+            incident=row, user=actor, defaults={"generation": row.generation}
+        )
+        _read_incident_outputs(outputs, row)
+    return {"ok": True}
+
+
+@transaction.atomic
+def notification_center_read_all(actor):
+    actor, sources, outputs, _, _ = _sources(actor)
+    ProjectNotificationRead.objects.bulk_create(
+        [
+            ProjectNotificationRead(notification_id=pk, user=actor)
+            for pk in sources["project"].filter(is_read=False).values_list("pk", flat=True)
+        ],
+        ignore_conflicts=True,
+    )
+    ReminderRead.objects.bulk_create(
+        [
+            ReminderRead(incident_id=pk, user=actor, generation=generation)
+            for pk, generation in sources["reminder"].values_list("pk", "generation")
+        ],
+        update_conflicts=True,
+        update_fields=["generation", "read_at"],
+        unique_fields=["incident", "user"],
+    )
+    outputs.filter(read_at__isnull=True).update(read_at=timezone.now())
+    return {"ok": True}
