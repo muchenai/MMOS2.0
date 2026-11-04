@@ -319,9 +319,16 @@ def _application_result(
         and application.status == "WITHDRAWN"
     )
     if child:
+        from ..subproject_queries import subproject_parent_allowed
+
         editable = (
             editable
             and (application.flow_revision >= 7 or pmo_allowed and pmo_entry)
+            and subproject_parent_allowed(
+                application.parent,
+                person_id=authorization.person_id,
+                pmo_entry=pmo_entry and pmo_allowed,
+            )
             and all(
                 authorization.has_permission(
                     actor, "annotation." + code, owner_person_id=application.responsible_pm_id

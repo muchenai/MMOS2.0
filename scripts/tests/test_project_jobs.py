@@ -1,7 +1,12 @@
 """Deployment helpers must retain WAL-backed schedule data and refuse overwrite."""
 
 import importlib.util
+import json
+import os
+import shutil
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import closing
@@ -9,6 +14,164 @@ from pathlib import Path
 
 
 class ProjectJobsTests(unittest.TestCase):
+    def run_tenant_check(self, settings_value, *command, client_id="synthetic-login-app"):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "guard_settings.py").write_text(
+                "SECRET_KEY = 'synthetic-test-only'\n"
+                f"FEISHU_ALLOWED_TENANT_KEYS = {settings_value!r}\n"
+                f"FEISHU_CLIENT_ID = {client_id!r}\n",
+                encoding="utf-8",
+            )
+            environment = {
+                **os.environ,
+                "DJANGO_SETTINGS_MODULE": "guard_settings",
+                "PYTHONPATH": folder,
+                # An environment value must not mask an empty effective setting.
+                "FEISHU_ALLOWED_TENANT_KEYS": "env-tenant-must-not-mask-settings",
+                "FEISHU_CLIENT_ID": "env-login-app-must-not-mask-settings",
+            }
+            return subprocess.run(
+                [sys.executable, str(self.helper_path()), *command],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def helper_path(self):
+        return Path(__file__).parents[2] / "deploy/project-jobs/runtime_checks.py"
+
+    def test_tenant_check_rejects_empty_effective_settings(self):
+        for value in ([], None, ["", " "], "tenant-string-is-not-a-list"):
+            with self.subTest(value=value):
+                result = self.run_tenant_check(value, "check-identity")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("FEISHU_ALLOWED_TENANT_KEYS", result.stderr)
+                self.assertNotIn("env-tenant-must-not-mask-settings", result.stderr)
+
+    def test_tenant_check_reports_only_canonical_count_and_fingerprint(self):
+        first = self.run_tenant_check(
+            ["synthetic-b", "synthetic-a", "synthetic-a"], "check-identity"
+        )
+        second = self.run_tenant_check(["synthetic-a", "synthetic-b"], "check-identity")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        summary = json.loads(first.stdout)
+        self.assertEqual(summary, json.loads(second.stdout))
+        self.assertEqual(summary["allowed_tenant_count"], 2)
+        self.assertRegex(summary["allowed_tenant_fingerprint"], r"^[0-9a-f]{64}$")
+        self.assertNotIn("synthetic-a", first.stdout)
+        self.assertNotIn("synthetic-b", first.stdout)
+        self.assertNotIn("synthetic-login-app", first.stdout)
+        self.assertRegex(summary["iam_configuration_fingerprint"], r"^[0-9a-f]{64}$")
+        other = self.run_tenant_check(
+            ["synthetic-a", "synthetic-b"], "check-identity", client_id="other-login-app"
+        )
+        self.assertNotEqual(
+            summary["iam_configuration_fingerprint"],
+            json.loads(other.stdout)["iam_configuration_fingerprint"],
+        )
+
+    def test_identity_check_rejects_missing_login_app_id(self):
+        for client_id in ("", " ", None):
+            with self.subTest(client_id=client_id):
+                result = self.run_tenant_check(
+                    ["synthetic-tenant"], "check-identity", client_id=client_id
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("FEISHU_CLIENT_ID", result.stderr)
+                self.assertNotIn("env-login-app-must-not-mask-settings", result.stderr)
+
+    def test_run_refuses_invalid_iam_before_running_command_or_infrastructure_checks(self):
+        for tenants, client_id, field in (
+            ([], "synthetic-login-app", "FEISHU_ALLOWED_TENANT_KEYS"),
+            (["synthetic-tenant"], "", "FEISHU_CLIENT_ID"),
+        ):
+            with self.subTest(field=field):
+                result = self.run_tenant_check(
+                    tenants,
+                    "run",
+                    "--role",
+                    "worker",
+                    "--node",
+                    "synthetic@worker",
+                    "--queues",
+                    "synthetic-project",
+                    "--",
+                    sys._base_executable,
+                    "-c",
+                    "print('consumer-started')",
+                    client_id=client_id,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stderr.strip(), f"runtime_check_failed:{field}_invalid")
+                self.assertNotIn("consumer-started", result.stdout)
+
+    @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI is not installed")
+    def test_compose_delivers_app_env_and_guards_both_services(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app_env = Path(folder, "app.env")
+            app_env.write_text(
+                "FEISHU_ALLOWED_TENANT_KEYS=synthetic-tenant\nFEISHU_CLIENT_ID=synthetic-login-app\n",
+                encoding="utf-8",
+            )
+            deployment_env = Path(folder, "deployment.env")
+            deployment_env.write_text("", encoding="utf-8")
+            environment = {
+                key: value
+                for key, value in os.environ.items()
+                if not key.startswith(("PROJECT_JOBS_", "FEISHU_"))
+            }
+            environment.update(
+                {
+                    f"PROJECT_JOBS_{name}": value
+                    for name, value in {
+                        "COMPOSE_PROJECT": "tenant-guard-test",
+                        "IMAGE": "synthetic-image:never-run",
+                        "APP_ENV_FILE": str(app_env),
+                        "SETTINGS_MODULE": "guard_settings",
+                        "SETTINGS_DIR": folder,
+                        "MEDIA_DIR": folder,
+                        "STATE_DIR": folder,
+                        "NETWORK": "synthetic-network",
+                        "DB_HOST": "synthetic-db",
+                        "REDIS_URL": "redis://synthetic-redis:6379/0",
+                        "BROKER_URL": "redis://synthetic-redis:6379/1",
+                        "RESULT_URL": "redis://synthetic-redis:6379/2",
+                        "QUEUES": "synthetic-project,synthetic-attendance",
+                        "WORKER_NODE": "synthetic@worker",
+                    }.items()
+                }
+            )
+            result = subprocess.run(
+                [
+                    "docker",
+                    "compose",
+                    "--env-file",
+                    str(deployment_env),
+                    "-f",
+                    str(self.helper_path().with_name("compose.yaml")),
+                    "config",
+                    "--format",
+                    "json",
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for service in json.loads(result.stdout)["services"].values():
+                self.assertEqual(
+                    service["environment"]["FEISHU_ALLOWED_TENANT_KEYS"], "synthetic-tenant"
+                )
+                self.assertEqual(service["environment"]["FEISHU_CLIENT_ID"], "synthetic-login-app")
+                self.assertFalse(service.get("entrypoint"))
+                command = service["command"]
+                self.assertEqual(command[:3], ["python", "/ops/runtime_checks.py", "run"])
+                self.assertEqual(command.count("/ops/runtime_checks.py"), 1)
+                self.assertEqual(command[command.index("--") + 1 :][:3], ["python", "-m", "celery"])
+
     def helper(self):
         path = Path(__file__).parents[2] / "deploy/project-jobs/runtime_checks.py"
         self.assertTrue(path.exists(), "portable runtime helper is missing")
@@ -82,6 +245,64 @@ class ProjectJobsTests(unittest.TestCase):
             helper.validate_essentials(settings, set(), "project", ["project"])
         with self.assertRaises(RuntimeError):
             helper.validate_essentials(settings, {task}, "project", ["attendance"])
+
+    def test_combined_preflight_requires_iam_and_project_config_before_manifest(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+
+        helper = self.helper()
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "REVISION").write_text("synthetic-reviewed-revision")
+            settings = SimpleNamespace(
+                FEISHU_ALLOWED_TENANT_KEYS=["synthetic-tenant"],
+                FEISHU_CLIENT_ID="synthetic-login-app",
+                FEISHU_PROJECT_APP_ID="synthetic-project-app",
+                FEISHU_PROJECT_APP_SECRET="synthetic-project-secret",
+                FEISHU_PROJECT_APP_CONFIG_FILE="synthetic-private.json",
+                FEISHU_PROJECT_APP_CONFIG_VERSION="v1",
+                CELERY_BROKER_URL="redis://synthetic-broker/0",
+                CELERY_RESULT_BACKEND="redis://synthetic-backend/1",
+                BASE_DIR=folder,
+            )
+            app = MagicMock()
+            app.amqp.router.route.return_value = {"queue": "project"}
+            app.tasks = {helper.OUTPUT_TASK}
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value.fetchone.return_value = (1,)
+            cache = MagicMock()
+            cache.get.return_value = True
+            redis = MagicMock()
+            with patch.dict(
+                sys.modules,
+                {
+                    "django": SimpleNamespace(setup=lambda: None),
+                    "django.conf": SimpleNamespace(settings=settings),
+                    "django.core.cache": SimpleNamespace(cache=cache),
+                    "django.db": SimpleNamespace(connection=connection),
+                    "erp_server.celery": SimpleNamespace(app=app),
+                    "redis": SimpleNamespace(Redis=redis),
+                },
+            ):
+                for field, empty, reason in (
+                    ("FEISHU_ALLOWED_TENANT_KEYS", [], "FEISHU_ALLOWED_TENANT_KEYS_invalid"),
+                    ("FEISHU_CLIENT_ID", "", "FEISHU_CLIENT_ID_invalid"),
+                    ("FEISHU_PROJECT_APP_CONFIG_VERSION", "", "project_app_configuration_missing"),
+                ):
+                    previous = getattr(settings, field)
+                    setattr(settings, field, empty)
+                    with self.assertRaisesRegex(RuntimeError, reason):
+                        helper.preflight(["project"])
+                    setattr(settings, field, previous)
+                connection.cursor.assert_not_called()
+                cache.set.assert_not_called()
+                self.assertEqual(
+                    helper.preflight(["project"]),
+                    {
+                        "revision": "synthetic-reviewed-revision",
+                        "config_version": "v1",
+                        "credential_presence": True,
+                    },
+                )
 
     def test_audit_comparison_fails_unknown_revision_or_mismatch(self):
         helper = self.helper()

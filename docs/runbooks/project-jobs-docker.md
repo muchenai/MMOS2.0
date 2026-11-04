@@ -6,6 +6,7 @@
 
 - 固定已验证代码构建镜像：`docker build -t <approved-tag> apps/erp-server`，记录镜像ID；正式部署优先使用不可变摘要，禁止混入未提交源码。
 - 复制`deploy/project-jobs/.env.example`到仓库之外，填写全部必需项。`PROJECT_JOBS_APP_ENV_FILE`是原应用配置的私有dotenv文件，保留业务开关和密钥；不要复制进Git或镜像。注意dotenv中的引号和美元符号转义，启动前用摘要比对验证，不输出完整环境。
+- 私有应用dotenv必须显式提供与Web后端一致的`FEISHU_ALLOWED_TENANT_KEYS`（逗号分隔的已批准租户）和`FEISHU_CLIENT_ID`（登录应用ID）。只配置项目/财务应用凭据不够：前者决定有效人员身份，后者决定IAM身份查询的应用命名空间。不要新增租户、扩大角色或用项目/财务应用ID替换登录应用ID；只读IAM检查不要求登录应用Secret。两个变量保留在`env_file`中，不添加空的Compose `environment`覆盖。仅在部署参数文件中设置它们不会传入容器。
 - `PROJECT_JOBS_SETTINGS_DIR`只放已批准的设置模块及其依赖（不包含env、日志或调度备份），模块通过`PROJECT_JOBS_SETTINGS_MODULE`加载；保持原有定时任务白名单、`CELERY_TASK_ROUTES`、`CELERY_TASK_DEFAULT_QUEUE`、时区和各项业务开关。不得直接启用未经确认的全局默认Beat任务。
 - `PROJECT_JOBS_QUEUES`显式列出项目和出勤队列，不消费人事专用队列；节点名在`PROJECT_JOBS_WORKER_NODE`中指定。节点名、健康检查目的地必须一致。
 - 数据库与Redis地址用现有Docker网络中的DNS名及内部端口，不能沿用容器自身的127.0.0.1。Redis缓存、Broker、结果库索引必须与现有服务相同。
@@ -18,6 +19,7 @@ Linux或手动Compose操作：
 
 ```sh
 docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml config --quiet
+docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml run --rm --no-deps project-worker python /ops/runtime_checks.py check-identity
 docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml run --rm --no-deps project-worker python manage.py check
 docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml run --rm --no-deps project-worker python manage.py migrate --check
 docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compose.yaml run --rm --no-deps project-worker python /ops/runtime_checks.py check
@@ -25,7 +27,11 @@ docker compose --env-file /private/project-jobs.env -f deploy/project-jobs/compo
 
 上面的临时容器仅运行指定检查，不启动消费者或调度。把`runtime_checks.py check`分别在旧环境和容器中运行，对比代码 revision、配置 version、队列、调度和时区，并单独确认数据库身份。检查不再发布密钥摘要；版本一致不能代替逐项核对调度。不要运行会输出密钥的完整`compose config`。
 
-Windows包装器：用一个私有、可信的PowerShell文件设置上述`$env:PROJECT_JOBS_*`变量，然后设置`$env:PROJECT_JOBS_ENV_SCRIPT`为该文件路径。包装器会执行该文件，因此不得指向下载或不可信脚本。它只在up/start/restart/run时检查本机Celery与已有调度文件；若正在做旧服务不停机的只读预检，可直接使用上面的Compose命令。Linux需人工检查旧进程，不依赖Windows检查器。
+在Web后端的实际运行环境中用同一份工具执行`python runtime_checks.py check-identity`，与容器比较`allowed_tenant_count`、`allowed_tenant_fingerprint`和`iam_configuration_fingerprint`。摘要按去重排序后的租户集合生成，IAM摘要还包括登录应用ID；工具不输出租户键、应用ID或Token，也不连接数据库或发送飞书请求。非空但错误的配置需要通过两边摘要一致性识别，单边启动检查不能自动证明它与Web相同。自定义设置模块必须读取上述变量，不能以空常量覆盖；检查以Django最终生效的值为准。
+
+两个服务的Compose命令均使用同一条`runtime_checks.py run`监督路径；它先检查以上两项IAM有效配置，再执行项目应用、任务路由与基础设施预检，最后启动Celery并维护就绪心跳。缺失、空值或无效结构会退出，消费者/调度器不会启动；不会额外嵌套另一个启动器。该路径覆盖新建容器、直接Compose启动和Docker自动重启。已有旧容器必须先按下述切换流程用更新后的Compose重建，单纯`start`/`restart`不会更新旧容器的环境或命令。修正私有env后同样需要重建以应用新环境；不要覆盖服务命令绕过监督路径。显式`compose run ... python ...`仅用于上面的维护检查，不启动消费者。
+
+Windows包装器：用一个私有、可信的PowerShell文件设置上述`$env:PROJECT_JOBS_*`变量，然后设置`$env:PROJECT_JOBS_ENV_SCRIPT`为该文件路径。包装器会执行该文件，因此不得指向下载或不可信脚本。它在up/start/restart/run时检查本机Celery与已有调度文件，并使用包含启动前身份配置检查的Compose模板；若正在做旧服务不停机的只读预检，可直接使用上面的Compose命令。Linux需人工检查旧进程，不依赖Windows检查器。
 
 ```powershell
 $env:PROJECT_JOBS_ENV_SCRIPT = '<absolute trusted private config.ps1>'
@@ -70,7 +76,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File deploy/project-job
 
 Web、项目 Worker 与 Beat 显式设置 `FEISHU_PROJECT_APP_CONFIG_FILE` 指向同一份私有 JSON（容器模板为 `/runtime/project-settings.json`）。文件只允许三个非空字符串键：`FEISHU_PROJECT_APP_ID`、`FEISHU_PROJECT_APP_SECRET`、`version`。version 是人工发布版本（例如日期加递增编号），不能由密钥计算；轮换凭据时同步更新 version。不要将文件提交 Git 或输出内容。读取失败、重复键、多余字段或空值会直接阻止 Django 启动，不回退到环境变量。没有配置文件的开发环境仍支持显式项目应用环境变量，生产任务启动器要求文件和版本齐全。私有 settings 不应再次覆盖项目凭据。
 
-新镜像必须将真实源码版本写入 `/app/REVISION`；未提交改动用提交号加源码摘要标识，不能标成干净提交。源码部署使用 Git HEAD 并标识 dirty；审计不接受 unknown 或 dirty。启动器检查项目凭据、数据库、Broker/Backend、共享 Django 缓存、产出执行任务注册和 `PROJECT_JOBS_QUEUES` 对实际路由的覆盖，再保留原参数启动 Celery。缺少必需项即非零退出。保持唯一 Beat 与原 `/state/celerybeat-schedule` 挂载，禁止重置调度历史。
+新镜像必须将真实源码版本写入 `/app/REVISION`；未提交改动用提交号加源码摘要标识，不能标成干净提交。源码部署使用 Git HEAD 并标识 dirty；审计不接受 unknown 或 dirty。启动器先检查有效IAM租户名单及登录应用ID，然后检查项目凭据、数据库、Broker/Backend、共享 Django 缓存、产出执行任务注册和 `PROJECT_JOBS_QUEUES` 对实际路由的覆盖，再保留原参数启动 Celery。缺少必需项即非零退出。保持唯一 Beat 与原 `/state/celerybeat-schedule` 挂载，禁止重置调度历史。
 
 监督进程每 30 秒向共享 Django cache 写 `project-jobs:heartbeat:worker` / `project-jobs:heartbeat:beat`，120 秒过期。仅包含 revision、config_version、credential_presence、node、queues、timestamp、ready；不含凭据或密钥摘要。心跳与 solo 执行任务独立，表示进程存活，不代表业务任务一定成功；进程退出后清理自身心跳。一个部署只能运行一个对应角色，使用不同缓存命名空间隔离不同部署。Web 与任务服务须使用相同 Django cache 地址、数据库编号和 KEY_PREFIX，Web 开启 `OUTPUT_RUNTIME_MONITORING_ENABLED=true` 后展示该信号。
 

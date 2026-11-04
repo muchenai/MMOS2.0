@@ -88,6 +88,17 @@ def parent_queryset():
     )
 
 
+def subproject_parent_allowed(parent, *, person_id, pmo_entry):
+    # PMO entry authority is checked by the caller. A saved PM entry keeps its
+    # owner restriction even if the initiator later acquires PMO permissions.
+    return bool(person_id and (pmo_entry or parent and parent.pm_id == person_id))
+
+
+def require_subproject_parent(parent, *, person_id, pmo_entry):
+    if not subproject_parent_allowed(parent, person_id=person_id, pmo_entry=pmo_entry):
+        raise PermissionDenied
+
+
 def parent_for_inheritance(parent_id, *, lock=False):
     query = Project.objects.select_for_update() if lock else Project.objects
     # Lock only Project: nullable role joins cannot be locked on PostgreSQL.
@@ -136,9 +147,13 @@ def inheritance(parent):
 
 
 def subproject_parent_options(actor, query):
-    subproject_creator(actor)
+    from .use_cases.pmo_initiation import pmo_initiation_allowed
+
+    person = subproject_creator(actor)
     data = validated(SubprojectParentQuery, query)
     rows = parent_queryset().filter(project_type="ORDINARY")
+    if not pmo_initiation_allowed(actor):
+        rows = rows.filter(pm_id=person.pk)
     search = data["search"].strip()
     if search:
         rows = rows.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
@@ -161,14 +176,6 @@ def subproject_parent_options(actor, query):
 
 @transaction.atomic
 def subproject_inheritance(actor, parent_id):
-    subproject_creator(actor)
-    parent = parent_for_inheritance(parent_id)
-    result = {
-        **inheritance(parent),
-        "flow_revision": new_flow_revision(),
-        "quotation": None,
-        "default_pm_id": None,
-    }
     from .use_cases.pmo_initiation import (
         pmo_initiation_allowed,
         require_subproject_assignment_scope,
@@ -177,7 +184,17 @@ def subproject_inheritance(actor, parent_id):
     from .use_cases.quotation_amendment_queries import current_quote
     from .use_cases.quotation_queries import quotation_project
 
-    if pmo_initiation_allowed(actor) and parent.pm_id:
+    person = subproject_creator(actor)
+    parent = parent_for_inheritance(parent_id)
+    pmo_allowed = pmo_initiation_allowed(actor)
+    require_subproject_parent(parent, person_id=person.pk, pmo_entry=pmo_allowed)
+    result = {
+        **inheritance(parent),
+        "flow_revision": new_flow_revision(),
+        "quotation": None,
+        "default_pm_id": None,
+    }
+    if pmo_allowed and parent.pm_id:
         try:
             selected_pm(parent.pm_id)
             require_subproject_assignment_scope(actor, parent.pm_id)

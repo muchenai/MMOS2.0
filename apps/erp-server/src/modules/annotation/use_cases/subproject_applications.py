@@ -12,8 +12,13 @@ from modules.audit.services import record_business_operation
 from modules.organization.services import lock_structure_mutation
 
 from ..flow_revision import new_flow_revision
-from ..models import ProjectInitiationRequest
-from ..subproject_queries import inheritance, parent_for_inheritance, subproject_creator
+from ..models import Project, ProjectInitiationRequest
+from ..subproject_queries import (
+    inheritance,
+    parent_for_inheritance,
+    require_subproject_parent,
+    subproject_creator,
+)
 from ..subproject_schemas import SubprojectDraftInput
 from .application_people import role_snapshots
 from .applications import _application_result
@@ -80,6 +85,7 @@ def save_subproject_application(actor, data):
         if application and application.project_type != "SUBPROJECT":
             raise HttpError(409, "幂等键已用于其他申请")
     parent = parent_for_inheritance(payload["parent_id"], lock=True)
+    require_subproject_parent(parent, person_id=person.pk, pmo_entry=pmo_entry)
     if application:
         effective_entry = "PMO" if pmo_entry else "PM"
         saved_entry = application.details.get("initiation_entry") or "PM"
@@ -95,11 +101,8 @@ def save_subproject_application(actor, data):
             raise HttpError(409, "申请入口来源不可更改")
     else:
         entry, fixed = payload["entry_source"], payload["entry_parent_id"]
-    if entry == "PROJECT_DETAIL":
-        if not pmo_entry and parent.pm_id != person.pk:
-            raise PermissionDenied
-        if parent.pk != fixed:
-            raise HttpError(409, "项目详情入口必须固定主项目")
+    if entry == "PROJECT_DETAIL" and parent.pk != fixed:
+        raise HttpError(409, "项目详情入口必须固定主项目")
     if application:
         previous = application.details.get("draft_commands", {}).get(payload["idempotency_key"])
         if pmo_entry:
@@ -111,6 +114,16 @@ def save_subproject_application(actor, data):
         if previous:
             if previous != fingerprint:
                 raise HttpError(409, "幂等键已用于其他草稿内容")
+            # An older command may name a different parent from the current draft.
+            # Authorize the state being returned as well as the requested parent.
+            replay_parent = (
+                parent
+                if application.parent_id == parent.pk
+                else get_object_or_404(
+                    Project.objects.select_for_update(), pk=application.parent_id
+                )
+            )
+            require_subproject_parent(replay_parent, person_id=person.pk, pmo_entry=pmo_entry)
             return _application_result(application, actor)
         if application.status not in {"EDITING", "RETURNED", "WITHDRAWN"} or application.project_id:
             raise HttpError(409, "当前申请不可编辑")

@@ -13,6 +13,8 @@ x-common: &common
   security_opt: [no-new-privileges:true]
   networks: [erp]
   env_file: ${PROJECT_JOBS_APP_ENV_FILE:?Set the private application env file}
+  # Keep the allowlist in app env_file; an empty environment override would erase it.
+  # Each service runs the combined IAM/project/infrastructure preflight supervisor.
   environment:
     DJANGO_SETTINGS_MODULE: ${PROJECT_JOBS_SETTINGS_MODULE:?Set existing approved settings module}
     PYTHONPATH: /runtime:/app/src

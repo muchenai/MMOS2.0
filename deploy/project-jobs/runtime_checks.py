@@ -1,6 +1,7 @@
 """Explicit deployment checks; snapshot never starts tasks or overwrites state."""
 
 import argparse
+import hashlib
 import json
 import os
 import pickle
@@ -56,6 +57,37 @@ def inspect_schedule(path):
     }
 
 
+def check_identity_configuration():
+    # Read effective Django settings, not os.environ: custom settings may override env_file.
+    # Loading settings alone does not initialize apps, query the DB, or publish tasks.
+    from django.conf import settings
+
+    tenants = getattr(settings, "FEISHU_ALLOWED_TENANT_KEYS", None)
+    if (
+        not isinstance(tenants, (list, tuple, set, frozenset))
+        or not tenants
+        or any(not isinstance(key, str) or not key.strip() or key != key.strip() for key in tenants)
+    ):
+        raise RuntimeError("FEISHU_ALLOWED_TENANT_KEYS_invalid")
+    canonical = sorted(set(tenants))
+    client_id = getattr(settings, "FEISHU_CLIENT_ID", None)
+    if not isinstance(client_id, str) or not client_id.strip() or client_id != client_id.strip():
+        raise RuntimeError("FEISHU_CLIENT_ID_invalid")
+    return {
+        "allowed_tenant_count": len(canonical),
+        "allowed_tenant_fingerprint": hashlib.sha256(
+            json.dumps(canonical, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "iam_configuration_fingerprint": hashlib.sha256(
+            json.dumps(
+                {"allowed_tenant_keys": canonical, "client_id": client_id},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest(),
+    }
+
+
 def check_runtime():
     import django
     from django.conf import settings
@@ -63,6 +95,7 @@ def check_runtime():
     from redis import Redis
 
     django.setup()
+    tenant_configuration = check_identity_configuration()
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
         if cursor.fetchone() != (1,):
@@ -74,6 +107,7 @@ def check_runtime():
     if not os.access(settings.MEDIA_ROOT, os.R_OK | os.W_OK):
         raise RuntimeError("Media directory must be shared and accessible")
     return {
+        **tenant_configuration,
         "db": "ok",
         "redis": "ok",
         "media": "accessible",
@@ -159,6 +193,9 @@ def validate_essentials(settings, registered, output_queue, queues):
 
 
 def preflight(queues):
+    # Validate IAM before app initialization or any infrastructure side effect.
+    check_identity_configuration()
+
     import django
     from django.conf import settings
     from django.core.cache import cache
@@ -354,6 +391,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
+    commands.add_parser("check-identity")
     heartbeat = commands.add_parser("heartbeat")
     heartbeat.add_argument("--role", choices=("worker", "beat"), required=True)
     manifest = commands.add_parser("manifest")
@@ -385,6 +423,8 @@ def main():
             print(json.dumps(inspect_schedule(args.path), sort_keys=True))
         elif args.command == "check":
             print(json.dumps(check_runtime(), sort_keys=True, default=str))
+        elif args.command == "check-identity":
+            print(json.dumps(check_identity_configuration(), sort_keys=True))
         elif args.command == "heartbeat":
             import django
             from django.core.cache import cache
@@ -406,6 +446,8 @@ def main():
     except Exception as exc:
         # External failures can contain passwords, tokens, URLs and payloads.
         safe_codes = {
+            "FEISHU_ALLOWED_TENANT_KEYS_invalid",
+            "FEISHU_CLIENT_ID_invalid",
             "project_app_configuration_missing",
             "output_sync_task_not_registered",
             "output_sync_queue_not_consumed",
