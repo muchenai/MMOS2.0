@@ -5,6 +5,8 @@ from modules.integration import services as integration
 from .output_trial_scope import is_trial_project
 
 SOURCE_ERROR_MESSAGES = {
+    "source_validation_failed": "来源暂时无法完成校验，请检查访问权限和表格结构",
+    "invalid_field_mapping": "字段映射无效，请检查来源列和标准字段映射；原有数据已保留",
     "feishu_rejected": "飞书拒绝读取，请检查应用权限、表格访问授权和应用配置",
     "feishu_unavailable": "飞书服务暂时不可用，请稍后重试",
     "unsupported_source": "此知识库节点不支持接入，请选择电子表格或多维表格",
@@ -17,7 +19,15 @@ SOURCE_ERROR_MESSAGES = {
     "worksheet_not_found": "找不到指定工作表，请检查工作表名称",
     "permission_denied": "来源无访问权限，请为应用授予表格读取权限",
     "invalid_source_url": "请填写有效的飞书表格 HTTPS 链接",
-    "invalid_headers": "未读到有效表头或列名重复，请检查表格第一行；历史数据已保留",
+    "invalid_headers": "未读到有效表头或列名重复，请检查表头；历史数据已保留",
+    "output_headers_not_found": (
+        "前100行未找到可识别的产出表头，请将表头移入前100行"
+        "并检查标准字段或已确认映射；历史数据已保留"
+    ),
+    "ambiguous_output_headers": (
+        "表头位置不明确，前100行存在多个同等有效的表头，请保留唯一表头；历史数据已保留"
+    ),
+    "empty_output_file": "文件为空，未找到有效表头",
     "invalid_output_headers": "缺少日期或人员识别列，请检查表头及字段映射；原有数据已保留",
     "missing_project_name_column": "缺少项目名称列，请检查表头及字段映射；原有数据已保留",
     "project_name_not_found": (
@@ -42,10 +52,19 @@ FORMULA_ERRORS = frozenset(
 def validate_output_headers(headers):
     # Employee numbers identify people; personnel type also supports external
     # people and explicit project-summary rows without inventing identities.
-    if "日期" not in headers or not {"工号", "人员类型"}.intersection(headers):
-        raise integration.ProjectTableSourceError("invalid_output_headers")
+    missing = []
+    if "日期" not in headers:
+        missing.append("日期")
+    if not {"工号", "人员类型"}.intersection(headers):
+        missing.extend(("工号", "人员类型"))
     if "项目名称" not in headers:
-        raise integration.ProjectTableSourceError("missing_project_name_column")
+        missing.append("项目名称")
+    if "日期" not in headers or not {"工号", "人员类型"}.intersection(headers):
+        raise integration.ProjectTableSourceError("invalid_output_headers", missing_columns=missing)
+    if "项目名称" not in headers:
+        raise integration.ProjectTableSourceError(
+            "missing_project_name_column", missing_columns=missing
+        )
 
 
 def validate_output_snapshot(snapshot, kind, *, project=None):

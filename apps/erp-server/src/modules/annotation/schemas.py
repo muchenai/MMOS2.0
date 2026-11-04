@@ -554,6 +554,7 @@ class VoidInput(StrictSchema):
 
 
 class ParentSummary(Schema):
+    project_id: int | None = None
     project_code: str
     project_name: str
 
@@ -676,6 +677,20 @@ class ProjectOut(Schema):
     can_edit: bool
     can_reassign: bool
     can_void: bool
+
+
+class ProjectChildOut(Schema):
+    project_id: int
+    project_code: str
+    project_name: str
+    pm_name: str
+    status: ProjectStatus
+    started_on: date | None
+
+
+class ProjectChildPage(Schema):
+    count: int
+    items: list[ProjectChildOut]
 
 
 class ProjectPage(Schema):

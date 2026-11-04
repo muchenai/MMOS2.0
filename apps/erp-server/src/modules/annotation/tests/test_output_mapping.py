@@ -47,3 +47,62 @@ def test_inspected_aliases_are_suggested_without_applying_until_explicit_mapping
 )
 def test_ambiguous_canonical_or_already_used_alias_is_not_suggested(headers, mapping):
     assert preview_mapping(headers, mapping)["suggested_mapping"] == {}
+
+
+def test_mapped_snapshot_preserves_physical_row_and_full_source_evidence():
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    mapping = {"日期": "统计日", "工号": "员工编码", "项目名称": "项目"}
+    snapshot = _snapshot(
+        [["说明"], [], ["统计日", "员工编码", "项目", ""], ["2026-10-01", "E1", "Output", "extra"]],
+        "SOURCE",
+        field_mapping=mapping,
+    )
+    mapped = map_snapshot(snapshot, mapping)
+    assert mapped.rows[0].source_row == 4
+    assert mapped.rows[0].record_key == ""
+    assert "__unnamed_column_4" in mapped.rows[0].original_nonempty_columns
+
+
+def test_source_aliases_flow_through_preview_save_and_sync(output_fixture, monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.annotation import services
+    from modules.annotation.use_cases.output_sync import read_source
+    from modules.integration import services as integration
+    from modules.integration.use_cases.project_tables import _snapshot
+
+    f = output_fixture
+    mapping = {"日期": "统计日", "工号": "员工编码", "项目名称": "项目"}
+
+    def read(*args, **kwargs):
+        return _snapshot(
+            [["说明"], [], ["统计日", "员工编码", "项目"]],
+            "SCHEMA",
+            field_mapping=kwargs.get("field_mapping"),
+        )
+
+    monkeypatch.setattr(integration, "read_project_table_source", read)
+    data = dict(
+        version=0,
+        table_url="https://tenant.feishu.cn/sheets/doc?sheet=s",
+        field_mapping=mapping,
+        mapping_confirmed=True,
+    )
+    assert services.preview_output_source(f.actor, f.project.pk, data)["actual_columns"] == [
+        "统计日",
+        "员工编码",
+        "项目",
+    ]
+    saved = services.save_output_source(f.actor, f.project.pk, data)
+    assert saved["status"] == "CONFIGURED"
+    snapshot = read_source(
+        SimpleNamespace(
+            frozen_source={
+                "kind": "FEISHU",
+                "locator": {"kind": "SHEETS", "document_id": "doc", "table_id": "s"},
+                "field_mapping": mapping,
+            }
+        )
+    )
+    assert snapshot.headers == ("统计日", "员工编码", "项目")

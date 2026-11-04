@@ -467,3 +467,28 @@ it.each([false, true])("reports missing saved operation authority without succes
   expect(navigate).not.toHaveBeenCalled();
   expect(screen.getByRole("textbox", { name: "子项目名称" })).toHaveValue("一次提交子项目");
 });
+
+it("keeps the selected parent and current page when inheritance finishes loading", async () => {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((path: string, request: { params?: { query?: { offset: number }; path?: { parent_id: number } } }) => {
+    if (path.includes("parent-options")) {
+      const offset = request.params?.query?.offset ?? 0;
+      return Promise.resolve(ok({ count: 71, items: [{ id: offset + 1, project_code: `MAIN-${offset + 1}`, project_name: `主项目${offset + 1}`, pm_name: "父项目 PM" }] }));
+    }
+    if (path.includes("/inheritance")) {
+      const id = request.params?.path?.parent_id;
+      return Promise.resolve(ok({ ...preview, parent_id: id, snapshot: { ...preview.snapshot, main_project_name: `主项目${id}` } }));
+    }
+    return original(path, request);
+  });
+  render(<SubprojectApplication navigate={vi.fn()} deny={vi.fn()} />);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "主项目" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "下一页选项" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "下一页选项" }));
+  fireEvent.click(await screen.findByText("MAIN-21 · 主项目21 · 父项目 PM"));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/inheritance"), expect.objectContaining({ params: { path: { parent_id: 21 } } })));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "主项目" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "上一页选项" })).toBeEnabled());
+  expect(screen.getByText("共 71 项 · 第 2 页")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "主项目" }).parentElement).toHaveAttribute("title", "MAIN-21 · 主项目21 · 父项目 PM");
+});

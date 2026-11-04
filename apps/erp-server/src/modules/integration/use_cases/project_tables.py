@@ -14,6 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from ..attendance_headers import normalize_attendance_header
 from ..dto.project_tables import (
     ATTENDANCE_COLUMNS,
+    OUTPUT_COLUMNS,
     ProjectTableDeletionEvidence,
     ProjectTableLocator,
     ProjectTableRow,
@@ -22,6 +23,8 @@ from ..dto.project_tables import (
 )
 from ..feishu.table_client import FeishuTableClient, segment
 from .file_validation import validate_upload
+
+HEADER_SCAN_LIMIT = 100
 
 
 def fail(code):
@@ -256,12 +259,38 @@ def _formula_text(value):
     )
 
 
-def _snapshot(values, scope, *, header_profile="OUTPUT"):
+def _output_header_index(values, field_mapping):
+    mapping = field_mapping if isinstance(field_mapping, dict) else {}
+    candidates = []
+    for index, row in enumerate(values[:HEADER_SCAN_LIMIT]):
+        names = {str(value).strip() for value in row if value is not None}
+        matched = {
+            column
+            for column in OUTPUT_COLUMNS
+            if column in names or isinstance(mapping.get(column), str) and mapping[column] in names
+        }
+        if matched:
+            core = sum(
+                bool(matched.intersection(group))
+                for group in ({"日期"}, {"工号", "人员类型"}, {"项目名称"})
+            )
+            candidates.append(((core, len(matched)), index))
+    if not candidates:
+        fail("output_headers_not_found")
+    highest = max(score for score, _ in candidates)
+    best = [index for score, index in candidates if score == highest]
+    if len(best) != 1:
+        fail("ambiguous_output_headers")
+    return best[0]
+
+
+def _snapshot(values, scope, *, header_profile="OUTPUT", field_mapping=None):
     if header_profile not in {"OUTPUT", "ATTENDANCE"}:
         fail("invalid_header_profile")
     _validate_values(values)
     if not values:
         return ProjectTableSnapshot((), (), True, scope, ())
+    header_index = 0
     if header_profile == "ATTENDANCE":
         candidates = []
         for index, row in enumerate(values):
@@ -276,7 +305,9 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
         if len(best) != 1:
             fail("ambiguous_attendance_headers")
         header_index = best[0]
-        values = values[header_index:]
+    else:
+        header_index = _output_header_index(values, field_mapping)
+    values = values[header_index:]
     names = [
         normalize_attendance_header(value)
         if header_profile == "ATTENDANCE" and isinstance(value, str)
@@ -290,7 +321,7 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
     if len(set(headers)) != len(headers):
         fail("invalid_headers")
     rows = []
-    for row in values[1:]:
+    for source_row, row in enumerate(values[1:], start=header_index + 2):
         if not any(value is not None and value != "" for value in row):
             continue
         mapped = {name: row[i] if i < len(row) else None for i, name in positions}
@@ -303,7 +334,11 @@ def _snapshot(values, scope, *, header_profile="OUTPUT"):
             for i, value in enumerate(row)
             if value is not None and value != ""
         )
-        rows.append(ProjectTableRow("", mapped, original_nonempty_columns=populated_columns))
+        rows.append(
+            ProjectTableRow(
+                "", mapped, source_row=source_row, original_nonempty_columns=populated_columns
+            )
+        )
     rows = tuple(rows)
     return ProjectTableSnapshot(headers, rows, True, scope, ())
 
@@ -316,6 +351,7 @@ def read_project_table_source(
     schema_only=False,
     original_table=False,
     header_profile="OUTPUT",
+    field_mapping=None,
 ):
     if header_profile not in {"OUTPUT", "ATTENDANCE"}:
         fail("invalid_header_profile")
@@ -337,13 +373,7 @@ def read_project_table_source(
         values = []
         revisions = []
         ranges_verified = True
-        end = (
-            min(count, 100)
-            if schema_only and header_profile == "ATTENDANCE"
-            else 1
-            if schema_only
-            else count
-        )
+        end = min(count, HEADER_SCAN_LIMIT) if schema_only else count
         for start in range(1, end + 1, 1000):
             stop = min(start + 999, end)
             span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
@@ -366,7 +396,12 @@ def read_project_table_source(
 
                     try:
                         return read_calculated_sheet(
-                            client, locator, metadata, schema_only=schema_only, scope=scope
+                            client,
+                            locator,
+                            metadata,
+                            schema_only=schema_only,
+                            scope=scope,
+                            field_mapping=field_mapping,
                         )
                     except ProjectTableSourceError as exc:
                         raise ProjectTableSourceError(str(exc), read_mode="CALCULATED") from None
@@ -380,7 +415,12 @@ def read_project_table_source(
             if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
                 fail("upstream_invalid")
             values.extend(block)
-        snapshot = _snapshot(values, scope, header_profile=header_profile)
+            # APIs may omit trailing empty rows from a block; keep the next
+            # block's physical coordinates instead of compacting source rows.
+            values.extend([[] for _ in range(stop - start + 1 - len(block))])
+        snapshot = _snapshot(
+            values, scope, header_profile=header_profile, field_mapping=field_mapping
+        )
         if not snapshot.headers:
             fail("invalid_headers")
         if any(_formula_text(header) for header in snapshot.headers):
@@ -467,7 +507,7 @@ def verify_project_table_records(locator, record_ids):
     return ProjectTableDeletionEvidence(tuple(absent), tuple(unresolved))
 
 
-def inspect_project_output_file(storage_key, original_name, sheet_name=""):
+def inspect_project_output_file(storage_key, original_name, sheet_name="", *, field_mapping=None):
     from pathlib import PurePath
 
     extension = PurePath(original_name).suffix.lower()
@@ -476,6 +516,8 @@ def inspect_project_output_file(storage_key, original_name, sheet_name=""):
     try:
         with default_storage.open(storage_key, "rb") as stream:
             data = stream.read(20 * 1024 * 1024 + 1)
+        if extension == ".csv" and not data:
+            fail("empty_output_file")
         validate_upload(SimpleUploadedFile(original_name, data))
         if extension == ".csv":
             if sheet_name:
@@ -493,32 +535,33 @@ def inspect_project_output_file(storage_key, original_name, sheet_name=""):
                     for sheet in book
                 ):
                     fail("source_too_large")
-                populated = [
+                worksheets = [
                     (sheet.title, list(sheet.iter_rows(values_only=True))) for sheet in book
                 ]
                 populated = [
                     (name, rows)
-                    for name, rows in populated
-                    if any(any(v is not None for v in row) for row in rows)
+                    for name, rows in worksheets
+                    if any(any(v is not None and str(v).strip() for v in row) for row in rows)
                 ]
                 if sheet_name:
-                    selected = [rows for name, rows in populated if name == sheet_name]
+                    selected = [rows for name, rows in worksheets if name == sheet_name]
                     if len(selected) != 1:
                         fail("worksheet_not_found")
                     values = selected[0]
                 else:
+                    if not populated:
+                        fail("empty_output_file")
                     if len(populated) != 1:
                         fail("worksheet_selection_required")
                     values = populated[0][1]
                 values = [list(row) for row in values]
                 while values and all(v is None for v in values[-1]):
                     values.pop()
-                if values:
-                    width = max(i + 1 for i, v in enumerate(values[0]) if v is not None)
-                    values = [row[:width] for row in values]
             finally:
                 book.close()
-        return _snapshot(values, "FILE")
+        if not any(any(v is not None and str(v).strip() for v in row) for row in values):
+            fail("empty_output_file")
+        return _snapshot(values, "FILE", field_mapping=field_mapping)
     except ProjectTableSourceError:
         raise
     except Exception:

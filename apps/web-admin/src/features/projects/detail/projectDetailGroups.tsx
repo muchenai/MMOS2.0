@@ -32,7 +32,9 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
     { title: "基本信息", icon: <IdcardOutlined />, fields: [
       field("项目编号", p.project_code), field("项目名称", text(p.project_name)),
       field("需求 ID", p.requirement_code || "—"),
-      ...(p.parent ? [field("主项目", `${p.parent.project_code} · ${p.parent.project_name}`)] : []),
+      ...(p.parent ? [field("主项目", p.parent.project_id != null
+        ? <Button type="link" onClick={() => navigate(`/projects/${p.parent?.project_id}`)}>{p.parent.project_code} · {p.parent.project_name}</Button>
+        : `${p.parent.project_code} · ${p.parent.project_name}`)] : []),
       field("客户", text(p.customer_name)), field("任务类型", <EnumTag domain="businessType" value={p.business_type} />),
       field("密级", p.confidentiality_level ? <EnumTag domain="security" value={p.confidentiality_level} /> : unfilled),
       field("终端", text(p.terminal)), field("项目标签", text(p.project_tag)),

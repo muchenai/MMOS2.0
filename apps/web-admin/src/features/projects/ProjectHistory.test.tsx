@@ -3,6 +3,18 @@ import { expect, it } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectHistory } from "./ProjectHistory";
 
+it("labels failed output source validation and retains its safe reason", () => {
+  render(<AppProviders><ProjectHistory history={{
+    project_origin: "NATIVE", application: null, statuses: [],
+    operations: [{ id: 1, actor_id: 1, actor_name: "配置人员", action: "project.output_source_validation_failed",
+      before: {}, after: { source_kind: "FEISHU", error_code: "output_headers_not_found", missing_columns: ["日期"] },
+      reason: "前100行未找到可识别的产出表头，请检查表格结构", created_at: "2026-11-04T00:00:00Z" }],
+  }} /></AppProviders>);
+  expect(screen.getByText("产出来源校验失败")).toBeVisible();
+  expect(screen.getByText("前100行未找到可识别的产出表头，请检查表格结构")).toBeVisible();
+  expect(screen.queryByText("project.output_source_validation_failed")).not.toBeInTheDocument();
+});
+
 it("shows historical import evidence without inventing an application", () => {
   render(<ProjectHistory snapshotOnly history={{ project_origin: "HISTORICAL_IMPORT", historical_import_metadata: { batch_id: 3, row_key: "source-row-7", source_url: "https://example.com/history", source_label: "合成历史清单", original_project_code: "HISTORY-7" }, application: null, statuses: [], operations: [] }} />);
   expect(screen.getByText("历史项目导入")).toBeInTheDocument();

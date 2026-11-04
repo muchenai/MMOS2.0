@@ -37,6 +37,7 @@ const actions: Record<string, string> = {
   "project.created": "创建项目",
   "project.historical_imported": "导入历史项目",
   "project.updated": "修改项目",
+  "project.output_source_validation_failed": "产出来源校验失败",
   "project.reassigned": "改派 PM",
   "project.voided": "作废项目",
   "project.delivery": "项目阶段流转",

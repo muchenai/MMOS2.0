@@ -72,16 +72,16 @@ export function OutputFacts({
 }) {
   const [selected, setSelected] = useState<OutputFact>();
   const [visible, setVisible] = useState(initialColumns);
-  const setColumn = (key: string, checked: boolean) => {
-    const next = checked
-      ? [...visible, key]
-      : visible.filter((item) => item !== key);
+  const setColumns = (next: string[]) => {
     setVisible(next);
     try {
       localStorage.setItem(preferenceKey, JSON.stringify(next));
     } catch {
       /* Column choices remain usable when browser storage is unavailable. */
     }
+  };
+  const setColumn = (key: string, checked: boolean) => {
+    setColumns(checked ? [...visible, key] : visible.filter((item) => item !== key));
   };
   const field = (key: string, row: OutputFact) => {
     if (key === "人员类型") return outputValue(row.person_type);
@@ -153,6 +153,9 @@ export function OutputFacts({
               style={{ maxHeight: 380, overflowY: "auto" }}
             >
               <span>日期、姓名、工号固定显示</span>
+              <Button size="small" onClick={() => setColumns(defaults)}>
+                恢复默认
+              </Button>
               {optionalColumns.map((key) => (
                 <Checkbox
                   key={key}

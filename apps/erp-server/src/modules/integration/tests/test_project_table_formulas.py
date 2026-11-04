@@ -103,7 +103,7 @@ def test_unexpanded_formula_header_is_not_a_valid_empty_source(monkeypatch, form
 @pytest.mark.parametrize("values", [[], [[]], [["", None]]])
 def test_no_header_never_authorizes_deletion(monkeypatch, values):
     install_sheet(monkeypatch, values)
-    with pytest.raises(services.ProjectTableSourceError, match="^invalid_headers$"):
+    with pytest.raises(services.ProjectTableSourceError, match="^output_headers_not_found$"):
         read_source()
 
 
@@ -183,16 +183,15 @@ def test_formula_below_static_headers_cannot_be_a_verified_empty_source(
         read_source()
 
 
-def test_schema_preview_only_scans_headers_not_data_formulas(monkeypatch):
+def test_schema_preview_checks_formulas_within_header_discovery_window(monkeypatch):
     calls = install_sheet(
         monkeypatch,
         [["工号", "日期"], []],
         formulas=[["工号", "日期"], ['IMPORTRANGE("source", "sheet!A:B")']],
     )
-    result = read_source(schema_only=True)
-    assert result.headers == ("工号", "日期")
-    assert result.rows == ()
-    assert all(span == "sheet1!A1:B1" for span, _ in calls)
+    with pytest.raises(services.ProjectTableSourceError, match="^unsupported_source_formula$"):
+        read_source(schema_only=True)
+    assert all(span == "sheet1!A1:B2" for span, _ in calls)
 
 
 def test_ordinary_formula_in_unknown_column_does_not_block_matching_data(monkeypatch):
