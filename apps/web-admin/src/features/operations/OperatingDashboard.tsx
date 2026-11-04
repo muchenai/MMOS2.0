@@ -1,9 +1,10 @@
 import { operatingAmount } from './amountDisplay';
 import { reportLink } from './reportLink';
 import { operatingIssueLabel } from './issueLabels';
-import { formatDateTime } from '../../shared/presentation/dateTime';
+import { ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { ContextHint } from '@mmos/ui';
 import { useCallback, useState } from 'react';
-import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Tooltip, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
 import type { Schema } from '../projects/api';
 import { dashboardApi, type DashboardQuery } from './dashboardApi';
@@ -12,6 +13,7 @@ import { OperatingChart } from './OperatingChart';
 import { ChartProjectPicker, type ChartProject } from './ChartProjectPicker';
 import { OperatingIssues } from '../todos/OperatingTodoPanels';
 import { OperatingExplanations } from './OperatingExplanations';
+import { OperatingDataStatus } from './OperatingDataStatus';
 
 const labels = { value: '产值', cost: '成本', profit: '利润' };
 const money = operatingAmount;
@@ -19,7 +21,7 @@ const metricKeys = ['value', 'cost', 'profit'] as const;
 const displayedAmount = (metric: Schema['OperatingMetric']) => metric.complete ? metric.value : metric.subtotal ?? null;
 const missingLabel = (metric: Schema['OperatingMetric']) => `${metric.missing_project_count ?? 0} 个项目待核对`;
 function MetricAmount({ metric }: { metric: Schema['OperatingMetric'] }) {
-  return <>{money(displayedAmount(metric))}{!metric.complete && <span className="operating-quick-incomplete">{displayedAmount(metric) == null ? '暂无可计算金额' : '可计算小计'} · {missingLabel(metric)}</span>}</>;
+  return <>{money(displayedAmount(metric))}{!metric.complete && <Tooltip trigger={['hover', 'focus', 'click']} title={`${displayedAmount(metric) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(metric)}。`}><span tabIndex={0} className="operating-quick-incomplete">{displayedAmount(metric) == null ? '待核对' : '可计算小计'} <InfoCircleOutlined aria-hidden /></span></Tooltip>}</>;
 }
 const colors = ['#3563E9', '#8299B3', '#249B77', '#D34F5B'];
 export function OperatingDashboard({ query, projects, isFinance, navigate }: { query: DashboardQuery; projects: ChartProject[]; isFinance: boolean; navigate: (url: string) => void }) {
@@ -56,30 +58,16 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? '部分数据未更新，请重试。' : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <Card loading />}
     {data && <>
-      <Typography.Paragraph className="operating-method-note" type="secondary">含按周人工核定计费量均摊值，非每日实际产出；人工补贴、额外成本及包月周产值按公司工作日分摊。利润为经营测算值。</Typography.Paragraph>
-      <Space wrap size={[24, 4]}>
-        <Typography.Text type="secondary">统计项目：{data.summary.project_count} 个</Typography.Text>
-        <Typography.Text type="secondary">统计范围：{data.summary.period.start} 至 {data.summary.period.end}</Typography.Text>
-        <Typography.Text type="secondary">参与汇总的最早计算时间（北京时间）：{data.summary.computed_at ? formatDateTime(data.summary.computed_at) : '暂无计算结果时间'}</Typography.Text>
-      </Space>
+      <OperatingDataStatus summary={data.summary} onExplain={category => setExplanation({ category })} />
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods?.metrics[key];
         return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">合计{labels[key]}（元）</Typography.Text><div className="operating-amount">{money(displayedAmount(total))}</div>
-          {!total.complete && <Button type="link" onClick={() => setExplanation({ category: 'incomplete', metric: key })}>{displayedAmount(total) == null ? '暂无可计算金额' : '可计算小计'} · {missingLabel(total)} · 查看原因</Button>}
+          {!total.complete && <div className="operating-kpi-status"><ContextHint label={displayedAmount(total) == null ? '待核对' : '可计算小计'} title={`${labels[key]}待核对`} accessibleLabel={`${labels[key]}待核对`} tone="warning" icon={<ExclamationCircleOutlined />} description={`${displayedAmount(total) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(total)}。`} action={{ label: '查看原因', onClick: () => setExplanation({ category: 'incomplete', metric: key }) }} /></div>}
           <div><Button type="link" disabled={!data.periods} onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods?.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : !data.periods ? '正在读取' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
           {data.periods?.periods.through_yesterday && <Typography.Text type="secondary">环比截至昨日{data.periods.periods.current_range?.end ? `（${data.periods.periods.current_range.end}）` : ''}</Typography.Text>}
         </Card>;
       })}</div>
-      {(data.summary.source_issue_project_count ?? 0) > 0 && <Alert
-        type="warning" showIcon
-        title={`${data.summary.source_issue_project_count}个项目暂无实际数据，未纳入金额统计`}
-        description="产出来源尚待核对，可查看具体项目、同步状态和异常原因。"
-        action={<Button onClick={() => setExplanation({ category: 'source' })}>查看来源异常</Button>}
-      />}
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
-      {(data.summary.unconfirmed_project_count ?? 0) > 0 && <Alert type="info" showIcon title={`${data.summary.unconfirmed_project_count}个项目、${data.summary.unconfirmed_week_count}个业务周尚未提交周报`} description="当前包含来源数据自动预览，不代表权限不足。" action={<Button onClick={() => setExplanation({ category: 'unconfirmed' })}>查看未提交明细</Button>} />}
-      {data.summary.unconfirmed_project_count === undefined && data.summary.project_count > 0 && !data.summary.totals.value.confirmed && <Alert type="warning" showIcon title="统计中含未提交周报预览" description="当前后端尚未提供确认状态明细，请同步更新后端服务；暂时不能确定具体数量。" />}
-      {(data.summary.incomplete_project_count ?? 0) > 0 && <Alert type="warning" showIcon title={`${data.summary.incomplete_project_count}个项目数据不完整，当前金额为可计算小计`} description="异常项目仍在统计范围内，请核对来源、成本配置或计算状态。" action={<Button onClick={() => setExplanation({ category: 'incomplete' })}>查看待核对原因</Button>} />}
 
       {data.periods && <Drawer title="环比计算明细" open={drill} onClose={() => setDrill(false)} size={760}>
         {(data.periods.excluded_source_project_count ?? 0) > 0 && <Alert type="info"

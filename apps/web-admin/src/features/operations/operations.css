@@ -43,7 +43,13 @@
 .operating-explanation-item h3 { margin: 0 0 6px; font-size: 16px; }
 .operating-explanation-reasons { padding-left: 20px; line-height: 1.7; }
 .operating-explanation-reasons > li { margin-bottom: 12px; }
-.operating-method-note.ant-typography { margin: -4px 0 0; font-size: 12px; line-height: 1.7; color: var(--wb-muted); }
+.operating-data-summary { display: grid; gap: 8px; min-width: 0; }
+.operating-data-statusbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
+.operating-data-overview, .operating-data-hints { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.operating-data-overview > .ant-typography { font-size: 13px; color: var(--wb-text); }
+.operating-data-overview .ant-btn { font-size: 13px; color: var(--wb-muted); }
+.operating-data-context { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12px; line-height: 1.7; color: var(--wb-muted); overflow-wrap: anywhere; }
+.operating-kpi-status { margin-left: -8px; }
 .operating-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .operations-workbench .ant-card { background: var(--wb-surface); border-color: var(--wb-border); border-radius: 10px; box-shadow: none; }
 .operating-dashboard .ant-card, .operating-dashboard .ant-card-body { min-width: 0; }
@@ -64,6 +70,7 @@
 .operating-quick tbody th { font-weight: 500; }
 .operating-quick tbody tr:last-child > * { border-bottom: 0; }
 .operating-quick-incomplete { display: inline-block; margin-left: 8px; color: #996913; font-size: 12px; }
+.operating-quick-incomplete:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; border-radius: 2px; }
 .operating-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .operations-workbench .ant-card-head { min-height: 56px; padding-inline: 20px; border-bottom-color: #edf1f6; }
 .operations-workbench .ant-card-head-title { font-size: 15px; font-weight: 600; }

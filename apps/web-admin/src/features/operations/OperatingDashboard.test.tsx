@@ -212,8 +212,13 @@ it('keeps available comparisons with a separate empty-source warning', async () 
     return ok({ ...result.data as Schema['OperatingDashboardOut'], summary: { ...summary, source_issue_project_count: 2 }, periods: { ...periods, excluded_source_project_count: 3 } });
   });
   render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
-  expect(await screen.findByText('2个项目暂无实际数据，未纳入金额统计')).toBeVisible();
-  expect(screen.getByRole('button', { name: '查看来源异常' })).toBeVisible();
+  const sourceHint = await screen.findByRole('button', { name: '来源待核对 2 个项目' });
+  expect(screen.queryByRole('button', { name: '查看来源异常' })).not.toBeInTheDocument();
+  fireEvent.mouseEnter(sourceHint);
+  // jsdom has no popup alignment; browser coverage verifies visibility and pointer travel.
+  await waitFor(() => expect(sourceHint).toHaveAttribute('aria-expanded', 'true'));
+  expect(await screen.findByRole('button', { name: '查看来源异常' })).toBeInTheDocument();
+  fireEvent.mouseLeave(sourceHint);
   expect(screen.getAllByRole('button', { name: '环比：增长 20%' })).toHaveLength(3);
   fireEvent.click(screen.getAllByRole('button', { name: '环比：增长 20%' })[0]);
   fireEvent.click(await screen.findByRole('button', { name: '查看上期数据问题' }));
@@ -222,6 +227,63 @@ it('keeps available comparisons with a separate empty-source warning', async () 
     && options.params.query.selected_date === '2026-10-16'
     && options.params.query.custom_end === '2026-10-22'
   )).toBe(true));
+});
+
+it.each([
+  ['来源待核对 23 个项目', '查看来源异常', 'source'],
+  ['周报未提交 1 个项目', '查看未提交明细', 'unconfirmed'],
+  ['数据不完整 1 个项目', '查看待核对原因', 'incomplete'],
+])('opens %s details with the current filter scope', async (label, action, category) => {
+  get.mockImplementation(async (path: string, options: Options) => {
+    if (path.endsWith('/explanations')) return ok({ period, total: 0, items: [], matching_project_count: 0, checked_at: '2026-11-04T00:00:00Z' });
+    return ok({ ...respond(path, options).data as Schema['OperatingDashboardOut'], summary: {
+      ...summary, source_issue_project_count: 23, unconfirmed_project_count: 1,
+      unconfirmed_week_count: 2, incomplete_project_count: 1,
+    } });
+  });
+  const scope = { ...query, project_ids: '1', pm_id: 10 };
+  render(<OperatingDashboard query={scope} projects={projects} isFinance navigate={vi.fn()} />);
+  const hint = await screen.findByRole('button', { name: label });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: action })).not.toBeInTheDocument();
+  fireEvent.click(hint);
+  const detail = await screen.findByRole('button', { name: action });
+  expect(get.mock.calls).toHaveLength(1);
+  fireEvent.click(detail);
+  await waitFor(() => expect(get.mock.calls.find(([path]) => path.endsWith('/explanations'))?.[1].params.query)
+    .toMatchObject({ ...scope, category }));
+  expect(hint).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('hides zero-count hints and keeps an unknown confirmation count distinct from zero', async () => {
+  const { unmount } = render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  expect(screen.queryByRole('button', { name: /来源待核对|周报未提交|数据不完整/ })).not.toBeInTheDocument();
+  unmount();
+  get.mockImplementation(async (path: string, options: Options) => ok({
+    ...respond(path, options).data as Schema['OperatingDashboardOut'], summary: {
+      ...summary, unconfirmed_project_count: undefined,
+      totals: { ...totals, value: { ...totals.value, confirmed: false } },
+    },
+  }));
+  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: '周报待确认' }));
+  expect(await screen.findByText(/暂时不能确定具体数量/)).toBeInTheDocument();
+});
+
+it('removes an open data hint when dashboard permission is revoked', async () => {
+  get.mockImplementation(async (path: string, options: Options) => ok({
+    ...respond(path, options).data as Schema['OperatingDashboardOut'],
+    summary: { ...summary, source_issue_project_count: 23 },
+  }));
+  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: '来源待核对 23 个项目' }));
+  expect(await screen.findByRole('button', { name: '查看来源异常' })).toBeInTheDocument();
+  get.mockImplementation(async () => denied(403));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.queryByRole('button', { name: /来源待核对/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看来源异常' })).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('范围已不可访问');
 });
 
 

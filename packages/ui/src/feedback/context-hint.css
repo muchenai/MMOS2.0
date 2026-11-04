@@ -1,0 +1,29 @@
+.mmos-context-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mmos-text, #23324b);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.mmos-context-hint:hover, .mmos-context-hint[aria-expanded="true"] { background: var(--mmos-hover, #edf4ff); }
+.mmos-context-hint:focus-visible { outline: 2px solid var(--mmos-accent, #3563e9); outline-offset: 2px; }
+.mmos-context-hint-icon { display: inline-flex; color: var(--mmos-accent, #3563e9); }
+.mmos-context-hint[data-tone="warning"] .mmos-context-hint-icon { color: var(--status-amber-text, #a96514); }
+.mmos-context-hint-count { min-width: 20px; padding-inline: 4px; border-radius: 4px; background: var(--mmos-subtle, #f1f4f8); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.mmos-context-hint-panel { width: min(304px, calc(100vw - 56px)); color: var(--mmos-text, #23324b); overflow-wrap: anywhere; }
+.mmos-context-hint-panel:focus-visible { outline: 2px solid var(--mmos-accent, #3563e9); outline-offset: 4px; border-radius: 2px; }
+.mmos-context-hint-title { display: block; margin-bottom: 8px; font-size: 14px; }
+.mmos-context-hint-description { font-size: 13px; line-height: 1.7; }
+.mmos-context-hint-action.ant-btn { padding-inline: 0; margin-top: 8px; }
+@media (pointer: coarse) {
+  .mmos-context-hint, .mmos-context-hint-action.ant-btn { min-height: 44px; }
+}

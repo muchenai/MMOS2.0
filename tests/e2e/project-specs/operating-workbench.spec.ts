@@ -2,13 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 const base = "/api/v1/annotation-projects/";
 const projects = Array.from({ length: 12 }, (_, index) => ({ id: index + 1, name: `合成项目${index + 1}`, code: `TEST-${index + 1}`, pm_id: index < 6 ? 1 : 2, pm_name: index < 6 ? "合成甲经理" : "合成乙经理", can_submit: true }));
-const metric = (value: string) => ({ value, complete: true, issues: [], confirmed: true });
+const metric = (value: string | null) => ({ value, complete: true, issues: [], confirmed: true });
 const totals = { value: metric("1000.00"), cost: metric("600.00"), profit: metric("400.00"), margin: metric("0.4") };
 const range = { start: "2026-10-23", end: "2026-10-29" };
 const report = { id: 11, project_id: 1, project_name: "合成项目1", project_code: "TEST-1", pm_id: 1, pm_name: "合成甲经理", week_start: range.start, week_end: range.end, first_submitted_at: "2026-10-26T08:00:00Z", updated_at: "2026-10-26T08:00:00Z", version: 1, comment_version: 0, checked_quantity: "10", subsidy: "0", extra_cost: "0", deviation: "无偏差", measures: "持续核对", plan_quantity: null, staffing_plan: "", remarks: "", pmo_comment: "", can_edit: true, can_comment: false, confirmation_status: "CONFIRMED", calculation_status: "SUCCEEDED", computed_at: "2026-10-26T08:00:00Z", input_version: 1, calculated_version: 1, baseline_version: "MMOS1.0-WEEKLY-20261023-V1", automatic_quantity: "10", output_value: "1000.00", total_cost: "600.00", profit: "400.00", profit_margin: "0.4", quantity_unit: "件", reference_unit: "件", issues: [], audit: [], metrics: [], lookups: { unit_price: "106" }, financial_summary: { available: true, reason: "", basis: "PROJECT_CUMULATIVE", accepted_amount: "1000.00", invoiced_amount: "800.00", received_amount: "600.00", outstanding_amount: "200.00", unallocated_amount: "0.00", invoice_status: "PARTIAL", receipt_status: "PARTIAL" } };
 const cashEntry = { id: 1, version: 1, source_kind: "MANUAL", business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.00", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
 
-async function fixture(page: Page, finance = false) {
+async function fixture(page: Page, finance = false, dataHints = false) {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   const reads: URL[] = [];
   const forbidden: string[] = [];
@@ -30,12 +30,14 @@ async function fixture(page: Page, finance = false) {
     if (path === `${base}operations/projects`) return respond({ items: projects, total: projects.length });
     if (path === `${base}operations/issues`) return respond({ items: [], count: 0 });
     if (path === `${base}operations/dashboard/read`) {
-      const summary = { period: range, totals, quick: { day: totals, week: totals, month: totals }, project_count: 12, issues: [], computed_at: "2026-10-26T08:00:00Z" };
+      const visibleTotals = dataHints ? { ...totals, cost: { ...metric(null), complete: false, missing_project_count: 1, subtotal: null }, profit: { ...metric(null), complete: false, missing_project_count: 1, subtotal: "400.00" } } : totals;
+      const summary = { period: range, totals: visibleTotals, quick: { day: totals, week: visibleTotals, month: visibleTotals }, project_count: 12, issues: [], computed_at: "2026-10-26T08:00:00Z", source_issue_project_count: dataHints ? 23 : 0, unconfirmed_project_count: dataHints ? 1 : 0, unconfirmed_week_count: dataHints ? 2 : 0, incomplete_project_count: dataHints ? 1 : 0 };
       const periods = { periods: { query_range: range, current_range: range, previous_range: { start: "2026-10-16", end: "2026-10-22" }, comparison_status: "ready", is_fallback: false, through_yesterday: true }, current: totals, previous: totals, metrics: Object.fromEntries(["value", "cost", "profit"].map(key => [key, { status: "available", label: "持平", percent: "0", color: "neutral", reasons: [] }])) };
       const trend = { project_ids: projects.map(item => item.id), points: [{ ...range, value: "1000.00", cost: "600.00", profit: "400.00", complete: true, metrics: totals }] };
       const comparison = { mode: url.searchParams.get("mode") || "default", project_ids: [1, 2], items: projects.slice(0, 2).map((item, index) => ({ project_id: item.id, project_name: item.name, value: "1000.00", cost: index ? "1100.00" : "600.00", profit: index ? "-100.00" : "400.00", margin: index ? "-0.1" : "0.4", metrics: index ? { ...totals, cost: metric("1100.00"), profit: metric("-100.00"), margin: metric("-0.1") } : totals })) };
       return respond({ summary, periods, trend, comparison, margin_comparison: { ...comparison, mode: url.searchParams.get("margin_mode") || "default" } });
     }
+    if (path === `${base}operations/explanations`) return respond({ period: range, total: 0, items: [], matching_project_count: 0, checked_at: "2026-11-04T00:00:00Z" });
     if (path === `${base}operations/reports`) return respond({ items: [{ ...report, can_edit: !finance }], total: 1 });
     if (path === `${base}operations/unsubmitted`) return respond({ items: [], total: 0 });
     if (path === `${base}operations/reports/11`) return respond({ ...report, can_edit: !finance });
@@ -48,6 +50,58 @@ async function fixture(page: Page, finance = false) {
   });
   return { writes, reads, forbidden, errors };
 }
+
+test("compact data hints support hover, keyboard, scoped details and narrow screens", async ({ page }, info) => {
+  const state = await fixture(page, false, true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/test/browser/operating-workbench.html?pm=1&project=1");
+  const hints = page.getByRole("group", { name: "数据提示" });
+  const source = hints.getByRole("button", { name: "来源待核对 23 个项目" });
+  await expect(source).toBeVisible();
+  await expect(page.locator('.operating-dashboard > .ant-alert')).toHaveCount(0);
+  await expect(page.locator('.operating-kpi--cost .operating-amount')).toHaveText('—');
+  await expect(page.getByRole('button', { name: '成本待核对', exact: true })).toHaveText('待核对');
+  await expect(page.getByRole('button', { name: '利润待核对', exact: true })).toHaveText('可计算小计');
+  await page.screenshot({ path: info.outputPath('compact-hints-desktop.png'), fullPage: true });
+  await source.hover();
+  const explanation = page.getByRole('dialog', { name: '来源待核对', exact: true });
+  await expect(explanation).toBeVisible();
+  await explanation.getByRole('button', { name: '查看来源异常' }).hover();
+  await expect(explanation).toBeVisible();
+  expect(state.reads.filter(url => url.pathname.endsWith('/explanations'))).toHaveLength(0);
+  await page.mouse.move(0, 0);
+  await expect(explanation).toBeHidden();
+  await source.focus();
+  await source.press('Enter');
+  await expect(explanation).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(explanation).toBeHidden();
+  await expect(source).toBeFocused();
+  await source.press('Space');
+  await expect(explanation).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(explanation.getByRole('button', { name: '查看来源异常' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: /^项目数据核对/ })).toBeVisible();
+  expect(state.reads.filter(url => url.pathname.endsWith('/explanations')).at(-1)?.searchParams.get('category')).toBe('source');
+  expect(state.reads.filter(url => url.pathname.endsWith('/explanations')).at(-1)?.searchParams.get('project_ids')).toBe('1');
+  expect(state.reads.filter(url => url.pathname.endsWith('/explanations')).at(-1)?.searchParams.get('pm_id')).toBe('1');
+  await page.getByRole('dialog', { name: /^项目数据核对/ }).getByRole('button', { name: '关闭', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: info.outputPath('compact-hints-mobile.png'), fullPage: true });
+  await hints.getByRole('button', { name: '周报未提交 1 个项目' }).click();
+  const mobileHint = page.getByRole('dialog', { name: '周报未提交', exact: true });
+  await expect(mobileHint).toContainText('涉及 2 个业务周');
+  const rect = await mobileHint.boundingBox();
+  expect(rect!.x).toBeGreaterThanOrEqual(0);
+  expect(rect!.x + rect!.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await mobileHint.getByRole('button', { name: '查看未提交明细' }).click();
+  await expect(page.getByRole('dialog', { name: /周报待确认/ })).toBeVisible();
+  expect(state.reads.filter(url => url.pathname.endsWith('/explanations')).at(-1)?.searchParams.get('category')).toBe('unconfirmed');
+  expect(state.forbidden).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
 
 test("comparison drilldown and browser back preserve the dashboard filter scope", async ({ page }, info) => {
   const state = await fixture(page);

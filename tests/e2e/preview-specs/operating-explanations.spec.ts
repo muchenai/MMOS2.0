@@ -34,8 +34,9 @@ for (const width of [1440, 390]) {
       await route.fulfill({ json });
     });
     await page.goto('/workbench?tab=dashboard&kind=custom&start=2026-10-23&end=2026-10-29');
+    await page.getByRole('button', { name: '周报未提交 1 个项目' }).click();
     await page.getByRole('button', { name: '查看未提交明细' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: /周报待确认/ });
     await expect(dialog.getByText(item.project_name)).toBeVisible();
     await expect(dialog.getByText(/合成人员.*SAMPLE002/)).toBeVisible();
     expect(new URLSearchParams(explanationQuery).get('category')).toBe('unconfirmed');
