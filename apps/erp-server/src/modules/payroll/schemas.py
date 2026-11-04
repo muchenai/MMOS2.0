@@ -1,7 +1,11 @@
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Literal
+from uuid import UUID
 
 from ninja import Schema
-from pydantic import Field, StrictStr, field_validator
+from pydantic import Field, StrictStr, ValidationInfo, field_validator, model_validator
 
 from erp_server.business import StrictSchema
 
@@ -11,6 +15,7 @@ class PositionCostQuery(Schema):
     month: str | None = Field(None, pattern=r"^[0-9]{4}-[0-9]{2}$")
     search: str = Field("", max_length=128)
     position_name: str | None = Field(None, min_length=1, max_length=128)
+    position_id: int | None = Field(None, gt=0, lt=2**63)
     offset: int = Field(0, ge=0)
     limit: int = Field(20, ge=1, le=100)
 
@@ -24,6 +29,11 @@ class PositionCostRow(Schema):
     hourly_cost_display: str | None
     status: Literal["available", "missing"]
     source_reference: str
+    position_id: int | None = None
+    version: int = 1
+    is_carried: bool = False
+    change_kind: str = "LEGACY"
+    restores_id: int | None = None
 
 
 class PositionCostPage(Schema):
@@ -39,7 +49,7 @@ class PositionCostCreate(StrictSchema):
     model_config = {"extra": "forbid", "str_strip_whitespace": False}
     position_name: StrictStr = Field(min_length=1, max_length=128)
     effective_month: StrictStr
-    daily_cost: StrictStr | None
+    daily_cost: StrictStr
 
     @field_validator("daily_cost")
     @classmethod
@@ -71,3 +81,214 @@ class PositionCostImportOut(Schema):
     missing_count: int
     total_count: int
     digest: str
+
+
+class PositionCostCommand(StrictSchema):
+    position_id: int = Field(strict=True, gt=0, lt=2**63)
+    operation: Literal["CREATE", "UPDATE", "DELETE"]
+    month: StrictStr
+    mode: Literal["FORWARD", "MONTH_ONLY"] | None = None
+    daily_cost: StrictStr | None = None
+    expected_version: int = Field(strict=True, ge=0, lt=2**31)
+
+    @field_validator("month")
+    @classmethod
+    def valid_month(cls, value):
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", value):
+            raise ValueError("月份必须为 YYYY-MM")
+        date.fromisoformat(value + "-01")
+        return value
+
+    @field_validator("daily_cost")
+    @classmethod
+    def valid_cost(cls, value):
+        if value is None:
+            return None
+        if len(value) > 32:
+            raise ValueError("金额超出存储范围")
+        try:
+            amount = Decimal(value)
+        except InvalidOperation as exc:
+            raise ValueError("金额无效") from exc
+        if (
+            not amount.is_finite()
+            or amount < 0
+            or amount >= Decimal("1e16")
+            or amount.as_tuple().exponent < -2
+        ):
+            raise ValueError("金额超出存储范围或精度")
+        return format(amount, ".2f")
+
+    @model_validator(mode="after")
+    def valid_operation(self, info: ValidationInfo):
+        if self.operation == "DELETE":
+            if self.mode is not None or self.daily_cost is not None or self.expected_version == 0:
+                raise ValueError("删除只接受记录版本")
+        elif (
+            self.mode is None
+            or self.daily_cost is None
+            and not (info.context or {}).get("historical_import")
+        ):
+            raise ValueError("新增和修改必须填写日成本与模式")
+        if self.operation == "CREATE" and self.expected_version != 0:
+            raise ValueError("新增版本必须为零")
+        if self.operation == "UPDATE" and self.expected_version == 0:
+            raise ValueError("修改需要现有版本")
+        return self
+
+
+class PositionCostEnvelopeCommand(StrictSchema):
+    position_id: int = Field(strict=True, gt=0, lt=2**63)
+    operation: Literal["CREATE", "UPDATE", "DELETE"]
+    month: StrictStr = Field(max_length=32)
+    mode: StrictStr | None = Field(None, max_length=32)
+    daily_cost: StrictStr | None = Field(None, max_length=64)
+    expected_version: int = Field(strict=True)
+
+
+class PositionCostBatchPreview(StrictSchema):
+    commands: list[PositionCostEnvelopeCommand] = Field(min_length=1, max_length=300)
+
+
+class PositionCostBatchApply(PositionCostBatchPreview):
+    preview_digest: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
+    idempotency_key: UUID
+
+
+class PositionCostInterval(Schema):
+    start: str
+    end: str | None
+
+
+class PositionCostSnapshot(Schema):
+    id: int | None
+    month: str
+    daily_cost: str | None
+    version: int
+    change_kind: str
+    change_reference: str | None
+    restores_id: int | None
+    deleted_at: str | None
+    position_name: str
+    source_reference: str
+    restores_month: str | None = None
+
+
+class PositionCostImpact(Schema):
+    affected_project_count: int
+    saved_report_count: int
+    unsubmitted_week_count: int
+    blocked_source_count: int
+
+
+class PositionCostGroupPreview(Schema):
+    position_id: int
+    before_version: str
+    before: list[PositionCostSnapshot]
+    after: list[PositionCostSnapshot]
+    intervals: list[PositionCostInterval]
+    error: str | None
+    impact: PositionCostImpact | None = None
+
+
+class PositionCostBatchPreviewOut(Schema):
+    digest: str
+    commands: list[PositionCostEnvelopeCommand]
+    groups: list[PositionCostGroupPreview]
+
+
+class PositionCostGroupResult(Schema):
+    position_id: int
+    status: Literal["APPLIED", "FAILED"]
+    change_id: str | None = None
+    error: str | None = None
+    recalculation_status: str | None = None
+
+
+class PositionCostBatchResult(Schema):
+    groups: list[PositionCostGroupResult]
+
+
+class PositionCostOptionsQuery(StrictSchema):
+    search: str = Field("", max_length=128)
+    position_id: int | None = Field(None, gt=0, lt=2**63)
+    offset: int = Field(0, ge=0)
+    limit: int = Field(50, ge=1, le=100)
+
+
+class PositionCostOption(Schema):
+    id: int
+    position_code: str
+    position_name: str
+    company_id: int
+    status: str
+
+
+class PositionCostOptionsOut(Schema):
+    items: list[PositionCostOption]
+    total: int
+    offset: int
+    limit: int
+
+
+class PositionCostSummaryQuery(StrictSchema):
+    offset: int = Field(0, ge=0)
+    limit: int = Field(50, ge=1, le=100)
+
+
+class PositionCostSummaryRow(Schema):
+    position_name: str
+    month: str
+    daily_cost: str | None
+    hourly_cost: str | None
+
+
+class PositionCostSummaryOut(Schema):
+    items: list[PositionCostSummaryRow]
+    total: int
+    offset: int
+    limit: int
+
+
+class PositionCostChangesQuery(PositionCostSummaryQuery):
+    position_id: int | None = Field(None, gt=0, lt=2**63)
+
+
+class PositionCostRecordedCommand(Schema):
+    position_id: int
+    operation: Literal["CREATE", "UPDATE", "DELETE"]
+    month: str
+    mode: Literal["FORWARD", "MONTH_ONLY"] | None
+    daily_cost: str | None
+    expected_version: int
+
+
+class PositionCostChangeRow(Schema):
+    change_id: str
+    position_id: int
+    company_id: int
+    actor_id: int
+    commands: list[PositionCostRecordedCommand]
+    before: list[PositionCostSnapshot]
+    after: list[PositionCostSnapshot]
+    intervals: list[PositionCostInterval]
+    before_version: str
+    after_version: str
+    recalculation_status: str
+    recalculation_generation: int
+    recalculation_summary: dict[str, int]
+    recalculation_error_code: str
+    created_at: str
+
+
+class PositionCostChangesOut(Schema):
+    items: list[PositionCostChangeRow]
+    total: int
+    offset: int
+    limit: int
+
+
+class PositionCostRetryOut(Schema):
+    change_id: str
+    status: str
+    generation: int

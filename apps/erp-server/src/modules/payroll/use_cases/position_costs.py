@@ -12,8 +12,8 @@ from typing import Literal
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
 
-from modules.audit.services import record_business_operation
 from modules.iam.models import User
+from modules.organization.models import Position
 
 from ..models import PositionCostVersion
 
@@ -32,12 +32,22 @@ class PositionCostImportResult:
     preview: bool
     created_count: int
     unchanged_count: int
+    digest: str = ""
 
 
 @dataclass(frozen=True)
 class PositionCostResult:
     status: Literal["available", "missing"]
-    reason: Literal["no_standard", "missing_standard"] | None
+    reason: (
+        Literal[
+            "no_standard",
+            "missing_standard",
+            "mapping_required",
+            "position_company_missing",
+            "position_company_mismatch",
+        ]
+        | None
+    )
     effective_month: date | None
     daily_cost: Decimal | None
     hourly_cost: Decimal | None
@@ -111,55 +121,115 @@ def _actor(actor, *, lock=False):
 
 
 @transaction.atomic
-def import_position_cost_csv(*, actor, content: str, apply=False, source_reference=""):
-    actor = _actor(actor, lock=apply)
+def import_position_cost_csv(
+    *, actor, content: str, apply=False, source_reference="", preview_digest=None
+):
+    from uuid import NAMESPACE_URL, uuid5
+
+    from django.utils.crypto import constant_time_compare
+
+    from ..models import PositionCostBatchRequest
+    from .position_cost_access import authorize, authorized_positions
+    from .position_cost_commands import _apply, _normalize, _prepare, _signed
+
+    actor, company_id = authorize(
+        actor, "payroll.view_position_costs", "payroll.import_position_costs", lock=apply
+    )
     if len(source_reference) > 255:
         raise ValueError("Source reference is too long")
     rows = parse_position_cost_csv(content)
+    if len(rows) > 300:
+        raise ValueError("Import exceeds batch limit")
     if apply:
-        # Serialize this small administrative append stream, including absent keys.
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [7163820051])
-    existing = {
-        (item.position_name, item.effective_month): item.daily_cost
-        for item in PositionCostVersion.objects.filter(
-            position_name__in={r.position_name for r in rows},
-            effective_month__in={r.effective_month for r in rows},
-        )
-    }
-    new, unchanged = [], 0
+    _, _, positions = authorized_positions(
+        actor, codes=("payroll.view_position_costs", "payroll.import_position_costs")
+    )
+    candidates = list(
+        positions.filter(position_name__in={row.position_name for row in rows}).order_by("pk")
+    )
+    names = {}
+    for position in candidates:
+        names.setdefault(position.position_name, []).append(position)
+    commands, unchanged, state = [], 0, []
     for row in rows:
-        key = (row.position_name, row.effective_month)
-        if key in existing:
-            if existing[key] != row.daily_cost:
+        matches = names.get(row.position_name, [])
+        if len(matches) != 1:
+            raise ValueError("Position name must resolve to one scoped position")
+        position = matches[0]
+        existing = PositionCostVersion.objects.filter(
+            position=position, effective_month=row.effective_month, deleted_at__isnull=True
+        ).first()
+        state.append(
+            [
+                position.pk,
+                row.effective_month.isoformat(),
+                existing.pk if existing else None,
+                existing.version if existing else None,
+            ]
+        )
+        if existing:
+            if existing.daily_cost != row.daily_cost:
                 raise ValueError("Existing position cost version conflicts; import cancelled")
             unchanged += 1
         else:
-            new.append(
-                PositionCostVersion(
-                    position_name=row.position_name,
-                    effective_month=row.effective_month,
-                    daily_cost=row.daily_cost,
-                    source_reference=source_reference,
+            commands.append(
+                dict(
+                    position_id=position.pk,
+                    operation="CREATE",
+                    month=row.effective_month.strftime("%Y-%m"),
+                    mode="FORWARD",
+                    daily_cost=format(row.daily_cost, ".2f")
+                    if row.daily_cost is not None
+                    else None,
+                    expected_version=0,
                 )
             )
-    if apply and new:
-        PositionCostVersion.objects.bulk_create(new)
-        from modules.annotation.services import invalidate_operating_sources
-
-        invalidate_operating_sources()
-        record_business_operation(
-            actor=actor,
-            action="position_cost_import.applied",
-            object_type="position_cost_import",
-            object_id=new[0].pk,
-            after={
-                "created_count": len(new),
-                "unchanged_count": unchanged,
-                "digest": hashlib.sha256(content.encode("utf-8")).hexdigest(),
-            },
+    normalized = _normalize(commands, historical_import=True) if commands else []
+    preview = (
+        _prepare(actor, normalized, historical_import=True, source_reference=source_reference)[3]
+        if normalized
+        else None
+    )
+    digest = _signed(
+        dict(
+            actor_id=actor.pk,
+            company_id=company_id,
+            content=hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            source_reference=source_reference,
+            state=state,
+            preview=preview["digest"] if preview else None,
         )
-    return PositionCostImportResult(not apply, len(new), unchanged)
+    )
+    request_key = uuid5(
+        NAMESPACE_URL,
+        source_reference
+        + "\0"
+        + hashlib.sha256(content.encode("utf-8")).hexdigest()
+        + "\0"
+        + (preview_digest or digest),
+    )
+    if apply and preview_digest is not None and not constant_time_compare(preview_digest, digest):
+        receipt = PositionCostBatchRequest.objects.filter(actor=actor, key=request_key).first()
+        recorded = receipt.result.get("import_preview_digest", "") if receipt else ""
+        if normalized or not constant_time_compare(preview_digest, recorded):
+            raise ValueError("Import preview is stale")
+    if apply and normalized:
+        result = _apply(
+            actor,
+            normalized,
+            preview_digest=preview["digest"],
+            idempotency_key=request_key,
+            historical_import=True,
+            source_reference=source_reference,
+        )
+        if any(group["status"] != "APPLIED" for group in result["groups"]):
+            raise ValueError("Import group failed; import cancelled")
+        receipt = PositionCostBatchRequest.objects.get(actor=actor, key=request_key)
+        receipt.result = {**receipt.result, "import_preview_digest": digest}
+        receipt.save(update_fields=["result"])
+    return PositionCostImportResult(not apply, len(commands), unchanged, digest)
 
 
 def _hourly(daily_cost: Decimal) -> Decimal:
@@ -168,14 +238,52 @@ def _hourly(daily_cost: Decimal) -> Decimal:
         return daily_cost / 8
 
 
-def resolve_position_cost(*, position_name: str, business_month: date) -> PositionCostResult:
-    """Internal calculation only: caller must enforce its own user/project scope."""
+def resolve_position_cost(
+    *,
+    business_month: date,
+    position_id: int | None = None,
+    company_id: int | None = None,
+    position_name: str | None = None,
+) -> PositionCostResult:
+    """Internal calculation source; position identity never falls back to a name.
+
+    Name-only reads are a temporary, isolated legacy interface during mapping.
+    Callers enforce authorization; ID callers supply the person's company.
+    """
     month = business_month.replace(day=1)
-    version = (
-        PositionCostVersion.objects.filter(position_name=position_name, effective_month__lte=month)
-        .order_by("-effective_month")
-        .first()
-    )
+    active = PositionCostVersion.objects.filter(deleted_at__isnull=True)
+    if position_id is not None:
+        if position_name is not None:
+            raise ValueError("Choose position identity or legacy name")
+        position = Position.objects.select_related("company").filter(pk=position_id).first()
+        if position is None:
+            return PositionCostResult("missing", "mapping_required", None, None, None)
+        if position.company_id is None:
+            return PositionCostResult("missing", "position_company_missing", None, None, None)
+        if position.company_id != company_id or position.company.organization_type != "COMPANY":
+            return PositionCostResult("missing", "position_company_mismatch", None, None, None)
+        mapped = active.filter(position_id=position_id)
+        version = mapped.filter(effective_month__lte=month).order_by("-effective_month").first()
+        # Imported snapshot names remain aliases when a real position is renamed.
+        aliases = set(mapped.values_list("position_name", flat=True)) | {position.position_name}
+        unresolved = active.filter(
+            position__isnull=True, position_name__in=aliases, effective_month__lte=month
+        )
+        if version is not None:
+            unresolved = unresolved.filter(effective_month__gte=version.effective_month)
+        if unresolved.exists():
+            return PositionCostResult("missing", "mapping_required", None, None, None)
+    else:
+        if position_name is None:
+            raise ValueError("Position identity or legacy name is required")
+        # Transitional name-only path cannot choose among company identities.
+        legacy = active.filter(position_name=position_name)
+        identities = set(
+            legacy.exclude(position__isnull=True).values_list("position_id", flat=True)
+        )
+        if len(identities) > 1:
+            return PositionCostResult("missing", "mapping_required", None, None, None)
+        version = legacy.filter(effective_month__lte=month).order_by("-effective_month").first()
     if version is None:
         return PositionCostResult("missing", "no_standard", None, None, None)
     if version.daily_cost is None:

@@ -100,6 +100,17 @@ def _hash(value):
     ).hexdigest()
 
 
+def position_cost_lineage(source, fact, role, day):
+    """Read ID lineage; old saved snapshots retain explicit name compatibility."""
+    snapshot = source["snapshot"]
+    if not snapshot.get("position_cost_identity"):
+        return snapshot.get("role_costs", {}).get(f"{role}:{day:%Y-%m}")
+    roles = snapshot.get("roles", {})
+    projection = roles.get(fact.person_id, roles.get(str(fact.person_id), {}))
+    key = f"{projection.get('position_id')}:{projection.get('company_id')}:{day:%Y-%m}"
+    return snapshot.get("role_costs", {}).get(key)
+
+
 def _classification(fact, verified_person_type=None):
     return classify_output_person(fact, verified_person_type).kind
 
@@ -277,18 +288,22 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
     inputs, role_lineage, rate_ids = [], {}, set()
     cost_cache = {}
     for fact in facts:
-        kind = _classification(fact, roles.get(fact.person_id, {}).get("person_type"))
-        role = roles.get(fact.person_id, {}).get("position_name")
-        cost_key = (role, fact.work_date.replace(day=1))
-        if role and kind == "internal" and cost_key not in cost_cache:
+        projection = roles.get(fact.person_id, {})
+        kind = _classification(fact, projection.get("person_type"))
+        role = projection.get("position_name")
+        position_id, company_id = projection.get("position_id"), projection.get("company_id")
+        cost_key = (position_id, company_id, fact.work_date.replace(day=1))
+        if position_id and kind == "internal" and cost_key not in cost_cache:
             cost_cache[cost_key] = (
-                source_reads.position_cost(role, fact.work_date)
+                source_reads.position_cost(position_id, company_id, fact.work_date)
                 if source_reads is not None
-                else resolve_position_cost(position_name=role, business_month=fact.work_date)
+                else resolve_position_cost(
+                    position_id=position_id, company_id=company_id, business_month=fact.work_date
+                )
             )
         cost = cost_cache.get(cost_key) if kind == "internal" else None
         if role and cost:
-            role_lineage[f"{role}:{fact.work_date:%Y-%m}"] = [
+            role_lineage[f"{position_id}:{company_id}:{fact.work_date:%Y-%m}"] = [
                 cost.effective_month.isoformat() if cost.effective_month else None,
                 _hash(str(cost.daily_cost)),
             ]
@@ -319,6 +334,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         row_issues = list(dict.fromkeys(row_issues))
         if row_issues:
             issues.extend(row_issues)
+        if cost and cost.reason in {"mapping_required", "position_company_missing"}:
+            row_issues.append("missing:position_cost_mapping")
+        elif cost and cost.reason == "position_company_mismatch":
+            row_issues.append("invalid:position_cost_company")
         inputs.append(
             OutputInput(
                 source_id=fact.pk,
@@ -381,6 +400,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         ],
         "jobs": [[job.pk, job.version, job.status, job.error_count] for job in jobs],
         "roles": roles,
+        "position_cost_identity": True,
         "role_costs": role_lineage,
         "rates": sorted(rate_ids),
         "monthly_days": [monthly.pk, monthly.version] if monthly else None,
@@ -444,6 +464,19 @@ def calculate_report(
         cost_only=cost_only,
     )
     metrics = dict(result.metrics)
+    mapping_issues = tuple(
+        dict.fromkeys(
+            issue
+            for row in source["inputs"]
+            for issue in row.issues
+            if issue in {"missing:position_cost_mapping", "invalid:position_cost_company"}
+        )
+    )
+    if mapping_issues:
+        # A migration anomaly blocks internal cost, without erasing external
+        # fees or quantities that have independent, valid sources.
+        for key in ("internal_cost", "cost", "profit", "margin"):
+            metrics[key] = FormulaResult(None, metrics[key].issues + mapping_issues)
     if source["issues"]:
         for key in (
             "internal_cost",

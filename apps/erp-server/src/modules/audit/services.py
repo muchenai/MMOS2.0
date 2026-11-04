@@ -653,6 +653,23 @@ BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_impo
 
 BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
 BUSINESS_ACTIONS.add("position_cost_import.applied")
+BUSINESS_FIELDS["contract_source"] = {"mapping_version", "generation", "sync_enabled", "job_id"}
+BUSINESS_ACTIONS.add("contract_source.configured")
+BUSINESS_ACTIONS.add("contract_sync.requested")
+BUSINESS_FIELDS["position_cost_mapping"] = {"mapped_count", "anomaly_count", "digest"}
+BUSINESS_ACTIONS.add("position_cost_mapping.applied")
+BUSINESS_FIELDS["position_cost_change"] = {
+    "change_id",
+    "position_id",
+    "company_id",
+    "changed_count",
+    "interval_count",
+    "before_version",
+    "after_version",
+    "permission_codes",
+}
+BUSINESS_FIELDS["position_cost_change"].add("generation")
+BUSINESS_ACTIONS.update({"position_cost_batch.applied", "position_cost_batch.retried"})
 
 BUSINESS_FIELDS["finance_approval_record"] = {
     "read_status",
@@ -681,3 +698,5 @@ BUSINESS_FIELDS["project_signing"] = {
 BUSINESS_ACTIONS.add("project_signing.saved")
 BUSINESS_ACTIONS.add("project.signing_reconciled")
 BUSINESS_FIELDS["project"].add("state")
+BUSINESS_FIELDS["contract_sync"] = {"retry_cycle"}
+BUSINESS_ACTIONS.add("contract_sync.retried")

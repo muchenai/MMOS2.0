@@ -8399,6 +8399,13 @@
             "title": "Can View Settlement",
             "type": "boolean"
           },
+          "contracts": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Contracts",
+            "type": "object"
+          },
           "flow_revision": {
             "default": 1,
             "title": "Flow Revision",
@@ -8471,6 +8478,13 @@
               }
             ],
             "title": "Person Id"
+          },
+          "position_costs": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Position Costs",
+            "type": "object"
           },
           "view_permission_management": {
             "default": false,
@@ -10032,6 +10046,2208 @@
           "expected_version"
         ],
         "title": "CompanyUpdateInput",
+        "type": "object"
+      },
+      "ContractAttachment": {
+        "properties": {
+          "mime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "ContractAttachment",
+        "type": "object"
+      },
+      "ContractCapabilities": {
+        "properties": {
+          "configure": {
+            "title": "Configure",
+            "type": "boolean"
+          },
+          "history": {
+            "title": "History",
+            "type": "boolean"
+          },
+          "retry": {
+            "title": "Retry",
+            "type": "boolean"
+          },
+          "sync": {
+            "title": "Sync",
+            "type": "boolean"
+          },
+          "view": {
+            "title": "View",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "view",
+          "configure",
+          "sync",
+          "retry",
+          "history"
+        ],
+        "title": "ContractCapabilities",
+        "type": "object"
+      },
+      "ContractCompany": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ContractCompany",
+        "type": "object"
+      },
+      "ContractConfigInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
+          },
+          "scheduled_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Time"
+          },
+          "sync_enabled": {
+            "title": "Sync Enabled",
+            "type": "boolean"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "maximum": 6,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "expected_version",
+          "field_mapping",
+          "sync_enabled",
+          "weekday",
+          "scheduled_time"
+        ],
+        "title": "ContractConfigInput",
+        "type": "object"
+      },
+      "ContractDetail": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "contract_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "field_status": {
+            "$ref": "#/components/schemas/ContractStatuses"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "missing_from_scan": {
+            "title": "Missing From Scan",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContractPerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "party_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party A"
+          },
+          "party_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party B"
+          },
+          "signing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Date"
+          },
+          "source_entry_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Entry Url"
+          },
+          "source_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Updated At"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ContractValues"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "number",
+          "name",
+          "contract_type",
+          "status",
+          "party_a",
+          "party_b",
+          "owner",
+          "amount",
+          "signing_date",
+          "start_date",
+          "end_date",
+          "source_updated_at",
+          "last_success_at",
+          "missing_from_scan",
+          "values",
+          "field_status",
+          "source_entry_url"
+        ],
+        "title": "ContractDetail",
+        "type": "object"
+      },
+      "ContractDiagnostic": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "source_record_id": {
+            "title": "Source Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_record_id",
+          "code",
+          "field"
+        ],
+        "title": "ContractDiagnostic",
+        "type": "object"
+      },
+      "ContractFieldStatus": {
+        "properties": {
+          "source_field_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Field Id"
+          },
+          "status": {
+            "enum": [
+              "mapped",
+              "source_unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "source_field_id"
+        ],
+        "title": "ContractFieldStatus",
+        "type": "object"
+      },
+      "ContractHistoryDiagnostic": {
+        "properties": {
+          "attempt_serial": {
+            "title": "Attempt Serial",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "source_record_id": {
+            "title": "Source Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_record_id",
+          "code",
+          "field",
+          "attempt_serial"
+        ],
+        "title": "ContractHistoryDiagnostic",
+        "type": "object"
+      },
+      "ContractHistorySource": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "last_success_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success Job Id"
+          },
+          "sync_enabled": {
+            "title": "Sync Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "sync_enabled",
+          "last_success_at",
+          "last_success_job_id"
+        ],
+        "title": "ContractHistorySource",
+        "type": "object"
+      },
+      "ContractHistorySourcePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractHistorySource"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "offset",
+          "limit"
+        ],
+        "title": "ContractHistorySourcePage",
+        "type": "object"
+      },
+      "ContractJob": {
+        "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/ContractDiagnostic"
+            },
+            "title": "Diagnostics",
+            "type": "array"
+          },
+          "diagnostics_total": {
+            "title": "Diagnostics Total",
+            "type": "integer"
+          },
+          "diagnostics_truncated": {
+            "title": "Diagnostics Truncated",
+            "type": "boolean"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "history_diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/ContractHistoryDiagnostic"
+            },
+            "title": "History Diagnostics",
+            "type": "array"
+          },
+          "history_diagnostics_total": {
+            "title": "History Diagnostics Total",
+            "type": "integer"
+          },
+          "history_diagnostics_truncated": {
+            "title": "History Diagnostics Truncated",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "retry_cycle": {
+            "title": "Retry Cycle",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          },
+          "updated_count": {
+            "title": "Updated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "state",
+          "attempt_count",
+          "retry_cycle",
+          "created_count",
+          "updated_count",
+          "unchanged_count",
+          "failed_count",
+          "error_code",
+          "started_at",
+          "completed_at",
+          "last_success_at",
+          "diagnostics",
+          "diagnostics_total",
+          "diagnostics_truncated",
+          "history_diagnostics",
+          "history_diagnostics_total",
+          "history_diagnostics_truncated",
+          "can_retry"
+        ],
+        "title": "ContractJob",
+        "type": "object"
+      },
+      "ContractJobPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractJob"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "offset",
+          "limit"
+        ],
+        "title": "ContractJobPage",
+        "type": "object"
+      },
+      "ContractLink": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ContractLink",
+        "type": "object"
+      },
+      "ContractPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "offset",
+          "limit"
+        ],
+        "title": "ContractPage",
+        "type": "object"
+      },
+      "ContractPageQuery": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "title": "ContractPageQuery",
+        "type": "object"
+      },
+      "ContractPerson": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ContractPerson",
+        "type": "object"
+      },
+      "ContractPreflight": {
+        "properties": {
+          "field_status": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Field Status",
+            "type": "object"
+          },
+          "schema_digest": {
+            "title": "Schema Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_digest",
+          "field_status"
+        ],
+        "title": "ContractPreflight",
+        "type": "object"
+      },
+      "ContractQuery": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Search",
+            "type": "string"
+          },
+          "status": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "ContractQuery",
+        "type": "object"
+      },
+      "ContractQueued": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "ContractQueued",
+        "type": "object"
+      },
+      "ContractRetryOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "state"
+        ],
+        "title": "ContractRetryOption",
+        "type": "object"
+      },
+      "ContractRetryOptionPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractRetryOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "offset",
+          "limit"
+        ],
+        "title": "ContractRetryOptionPage",
+        "type": "object"
+      },
+      "ContractRow": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "contract_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "missing_from_scan": {
+            "title": "Missing From Scan",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContractPerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "party_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party A"
+          },
+          "party_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party B"
+          },
+          "signing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Date"
+          },
+          "source_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Updated At"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "number",
+          "name",
+          "contract_type",
+          "status",
+          "party_a",
+          "party_b",
+          "owner",
+          "amount",
+          "signing_date",
+          "start_date",
+          "end_date",
+          "source_updated_at",
+          "last_success_at",
+          "missing_from_scan"
+        ],
+        "title": "ContractRow",
+        "type": "object"
+      },
+      "ContractSourceConfiguration": {
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "app_profile": {
+            "title": "App Profile",
+            "type": "string"
+          },
+          "base_id": {
+            "title": "Base Id",
+            "type": "string"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
+          },
+          "field_status": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Field Status",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "integer"
+          },
+          "scheduled_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Time"
+          },
+          "schema_digest": {
+            "title": "Schema Digest",
+            "type": "string"
+          },
+          "sync_enabled": {
+            "title": "Sync Enabled",
+            "type": "boolean"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          },
+          "tenant_key": {
+            "title": "Tenant Key",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "view_id": {
+            "title": "View Id",
+            "type": "string"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "tenant_key",
+          "app_id",
+          "app_profile",
+          "base_id",
+          "table_id",
+          "view_id",
+          "field_mapping",
+          "field_status",
+          "schema_digest",
+          "mapping_version",
+          "sync_enabled",
+          "weekday",
+          "scheduled_time",
+          "timezone",
+          "last_success_at"
+        ],
+        "title": "ContractSourceConfiguration",
+        "type": "object"
+      },
+      "ContractSourceConfigurationPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractSourceConfiguration"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "offset",
+          "limit"
+        ],
+        "title": "ContractSourceConfigurationPage",
+        "type": "object"
+      },
+      "ContractSourceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "App Id",
+            "type": "string"
+          },
+          "base_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Base Id",
+            "type": "string"
+          },
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "field_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Mapping",
+            "type": "object"
+          },
+          "table_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Table Id",
+            "type": "string"
+          },
+          "tenant_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Tenant Key",
+            "type": "string"
+          },
+          "view_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "View Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "tenant_key",
+          "app_id",
+          "base_id",
+          "table_id",
+          "view_id",
+          "field_mapping"
+        ],
+        "title": "ContractSourceInput",
+        "type": "object"
+      },
+      "ContractSourceOption": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "company_id"
+        ],
+        "title": "ContractSourceOption",
+        "type": "object"
+      },
+      "ContractSourceOptionPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractSourceOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "offset",
+          "limit"
+        ],
+        "title": "ContractSourceOptionPage",
+        "type": "object"
+      },
+      "ContractStatuses": {
+        "properties": {
+          "AI提取结果": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "乙方名称": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "乙方银行账户信息（含账号、开户行、名称）": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "人工已复核": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "创建人": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "创建时间": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "单价": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "双签合同附件": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同主要条款（付款周期/单价/计价方式/付款周期及方式等）": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同到期日期": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同名称": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同开始日期": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同总金额": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同扫描件": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同扫描件附件": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同月数": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同期": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同状态": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同类型": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同编号": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "合同附件（超链接）": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "工位数": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "数量（面积/台数等）": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "是否物资采购": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "智能文档处理文件ID": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "智能文档处理状态": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "智能文档处理错误": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "最后更新时间": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "月均费用": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "本月费用": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "标的物（项目/用途/地点）": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "甲方名称": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "甲方银行账户信息": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "申请事由": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "申请编号": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "签订日期": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "负责人": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "采购发生月份": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "采购发生金额": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          },
+          "预算科目": {
+            "$ref": "#/components/schemas/ContractFieldStatus"
+          }
+        },
+        "required": [
+          "合同编号",
+          "申请编号",
+          "合同名称",
+          "合同类型",
+          "合同扫描件",
+          "双签合同附件",
+          "合同附件（超链接）",
+          "申请事由",
+          "工位数",
+          "合同状态",
+          "签订日期",
+          "合同开始日期",
+          "合同到期日期",
+          "甲方名称",
+          "乙方名称",
+          "甲方银行账户信息",
+          "乙方银行账户信息（含账号、开户行、名称）",
+          "单价",
+          "数量（面积/台数等）",
+          "合同总金额",
+          "标的物（项目/用途/地点）",
+          "合同主要条款（付款周期/单价/计价方式/付款周期及方式等）",
+          "负责人",
+          "创建人",
+          "创建时间",
+          "最后更新时间",
+          "合同期",
+          "AI提取结果",
+          "合同扫描件附件",
+          "人工已复核",
+          "智能文档处理错误",
+          "智能文档处理文件ID",
+          "智能文档处理状态",
+          "合同月数",
+          "月均费用",
+          "预算科目",
+          "本月费用",
+          "采购发生月份",
+          "采购发生金额",
+          "是否物资采购"
+        ],
+        "title": "ContractStatuses",
+        "type": "object"
+      },
+      "ContractSyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "ContractSyncRequest",
+        "type": "object"
+      },
+      "ContractValues": {
+        "properties": {
+          "AI提取结果": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai提取结果"
+          },
+          "乙方名称": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "乙方名称"
+          },
+          "乙方银行账户信息（含账号、开户行、名称）": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "乙方银行账户信息（含账号、开户行、名称）"
+          },
+          "人工已复核": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "人工已复核"
+          },
+          "创建人": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContractPerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "创建人"
+          },
+          "创建时间": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "创建时间"
+          },
+          "单价": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "单价"
+          },
+          "双签合同附件": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContractLink"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "双签合同附件"
+          },
+          "合同主要条款（付款周期/单价/计价方式/付款周期及方式等）": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同主要条款（付款周期/单价/计价方式/付款周期及方式等）"
+          },
+          "合同到期日期": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同到期日期"
+          },
+          "合同名称": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同名称"
+          },
+          "合同开始日期": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同开始日期"
+          },
+          "合同总金额": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同总金额"
+          },
+          "合同扫描件": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContractAttachment"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同扫描件"
+          },
+          "合同扫描件附件": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContractAttachment"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同扫描件附件"
+          },
+          "合同月数": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同月数"
+          },
+          "合同期": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同期"
+          },
+          "合同状态": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同状态"
+          },
+          "合同类型": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同类型"
+          },
+          "合同编号": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同编号"
+          },
+          "合同附件（超链接）": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ContractLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "合同附件（超链接）"
+          },
+          "工位数": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "工位数"
+          },
+          "数量（面积/台数等）": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "数量（面积/台数等）"
+          },
+          "是否物资采购": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "是否物资采购"
+          },
+          "智能文档处理文件ID": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "智能文档处理文件Id"
+          },
+          "智能文档处理状态": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "智能文档处理状态"
+          },
+          "智能文档处理错误": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "智能文档处理错误"
+          },
+          "最后更新时间": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "最后更新时间"
+          },
+          "月均费用": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "月均费用"
+          },
+          "本月费用": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "本月费用"
+          },
+          "标的物（项目/用途/地点）": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "标的物（项目/用途/地点）"
+          },
+          "甲方名称": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "甲方名称"
+          },
+          "甲方银行账户信息": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "甲方银行账户信息"
+          },
+          "申请事由": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "申请事由"
+          },
+          "申请编号": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ContractLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "申请编号"
+          },
+          "签订日期": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "签订日期"
+          },
+          "负责人": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContractPerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "负责人"
+          },
+          "采购发生月份": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "采购发生月份"
+          },
+          "采购发生金额": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "采购发生金额"
+          },
+          "预算科目": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "预算科目"
+          }
+        },
+        "required": [
+          "合同编号",
+          "申请编号",
+          "合同名称",
+          "合同类型",
+          "合同扫描件",
+          "双签合同附件",
+          "合同附件（超链接）",
+          "申请事由",
+          "工位数",
+          "合同状态",
+          "签订日期",
+          "合同开始日期",
+          "合同到期日期",
+          "甲方名称",
+          "乙方名称",
+          "甲方银行账户信息",
+          "乙方银行账户信息（含账号、开户行、名称）",
+          "单价",
+          "数量（面积/台数等）",
+          "合同总金额",
+          "标的物（项目/用途/地点）",
+          "合同主要条款（付款周期/单价/计价方式/付款周期及方式等）",
+          "负责人",
+          "创建人",
+          "创建时间",
+          "最后更新时间",
+          "合同期",
+          "AI提取结果",
+          "合同扫描件附件",
+          "人工已复核",
+          "智能文档处理错误",
+          "智能文档处理文件ID",
+          "智能文档处理状态",
+          "合同月数",
+          "月均费用",
+          "预算科目",
+          "本月费用",
+          "采购发生月份",
+          "采购发生金额",
+          "是否物资采购"
+        ],
+        "title": "ContractValues",
         "type": "object"
       },
       "CurrentAssignmentResource": {
@@ -21784,19 +24000,269 @@
         "title": "PmoRequirementPage",
         "type": "object"
       },
-      "PositionCostCreate": {
+      "PositionCostBatchApply": {
         "additionalProperties": false,
         "properties": {
-          "daily_cost": {
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostEnvelopeCommand"
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Commands",
+            "type": "array"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "preview_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Preview Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commands",
+          "preview_digest",
+          "idempotency_key"
+        ],
+        "title": "PositionCostBatchApply",
+        "type": "object"
+      },
+      "PositionCostBatchPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostEnvelopeCommand"
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Commands",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commands"
+        ],
+        "title": "PositionCostBatchPreview",
+        "type": "object"
+      },
+      "PositionCostBatchPreviewOut": {
+        "properties": {
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostEnvelopeCommand"
+            },
+            "title": "Commands",
+            "type": "array"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostGroupPreview"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "digest",
+          "commands",
+          "groups"
+        ],
+        "title": "PositionCostBatchPreviewOut",
+        "type": "object"
+      },
+      "PositionCostBatchResult": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostGroupResult"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "title": "PositionCostBatchResult",
+        "type": "object"
+      },
+      "PositionCostChangeRow": {
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "integer"
+          },
+          "after": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostSnapshot"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "after_version": {
+            "title": "After Version",
+            "type": "string"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostSnapshot"
+            },
+            "title": "Before",
+            "type": "array"
+          },
+          "before_version": {
+            "title": "Before Version",
+            "type": "string"
+          },
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostRecordedCommand"
+            },
+            "title": "Commands",
+            "type": "array"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostInterval"
+            },
+            "title": "Intervals",
+            "type": "array"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "recalculation_error_code": {
+            "title": "Recalculation Error Code",
+            "type": "string"
+          },
+          "recalculation_generation": {
+            "title": "Recalculation Generation",
+            "type": "integer"
+          },
+          "recalculation_status": {
+            "title": "Recalculation Status",
+            "type": "string"
+          },
+          "recalculation_summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Recalculation Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "change_id",
+          "position_id",
+          "company_id",
+          "actor_id",
+          "commands",
+          "before",
+          "after",
+          "intervals",
+          "before_version",
+          "after_version",
+          "recalculation_status",
+          "recalculation_generation",
+          "recalculation_summary",
+          "recalculation_error_code",
+          "created_at"
+        ],
+        "title": "PositionCostChangeRow",
+        "type": "object"
+      },
+      "PositionCostChangesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostChangeRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "PositionCostChangesOut",
+        "type": "object"
+      },
+      "PositionCostChangesQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "position_id": {
             "anyOf": [
               {
-                "type": "string"
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Daily Cost"
+            "title": "Position Id"
+          }
+        },
+        "title": "PositionCostChangesQuery",
+        "type": "object"
+      },
+      "PositionCostCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_cost": {
+            "title": "Daily Cost",
+            "type": "string"
           },
           "effective_month": {
             "title": "Effective Month",
@@ -21815,6 +24281,214 @@
           "daily_cost"
         ],
         "title": "PositionCostCreate",
+        "type": "object"
+      },
+      "PositionCostEnvelopeCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_cost": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cost"
+          },
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "month": {
+            "maxLength": 32,
+            "title": "Month",
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "DELETE"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "position_id": {
+            "exclusiveMaximum": 9223372036854775808,
+            "exclusiveMinimum": 0,
+            "title": "Position Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_id",
+          "operation",
+          "month",
+          "expected_version"
+        ],
+        "title": "PositionCostEnvelopeCommand",
+        "type": "object"
+      },
+      "PositionCostGroupPreview": {
+        "properties": {
+          "after": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostSnapshot"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostSnapshot"
+            },
+            "title": "Before",
+            "type": "array"
+          },
+          "before_version": {
+            "title": "Before Version",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PositionCostImpact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostInterval"
+            },
+            "title": "Intervals",
+            "type": "array"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_id",
+          "before_version",
+          "before",
+          "after",
+          "intervals",
+          "error"
+        ],
+        "title": "PositionCostGroupPreview",
+        "type": "object"
+      },
+      "PositionCostGroupResult": {
+        "properties": {
+          "change_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "recalculation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recalculation Status"
+          },
+          "status": {
+            "enum": [
+              "APPLIED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position_id",
+          "status"
+        ],
+        "title": "PositionCostGroupResult",
+        "type": "object"
+      },
+      "PositionCostImpact": {
+        "properties": {
+          "affected_project_count": {
+            "title": "Affected Project Count",
+            "type": "integer"
+          },
+          "blocked_source_count": {
+            "title": "Blocked Source Count",
+            "type": "integer"
+          },
+          "saved_report_count": {
+            "title": "Saved Report Count",
+            "type": "integer"
+          },
+          "unsubmitted_week_count": {
+            "title": "Unsubmitted Week Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected_project_count",
+          "saved_report_count",
+          "unsubmitted_week_count",
+          "blocked_source_count"
+        ],
+        "title": "PositionCostImpact",
         "type": "object"
       },
       "PositionCostImport": {
@@ -21884,6 +24558,134 @@
           "digest"
         ],
         "title": "PositionCostImportOut",
+        "type": "object"
+      },
+      "PositionCostInterval": {
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PositionCostInterval",
+        "type": "object"
+      },
+      "PositionCostOption": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "position_code": {
+            "title": "Position Code",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "position_code",
+          "position_name",
+          "company_id",
+          "status"
+        ],
+        "title": "PositionCostOption",
+        "type": "object"
+      },
+      "PositionCostOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "PositionCostOptionsOut",
+        "type": "object"
+      },
+      "PositionCostOptionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PositionCostOptionsQuery",
         "type": "object"
       },
       "PositionCostPage": {
@@ -21970,6 +24772,19 @@
             "title": "Offset",
             "type": "integer"
           },
+          "position_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
           "position_name": {
             "anyOf": [
               {
@@ -21993,8 +24808,97 @@
         "title": "PositionCostQuery",
         "type": "object"
       },
+      "PositionCostRecordedCommand": {
+        "properties": {
+          "daily_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cost"
+          },
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "FORWARD",
+                  "MONTH_ONLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "DELETE"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_id",
+          "operation",
+          "month",
+          "mode",
+          "daily_cost",
+          "expected_version"
+        ],
+        "title": "PositionCostRecordedCommand",
+        "type": "object"
+      },
+      "PositionCostRetryOut": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status",
+          "generation"
+        ],
+        "title": "PositionCostRetryOut",
+        "type": "object"
+      },
       "PositionCostRow": {
         "properties": {
+          "change_kind": {
+            "default": "LEGACY",
+            "title": "Change Kind",
+            "type": "string"
+          },
           "daily_cost": {
             "anyOf": [
               {
@@ -22036,9 +24940,36 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_carried": {
+            "default": false,
+            "title": "Is Carried",
+            "type": "boolean"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
           "position_name": {
             "title": "Position Name",
             "type": "string"
+          },
+          "restores_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restores Id"
           },
           "source_reference": {
             "title": "Source Reference",
@@ -22051,6 +24982,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -22064,6 +25000,203 @@
           "source_reference"
         ],
         "title": "PositionCostRow",
+        "type": "object"
+      },
+      "PositionCostSnapshot": {
+        "properties": {
+          "change_kind": {
+            "title": "Change Kind",
+            "type": "string"
+          },
+          "change_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Reference"
+          },
+          "daily_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cost"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "restores_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restores Id"
+          },
+          "restores_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restores Month"
+          },
+          "source_reference": {
+            "title": "Source Reference",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "daily_cost",
+          "version",
+          "change_kind",
+          "change_reference",
+          "restores_id",
+          "deleted_at",
+          "position_name",
+          "source_reference"
+        ],
+        "title": "PositionCostSnapshot",
+        "type": "object"
+      },
+      "PositionCostSummaryOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PositionCostSummaryRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "PositionCostSummaryOut",
+        "type": "object"
+      },
+      "PositionCostSummaryQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "title": "PositionCostSummaryQuery",
+        "type": "object"
+      },
+      "PositionCostSummaryRow": {
+        "properties": {
+          "daily_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cost"
+          },
+          "hourly_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Cost"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position_name",
+          "month",
+          "daily_cost",
+          "hourly_cost"
+        ],
+        "title": "PositionCostSummaryRow",
         "type": "object"
       },
       "PositionInput": {
@@ -41454,6 +44587,228 @@
         "tags": [
           "annotation-projects",
           "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/contracts": {
+      "get": {
+        "operationId": "modules_annotation_contract_api_contracts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 1024,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 1024,
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 1024,
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contracts",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/contracts/{contract_id}": {
+      "get": {
+        "operationId": "modules_annotation_contract_api_contract_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Contract Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Detail",
+        "tags": [
+          "annotation-projects"
         ]
       }
     },
@@ -62490,6 +65845,1311 @@
         ]
       }
     },
+    "/api/v1/integrations/contract-sources": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_sources",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSourceConfigurationPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Sources",
+        "tags": [
+          "integration"
+        ]
+      },
+      "post": {
+        "operationId": "modules_integration_contract_api_contract_provision",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSourceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractQueued"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Provision",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/capabilities": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_capabilities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractCapabilities"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Capabilities",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/companies": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_companies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContractCompany"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Companies",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/history": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_history_sources",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractHistorySourcePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract History Sources",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/jobs/{job_id}": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Job",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/jobs/{job_id}/retry": {
+      "post": {
+        "operationId": "modules_integration_contract_api_contract_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractQueued"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Retry",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/preflight": {
+      "post": {
+        "operationId": "modules_integration_contract_api_contract_preflight",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSourceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPreflight"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Preflight",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/preset": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_preset",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Preset",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/retry-options": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_retry_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRetryOptionPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Retry Options",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/sync-options": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_sync_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSourceOptionPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Sync Options",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/{source_id}": {
+      "put": {
+        "operationId": "modules_integration_contract_api_contract_configure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Source Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractConfigInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractQueued"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Configure",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/{source_id}/history": {
+      "get": {
+        "operationId": "modules_integration_contract_api_contract_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Source Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractJobPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract History",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/{source_id}/sync": {
+      "post": {
+        "operationId": "modules_integration_contract_api_contract_sync",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Source Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractQueued"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Sync",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
     "/api/v1/integrations/feishu/approval-execution/configurations": {
       "get": {
         "operationId": "modules_integration_approval_execution_api_configurations",
@@ -68952,6 +73612,24 @@
           },
           {
             "in": "query",
+            "name": "position_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 9223372036854775808,
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Position Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -69047,6 +73725,387 @@
         ]
       }
     },
+    "/api/v1/payroll/position-costs/batch/apply": {
+      "post": {
+        "operationId": "modules_payroll_api_position_cost_batch_apply",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositionCostBatchApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionCostBatchResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Cost Batch Apply",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/position-costs/batch/preview": {
+      "post": {
+        "operationId": "modules_payroll_api_position_cost_batch_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositionCostBatchPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionCostBatchPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Cost Batch Preview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/position-costs/changes": {
+      "get": {
+        "operationId": "modules_payroll_api_position_cost_changes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "position_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 9223372036854775808,
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Position Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionCostChangesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Cost Changes",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/position-costs/changes/{change_id}/retry": {
+      "post": {
+        "operationId": "modules_payroll_api_position_cost_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionCostRetryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Cost Retry",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/position-costs/import": {
       "post": {
         "operationId": "modules_payroll_api_position_cost_import",
@@ -69129,6 +74188,237 @@
           }
         ],
         "summary": "Position Cost Import",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/position-costs/options": {
+      "get": {
+        "operationId": "modules_payroll_api_position_cost_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "position_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 9223372036854775808,
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Position Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionCostOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Cost Options",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/position-costs/summary/current": {
+      "get": {
+        "operationId": "modules_payroll_api_position_cost_current_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionCostSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Cost Current Summary",
         "tags": [
           "payroll"
         ]

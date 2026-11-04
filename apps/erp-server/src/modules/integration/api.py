@@ -6,6 +6,7 @@ from . import services
 from .approval_display_api import router as approval_display_router
 from .approval_execution_api import router as approval_execution_router
 from .approval_mapping_api import router as approval_mapping_router
+from .contract_api import router as contract_router
 from .dto.directory_accounts import (
     DirectoryAccountConfirmInput,
     DirectoryAccountConfirmOut,
@@ -39,6 +40,7 @@ from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 
 router = Router(tags=["integration"])
+router.add_router("contract-sources", contract_router)
 router.add_router("finance-approvals", finance_approval_router)
 router.add_router("project-groups", project_group_router)
 router.add_router("feishu/approvals", approval_display_router)

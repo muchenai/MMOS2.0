@@ -1,18 +1,66 @@
+from uuid import UUID
+
 from ninja import Query, Router
+from ninja.errors import HttpError
 
 from erp_server.business import ERRORS
 
 from . import services
 from .schemas import (
+    PositionCostBatchApply,
+    PositionCostBatchPreview,
+    PositionCostBatchPreviewOut,
+    PositionCostBatchResult,
+    PositionCostChangesOut,
+    PositionCostChangesQuery,
     PositionCostCreate,
     PositionCostImport,
     PositionCostImportOut,
+    PositionCostOptionsOut,
+    PositionCostOptionsQuery,
     PositionCostPage,
     PositionCostQuery,
+    PositionCostRetryOut,
     PositionCostRow,
+    PositionCostSummaryOut,
+    PositionCostSummaryQuery,
 )
 
 router = Router(tags=["payroll"])
+
+
+@router.get("position-costs/options", response={200: PositionCostOptionsOut, **ERRORS})
+def position_cost_options(request, query: Query[PositionCostOptionsQuery]):
+    return services.position_cost_options(request.auth, **query.model_dump())
+
+
+@router.post("position-costs/batch/preview", response={200: PositionCostBatchPreviewOut, **ERRORS})
+def position_cost_batch_preview(request, payload: PositionCostBatchPreview):
+    return services.preview_position_cost_batch(request.auth, payload.model_dump()["commands"])
+
+
+@router.post("position-costs/batch/apply", response={200: PositionCostBatchResult, **ERRORS})
+def position_cost_batch_apply(request, payload: PositionCostBatchApply):
+    return services.apply_position_cost_batch(request.auth, **payload.model_dump())
+
+
+@router.get("position-costs/changes", response={200: PositionCostChangesOut, **ERRORS})
+def position_cost_changes(request, query: Query[PositionCostChangesQuery]):
+    return services.list_position_cost_changes(request.auth, **query.model_dump())
+
+
+@router.post(
+    "position-costs/changes/{change_id}/retry", response={200: PositionCostRetryOut, **ERRORS}
+)
+def position_cost_retry(request, change_id: UUID):
+    return services.retry_position_cost_change_recalculation(request.auth, change_id)
+
+
+@router.get("position-costs/summary/current", response={200: PositionCostSummaryOut, **ERRORS})
+def position_cost_current_summary(request, query: Query[PositionCostSummaryQuery]):
+    if set(request.GET) - {"offset", "limit"}:
+        raise HttpError(422, "不支持的查询参数")
+    return services.current_position_cost_summary(request.auth, **query.model_dump())
 
 
 @router.get("position-costs", response={200: PositionCostPage, **ERRORS})

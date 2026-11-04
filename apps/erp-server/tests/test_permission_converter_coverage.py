@@ -29,7 +29,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "project-routing-manual-grants.v11"
+    assert coverage["version"] == "contract-position-cost-manual-grants.v12"
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
         "annotation.view_operating_reports",
         "annotation.submit_operating_reports",
@@ -56,6 +56,18 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.sync_project_output",
         "annotation.review_project_output_backfill",
         "annotation.bypass_project_output_backfill",
+        "payroll.view_position_costs",
+        "payroll.view_current_position_costs",
+        "payroll.create_position_costs",
+        "payroll.change_position_costs",
+        "payroll.delete_position_costs",
+        "payroll.import_position_costs",
+        "payroll.retry_position_cost_recalculation",
+        "annotation.view_contracts",
+        "integration.configure_contract_sources",
+        "integration.sync_contracts",
+        "integration.retry_contract_sync",
+        "integration.view_contract_sync",
     }
     assert not coverage["missing_operations"]
     assert not company_codes.intersection(coverage["implemented_operations"])
@@ -219,6 +231,18 @@ def test_actual_project_conversion_never_grants_independent_manual_operations(se
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",
+        "payroll.view_position_costs",
+        "payroll.view_current_position_costs",
+        "payroll.create_position_costs",
+        "payroll.change_position_costs",
+        "payroll.delete_position_costs",
+        "payroll.import_position_costs",
+        "payroll.retry_position_cost_recalculation",
+        "annotation.view_contracts",
+        "integration.configure_contract_sources",
+        "integration.sync_contracts",
+        "integration.retry_contract_sync",
+        "integration.view_contract_sync",
     }
     assert BusinessPermissionCutover.objects.get(pk=1).mode == "GRANULAR"
     assert services.business_has_permission(actor, "annotation.view_project")
@@ -260,3 +284,44 @@ def test_preview_from_pre_attendance_converter_is_stale_after_registration(monke
         )
     assert stale.value.status_code == 409 and "已变化" in stale.value.message
     assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+
+
+def test_external_people_is_retained_without_expanding_project_visibility(settings):
+    from tests.test_permission_conversion import role_source
+
+    code = "annotation.manage_external_people"
+    assert conversion.mapped_operations(code, "all", "allow") == [(code, "all")]
+    assert conversion.mapped_operations(code, "all", "deny") == [(code, "all")]
+    assert code not in {
+        item
+        for item, _ in conversion.mapped_operations(
+            "annotation.manage_all_projects", "all", "allow"
+        )
+    }
+    actor, person = create_ready_actor(settings, suffix="external-allowed")
+    role_source(
+        person,
+        {"annotation.view_project": "self", "annotation.view_quotation": "self", code: "all"},
+    )
+    denied_actor, denied_person = create_ready_actor(settings, suffix="external-denied")
+    role_source(
+        denied_person,
+        {"annotation.view_project": "self", "annotation.view_quotation": "self", code: "all"},
+    )
+    grant_operation(denied_person, code, "all", effect="deny")
+    manager, manager_person = create_ready_actor(settings, suffix="external-manager")
+    role_source(
+        manager_person,
+        {"annotation.manage_all_projects": "all", "annotation.view_quotation": "all"},
+    )
+    ordinary, _ = create_ready_actor(settings, suffix="external-ordinary")
+    admin = User.objects.create(username="external-conversion-reviewer", is_superuser=True)
+    report = services.preview_permission_conversion(admin)
+    assert report["blocked_reasons"] == []
+    comparisons = {row["user_id"]: row for row in report["comparisons"]}
+    for phase in ("before", "after"):
+        assert comparisons[actor.pk][phase][code] == "all"
+        assert comparisons[actor.pk][phase]["annotation.view_project"] == "self"
+        assert comparisons[denied_actor.pk][phase][code] == "none"
+        assert comparisons[manager.pk][phase][code] == "none"
+    assert not services.business_has_permission(ordinary, code)

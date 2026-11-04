@@ -172,6 +172,7 @@ DJANGO_ACTIONS = {
     ),
 }
 RETAINED_PROJECT_CODES = {
+    "annotation.manage_external_people",
     "annotation.request_quotation_amendment",
     "annotation.review_quotation_amendment",
     "annotation.apply_quotation_amendment",
@@ -187,11 +188,24 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "project-routing-manual-grants.v11"
+CONVERTER_COVERAGE_VERSION = "contract-position-cost-manual-grants.v12"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(
         {
+            # These financial and contract operations have no legacy grant expansion.
+            "payroll.view_position_costs",
+            "payroll.view_current_position_costs",
+            "payroll.create_position_costs",
+            "payroll.change_position_costs",
+            "payroll.delete_position_costs",
+            "payroll.import_position_costs",
+            "payroll.retry_position_cost_recalculation",
+            "annotation.view_contracts",
+            "integration.configure_contract_sources",
+            "integration.sync_contracts",
+            "integration.retry_contract_sync",
+            "integration.view_contract_sync",
             # Routing administration is explicit; bypass uses its separate reviewed converter.
             "approval.configure_project_approval",
             "approval.reassign_project_approval",

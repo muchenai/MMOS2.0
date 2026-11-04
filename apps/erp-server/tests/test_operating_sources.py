@@ -1,8 +1,34 @@
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
 from modules.annotation.use_cases.operations import sources
 from modules.annotation.use_cases.operations.numeric_policy import MissingSourceColumn
+
+
+def test_cost_lineage_reads_saved_legacy_snapshots_but_never_falls_back_for_id_snapshots():
+    fact = SimpleNamespace(person_id=12)
+    old = {"snapshot": {"role_costs": {"A:2026-10": ["2026-07-01", "hash"]}}}
+    assert sources.position_cost_lineage(old, fact, "A", date(2026, 10, 16)) == [
+        "2026-07-01",
+        "hash",
+    ]
+    current = {
+        "snapshot": {
+            "position_cost_identity": True,
+            "roles": {"12": {"position_id": 5, "company_id": 7}},
+            "role_costs": {
+                "A:2026-10": ["2026-07-01", "wrong"],
+                "5:7:2026-10": ["2026-09-01", "right"],
+            },
+        }
+    }
+    assert sources.position_cost_lineage(current, fact, "A", date(2026, 10, 16)) == [
+        "2026-09-01",
+        "right",
+    ]
+    del current["snapshot"]["role_costs"]["5:7:2026-10"]
+    assert sources.position_cost_lineage(current, fact, "A", date(2026, 10, 16)) is None
 
 
 def test_qc_never_substitutes_effective_quantity_or_unmapped_alias():

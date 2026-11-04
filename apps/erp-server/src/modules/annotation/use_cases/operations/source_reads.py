@@ -118,11 +118,11 @@ class ReportSourceReads:
             return operating_position_projection(ids)
         return {key: value for key, value in self.positions.items() if key in ids}
 
-    def position_cost(self, role, month):
-        key = (role, month.replace(day=1))
+    def position_cost(self, position_id, company_id, month):
+        key = (position_id, company_id, month.replace(day=1))
         if key not in self.position_costs:
             self.position_costs[key] = resolve_position_cost(
-                position_name=role, business_month=month
+                position_id=position_id, company_id=company_id, business_month=month
             )
         return self.position_costs[key]
 

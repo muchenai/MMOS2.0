@@ -1,0 +1,9 @@
+.contracts .contract-name { white-space: normal; height: auto; text-align: left; font-weight: 600; padding: 0; }
+.contracts .ant-table-wrapper { max-width: 100%; }
+.contract-detail dl { margin: 0; }
+.contract-detail dl > div { display: grid; grid-template-columns: minmax(9rem, 1fr) 2fr; gap: 10px 16px; padding: 6px 0; }
+.contract-detail dt { color: #596D8B; }
+.contract-detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 600px) { .contract-detail dl > div { grid-template-columns: 1fr; gap: 4px; } .contract-detail dd { margin-bottom: 8px; } }
+
+.contract-source-list li { overflow-wrap: anywhere; margin-bottom: 12px; }

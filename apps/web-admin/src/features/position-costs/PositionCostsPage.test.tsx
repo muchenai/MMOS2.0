@@ -6,15 +6,14 @@ import { AppRoutes } from '../../app/AppRoutes';
 import { legacyCapabilities } from '../../test/fixtures';
 import type { Schema } from '../projects/api';
 import PositionCostsPage from './PositionCostsPage';
-import { fillDateInput } from '../../test/dateInput';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const caps = { ...legacyCapabilities, manage_position_costs: true };
-const row = { id: 1, position_name: '测试岗位', effective_month: '2026-09', daily_cost: '0.00', hourly_cost: '0.000000', hourly_cost_display: '0.00', status: 'available', source_reference: '' };
+const caps = { ...legacyCapabilities, position_costs: { view_position_costs: true, create_position_costs: true, change_position_costs: true, delete_position_costs: true, import_position_costs: true } };
+const row = { id: 1, position_id: 21, version: 1, is_carried: false, position_name: '测试岗位', effective_month: '2026-09', daily_cost: '0.00', hourly_cost: '0.000000', hourly_cost_display: '0.00', status: 'available', source_reference: '' };
 const imported = { total_count: 2, created_count: 1, unchanged_count: 1, missing_count: 1, preview: true, digest: 'digest-1' };
-const mount = (allowed = true) => render(<AppProviders><PositionCostsPage capabilities={{ ...caps, manage_position_costs: allowed }} /></AppProviders>);
+const mount = (allowed = true) => render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: allowed ? caps.position_costs : {} }} /></AppProviders>);
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockResolvedValue(ok({ items: [row, { ...row, id: 2, position_name: '缺失岗位', daily_cost: null, hourly_cost: null, hourly_cost_display: null, status: 'missing' }], total: 25, offset: 0, limit: 20, mode: 'current', month: '2026-10' }));
@@ -24,7 +23,7 @@ it('never requests data without the explicit capability, including the route', (
   const view = mount(false);
   expect(get).not.toHaveBeenCalled();
   view.unmount();
-  render(<AppProviders><Suspense><AppRoutes path="/position-costs" capabilities={{ ...caps, manage_position_costs: false }} capabilitiesFailed={false} canReadAudit={false} user={{ id: 1 } as Schema['SessionUser']} navigate={vi.fn()} /></Suspense></AppProviders>);
+  render(<AppProviders><Suspense><AppRoutes path="/position-costs" capabilities={{ ...caps, position_costs: {} }} capabilitiesFailed={false} canReadAudit={false} user={{ id: 1 } as Schema['SessionUser']} navigate={vi.fn()} /></Suspense></AppProviders>);
   expect(get).not.toHaveBeenCalled();
 });
 it('shows missing separately from valid zero and exposes exact hourly precision', async () => {
@@ -34,61 +33,16 @@ it('shows missing separately from valid zero and exposes exact hourly precision'
   fireEvent.mouseOver(screen.getAllByText('0.00')[1]);
   expect(await screen.findByText('精确小时成本：0.000000')).toBeInTheDocument();
 });
-it('changes server pagination, search and history criteria', async () => {
+it('opens change history by stable position ID', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [], total: 0, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
   mount(); await screen.findByText('测试岗位');
-  fireEvent.click(screen.getByTitle('2'));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20 }) } })));
-  fireEvent.change(screen.getByLabelText('搜索岗位'), { target: { value: '缺失' } });
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: '缺失', offset: 0 }) } })));
-  fireEvent.click(screen.getByRole('tab', { name: '历史版本' }));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ mode: 'history', month: undefined }) } })));
-  await fillDateInput(screen.getByLabelText('生效月份'), '2026-08');
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ month: '2026-08' }) } })));
+  fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: expect.objectContaining({ position_id: 21 }) } })));
 });
-it('opens exact position history, preserves it for month changes, and clears it on manual search or tabs', async () => {
-  mount(); await screen.findByText('测试岗位');
-  fireEvent.click(screen.getAllByText('查看历史')[0]);
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ mode: 'history', position_name: '测试岗位', search: '测试岗位', month: undefined }) } })));
-  expect(screen.getByLabelText('搜索岗位')).toHaveValue('测试岗位');
-  await fillDateInput(screen.getByLabelText('生效月份'), '2026-08');
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ position_name: '测试岗位', month: '2026-08' }) } })));
-  fireEvent.change(screen.getByLabelText('搜索岗位'), { target: { value: '' } });
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: '', position_name: undefined }) } })));
-  await screen.findByText('测试岗位');
-  fireEvent.click(screen.getAllByText('查看历史')[0]);
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ position_name: '测试岗位' }) } })));
-  fireEvent.click(screen.getByRole('tab', { name: '适用标准' }));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ mode: 'current', position_name: undefined }) } })));
-});
-it('keeps entered version fields on conflict', async () => {
-  post.mockResolvedValue({ error: { detail: '该岗位月份已存在' }, response: new Response(null, { status: 409 }) });
-  mount(); fireEvent.click(screen.getByRole('button', { name: '新增版本' }));
-  fireEvent.change(screen.getByLabelText('岗位名称'), { target: { value: '测试岗位' } });
-  await fillDateInput(screen.getByLabelText('生效月份'), '2026-10');
-  fireEvent.change(screen.getByLabelText('日成本'), { target: { value: '123.45' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存版本' }));
-  expect(await screen.findByText(/该岗位月份已存在/)).toBeInTheDocument();
-  expect(screen.getByLabelText('日成本')).toHaveValue('123.45');
-  expect(post).toHaveBeenCalledWith('/api/v1/payroll/position-costs/versions', { body: { position_name: '测试岗位', effective_month: '2026-10', daily_cost: '123.45' } });
-});
-it('blocks cancel during a version write and refreshes after success', async () => {
-  let finish!: (value: unknown) => void;
-  post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  mount(); await screen.findByText('测试岗位');
-  fireEvent.click(screen.getByRole('button', { name: '新增版本' }));
-  fireEvent.change(screen.getByLabelText('岗位名称'), { target: { value: '新岗位' } });
-  await fillDateInput(screen.getByLabelText('生效月份'), '2026-10');
-  fireEvent.change(screen.getByLabelText('日成本'), { target: { value: '1.00' } });
-  fireEvent.click(screen.getByText('保存版本').closest('button')!);
-  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-  const cancel = screen.getByText(/取\s*消/).closest('button')!;
-  expect(cancel).toBeDisabled();
-  fireEvent.click(cancel);
-  expect(screen.getByLabelText('岗位名称')).toHaveValue('新岗位');
-  expect(document.querySelector('.ant-modal-close')).not.toBeInTheDocument();
-  await act(async () => finish(ok(row)));
-  await waitFor(() => expect(screen.queryByLabelText('岗位名称')).not.toBeInTheDocument());
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+it('separately gates batch and CSV actions', () => {
+  render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);
+  expect(screen.getByRole('button', { name: '导入历史数据' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '批量维护' })).not.toBeInTheDocument();
 });
 it('does not allow an old filter response to replace the latest results', async () => {
   let resolveOld!: (value: unknown) => void;
@@ -198,4 +152,66 @@ it('allows closing while only reading and ignores the read after the modal unmou
   expect(screen.getByLabelText('CSV内容')).toHaveValue('');
   expect(screen.getByText('预览导入').closest('button')).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
+});
+
+it('closes an open editor and clears rows immediately when view permission is revoked', async () => {
+  const view = render(<AppProviders><PositionCostsPage capabilities={caps} /></AppProviders>);
+  await screen.findByText('测试岗位');
+  fireEvent.click(screen.getByRole('button', { name: '批量维护' }));
+  expect(screen.getByText('批量维护岗位成本')).toBeInTheDocument();
+  view.rerender(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: {} }} /></AppProviders>);
+  expect(screen.queryByText('测试岗位')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('批量维护岗位成本')).not.toBeInTheDocument());
+});
+
+it('allows the summary route without the old sensitive management gate', async () => {
+  get.mockResolvedValue(ok({ items: [], total: 0, offset: 0, limit: 20 }));
+  render(<AppProviders><Suspense><AppRoutes path="/position-costs" capabilities={{ ...legacyCapabilities, manage_position_costs: false, position_costs: { view_current_position_cost_summary: true } }} capabilitiesFailed={false} canReadAudit={false} user={{ id: 1 } as Schema['SessionUser']} navigate={vi.fn()} /></Suspense></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/summary/current', expect.anything()));
+  expect(get.mock.calls.every(call => call[0] === '/api/v1/payroll/position-costs/summary/current')).toBe(true);
+});
+
+it.each([401, 403])('revokes rows after a %s response on refresh', async status => {
+  mount(); await screen.findByText('测试岗位');
+  get.mockResolvedValueOnce({ error: { detail: '权限已失效' }, response: new Response(null, { status }) });
+  fireEvent.click(screen.getByText(/刷\s*新/).closest('button')!);
+  await waitFor(() => expect(screen.queryByText('测试岗位')).not.toBeInTheDocument());
+  expect(await screen.findByText('当前无权访问或记录不存在，已清除页面资料。')).toBeInTheDocument();
+});
+
+it('polls pending change records while visible', async () => {
+  const pending = { change_id: 'abc', position_id: 21, actor_id: 1, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'PENDING', recalculation_error_code: '', recalculation_summary: {} };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [pending], total: 1, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  const view = mount(); await screen.findByText('测试岗位');
+  fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
+  await screen.findByText('等待重算');
+  const count = () => get.mock.calls.filter(call => call[0].endsWith('/changes')).length;
+  const before = count();
+  await waitFor(() => expect(count()).toBeGreaterThan(before), { timeout: 7000 });
+  view.unmount(); const after = count();
+  expect(count()).toBe(after);
+});
+
+it.each([500, 0])('keeps change history visible and shows retry failure for status %s', async status => {
+  const failed = { change_id: 'abc', position_id: 21, actor_id: 1, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'FAILED', recalculation_error_code: '', recalculation_summary: {} };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [failed], total: 1, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  if (status) post.mockResolvedValue({ error: { detail: '服务暂不可用' }, response: new Response(null, { status }) });
+  else post.mockRejectedValue(new Error('网络失败'));
+  render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
+  fireEvent.click(await screen.findByRole('button', { name: /重\s*试/ }));
+  expect(await screen.findByText(status ? '服务暂不可用' : '网络失败')).toBeInTheDocument();
+  expect(screen.getByText('重算失败')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /重\s*试/ })).toBeEnabled();
+});
+
+it.each([401, 403])('clears change history when a retry is denied with %s', async status => {
+  const failed = { change_id: 'abc', position_id: 21, actor_id: 1, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'FAILED', recalculation_error_code: '', recalculation_summary: {} };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [failed], total: 1, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  post.mockResolvedValue({ error: { detail: '权限已失效' }, response: new Response(null, { status }) });
+  render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
+  fireEvent.click(await screen.findByRole('button', { name: /重\s*试/ }));
+  expect(await screen.findByText('当前无权访问或记录不存在，已清除页面资料。')).toBeInTheDocument();
+  expect(screen.queryByText('重算失败')).not.toBeInTheDocument();
 });

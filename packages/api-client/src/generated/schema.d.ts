@@ -912,6 +912,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contracts */
+        get: operations["modules_annotation_contract_api_contracts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/contracts/{contract_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Detail */
+        get: operations["modules_annotation_contract_api_contract_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/customers": {
         parameters: {
             query?: never;
@@ -4034,6 +4068,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/contract-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Sources */
+        get: operations["modules_integration_contract_api_contract_sources"];
+        put?: never;
+        /** Contract Provision */
+        post: operations["modules_integration_contract_api_contract_provision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Capabilities */
+        get: operations["modules_integration_contract_api_contract_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Companies */
+        get: operations["modules_integration_contract_api_contract_companies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract History Sources */
+        get: operations["modules_integration_contract_api_contract_history_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Job */
+        get: operations["modules_integration_contract_api_contract_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Contract Retry */
+        post: operations["modules_integration_contract_api_contract_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Contract Preflight */
+        post: operations["modules_integration_contract_api_contract_preflight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Preset */
+        get: operations["modules_integration_contract_api_contract_preset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/retry-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Retry Options */
+        get: operations["modules_integration_contract_api_contract_retry_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/sync-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Sync Options */
+        get: operations["modules_integration_contract_api_contract_sync_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Contract Configure */
+        put: operations["modules_integration_contract_api_contract_configure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/{source_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract History */
+        get: operations["modules_integration_contract_api_contract_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/contract-sources/{source_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Contract Sync */
+        post: operations["modules_integration_contract_api_contract_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/approval-execution/configurations": {
         parameters: {
             query?: never;
@@ -5002,6 +5258,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/position-costs/batch/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Position Cost Batch Apply */
+        post: operations["modules_payroll_api_position_cost_batch_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/batch/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Position Cost Batch Preview */
+        post: operations["modules_payroll_api_position_cost_batch_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Position Cost Changes */
+        get: operations["modules_payroll_api_position_cost_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/changes/{change_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Position Cost Retry */
+        post: operations["modules_payroll_api_position_cost_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/position-costs/import": {
         parameters: {
             query?: never;
@@ -5013,6 +5337,40 @@ export interface paths {
         put?: never;
         /** Position Cost Import */
         post: operations["modules_payroll_api_position_cost_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Position Cost Options */
+        get: operations["modules_payroll_api_position_cost_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/summary/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Position Cost Current Summary */
+        get: operations["modules_payroll_api_position_cost_current_summary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8032,6 +8390,10 @@ export interface components {
              * @default false
              */
             can_view_settlement: boolean;
+            /** Contracts */
+            contracts?: {
+                [key: string]: boolean;
+            };
             /**
              * Flow Revision
              * @default 1
@@ -8082,6 +8444,10 @@ export interface components {
             permissions_mode: "LEGACY" | "GRANULAR";
             /** Person Id */
             person_id: number | null;
+            /** Position Costs */
+            position_costs?: {
+                [key: string]: boolean;
+            };
             /**
              * View Permission Management
              * @default false
@@ -8637,6 +9003,562 @@ export interface components {
              * @enum {string}
              */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        /** ContractAttachment */
+        ContractAttachment: {
+            /** Mime */
+            mime?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Size */
+            size?: number | null;
+            /** Token */
+            token: string;
+            /** Url */
+            url?: string | null;
+        };
+        /** ContractCapabilities */
+        ContractCapabilities: {
+            /** Configure */
+            configure: boolean;
+            /** History */
+            history: boolean;
+            /** Retry */
+            retry: boolean;
+            /** Sync */
+            sync: boolean;
+            /** View */
+            view: boolean;
+        };
+        /** ContractCompany */
+        ContractCompany: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** ContractConfigInput */
+        ContractConfigInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
+            /** Scheduled Time */
+            scheduled_time: string | null;
+            /** Sync Enabled */
+            sync_enabled: boolean;
+            /** Weekday */
+            weekday: number | null;
+        };
+        /** ContractDetail */
+        ContractDetail: {
+            /** Amount */
+            amount: string | null;
+            /** Company Id */
+            company_id: number;
+            /** Contract Type */
+            contract_type: string | null;
+            /** End Date */
+            end_date: string | null;
+            field_status: components["schemas"]["ContractStatuses"];
+            /** Id */
+            id: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Missing From Scan */
+            missing_from_scan: boolean;
+            /** Name */
+            name: string | null;
+            /** Number */
+            number: string | null;
+            /** Owner */
+            owner: components["schemas"]["ContractPerson"][] | null;
+            /** Party A */
+            party_a: string | null;
+            /** Party B */
+            party_b: string | null;
+            /** Signing Date */
+            signing_date: string | null;
+            /** Source Entry Url */
+            source_entry_url: string | null;
+            /** Source Updated At */
+            source_updated_at: string | null;
+            /** Start Date */
+            start_date: string | null;
+            /** Status */
+            status: string | null;
+            values: components["schemas"]["ContractValues"];
+        };
+        /** ContractDiagnostic */
+        ContractDiagnostic: {
+            /** Code */
+            code: string;
+            /** Field */
+            field: string | null;
+            /** Source Record Id */
+            source_record_id: string;
+        };
+        /** ContractFieldStatus */
+        ContractFieldStatus: {
+            /** Source Field Id */
+            source_field_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "mapped" | "source_unavailable";
+        };
+        /** ContractHistoryDiagnostic */
+        ContractHistoryDiagnostic: {
+            /** Attempt Serial */
+            attempt_serial: number;
+            /** Code */
+            code: string;
+            /** Field */
+            field: string | null;
+            /** Source Record Id */
+            source_record_id: string;
+        };
+        /** ContractHistorySource */
+        ContractHistorySource: {
+            /** Company Id */
+            company_id: number;
+            /** Id */
+            id: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Last Success Job Id */
+            last_success_job_id: string | null;
+            /** Sync Enabled */
+            sync_enabled: boolean;
+        };
+        /** ContractHistorySourcePage */
+        ContractHistorySourcePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractHistorySource"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ContractJob */
+        ContractJob: {
+            /** Attempt Count */
+            attempt_count: number;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Completed At */
+            completed_at: string | null;
+            /** Created Count */
+            created_count: number;
+            /** Diagnostics */
+            diagnostics: components["schemas"]["ContractDiagnostic"][];
+            /** Diagnostics Total */
+            diagnostics_total: number;
+            /** Diagnostics Truncated */
+            diagnostics_truncated: boolean;
+            /** Error Code */
+            error_code: string;
+            /** Failed Count */
+            failed_count: number;
+            /** History Diagnostics */
+            history_diagnostics: components["schemas"]["ContractHistoryDiagnostic"][];
+            /** History Diagnostics Total */
+            history_diagnostics_total: number;
+            /** History Diagnostics Truncated */
+            history_diagnostics_truncated: boolean;
+            /** Id */
+            id: string;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Retry Cycle */
+            retry_cycle: number;
+            /** Source Id */
+            source_id: number;
+            /** Started At */
+            started_at: string | null;
+            /** State */
+            state: string;
+            /** Unchanged Count */
+            unchanged_count: number;
+            /** Updated Count */
+            updated_count: number;
+        };
+        /** ContractJobPage */
+        ContractJobPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractJob"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ContractLink */
+        ContractLink: {
+            /** Text */
+            text?: string | null;
+            /** Url */
+            url: string;
+        };
+        /** ContractPage */
+        ContractPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ContractPageQuery */
+        ContractPageQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** ContractPerson */
+        ContractPerson: {
+            /** Id */
+            id: string;
+            /** Name */
+            name?: string | null;
+        };
+        /** ContractPreflight */
+        ContractPreflight: {
+            /** Field Status */
+            field_status: {
+                [key: string]: {
+                    [key: string]: string | null;
+                };
+            };
+            /** Schema Digest */
+            schema_digest: string;
+        };
+        /** ContractQuery */
+        ContractQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /**
+             * Type
+             * @default
+             */
+            type: string;
+        };
+        /** ContractQueued */
+        ContractQueued: {
+            /** Id */
+            id: string;
+            /** State */
+            state: string;
+        };
+        /** ContractRetryOption */
+        ContractRetryOption: {
+            /** Id */
+            id: string;
+            /** Source Id */
+            source_id: number;
+            /** State */
+            state: string;
+        };
+        /** ContractRetryOptionPage */
+        ContractRetryOptionPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractRetryOption"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ContractRow */
+        ContractRow: {
+            /** Amount */
+            amount: string | null;
+            /** Company Id */
+            company_id: number;
+            /** Contract Type */
+            contract_type: string | null;
+            /** End Date */
+            end_date: string | null;
+            /** Id */
+            id: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Missing From Scan */
+            missing_from_scan: boolean;
+            /** Name */
+            name: string | null;
+            /** Number */
+            number: string | null;
+            /** Owner */
+            owner: components["schemas"]["ContractPerson"][] | null;
+            /** Party A */
+            party_a: string | null;
+            /** Party B */
+            party_b: string | null;
+            /** Signing Date */
+            signing_date: string | null;
+            /** Source Updated At */
+            source_updated_at: string | null;
+            /** Start Date */
+            start_date: string | null;
+            /** Status */
+            status: string | null;
+        };
+        /** ContractSourceConfiguration */
+        ContractSourceConfiguration: {
+            /** App Id */
+            app_id: string;
+            /** App Profile */
+            app_profile: string;
+            /** Base Id */
+            base_id: string;
+            /** Company Id */
+            company_id: number;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
+            /** Field Status */
+            field_status: {
+                [key: string]: {
+                    [key: string]: string | null;
+                };
+            };
+            /** Id */
+            id: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Mapping Version */
+            mapping_version: number;
+            /** Scheduled Time */
+            scheduled_time: string | null;
+            /** Schema Digest */
+            schema_digest: string;
+            /** Sync Enabled */
+            sync_enabled: boolean;
+            /** Table Id */
+            table_id: string;
+            /** Tenant Key */
+            tenant_key: string;
+            /** Timezone */
+            timezone: string;
+            /** View Id */
+            view_id: string;
+            /** Weekday */
+            weekday: number | null;
+        };
+        /** ContractSourceConfigurationPage */
+        ContractSourceConfigurationPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractSourceConfiguration"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ContractSourceInput */
+        ContractSourceInput: {
+            /** App Id */
+            app_id: string;
+            /** Base Id */
+            base_id: string;
+            /** Company Id */
+            company_id: number;
+            /** Field Mapping */
+            field_mapping: {
+                [key: string]: string;
+            };
+            /** Table Id */
+            table_id: string;
+            /** Tenant Key */
+            tenant_key: string;
+            /** View Id */
+            view_id: string;
+        };
+        /** ContractSourceOption */
+        ContractSourceOption: {
+            /** Company Id */
+            company_id: number;
+            /** Id */
+            id: number;
+        };
+        /** ContractSourceOptionPage */
+        ContractSourceOptionPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractSourceOption"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ContractStatuses */
+        ContractStatuses: {
+            "AI\u63D0\u53D6\u7ED3\u679C": components["schemas"]["ContractFieldStatus"];
+            "\u4E59\u65B9\u540D\u79F0": components["schemas"]["ContractFieldStatus"];
+            "\u4E59\u65B9\u94F6\u884C\u8D26\u6237\u4FE1\u606F\uFF08\u542B\u8D26\u53F7\u3001\u5F00\u6237\u884C\u3001\u540D\u79F0\uFF09": components["schemas"]["ContractFieldStatus"];
+            "\u4EBA\u5DE5\u5DF2\u590D\u6838": components["schemas"]["ContractFieldStatus"];
+            "\u521B\u5EFA\u4EBA": components["schemas"]["ContractFieldStatus"];
+            "\u521B\u5EFA\u65F6\u95F4": components["schemas"]["ContractFieldStatus"];
+            "\u5355\u4EF7": components["schemas"]["ContractFieldStatus"];
+            "\u53CC\u7B7E\u5408\u540C\u9644\u4EF6": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u4E3B\u8981\u6761\u6B3E\uFF08\u4ED8\u6B3E\u5468\u671F/\u5355\u4EF7/\u8BA1\u4EF7\u65B9\u5F0F/\u4ED8\u6B3E\u5468\u671F\u53CA\u65B9\u5F0F\u7B49\uFF09": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u5230\u671F\u65E5\u671F": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u540D\u79F0": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u5F00\u59CB\u65E5\u671F": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u603B\u91D1\u989D": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u626B\u63CF\u4EF6": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u626B\u63CF\u4EF6\u9644\u4EF6": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u6708\u6570": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u671F": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u72B6\u6001": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u7C7B\u578B": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u7F16\u53F7": components["schemas"]["ContractFieldStatus"];
+            "\u5408\u540C\u9644\u4EF6\uFF08\u8D85\u94FE\u63A5\uFF09": components["schemas"]["ContractFieldStatus"];
+            "\u5DE5\u4F4D\u6570": components["schemas"]["ContractFieldStatus"];
+            "\u6570\u91CF\uFF08\u9762\u79EF/\u53F0\u6570\u7B49\uFF09": components["schemas"]["ContractFieldStatus"];
+            "\u662F\u5426\u7269\u8D44\u91C7\u8D2D": components["schemas"]["ContractFieldStatus"];
+            "\u667A\u80FD\u6587\u6863\u5904\u7406\u6587\u4EF6ID": components["schemas"]["ContractFieldStatus"];
+            "\u667A\u80FD\u6587\u6863\u5904\u7406\u72B6\u6001": components["schemas"]["ContractFieldStatus"];
+            "\u667A\u80FD\u6587\u6863\u5904\u7406\u9519\u8BEF": components["schemas"]["ContractFieldStatus"];
+            "\u6700\u540E\u66F4\u65B0\u65F6\u95F4": components["schemas"]["ContractFieldStatus"];
+            "\u6708\u5747\u8D39\u7528": components["schemas"]["ContractFieldStatus"];
+            "\u672C\u6708\u8D39\u7528": components["schemas"]["ContractFieldStatus"];
+            "\u6807\u7684\u7269\uFF08\u9879\u76EE/\u7528\u9014/\u5730\u70B9\uFF09": components["schemas"]["ContractFieldStatus"];
+            "\u7532\u65B9\u540D\u79F0": components["schemas"]["ContractFieldStatus"];
+            "\u7532\u65B9\u94F6\u884C\u8D26\u6237\u4FE1\u606F": components["schemas"]["ContractFieldStatus"];
+            "\u7533\u8BF7\u4E8B\u7531": components["schemas"]["ContractFieldStatus"];
+            "\u7533\u8BF7\u7F16\u53F7": components["schemas"]["ContractFieldStatus"];
+            "\u7B7E\u8BA2\u65E5\u671F": components["schemas"]["ContractFieldStatus"];
+            "\u8D1F\u8D23\u4EBA": components["schemas"]["ContractFieldStatus"];
+            "\u91C7\u8D2D\u53D1\u751F\u6708\u4EFD": components["schemas"]["ContractFieldStatus"];
+            "\u91C7\u8D2D\u53D1\u751F\u91D1\u989D": components["schemas"]["ContractFieldStatus"];
+            "\u9884\u7B97\u79D1\u76EE": components["schemas"]["ContractFieldStatus"];
+        };
+        /** ContractSyncRequest */
+        ContractSyncRequest: {
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** ContractValues */
+        ContractValues: {
+            /** Ai提取结果 */
+            "AI\u63D0\u53D6\u7ED3\u679C": string | null;
+            /** 乙方名称 */
+            "\u4E59\u65B9\u540D\u79F0": string | null;
+            /** 乙方银行账户信息（含账号、开户行、名称） */
+            "\u4E59\u65B9\u94F6\u884C\u8D26\u6237\u4FE1\u606F\uFF08\u542B\u8D26\u53F7\u3001\u5F00\u6237\u884C\u3001\u540D\u79F0\uFF09": string | null;
+            /** 人工已复核 */
+            "\u4EBA\u5DE5\u5DF2\u590D\u6838": boolean | null;
+            /** 创建人 */
+            "\u521B\u5EFA\u4EBA": components["schemas"]["ContractPerson"][] | null;
+            /** 创建时间 */
+            "\u521B\u5EFA\u65F6\u95F4": string | null;
+            /** 单价 */
+            "\u5355\u4EF7": string | null;
+            /** 双签合同附件 */
+            "\u53CC\u7B7E\u5408\u540C\u9644\u4EF6": (string | components["schemas"]["ContractLink"])[] | null;
+            /** 合同主要条款（付款周期/单价/计价方式/付款周期及方式等） */
+            "\u5408\u540C\u4E3B\u8981\u6761\u6B3E\uFF08\u4ED8\u6B3E\u5468\u671F/\u5355\u4EF7/\u8BA1\u4EF7\u65B9\u5F0F/\u4ED8\u6B3E\u5468\u671F\u53CA\u65B9\u5F0F\u7B49\uFF09": string | null;
+            /** 合同到期日期 */
+            "\u5408\u540C\u5230\u671F\u65E5\u671F": string | null;
+            /** 合同名称 */
+            "\u5408\u540C\u540D\u79F0": string | null;
+            /** 合同开始日期 */
+            "\u5408\u540C\u5F00\u59CB\u65E5\u671F": string | null;
+            /** 合同总金额 */
+            "\u5408\u540C\u603B\u91D1\u989D": string | null;
+            /** 合同扫描件 */
+            "\u5408\u540C\u626B\u63CF\u4EF6": components["schemas"]["ContractAttachment"][] | null;
+            /** 合同扫描件附件 */
+            "\u5408\u540C\u626B\u63CF\u4EF6\u9644\u4EF6": components["schemas"]["ContractAttachment"][] | null;
+            /** 合同月数 */
+            "\u5408\u540C\u6708\u6570": string | boolean | (string | boolean | null)[] | null;
+            /** 合同期 */
+            "\u5408\u540C\u671F": string | null;
+            /** 合同状态 */
+            "\u5408\u540C\u72B6\u6001": string | null;
+            /** 合同类型 */
+            "\u5408\u540C\u7C7B\u578B": string | null;
+            /** 合同编号 */
+            "\u5408\u540C\u7F16\u53F7": string | null;
+            /** 合同附件（超链接） */
+            "\u5408\u540C\u9644\u4EF6\uFF08\u8D85\u94FE\u63A5\uFF09": string | components["schemas"]["ContractLink"] | null;
+            /** 工位数 */
+            "\u5DE5\u4F4D\u6570": string | null;
+            /** 数量（面积/台数等） */
+            "\u6570\u91CF\uFF08\u9762\u79EF/\u53F0\u6570\u7B49\uFF09": string | null;
+            /** 是否物资采购 */
+            "\u662F\u5426\u7269\u8D44\u91C7\u8D2D": string | boolean | (string | boolean | null)[] | null;
+            /** 智能文档处理文件Id */
+            "\u667A\u80FD\u6587\u6863\u5904\u7406\u6587\u4EF6ID": string | null;
+            /** 智能文档处理状态 */
+            "\u667A\u80FD\u6587\u6863\u5904\u7406\u72B6\u6001": string | null;
+            /** 智能文档处理错误 */
+            "\u667A\u80FD\u6587\u6863\u5904\u7406\u9519\u8BEF": string | null;
+            /** 最后更新时间 */
+            "\u6700\u540E\u66F4\u65B0\u65F6\u95F4": string | null;
+            /** 月均费用 */
+            "\u6708\u5747\u8D39\u7528": string | boolean | (string | boolean | null)[] | null;
+            /** 本月费用 */
+            "\u672C\u6708\u8D39\u7528": string | boolean | (string | boolean | null)[] | null;
+            /** 标的物（项目/用途/地点） */
+            "\u6807\u7684\u7269\uFF08\u9879\u76EE/\u7528\u9014/\u5730\u70B9\uFF09": string | null;
+            /** 甲方名称 */
+            "\u7532\u65B9\u540D\u79F0": string | null;
+            /** 甲方银行账户信息 */
+            "\u7532\u65B9\u94F6\u884C\u8D26\u6237\u4FE1\u606F": string | null;
+            /** 申请事由 */
+            "\u7533\u8BF7\u4E8B\u7531": string | null;
+            /** 申请编号 */
+            "\u7533\u8BF7\u7F16\u53F7": string | components["schemas"]["ContractLink"] | null;
+            /** 签订日期 */
+            "\u7B7E\u8BA2\u65E5\u671F": string | null;
+            /** 负责人 */
+            "\u8D1F\u8D23\u4EBA": components["schemas"]["ContractPerson"][] | null;
+            /** 采购发生月份 */
+            "\u91C7\u8D2D\u53D1\u751F\u6708\u4EFD": string | null;
+            /** 采购发生金额 */
+            "\u91C7\u8D2D\u53D1\u751F\u91D1\u989D": string | null;
+            /** 预算科目 */
+            "\u9884\u7B97\u79D1\u76EE": string | boolean | (string | boolean | null)[] | null;
         };
         /** CurrentAssignmentResource */
         CurrentAssignmentResource: {
@@ -12682,14 +13604,167 @@ export interface components {
             /** Items */
             items: components["schemas"]["PmoRequirementOption"][];
         };
+        /** PositionCostBatchApply */
+        PositionCostBatchApply: {
+            /** Commands */
+            commands: components["schemas"]["PositionCostEnvelopeCommand"][];
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Preview Digest */
+            preview_digest: string;
+        };
+        /** PositionCostBatchPreview */
+        PositionCostBatchPreview: {
+            /** Commands */
+            commands: components["schemas"]["PositionCostEnvelopeCommand"][];
+        };
+        /** PositionCostBatchPreviewOut */
+        PositionCostBatchPreviewOut: {
+            /** Commands */
+            commands: components["schemas"]["PositionCostEnvelopeCommand"][];
+            /** Digest */
+            digest: string;
+            /** Groups */
+            groups: components["schemas"]["PositionCostGroupPreview"][];
+        };
+        /** PositionCostBatchResult */
+        PositionCostBatchResult: {
+            /** Groups */
+            groups: components["schemas"]["PositionCostGroupResult"][];
+        };
+        /** PositionCostChangeRow */
+        PositionCostChangeRow: {
+            /** Actor Id */
+            actor_id: number;
+            /** After */
+            after: components["schemas"]["PositionCostSnapshot"][];
+            /** After Version */
+            after_version: string;
+            /** Before */
+            before: components["schemas"]["PositionCostSnapshot"][];
+            /** Before Version */
+            before_version: string;
+            /** Change Id */
+            change_id: string;
+            /** Commands */
+            commands: components["schemas"]["PositionCostRecordedCommand"][];
+            /** Company Id */
+            company_id: number;
+            /** Created At */
+            created_at: string;
+            /** Intervals */
+            intervals: components["schemas"]["PositionCostInterval"][];
+            /** Position Id */
+            position_id: number;
+            /** Recalculation Error Code */
+            recalculation_error_code: string;
+            /** Recalculation Generation */
+            recalculation_generation: number;
+            /** Recalculation Status */
+            recalculation_status: string;
+            /** Recalculation Summary */
+            recalculation_summary: {
+                [key: string]: number;
+            };
+        };
+        /** PositionCostChangesOut */
+        PositionCostChangesOut: {
+            /** Items */
+            items: components["schemas"]["PositionCostChangeRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PositionCostChangesQuery */
+        PositionCostChangesQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Position Id */
+            position_id?: number | null;
+        };
         /** PositionCostCreate */
         PositionCostCreate: {
             /** Daily Cost */
-            daily_cost: string | null;
+            daily_cost: string;
             /** Effective Month */
             effective_month: string;
             /** Position Name */
             position_name: string;
+        };
+        /** PositionCostEnvelopeCommand */
+        PositionCostEnvelopeCommand: {
+            /** Daily Cost */
+            daily_cost?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Mode */
+            mode?: string | null;
+            /** Month */
+            month: string;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "CREATE" | "UPDATE" | "DELETE";
+            /** Position Id */
+            position_id: number;
+        };
+        /** PositionCostGroupPreview */
+        PositionCostGroupPreview: {
+            /** After */
+            after: components["schemas"]["PositionCostSnapshot"][];
+            /** Before */
+            before: components["schemas"]["PositionCostSnapshot"][];
+            /** Before Version */
+            before_version: string;
+            /** Error */
+            error: string | null;
+            impact?: components["schemas"]["PositionCostImpact"] | null;
+            /** Intervals */
+            intervals: components["schemas"]["PositionCostInterval"][];
+            /** Position Id */
+            position_id: number;
+        };
+        /** PositionCostGroupResult */
+        PositionCostGroupResult: {
+            /** Change Id */
+            change_id?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Position Id */
+            position_id: number;
+            /** Recalculation Status */
+            recalculation_status?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "APPLIED" | "FAILED";
+        };
+        /** PositionCostImpact */
+        PositionCostImpact: {
+            /** Affected Project Count */
+            affected_project_count: number;
+            /** Blocked Source Count */
+            blocked_source_count: number;
+            /** Saved Report Count */
+            saved_report_count: number;
+            /** Unsubmitted Week Count */
+            unsubmitted_week_count: number;
         };
         /** PositionCostImport */
         PositionCostImport: {
@@ -12717,6 +13792,57 @@ export interface components {
             total_count: number;
             /** Unchanged Count */
             unchanged_count: number;
+        };
+        /** PositionCostInterval */
+        PositionCostInterval: {
+            /** End */
+            end: string | null;
+            /** Start */
+            start: string;
+        };
+        /** PositionCostOption */
+        PositionCostOption: {
+            /** Company Id */
+            company_id: number;
+            /** Id */
+            id: number;
+            /** Position Code */
+            position_code: string;
+            /** Position Name */
+            position_name: string;
+            /** Status */
+            status: string;
+        };
+        /** PositionCostOptionsOut */
+        PositionCostOptionsOut: {
+            /** Items */
+            items: components["schemas"]["PositionCostOption"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PositionCostOptionsQuery */
+        PositionCostOptionsQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Position Id */
+            position_id?: number | null;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
         };
         /** PositionCostPage */
         PositionCostPage: {
@@ -12753,6 +13879,8 @@ export interface components {
              * @default 0
              */
             offset: number;
+            /** Position Id */
+            position_id?: number | null;
             /** Position Name */
             position_name?: string | null;
             /**
@@ -12761,8 +13889,40 @@ export interface components {
              */
             search: string;
         };
+        /** PositionCostRecordedCommand */
+        PositionCostRecordedCommand: {
+            /** Daily Cost */
+            daily_cost: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Mode */
+            mode: ("FORWARD" | "MONTH_ONLY") | null;
+            /** Month */
+            month: string;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "CREATE" | "UPDATE" | "DELETE";
+            /** Position Id */
+            position_id: number;
+        };
+        /** PositionCostRetryOut */
+        PositionCostRetryOut: {
+            /** Change Id */
+            change_id: string;
+            /** Generation */
+            generation: number;
+            /** Status */
+            status: string;
+        };
         /** PositionCostRow */
         PositionCostRow: {
+            /**
+             * Change Kind
+             * @default LEGACY
+             */
+            change_kind: string;
             /** Daily Cost */
             daily_cost: string | null;
             /** Effective Month */
@@ -12773,8 +13933,17 @@ export interface components {
             hourly_cost_display: string | null;
             /** Id */
             id: number;
+            /**
+             * Is Carried
+             * @default false
+             */
+            is_carried: boolean;
+            /** Position Id */
+            position_id?: number | null;
             /** Position Name */
             position_name: string;
+            /** Restores Id */
+            restores_id?: number | null;
             /** Source Reference */
             source_reference: string;
             /**
@@ -12782,6 +13951,71 @@ export interface components {
              * @enum {string}
              */
             status: "available" | "missing";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** PositionCostSnapshot */
+        PositionCostSnapshot: {
+            /** Change Kind */
+            change_kind: string;
+            /** Change Reference */
+            change_reference: string | null;
+            /** Daily Cost */
+            daily_cost: string | null;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Id */
+            id: number | null;
+            /** Month */
+            month: string;
+            /** Position Name */
+            position_name: string;
+            /** Restores Id */
+            restores_id: number | null;
+            /** Restores Month */
+            restores_month?: string | null;
+            /** Source Reference */
+            source_reference: string;
+            /** Version */
+            version: number;
+        };
+        /** PositionCostSummaryOut */
+        PositionCostSummaryOut: {
+            /** Items */
+            items: components["schemas"]["PositionCostSummaryRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PositionCostSummaryQuery */
+        PositionCostSummaryQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** PositionCostSummaryRow */
+        PositionCostSummaryRow: {
+            /** Daily Cost */
+            daily_cost: string | null;
+            /** Hourly Cost */
+            hourly_cost: string | null;
+            /** Month */
+            month: string;
+            /** Position Name */
+            position_name: string;
         };
         /** PositionInput */
         PositionInput: {
@@ -21624,6 +22858,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_contract_api_contracts: {
+        parameters: {
+            query?: {
+                search?: string;
+                type?: string;
+                status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_contract_api_contract_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDetail"];
                 };
             };
             /** @description Unauthorized */
@@ -35524,6 +36896,963 @@ export interface operations {
             };
         };
     };
+    modules_integration_contract_api_contract_sources: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractSourceConfigurationPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_provision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractSourceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractCapabilities"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_companies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractCompany"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_history_sources: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractHistorySourcePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractJob"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_preflight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractSourceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractPreflight"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_preset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_retry_options: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRetryOptionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_sync_options: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractSourceOptionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_configure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractConfigInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                source_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractJobPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_contract_api_contract_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_integration_approval_execution_api_configurations: {
         parameters: {
             query?: never;
@@ -39876,6 +42205,7 @@ export interface operations {
                 month?: string | null;
                 search?: string;
                 position_name?: string | null;
+                position_id?: number | null;
                 offset?: number;
                 limit?: number;
             };
@@ -39892,6 +42222,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionCostPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_batch_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionCostBatchApply"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostBatchResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_batch_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionCostBatchPreview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostBatchPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_changes: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                position_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostChangesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostRetryOut"];
                 };
             };
             /** @description Unauthorized */
@@ -39961,6 +42565,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionCostImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                position_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_current_summary: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostSummaryOut"];
                 };
             };
             /** @description Unauthorized */

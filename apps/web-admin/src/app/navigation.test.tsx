@@ -48,10 +48,10 @@ it("places company calendar under organization using its existing independent pe
 });
 
 it('shows position costs under finance only with its explicit capability', () => {
-  const items = buildNavigation({ capabilities: { ...base, manage_position_costs: true }, canReadAudit: false });
+  const items = buildNavigation({ capabilities: { ...base, position_costs: { view_current_position_cost_summary: true } }, canReadAudit: false });
   expect(items.find(item => item.key === 'finance-management')?.children).toContainEqual(expect.objectContaining({ key: '/position-costs', label: '岗位成本' }));
   expect(items.find(item => item.key === 'organization-management')?.children ?? []).not.toContainEqual(expect.objectContaining({ key: '/position-costs' }));
-  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, manage_position_costs: false }, canReadAudit: false }))).not.toContain('/position-costs');
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, manage_position_costs: true, position_costs: {} }, canReadAudit: false }))).not.toContain('/position-costs');
 });
 
 it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit operation in %s", mode => {
@@ -225,4 +225,11 @@ it("offers the combined entry to attendance-only accounts", () => {
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "project-center")?.children?.[0].children?.map(({ key, label }) => ({ key, label }))).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
   expect(items.some(item => item.key === "hr-management")).toBe(false);
+});
+
+it.each(['view', 'configure', 'sync', 'retry', 'history'])('shows contracts for independent %s capability only', capability => {
+  const allowed = buildNavigation({ capabilities: { ...base, contracts: { [capability]: true } }, canReadAudit: false });
+  expect(allowed.find(item => item.key === 'finance-management')?.children).toContainEqual(expect.objectContaining({ key: '/contracts' }));
+  const denied = buildNavigation({ capabilities: { ...base, contracts: {}, manage_position_costs: true, operations: { 'annotation.view_project': true } }, canReadAudit: false });
+  expect(JSON.stringify(denied)).not.toContain('/contracts');
 });
