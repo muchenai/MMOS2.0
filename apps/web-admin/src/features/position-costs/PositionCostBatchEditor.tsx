@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Drawer, Input, Radio, Select, Space } from 'antd';
+import { Alert, Button, DatePicker, Drawer, Input, Radio, Space, Table, Checkbox, Form } from 'antd';
 import dayjs from 'dayjs';
 import { ApiError, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -9,6 +9,7 @@ import { failedCommands, loadExplicitMonths, makeCommands, quarterMonths } from 
 import { PositionCostImpactPreview } from './PositionCostImpactPreview';
 import { PositionCostBatchRows } from './PositionCostBatchRows';
 import { errorLabel, statusLabel } from './labels';
+import './batch-editor.css';
 
 type Capabilities = NonNullable<Schema['Capabilities']['position_costs']>;
 export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
@@ -18,7 +19,13 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   onDenied: (error: Error) => void;
 }) {
   const [search, setSearch] = useState('');
+  const [loadedOptionsKey, setLoadedOptionsKey] = useState<string>();
+  const [optionRevision, setOptionRevision] = useState(0);
+  const [selectionOpen, setSelectionOpen] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [optionOffset, setOptionOffset] = useState(0);
+  const optionsKey = JSON.stringify([search, optionOffset, optionRevision]);
+  const optionsLoading = loadedOptionsKey !== optionsKey;
   const [options, setOptions] = useState<Schema['PositionCostOptionsOut']>();
   const [names, setNames] = useState<Record<number, string>>({});
   const [positions, setPositions] = useState<number[]>([]);
@@ -67,6 +74,8 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
       data => {
         if (controller.signal.aborted) return;
         setOptions(data);
+        setError(previous => previous === "岗位加载失败" ? "" : previous);
+        setLoadedOptionsKey(optionsKey);
         setNames(previous => ({
           ...previous,
           ...Object.fromEntries(data.items.map(item => [item.id, `${item.position_name} / ${item.position_code}`])),
@@ -76,10 +85,12 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
         if (controller.signal.aborted) return;
         if (cause instanceof ApiError && [401, 403].includes(cause.status)) onDenied(cause);
         else setError('岗位加载失败');
+        setOptions(undefined);
+        setLoadedOptionsKey(optionsKey);
       },
     );
     return () => controller.abort();
-  }, [search, optionOffset, onDenied]);
+  }, [search, optionOffset, optionsKey, onDenied]);
   const handleError = (cause: unknown) => {
     if (cause instanceof ApiError && [401, 403].includes(cause.status)) {
       onDenied(cause);
@@ -96,6 +107,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
     setError(cause instanceof Error ? cause.message : '请求未完成，请重试。');
   };
   async function runPreview() {
+    setAttempted(true);
     if (!positions.length || !month || !mode || !duplicate || !/^\d+(\.\d{1,2})?$/.test(amount) || lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -245,55 +257,109 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
       if (active.current) setBusy(false);
     }
   }
+  const months = month ? (period === 'quarter' ? quarterMonths(month) : [month]) : [];
+  const periodLabel = months.length > 1 ? `${months[0]} ～ ${months.at(-1)}` : month ?? '未选择期间';
+  const fieldIssues = {
+    positions: positions.length ? undefined : '请至少选择一个岗位',
+    month: month ? undefined : '请选择适用期间',
+    amount: !amount ? '请填写日成本' : /^\d+(\.\d{1,2})?$/.test(amount) ? undefined : '请输入非负金额，最多保留两位小数',
+    mode: mode ? undefined : '请选择调整方式',
+    duplicate: duplicate ? undefined : '请选择已有标准的处理方式',
+  };
+  const issue = (field: keyof typeof fieldIssues) => attempted ? fieldIssues[field] : undefined;
+  const pageIds = options?.items.map(item => item.id) ?? [];
+  const selectedOnPage = pageIds.filter(id => positions.includes(id)).length;
+  const selectPositions = (value: number[]) => { invalidate(); setPositions(value); if (!value.length) setSelectionOpen(false); };
   return <Drawer
     open title="批量维护岗位成本" onClose={onClose} closable={!busy} keyboard={!busy}
-    mask={{ closable: !busy }} size="min(736px, 100vw)" destroyOnHidden
-    footer={<Space wrap>
-      {(preview || dirty) && <Button disabled={busy} onClick={() => {
-        setPreview(undefined);
-        setDirty(false);
-        setCommands([]);
-        setKey(undefined);
-        setNeedsVersionRefresh(false);
-      }}>返回修改</Button>}
-      {!preview && !dirty && <Button onClick={() => void runPreview()} loading={busy}
-        disabled={!positions.length || !month || !mode || !duplicate || !/^\d+(\.\d{1,2})?$/.test(amount)}>
-        预览影响
-      </Button>}
-      {dirty && <Button disabled={busy} onClick={() => void repreviewEdited()}>重新预览逐月调整</Button>}
-      {preview && <Button type="primary" onClick={() => void apply()} loading={busy}
-        disabled={preview.groups.every(group => Boolean(group.error))}>确认保存</Button>}
-    </Space>}
+    mask={{ closable: !busy }} size="min(960px, 100vw)" destroyOnHidden
+    classNames={{ wrapper: 'cost-batch-drawer' }}
+    footer={<div className="cost-batch-footer">
+      <span className="cost-batch-footer-summary">{positions.length} 个岗位 · {periodLabel}</span>
+      <Space wrap>
+        <Button disabled={busy} onClick={onClose}>取消</Button>
+        {(preview || dirty) && <Button disabled={busy} onClick={() => {
+          setPreview(undefined); setDirty(false); setCommands([]); setKey(undefined); setNeedsVersionRefresh(false);
+        }}>返回修改</Button>}
+        {!preview && !dirty && <Button type="primary" onClick={() => void runPreview()} loading={busy}>预览影响</Button>}
+        {dirty && <Button disabled={busy} onClick={() => void repreviewEdited()}>重新预览逐月调整</Button>}
+        {preview && <Button type="primary" onClick={() => void apply()} loading={busy}
+          disabled={preview.groups.every(group => Boolean(group.error))}>确认保存</Button>}
+      </Space>
+    </div>}
   >
-    <Space orientation="vertical" style={{ width: '100%' }}>
-      {!preview && !dirty && <>
-        <label htmlFor="cost-options">岗位（可搜索）</label>
-        <Select id="cost-options" disabled={busy} mode="multiple" showSearch filterOption={false} value={positions}
-          onSearch={value => { setSearch(value); setOptionOffset(0); }}
-          onChange={value => { invalidate(); setPositions(value); }}
-          options={options?.items.map(item => ({ value: item.id, label: `${item.position_name} / ${item.position_code} / 公司 ${item.company_id}` }))} />
-        <Space wrap>
-          <Button disabled={!optionOffset || busy} onClick={() => setOptionOffset(Math.max(0, optionOffset - 20))}>上一页</Button>
-          <span>岗位 {optionOffset + 1}–{Math.min(optionOffset + 20, options?.total ?? 0)} / {options?.total ?? 0}</span>
-          <Button disabled={!options || optionOffset + 20 >= options.total || busy} onClick={() => setOptionOffset(optionOffset + 20)}>下一页</Button>
-        </Space>
-        <label htmlFor="batch-month">月份或季度</label>
-        <Space wrap>
-          <DatePicker id="batch-month" disabled={busy} picker="month" value={month ? dayjs(`${month}-01`) : null}
-            onChange={value => { invalidate(); setMonth(value?.format('YYYY-MM')); }} />
-          <Radio.Group disabled={busy} value={period} onChange={event => { invalidate(); setPeriod(event.target.value); }}
-            options={[{ label: '单月', value: 'month' }, { label: '季度（三个月）', value: 'quarter' }]} />
-        </Space>
-        <label htmlFor="batch-amount">日成本（元/人天）</label>
-        <Input id="batch-amount" disabled={busy} value={amount} inputMode="decimal"
-          onChange={event => { invalidate(); setAmount(event.target.value); }} />
-        <span>调整方式（必选）</span>
-        <Radio.Group disabled={busy} value={mode} onChange={event => { invalidate(); setMode(event.target.value); }}
-          options={[{ label: '从某月起调整', value: 'FORWARD' }, { label: '仅调整某个月', value: 'MONTH_ONLY' }]} />
-        <span>已存在的月份（必选）</span>
-        <Radio.Group disabled={busy} value={duplicate} onChange={event => { invalidate(); setDuplicate(event.target.value); }}
-          options={[{ label: '跳过', value: 'skip' }, { label: '更新', value: 'update' }]} />
-      </>}
+    <div className="cost-batch-content">
+      {!preview && !dirty && <div className="cost-batch-layout">
+        <section className="cost-batch-selection" aria-labelledby="cost-selection-heading">
+          <h3 id="cost-selection-heading">选择岗位</h3>
+          <Input.Search aria-label="搜索岗位" placeholder="搜索岗位名称或编号" allowClear disabled={busy}
+            value={search} onChange={event => { setSearch(event.target.value); setOptionOffset(0); }}
+            onSearch={() => setOptionRevision(value => value + 1)} />
+          <div className="cost-batch-selection-toolbar">
+            <span>已选 {positions.length} 个岗位</span>
+            <Space size={4}>
+              <Button type="link" size="small" disabled={!positions.length} onClick={() => setSelectionOpen(!selectionOpen)}>{selectionOpen ? '收起已选' : '查看已选'}</Button>
+              <Button type="link" size="small" disabled={busy || !positions.length} onClick={() => selectPositions([])}>清空</Button>
+            </Space>
+          </div>
+          {selectionOpen && positions.length > 0 && <ul className="cost-batch-selected" aria-label="已选岗位">
+            {positions.map(id => <li key={id}>
+              <span>{names[id] ?? `岗位 ${id}`}</span>
+              <Button size="small" type="text" disabled={busy} aria-label={`移除 ${names[id] ?? `岗位 ${id}`}`}
+                onClick={() => selectPositions(positions.filter(value => value !== id))}>移除</Button>
+            </li>)}
+          </ul>}
+          <Table className="cost-batch-positions" size="small" rowKey="id" loading={optionsLoading}
+            dataSource={options?.items ?? []} tableLayout="fixed" scroll={{ y: 360 }}
+            locale={{ emptyText: search ? '没有匹配的岗位' : '暂无可选岗位' }}
+            rowSelection={{
+              selectedRowKeys: positions, preserveSelectedRowKeys: true,
+              onChange: keys => selectPositions(keys.map(Number)),
+              getCheckboxProps: row => ({ disabled: busy || optionsLoading, 'aria-label': `选择岗位 ${row.position_name}` }),
+              columnWidth: 40,
+              columnTitle: <Checkbox aria-label="全选本页" disabled={busy || optionsLoading || !pageIds.length}
+                checked={pageIds.length > 0 && selectedOnPage === pageIds.length}
+                indeterminate={selectedOnPage > 0 && selectedOnPage < pageIds.length}
+                onChange={event => selectPositions(event.target.checked ? [...new Set([...positions, ...pageIds])] : positions.filter(id => !pageIds.includes(id)))} />,
+            }}
+            columns={[{ title: '岗位名称', key: 'position', render: (_, row) => <div className="cost-batch-position">
+              <span>{row.position_name}</span><small>{row.position_code} · 公司 {row.company_id}</small>
+            </div> }]}
+            pagination={{ current: optionOffset / 20 + 1, pageSize: 20, total: options?.total ?? 0,
+              size: 'small', showSizeChanger: false, hideOnSinglePage: true, disabled: busy || optionsLoading,
+              showTotal: total => `共 ${total} 个岗位`, onChange: page => setOptionOffset((page - 1) * 20) }} />
+          {issue('positions') && <div role="alert" className="cost-batch-field-error">{issue('positions')}</div>}
+        </section>
+        <section className="cost-batch-settings" aria-labelledby="cost-settings-heading">
+          <h3 id="cost-settings-heading">调整设置</h3>
+          <Form layout="vertical" component="div">
+            <Form.Item label="适用期间" required validateStatus={issue('month') ? 'error' : undefined} help={issue('month')}>
+              <Radio.Group disabled={busy} value={period} onChange={event => { invalidate(); setPeriod(event.target.value); }}
+                options={[{ label: '单月', value: 'month' }, { label: '季度', value: 'quarter' }]} />
+              <DatePicker id="batch-month" aria-label="月份或季度" disabled={busy}
+                picker={period === 'quarter' ? 'quarter' : 'month'}
+                value={month ? dayjs(`${month}-01`) : null}
+                onChange={value => { invalidate(); setMonth(value?.format('YYYY-MM')); }} />
+              {month && <div className="cost-batch-period" aria-label="实际月份范围">{periodLabel}</div>}
+            </Form.Item>
+            <Form.Item label="日成本（元/人天）" htmlFor="batch-amount" required validateStatus={issue('amount') ? 'error' : undefined} help={issue('amount')}>
+              <Input id="batch-amount" disabled={busy} value={amount} inputMode="decimal" placeholder="请输入日成本"
+                onChange={event => { invalidate(); setAmount(event.target.value); }} />
+            </Form.Item>
+            <div className="cost-batch-rules">
+              <Form.Item label="调整方式" required validateStatus={issue('mode') ? 'error' : undefined} help={issue('mode')}>
+                <Radio.Group className="cost-batch-rule-options" disabled={busy} value={mode}
+                  onChange={event => { invalidate(); setMode(event.target.value); }}
+                  options={[{ label: '从所选月份起持续生效', value: 'FORWARD' }, { label: '仅调整所选月份', value: 'MONTH_ONLY' }]} />
+              </Form.Item>
+              <Form.Item label="已有标准" required validateStatus={issue('duplicate') ? 'error' : undefined} help={issue('duplicate')}>
+                <Radio.Group disabled={busy} value={duplicate} onChange={event => { invalidate(); setDuplicate(event.target.value); }}
+                  options={[{ label: '跳过', value: 'skip' }, { label: '更新', value: 'update' }]} />
+              </Form.Item>
+            </div>
+          </Form>
+        </section>
+      </div>}
       {error && <Alert type="error" title={error} />}
       {(preview || dirty) && <>
         <h3>逐月调整</h3>
@@ -310,6 +376,6 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
         <Button disabled={busy} onClick={() => void retryFailed()}>仅重新预览失败岗位</Button>}
       {results.map(group => <Alert key={group.position_id} type={group.status === 'APPLIED' ? 'info' : 'error'}
         title={`${names[group.position_id] ?? `岗位 ${group.position_id}`}：${group.status === 'APPLIED' ? `已保存，${statusLabel(group.recalculation_status)}` : errorLabel(group.error)}`} />)}
-    </Space>
+    </div>
   </Drawer>;
 }

@@ -1,0 +1,28 @@
+.cost-batch-drawer .ant-drawer-body { padding: 24px; }
+.cost-batch-content { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.cost-batch-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.cost-batch-layout h3 { margin: 0 0 18px; font-size: 15px; font-weight: 600; }
+.cost-batch-selection, .cost-batch-settings { min-width: 0; }
+.cost-batch-settings { border-left: 1px solid #e5eaf3; padding-left: 28px; }
+.cost-batch-selection-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0; color: #52627a; font-size: 13px; }
+.cost-batch-position { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.cost-batch-position small { color: #718096; font-size: 12px; }
+.cost-batch-selected { list-style: none; padding: 8px 12px; margin: 0 0 12px; background: #f5f8fc; border-radius: 8px; max-height: 180px; overflow-y: auto; }
+.cost-batch-selected li { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding: 6px 0; }
+.cost-batch-selected li span { min-width: 0; overflow-wrap: anywhere; }
+.cost-batch-selected button { flex: none; }
+.cost-batch-settings .ant-picker { display: flex; width: 100%; margin-top: 12px; }
+.cost-batch-settings .ant-form-item { margin-bottom: 24px; }
+.cost-batch-period { margin-top: 8px; color: #52627a; font-size: 12px; }
+.cost-batch-rules { padding-top: 20px; border-top: 1px solid #e5eaf3; }
+.cost-batch-rule-options { display: flex; flex-direction: column; gap: 12px; }
+.cost-batch-field-error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+.cost-batch-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 6px 0; }
+.cost-batch-footer-summary { color: #52627a; font-size: 13px; }
+.cost-batch-positions .ant-table-pagination { margin-bottom: 0; flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .cost-batch-drawer .ant-drawer-body { padding: 20px 16px; }
+  .cost-batch-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .cost-batch-settings { padding-left: 0; padding-top: 24px; border-left: 0; border-top: 1px solid #e5eaf3; }
+  .cost-batch-footer { align-items: start; }
+}
