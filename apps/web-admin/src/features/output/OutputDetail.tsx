@@ -215,9 +215,9 @@ export function OutputDetail({
                       page={page}
                       onPage={setPage}
                       currentSource={project.logical_source_id}
-                      onPerson={(person) =>
+                      onPerson={(person, source) =>
                         navigate(
-                          `/outputs/projects/${projectId}/people/${encodeURIComponent(person)}`,
+                          `/outputs/projects/${projectId}/people/${encodeURIComponent(person)}?logical_source_id=${encodeURIComponent(source)}`,
                         )
                       }
                     />

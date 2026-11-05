@@ -2,6 +2,7 @@ from datetime import UTC
 from decimal import Decimal
 
 import pytest
+from ninja.errors import HttpError
 
 from modules.annotation import models, services
 from modules.annotation.use_cases import output_sources
@@ -215,7 +216,8 @@ def test_explicit_project_summary_is_separate_and_not_double_counted(sync_fixtur
         services.output_summary(f.actor, f.project.pk, {})["totals"]["output_quantity"]
         == "15.000000"
     )
-    assert services.output_person_records(f.actor, f.project.pk, "", {})["count"] == 0
+    with pytest.raises(HttpError, match="无法定位人员"):
+        services.output_person_records(f.actor, f.project.pk, "", {})
 
 
 def test_subproject_identifier_must_belong_to_project(sync_fixture):

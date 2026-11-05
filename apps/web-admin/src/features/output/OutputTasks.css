@@ -28,6 +28,8 @@
 .output-job-list .ant-btn-link { padding-inline: 0; }
 .output-job-time { display: block; max-width: 110px; color: var(--mmos-muted); font-size: 12px; }
 .output-job-date { font-variant-numeric: tabular-nums; }
+.output-job-secondary { color: var(--mmos-muted); font-size: 12px; white-space: nowrap; }
+.output-job-failure { color: #b91c1c; font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .output-job-alert { margin-bottom: 16px; }
 .output-job-errors h2 { margin: 0 0 16px; font-size: 15px; font-weight: 600; }
 .output-job-errors h2 span { margin-left: 8px; color: var(--mmos-muted); font-size: 13px; font-weight: 400; }

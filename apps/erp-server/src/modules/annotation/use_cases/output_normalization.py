@@ -195,7 +195,7 @@ def is_non_data_output_note(values, *, source_kind="SHEETS"):
     return False
 
 
-def normalize_identity(project, row, *, source_kind, old=None, registry=None):
+def normalize_identity(project, row, *, source_kind, old=None, registry=None, strict_type=True):
     if not project_row_matches(project, row):
         raise RowError("project_name_mismatch")
     raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
@@ -212,7 +212,9 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None):
         if not employee:
             raise
         name = ""
-    person_type = text(canonical.get("人员类型"))
+    # Retained raw values are provenance, not current type assertions when a
+    # column is absent. Only present source values may override the master.
+    person_type = text(raw.get("人员类型"))
     kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
     if kind not in {"DETAIL", "SUMMARY"}:
         raise RowError("unknown_hierarchy")
@@ -221,7 +223,7 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None):
         key = ""
     else:
         person = Person.objects.filter(employee_no=employee).first() if employee else None
-        category = text(canonical.get("外部人员类型"))
+        category = text(raw.get("外部人员类型"))
         classification = classify_output_person(
             SimpleNamespace(
                 person_type=person_type,
@@ -230,7 +232,10 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None):
             ),
             person.person_type if person else None,
             registry=registry,
+            strict=strict_type,
         )
+        if strict_type and (person_type or category) and classification.reason == "TYPE_UNRESOLVED":
+            raise RowError("person_type_unknown")
         if classification.reason in {"IDENTITY_CONFLICT", "SOURCE_TYPE_CONFLICT"}:
             raise RowError("identity_type_conflict")
         if person is not None:
@@ -530,7 +535,9 @@ def error_record_key(project, row, kind):
     if kind == "BASE":
         return row.record_key
     try:
-        fields, _ = normalize_identity(project, row, source_kind=kind)
+        # Relax only unknown-type validation for error lineage. This cannot publish
+        # a fact, and all project/date/identity conflict checks remain in force.
+        fields, _ = normalize_identity(project, row, source_kind=kind, strict_type=False)
         return fields["business_key"]
     except RowError:
         return ""

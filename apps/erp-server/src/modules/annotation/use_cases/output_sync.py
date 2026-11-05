@@ -327,10 +327,13 @@ def execute_output_sync(job_id):
                 proof = integration.verify_project_table_records(
                     integration.ProjectTableLocator(**job.frozen_source["locator"]), candidates
                 )
+                rejected_keys = {row.record_key for _, row, _ in errors}
                 evidence = {
                     "kind": kind,
-                    "absent_keys": list(proof.absent_record_ids),
-                    "unresolved_keys": list(proof.unresolved_record_ids),
+                    "absent_keys": [
+                        key for key in proof.absent_record_ids if key not in rejected_keys
+                    ],
+                    "unresolved_keys": sorted(set(proof.unresolved_record_ids) | rejected_keys),
                     "valid": True,
                     "complete": True,
                     "scope": "ORIGINAL_TABLE",

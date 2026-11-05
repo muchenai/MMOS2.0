@@ -14,6 +14,8 @@ const errors: Record<string, string> = {
 };
 
 const rowErrors: Record<string, string> = {
+  person_type_unknown: '人员类型或外部人员类型未登记，请核对源表填写值或联系管理员配置人员类型。',
+  person_type_disabled: '人员类型已停用，请核对源表填写值或联系管理员确认可用类型。',
   external_identity_reconciliation_required: '已拆分人员的源表明细发生变化，无法自动确定归属；旧产出已保留，请联系外部人员管理员核对后再同步。',
   unsupported_source_formula: '计算结果兼容读取未启用，请联系管理员；历史数据已保留。',
   calculated_source_incomplete: '公式计算结果未完整返回，已停止同步并保留历史记录。',

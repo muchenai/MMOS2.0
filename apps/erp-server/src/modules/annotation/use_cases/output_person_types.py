@@ -52,7 +52,7 @@ class PersonClassification:
     reason: str = ""
 
 
-def classify_output_person(fact, verified_person_type=None, *, registry=None):
+def classify_output_person(fact, verified_person_type=None, *, registry=None, strict=False):
     kinds = {"内部": "internal", "internal": "internal", "外部": "external", "external": "external"}
     legacy_kinds = {
         "内部": "internal",
@@ -88,6 +88,17 @@ def classify_output_person(fact, verified_person_type=None, *, registry=None):
         )
     )
     category = source_field_value(fact, "外部人员类型")
+    if strict:
+        # Import validation is stricter than historical read-time classification.
+        # An explicit unrecognized value must never inherit a master's type.
+        if normalize_type_alias(fact.person_type) and not explicit:
+            return PersonClassification("unknown", "TYPE_UNRESOLVED")
+        if isinstance(category, str) and category.strip():
+            category_item = (
+                resolve_type(category, registry, include_disabled=True) if registry else None
+            )
+            if not category_item and category.strip() not in EXTERNAL_TYPES:
+                return PersonClassification("unknown", "TYPE_UNRESOLVED")
     if isinstance(category, str) and category.strip():
         category_type = (
             resolve_type(category, registry, include_disabled=True) if registry else None

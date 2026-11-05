@@ -789,3 +789,72 @@ BUSINESS_FIELDS["project_incentive_backfill"] = {
 BUSINESS_ACTIONS.update(
     {"project_incentive_backfill_previewed", "project_incentive_backfill_confirmed"}
 )
+
+
+BUSINESS_FIELDS["project_output_person_read"] = {
+    "project_id",
+    "logical_source_id",
+    "person_key",
+    "person_id",
+    "external_subject_id",
+    "employee_no",
+    "date_from",
+    "date_to",
+    "confirmation_status",
+    "work_type",
+    "offset",
+    "limit",
+    "result_count",
+    "outcome",
+    "request_id",
+}
+BUSINESS_ACTIONS.update({"project.output_person_read", "project.output_person_read_denied"})
+
+
+def record_output_person_read(
+    *, actor, project_id, query, outcome, result_count=0, identity=None, request=None
+):
+    """Safe read audit; request-local dedup never suppresses a later HTTP request."""
+    import json
+    from contextlib import suppress
+    from uuid import UUID
+
+    from django.core.serializers.json import DjangoJSONEncoder
+
+    fields = {
+        key: query[key]
+        for key in ("date_from", "date_to", "confirmation_status", "work_type", "offset", "limit")
+        if key in query
+    }
+    fields.update(project_id=project_id, outcome=outcome, result_count=result_count)
+    if outcome == "succeeded":
+        fields["logical_source_id"] = query.get("logical_source_id", "")
+        fields.update(identity or {})
+    elif outcome != "denied":
+        raise ValueError("Unknown output person read outcome")
+    raw_request_id = getattr(request, "request_id", None) if request is not None else None
+    if isinstance(raw_request_id, (UUID, str)):
+        with suppress(ValueError):
+            fields["request_id"] = str(UUID(str(raw_request_id)))
+    dedup_key = (
+        getattr(actor, "pk", None),
+        json.dumps(fields, sort_keys=True, cls=DjangoJSONEncoder),
+    )
+    seen = getattr(request, "_output_person_read_audits", None) if request is not None else None
+    if isinstance(seen, set) and dedup_key in seen:
+        return None
+    event = record_business_operation(
+        actor=actor,
+        action="project.output_person_read"
+        if outcome == "succeeded"
+        else "project.output_person_read_denied",
+        object_type="project_output_person_read",
+        object_id=project_id,
+        after=fields,
+    )
+    if request is not None:
+        if not isinstance(seen, set):
+            seen = set()
+            request._output_person_read_audits = seen
+        seen.add(dedup_key)
+    return event

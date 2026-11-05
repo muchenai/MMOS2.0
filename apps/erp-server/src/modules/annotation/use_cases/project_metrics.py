@@ -46,10 +46,20 @@ def person_identity(row):
     return "unidentified_row", row.pk
 
 
+def exclude_rejected_facts(rows, rejected_issues):
+    rejected_keys = {item["_record_key"] for item in rejected_issues if "_record_key" in item}
+    rejected_ids = {pk for item in rejected_issues for pk in item.get("_fact_ids", [])}
+    return [
+        row
+        for row in rows
+        if getattr(row, "source_record_key", None) not in rejected_keys
+        and row.pk not in rejected_ids
+    ]
+
+
 def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
     quantity = "effective_quantity" if quantity_basis == "EFFECTIVE" else "output_quantity"
-    rejected_keys = {item.get("_record_key") for item in rejected_issues}
-    rows = [row for row in rows if getattr(row, "source_record_key", None) not in rejected_keys]
+    rows = exclude_rejected_facts(rows, rejected_issues)
     details = [row for row in rows if row.record_kind == "DETAIL"]
     groups = {"internal": [], "external": [], "unknown": []}
     for row in details:
@@ -209,8 +219,7 @@ def project_metric_data_issues(
     if confirmation_status:
         rows = rows.filter(confirmation_status=confirmation_status)
     rejected = rejected_number_issues(project, source, start, end, confirmation_status)
-    keys = {item["_record_key"] for item in rejected}
-    facts = [row for row in rows if row.source_record_key not in keys]
+    facts = exclude_rejected_facts(rows, rejected)
     quantity = (
         "effective_quantity"
         if config and config.quantity_basis == "EFFECTIVE"

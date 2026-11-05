@@ -11,6 +11,7 @@ from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from zoneinfo import ZoneInfo
 
+from django.db.models import Q
 from django.utils import timezone
 
 from modules.annotation.models import (
@@ -207,28 +208,71 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 logical_source_id=config.logical_source_id,
                 work_date__range=(start, cutoff),
                 record_kind="DETAIL",
-            ).order_by("pk")
+            )
+            .select_related("last_job")
+            .only(
+                *(field.attname for field in ProjectOutputFact._meta.concrete_fields),
+                "last_job__requested_at",
+            )
+            .order_by("pk")
         )
         if config
         else []
     )
-    jobs = (
-        source_reads.jobs_for(project.pk, start, cutoff)
+    from ..output_type_rejections import (
+        TYPE_REJECTION_CODES,
+        TYPE_REJECTION_STALE,
+        rejected_type_issues,
+    )
+
+    type_jobs = (
+        source_reads.jobs_for(project.pk, start, cutoff, all_versions=True)
         if source_reads is not None
         else list(
             ProjectOutputSyncJob.objects.filter(
                 project=project,
                 logical_source_id=config.logical_source_id,
-                source_version=config.version,
-                date_from__lte=cutoff,
-                date_to__gte=start,
             )
+            .filter(
+                Q(date_from__lte=cutoff, date_to__gte=start)
+                | Q(
+                    row_errors__code__in=TYPE_REJECTION_CODES,
+                    row_errors__source_record_key__in={
+                        key
+                        for fact in facts
+                        for key in (fact.source_record_key, fact.business_key)
+                        if key
+                    },
+                )
+            )
+            .distinct()
             .prefetch_related("row_errors")
             .order_by("requested_at", "pk")
         )
         if config
         else []
     )
+    jobs = (
+        [
+            job
+            for job in type_jobs
+            if job.source_version == config.version
+            and job.date_from <= cutoff
+            and job.date_to >= start
+        ]
+        if config
+        else []
+    )
+
+    type_issues = rejected_type_issues(
+        [error for job in type_jobs for error in job.row_errors.all()],
+        facts,
+        start,
+        cutoff,
+        trial_only=is_trial_project(project),
+        jobs=type_jobs,
+    )
+    rejected_fact_ids = {pk for issue in type_issues for pk in issue["_fact_ids"]}
     # Later overlapping attempts replace earlier coverage, including failures.
     coverage = set()
     latest_by_day = {}
@@ -321,6 +365,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         if rate:
             rate_ids.add((rate.pk, rate.version))
         row_issues = []
+        if fact.pk in rejected_fact_ids:
+            row_issues.append(TYPE_REJECTION_STALE)
         if config and fact.source_version != config.version:
             row_issues.append("stale:output_fact")
         if not fact_has_current_attempt(fact, latest_by_day.get(fact.work_date)):

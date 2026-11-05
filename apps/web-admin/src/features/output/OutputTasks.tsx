@@ -7,6 +7,7 @@ import {
   Modal,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { LeftOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -69,7 +70,7 @@ export function OutputTasks({
       className="output-job-list"
       size="small"
       rowKey="id"
-      scroll={{ x: 930 }}
+      scroll={{ x: 1030 }}
       dataSource={state.data.items}
       pagination={{
         current: page,
@@ -83,17 +84,21 @@ export function OutputTasks({
       columns={[
         {
           title: "任务", width: 86,
-          render: (_, job) => <Button type="link" onClick={() => navigate(`/outputs/jobs/${job.id}`)}>#{job.id}</Button>,
+          render: (_, job) => <><Button type="link" onClick={() => navigate(`/outputs/jobs/${job.id}`)}>#{job.id}</Button><div className="output-job-secondary">来源 v{job.source_version}</div></>,
         },
         {
           title: "状态",
-          width: 106,
+          width: 150,
           dataIndex: "status",
-          render: (_, job) => <><JobStatus job={job} /><div>{job.attempt} / {job.max_attempts ?? 4} 次</div></>,
+          render: (_, job) => <><JobStatus job={job} /><div>{job.attempt} / {job.max_attempts ?? 4} 次</div>{job.error_code && <Tooltip title={outputError(job.error_code)}><div className="output-job-failure" tabIndex={0}>{outputError(job.error_code)}</div></Tooltip>}</>,
         },
         {
           title: "同步日期", width: 208,
           render: (_, job) => <span className="output-job-date">{job.date_from} 至 {job.date_to}</span>,
+        },
+        {
+          title: "删除校验", width: 100,
+          render: (_, job) => <Tooltip title={job.deletion_status === "VERIFIED" ? "删除已核实" : "删除待核实，原记录保留"}><Tag color={job.deletion_status === "VERIFIED" ? "success" : "default"}>{job.deletion_status === "VERIFIED" ? "已核实" : "待核实"}</Tag></Tooltip>,
         },
         {
           title: "同步结果", width: 240,

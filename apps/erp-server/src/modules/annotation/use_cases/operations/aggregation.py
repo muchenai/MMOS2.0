@@ -13,6 +13,7 @@ from modules.annotation.pricing import PricingMethod
 
 from ..output_person_types import EXTERNAL_TYPES
 from ..output_trial_scope import is_trial_work
+from ..output_type_rejections import TYPE_REJECTION_STALE
 from .formulas import FormulaResult, formula_price, profit, profit_margin, total_cost, weekly_value
 from .numeric_policy import BASELINE, MissingSourceColumn, blank_zero
 
@@ -228,7 +229,8 @@ def calculate_week(
     trial_only=False,
     cost_only=False,
 ):
-    rows = tuple(rows)
+    all_rows = tuple(rows)
+    rows = tuple(row for row in all_rows if TYPE_REJECTION_STALE not in row.issues)
     trial_only = trial_only or bool(rows) and all(is_trial_work(row.work_type) for row in rows)
     zero_revenue = trial_only or cost_only
     internal = [row for row in rows if row.source_kind == "internal"]
@@ -322,9 +324,17 @@ def calculate_week(
     metrics["margin"] = profit_margin(metrics["profit"].value, value.value)
     metrics["operator_count"] = _headcount(rows, {"标注"})
     metrics["quality_count"] = _headcount(rows, {"质检", "有产值质检", "项目助理"})
+    # Keep rejected rows in drill-down evidence, but never in arithmetic operands.
+    costs.update(
+        {
+            row.source_id: FormulaResult(None, row.issues)
+            for row in all_rows
+            if TYPE_REJECTION_STALE in row.issues
+        }
+    )
     all_issues = tuple(
         dict.fromkeys(
-            [issue for row in rows for issue in row.issues]
+            [issue for row in all_rows for issue in row.issues]
             + [issue for result in metrics.values() for issue in result.issues]
         )
     )

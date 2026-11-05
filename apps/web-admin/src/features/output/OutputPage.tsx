@@ -618,6 +618,7 @@ export default function OutputPage({
         key={path}
         projectId={Number(person[1])}
         personKey={decodeURIComponent(person[2])}
+        logicalSourceId={new URLSearchParams(window.location.search).get("logical_source_id") || undefined}
         navigate={navigate}
       />
     );

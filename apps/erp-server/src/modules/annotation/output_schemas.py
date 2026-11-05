@@ -107,6 +107,8 @@ class OutputFactOut(Schema):
     employee_no: str
     person_name: str
     person_type: str
+    can_view_person: bool
+    person_view_reason: str
     work_date: date
     work_type: str
     subproject_identifier: str

@@ -21703,6 +21703,10 @@
       },
       "OutputFactOut": {
         "properties": {
+          "can_view_person": {
+            "title": "Can View Person",
+            "type": "boolean"
+          },
           "confirmation_status": {
             "title": "Confirmation Status",
             "type": "string"
@@ -21747,6 +21751,10 @@
             "title": "Person Type",
             "type": "string"
           },
+          "person_view_reason": {
+            "title": "Person View Reason",
+            "type": "string"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -21789,6 +21797,8 @@
           "employee_no",
           "person_name",
           "person_type",
+          "can_view_person",
+          "person_view_reason",
           "work_date",
           "work_type",
           "subproject_identifier",
@@ -59828,6 +59838,16 @@
             "schema": {
               "default": "",
               "title": "Work Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "logical_source_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Logical Source Id",
               "type": "string"
             }
           }

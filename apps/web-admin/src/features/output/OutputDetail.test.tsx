@@ -12,6 +12,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
 import { OutputFacts } from "./OutputFacts";
+import OutputPage from "./OutputPage";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Schema } from "../projects/api";
 import { ApiError } from "../projects/api";
@@ -45,6 +46,8 @@ const row: Schema["OutputFactOut"] = {
   id: 1,
   project_id: 12,
   person_key: "external:12:张三",
+  can_view_person: true,
+  person_view_reason: "",
   employee_no: "",
   person_name: "张三",
   person_type: "外部",
@@ -88,6 +91,8 @@ beforeEach(() => {
         person_name: "",
         person_type: "项目汇总",
         record_kind: "SUMMARY",
+        can_view_person: false,
+        person_view_reason: "汇总行不可查看人员",
         logical_source_id: "current",
       },
     ],
@@ -133,7 +138,7 @@ it("keeps summary nonclickable, external names clickable, labels retired history
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "张三" }));
   expect(navigate).toHaveBeenCalledWith(
-    "/outputs/projects/12/people/external%3A12%3A%E5%BC%A0%E4%B8%89",
+    "/outputs/projects/12/people/external%3A12%3A%E5%BC%A0%E4%B8%89?logical_source_id=retired",
   );
   fireEvent.change(screen.getByLabelText("产出开始日期"), {
     target: { value: "2026-10-01" },
@@ -179,6 +184,24 @@ it("person detail defaults to all normal history, shows canonical details withou
   expect(
     screen.queryByRole("button", { name: /确认产出|创建成员/ }),
   ).not.toBeInTheDocument();
+});
+
+it("requests person history within the clicked logical source", async () => {
+  render(<AppProviders><OutputPersonDetail projectId={12} personKey={row.person_key} logicalSourceId="retired" navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText("张三");
+  expect(mocks.person).toHaveBeenCalledWith(12, row.person_key, { offset: 0, limit: 20, logical_source_id: "retired" }, expect.any(AbortSignal));
+});
+
+it("reads the source scope from a bookmarked person route", async () => {
+  const path = `/outputs/projects/12/people/${encodeURIComponent(row.person_key)}`;
+  window.history.replaceState(null, "", `${path}?logical_source_id=retired`);
+  try {
+    render(<AppProviders><OutputPage path={path} navigate={vi.fn()} /></AppProviders>);
+    await screen.findByText("张三");
+    expect(mocks.person).toHaveBeenCalledWith(12, row.person_key, { offset: 0, limit: 20, logical_source_id: "retired" }, expect.any(AbortSignal));
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });
 it("clears protected facts on permission events and ignores late requests", async () => {
   let late!: (value: unknown) => void;
