@@ -6063,6 +6063,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/position-costs/import/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Position Cost Import Archives */
+        get: operations["modules_payroll_api_position_cost_import_archives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/position-costs/import/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Position Cost Import File */
+        post: operations["modules_payroll_api_position_cost_import_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/position-costs/options": {
         parameters: {
             query?: never;
@@ -15234,21 +15268,83 @@ export interface components {
              * @default false
              */
             apply: boolean;
+            /** Archive Id */
+            archive_id?: string | null;
             /** Content */
             content: string;
             /** Preview Digest */
             preview_digest?: string | null;
         };
+        /** PositionCostImportArchivePage */
+        PositionCostImportArchivePage: {
+            /** Items */
+            items: components["schemas"]["PositionCostImportArchiveRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PositionCostImportArchiveQuery */
+        PositionCostImportArchiveQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** PositionCostImportArchiveRow */
+        PositionCostImportArchiveRow: {
+            /** Actor Name */
+            actor_name: string;
+            /** Created At */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Original File Id */
+            original_file_id: number | null;
+            /** Original Name */
+            original_name: string | null;
+            /** Submitted File Id */
+            submitted_file_id: number;
+        };
+        /** PositionCostImportFileOut */
+        PositionCostImportFileOut: {
+            /**
+             * Archive Id
+             * Format: uuid
+             */
+            archive_id: string;
+            /** Original File Id */
+            original_file_id: number;
+            /** Original Name */
+            original_name: string;
+        };
         /** PositionCostImportOut */
         PositionCostImportOut: {
+            /** Archive Id */
+            archive_id?: string | null;
             /** Created Count */
             created_count: number;
             /** Digest */
             digest: string;
             /** Missing Count */
             missing_count: number;
+            /** Original File Id */
+            original_file_id?: number | null;
             /** Preview */
             preview: boolean;
+            /** Submitted File Id */
+            submitted_file_id?: number | null;
             /** Total Count */
             total_count: number;
             /** Unchanged Count */
@@ -47676,6 +47772,167 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_import_archives: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostImportArchivePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_position_cost_import_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionCostImportFileOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

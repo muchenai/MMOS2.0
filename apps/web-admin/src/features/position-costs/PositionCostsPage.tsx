@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, DatePicker, Input, Modal, Space, Table, Tabs, Tag, Tooltip } from 'antd';
+import { Alert, Button, DatePicker, Input, Space, Table, Tabs, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { EntityListPage, FilterPanel, PageState } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
-import { useMutation, useResource } from '../projects/useResource';
+import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { positionCostApi } from './api';
 import { PositionCostBatchEditor } from './PositionCostBatchEditor';
@@ -12,6 +12,7 @@ import { PositionCostDelete } from './PositionCostDelete';
 import { deletionCommand } from './batch';
 import { errorLabel, operationLabel, statusLabel, summaryLabel } from './labels';
 import { PositionCostImpactPreview } from './PositionCostImpactPreview';
+import { ImportHistory } from './ImportHistory';
 import './position-costs.css';
 
 export default function PositionCostsPage({ capabilities }: { capabilities: Capabilities }) {
@@ -149,52 +150,6 @@ function CostList({ caps }: { caps: NonNullable<Capabilities['position_costs']> 
   </EntityListPage>
   {deletion && caps.delete_position_costs && <PositionCostDelete command={deletion} onClose={() => setDeletion(undefined)} onSaved={saved} onDenied={denied} />}
   {dialog === 'batch' && (caps.create_position_costs || caps.change_position_costs) && <PositionCostBatchEditor caps={caps} onClose={closeDialog} onSaved={saved} onDenied={denied} />}
-  {dialog === 'import' && caps.import_position_costs && <ImportHistory onClose={closeDialog} onSaved={() => { closeDialog(); saved(); }} onDenied={denied} />}
+  {dialog === 'import' && caps.import_position_costs && <ImportHistory onClose={closeDialog} onSaved={saved} onDenied={denied} />}
   </div>;
-}
-
-function ImportHistory({ onClose, onSaved, onDenied }: { onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [content, setContent] = useState('');
-  const [preview, setPreview] = useState<Schema['PositionCostImportOut']>();
-  const [fileError, setFileError] = useState('');
-  const [fileReading, setFileReading] = useState(false);
-  const revision = useRef(0);
-  const active = useRef(true);
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; };
-  }, []);
-  const mutation = useMutation(onDenied);
-  const { message } = App.useApp();
-  const changeContent = (value: string) => { revision.current++; setContent(value); setPreview(undefined); setFileError(''); };
-  const tooLarge = new TextEncoder().encode(content).length > 1024 * 1024;
-  const run = (apply: boolean) => {
-    if (fileReading || !content.trim() || tooLarge || fileError || (apply && !preview)) return;
-    const token = revision.current;
-    void mutation.run(() => positionCostApi.import({ content, apply, ...(apply && preview ? { preview_digest: preview.digest } : {}) }), result => {
-      if (token !== revision.current) return;
-      if (apply) { void message.success(`导入完成：新增 ${result.created_count} 条，未变更 ${result.unchanged_count} 条，待补齐 ${result.missing_count} 条`); onSaved(); }
-      else setPreview(result);
-    });
-  };
-  return <Modal open title="导入历史数据" onCancel={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} footer={null} width={680} destroyOnHidden>
-    <Space orientation="vertical" className="cost-import-fields">
-      <label htmlFor="cost-csv-file">选择 CSV 文件（最大 1 MiB）</label><input id="cost-csv-file" type="file" accept=".csv,text/csv" disabled={mutation.pending} onChange={async event => {
-        changeContent(''); setFileReading(false);
-        const token = revision.current; const file = event.target.files?.[0]; if (!file) return;
-        if (file.size > 1024 * 1024) { setFileError('CSV 文件不能超过 1 MiB'); return; }
-        setFileReading(true);
-        try { const value = await file.text(); if (active.current && token === revision.current) setContent(value); }
-        catch { if (active.current && token === revision.current) setFileError('文件读取失败，请重新选择'); }
-        finally { if (active.current && token === revision.current) setFileReading(false); }
-      }} />
-      <label htmlFor="cost-csv-content">CSV内容</label><Input.TextArea id="cost-csv-content" value={content} onChange={event => changeContent(event.target.value)} rows={9} disabled={mutation.pending || fileReading} />
-      {fileReading && <span role="status">正在读取 CSV 文件…</span>}
-      <span className="cost-note">CSV 表头：生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）。历史缺失成本可留空；0 表示零成本。</span>
-      {(fileError || tooLarge) && <Alert type="error" title={fileError || 'CSV内容不能超过 1 MiB'} />}
-      {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-      {preview && <Alert type="info" title={`共 ${preview.total_count} 条：新增 ${preview.created_count} 条，未变更 ${preview.unchanged_count} 条，待补齐 ${preview.missing_count} 条`} />}
-      <Space wrap><Button onClick={() => run(false)} loading={mutation.pending} disabled={fileReading || !content.trim() || tooLarge || Boolean(fileError)}>预览导入</Button><Button type="primary" onClick={() => run(true)} loading={mutation.pending} disabled={fileReading || !preview || tooLarge || Boolean(fileError)}>确认导入</Button><Button onClick={onClose} disabled={mutation.pending}>取消</Button></Space>
-    </Space>
-  </Modal>;
 }

@@ -29,6 +29,7 @@ test('administrator imports cost history, preserves precise prices and appends v
     await page.getByRole('button', { name: '预览导入', exact: true }).click();
     await expect(page.getByText('共 5 条：新增 5 条，未变更 0 条，待补齐 1 条')).toBeVisible();
     await confirm.click();
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('row').filter({ hasText: '合成缺失岗位' })).toContainText('待补齐');
     await expect(page.getByRole('row').filter({ hasText: '合成零值岗位' })).toContainText('0.00');
@@ -145,4 +146,38 @@ test('summary reader only receives current four-field rates', async ({ browser }
     expect((await context.request.get('/api/v1/payroll/position-costs?mode=history')).status()).toBe(403);
     expect((await context.request.get('/api/v1/payroll/position-costs/summary/current')).status()).toBe(200);
   } finally { await context.close(); }
+});
+
+test('archives raw and edited CSV with private downloads and completed history', async ({ browser }, info) => {
+  const context = await session(browser, 'permission_admin');
+  const unauthorized = await session(browser, 'pm1');
+  try {
+    const page = await context.newPage();
+    await page.goto('/position-costs');
+    await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
+    const content = '生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n2019-07,合成成本岗位A,182.73,22.84\n';
+    const original = Buffer.from('\ufeff' + content.replaceAll('\n', '\r\n'), 'utf8');
+    const submitted = content.replace('182.73,22.84', '200.00,25.00');
+    await page.getByLabel('选择 CSV 文件（最大 1 MiB）').setInputFiles({ name: 'cost-original.csv', mimeType: 'text/csv', buffer: original });
+    await expect(page.getByText('已归档原件 cost-original.csv')).toBeVisible();
+    await page.getByLabel('CSV内容', { exact: true }).fill(submitted);
+    await page.getByRole('button', { name: '预览导入', exact: true }).click();
+    await page.getByRole('button', { name: '确认导入', exact: true }).click();
+    await expect(page.getByText('导入回执', { exact: true })).toBeVisible();
+    for (const [label, expected] of [['原始文件', original], ['提交内容', Buffer.from(submitted, 'utf8')]] as const) {
+      const received = page.waitForEvent('download');
+      await page.getByRole('link', { name: label, exact: true }).click();
+      expect(readFileSync((await (await received).path())!)).toEqual(expected);
+    }
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
+    await page.getByRole('tab', { name: '导入记录', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'cost-original.csv', exact: true })).toBeVisible();
+    const archivedFile = await page.getByRole('link', { name: '提交内容', exact: true }).getAttribute('href');
+    expect((await unauthorized.request.get(archivedFile!)).status()).toBe(403);
+    await page.screenshot({ path: info.outputPath('cost-import-archives.png'), fullPage: true });
+  } finally {
+    await unauthorized.close();
+    await context.close();
+  }
 });

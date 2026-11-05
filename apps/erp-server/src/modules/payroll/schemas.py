@@ -65,6 +65,7 @@ class PositionCostImport(StrictSchema):
     content: StrictStr = Field(max_length=1048576)
     apply: bool = False
     preview_digest: StrictStr | None = None
+    archive_id: UUID | None = None
 
     @field_validator("content")
     @classmethod
@@ -81,6 +82,36 @@ class PositionCostImportOut(Schema):
     missing_count: int
     total_count: int
     digest: str
+    archive_id: UUID | None = None
+    original_file_id: int | None = None
+    submitted_file_id: int | None = None
+
+
+class PositionCostImportFileOut(Schema):
+    archive_id: UUID
+    original_file_id: int
+    original_name: str
+
+
+class PositionCostImportArchiveQuery(StrictSchema):
+    offset: int = Field(0, ge=0)
+    limit: int = Field(20, ge=1, le=100)
+
+
+class PositionCostImportArchiveRow(Schema):
+    id: UUID
+    original_name: str | None
+    created_at: str
+    actor_name: str
+    original_file_id: int | None
+    submitted_file_id: int
+
+
+class PositionCostImportArchivePage(Schema):
+    items: list[PositionCostImportArchiveRow]
+    total: int
+    offset: int
+    limit: int
 
 
 class PositionCostCommand(StrictSchema):

@@ -606,6 +606,7 @@ def main(mode, arguments, *, partition=None):
     create_private_directory(directory)
     fixtures = directory / "sessions.json"
     marker = directory / "owner.json"
+    media = directory / "media"
     ownership = {
         "database": dbname,
         "runner_pid": os.getpid(),
@@ -617,6 +618,7 @@ def main(mode, arguments, *, partition=None):
     owned = False
     child = None
     try:
+        create_private_directory(media)
         with psycopg.connect(**parameters, autocommit=True) as connection:
             require_postgresql18(connection)
             print(
@@ -637,7 +639,9 @@ def main(mode, arguments, *, partition=None):
                 "DJANGO_SETTINGS_MODULE": "project_e2e_settings",
                 "DJANGO_SECRET_KEY": uuid.uuid4().hex + uuid.uuid4().hex,
                 "TOS_ENABLED": "false",
+                "TOS_CONFIG_FILE": "",
                 "PROJECT_E2E_FIXTURES": str(fixtures),
+                "PROJECT_E2E_ARCHIVE_MEDIA_ROOT": str(media),
                 "PROJECT_E2E_RUNNER_PID": str(os.getpid()),
                 "PROJECT_E2E_GROUP_PROTOCOL": str(directory / "group-protocol.json"),
                 "PROJECT_E2E_OUTPUT_PROTOCOL": str(directory / "output-protocol.json"),
@@ -924,6 +928,10 @@ def main(mode, arguments, *, partition=None):
                 ).fetchone()
             print(f"Removed owned database: {dbname} (verified absent)", flush=True)
         marker.unlink(missing_ok=True)
+        if media.exists():
+            if media.is_symlink() or media.resolve().parent != directory.resolve():
+                raise RuntimeError("Refusing media cleanup outside the owned E2E directory")
+            shutil.rmtree(media)
         directory.rmdir()
 
 

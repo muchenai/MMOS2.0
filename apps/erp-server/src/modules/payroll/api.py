@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from ninja import Query, Router
+from ninja import File, Query, Router
 from ninja.errors import HttpError
+from ninja.files import UploadedFile
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, Error
 
 from . import services
 from .schemas import (
@@ -15,6 +16,9 @@ from .schemas import (
     PositionCostChangesQuery,
     PositionCostCreate,
     PositionCostImport,
+    PositionCostImportArchivePage,
+    PositionCostImportArchiveQuery,
+    PositionCostImportFileOut,
     PositionCostImportOut,
     PositionCostOptionsOut,
     PositionCostOptionsQuery,
@@ -73,6 +77,20 @@ def position_cost_create(request, payload: PositionCostCreate):
     return services.create_position_cost(request.auth, **payload.model_dump())
 
 
-@router.post("position-costs/import", response={200: PositionCostImportOut, **ERRORS})
+@router.post(
+    "position-costs/import/file", response={200: PositionCostImportFileOut, 503: Error, **ERRORS}
+)
+def position_cost_import_file(request, file: File[UploadedFile]):
+    return services.upload_position_cost_import_file(request.auth, file)
+
+
+@router.get(
+    "position-costs/import/archives", response={200: PositionCostImportArchivePage, **ERRORS}
+)
+def position_cost_import_archives(request, query: Query[PositionCostImportArchiveQuery]):
+    return services.list_position_cost_import_archives(request.auth, **query.model_dump())
+
+
+@router.post("position-costs/import", response={200: PositionCostImportOut, 503: Error, **ERRORS})
 def position_cost_import(request, payload: PositionCostImport):
     return services.import_position_costs(request.auth, **payload.model_dump())

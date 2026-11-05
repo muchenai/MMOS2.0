@@ -120,9 +120,27 @@ def _actor(actor, *, lock=False):
     return user
 
 
-@transaction.atomic
 def import_position_cost_csv(
     *, actor, content: str, apply=False, source_reference="", preview_digest=None
+):
+    return _import_position_cost_csv(
+        actor=actor,
+        content=content,
+        apply=apply,
+        source_reference=source_reference,
+        preview_digest=preview_digest,
+    )
+
+
+@transaction.atomic
+def _import_position_cost_csv(
+    *,
+    actor,
+    content: str,
+    apply=False,
+    source_reference="",
+    preview_digest=None,
+    validate_preview=False,
 ):
     from uuid import NAMESPACE_URL, uuid5
 
@@ -210,7 +228,11 @@ def import_position_cost_csv(
         + "\0"
         + (preview_digest or digest),
     )
-    if apply and preview_digest is not None and not constant_time_compare(preview_digest, digest):
+    if (
+        (apply or validate_preview)
+        and preview_digest is not None
+        and not constant_time_compare(preview_digest, digest)
+    ):
         receipt = PositionCostBatchRequest.objects.filter(actor=actor, key=request_key).first()
         recorded = receipt.result.get("import_preview_digest", "") if receipt else ""
         if normalized or not constant_time_compare(preview_digest, recorded):

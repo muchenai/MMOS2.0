@@ -535,7 +535,9 @@ def test_group_persistence_creates_durable_change(roster):
     assert services.get_position_cost_change(item["change_id"])["recalculation_status"] == "PENDING"
 
 
-def test_csv_blank_history_is_mapped_and_creates_pending_change(roster, client):
+def test_csv_blank_history_is_mapped_and_creates_pending_change(roster, client, settings, tmp_path):
+    settings.MEDIA_ROOT = str(tmp_path)
+    settings.LEGACY_MEDIA_ROOT = str(tmp_path)
     actor, _, _, position = roster
     content = (
         "生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n2026-10,"
@@ -556,7 +558,7 @@ def test_csv_blank_history_is_mapped_and_creates_pending_change(roster, client):
     repeated = services.import_position_costs(
         actor, content=content, apply=True, preview_digest=preview["digest"]
     )
-    assert repeated["created_count"] == 0 and repeated["unchanged_count"] == 1
+    assert repeated == result
     login(client, actor)
     history = client.get("/api/v1/payroll/position-costs/changes")
     assert history.status_code == 200

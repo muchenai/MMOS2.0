@@ -13,8 +13,11 @@ URL = "/api/v1/payroll/position-costs"
 
 
 @pytest.fixture
-def admin_client(client, settings):
+def admin_client(client, settings, tmp_path):
     from modules.organization.models import Organization, Position
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    settings.LEGACY_MEDIA_ROOT = str(tmp_path)
 
     actor, _ = create_ready_actor(settings)
     company = Organization.objects.create(
@@ -163,15 +166,11 @@ def test_import_preview_digest_binds_raw_content_and_apply_is_idempotent(admin_c
     assert changed.status_code == 422
     assert not PositionCostVersion.objects.exists()
     payload = {"content": content, "apply": True, "preview_digest": result["digest"]}
-    assert (
-        admin_client.post(
-            URL + "/import", data=payload, content_type="application/json"
-        ).status_code
-        == 200
-    )
+    first = admin_client.post(URL + "/import", data=payload, content_type="application/json")
+    assert first.status_code == 200
     repeated = admin_client.post(URL + "/import", data=payload, content_type="application/json")
     assert repeated.status_code == 200
-    assert repeated.json()["created_count"] == 0 and repeated.json()["unchanged_count"] == 2
+    assert repeated.json() == first.json()
 
 
 def test_import_conflict_does_not_partially_create(admin_client):

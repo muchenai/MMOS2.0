@@ -11,8 +11,7 @@ from .position_cost_access import authorize, authorized_positions, cost_actor, s
 from .position_cost_commands import get_position_cost_change
 from .position_costs import (
     _hourly,
-    import_position_cost_csv,
-    parse_position_cost_csv,
+    _import_position_cost_csv,
 )
 
 
@@ -217,14 +216,17 @@ def list_position_costs(
     )
 
 
-def _import(actor, content, *, apply, source_reference, preview_digest=None):
+def _import(
+    actor, content, *, apply, source_reference, preview_digest=None, validate_preview=False
+):
     try:
-        return import_position_cost_csv(
+        return _import_position_cost_csv(
             actor=actor,
             content=content,
             apply=apply,
             source_reference=source_reference,
             preview_digest=preview_digest,
+            validate_preview=validate_preview,
         )
     except ValueError as exc:
         if "conflicts" in str(exc):
@@ -276,21 +278,4 @@ def create_position_cost(actor, *, position_name, effective_month, daily_cost):
         PositionCostVersion.objects.get(
             position=position, effective_month=effective_month + "-01", deleted_at__isnull=True
         )
-    )
-
-
-def import_position_costs(actor, *, content, apply=False, preview_digest=None):
-    if apply and not preview_digest:
-        raise HttpError(422, "请先预览导入内容")
-    result = _import(
-        actor, content, apply=apply, source_reference="页面导入", preview_digest=preview_digest
-    )
-    rows = parse_position_cost_csv(content)
-    return dict(
-        preview=result.preview,
-        created_count=result.created_count,
-        unchanged_count=result.unchanged_count,
-        missing_count=sum(row.daily_cost is None for row in rows),
-        total_count=len(rows),
-        digest=result.digest,
     )

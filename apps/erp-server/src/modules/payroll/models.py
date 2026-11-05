@@ -248,3 +248,53 @@ class PositionCostMappingTarget(models.Model):
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"
+
+
+class PositionCostImportArchive(models.Model):
+    """Immutable source evidence and actor-bound submitted import receipts."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    company = models.ForeignKey(
+        "organization.Organization", null=True, blank=True, on_delete=models.PROTECT
+    )
+    source_archive = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="submitted_attempts"
+    )
+    original_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="position_cost_original_archives",
+    )
+    submitted_file = models.ForeignKey(
+        "integration.FileObject",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="position_cost_submitted_archives",
+    )
+    content_checksum = models.CharField(max_length=64)
+    preview_digest = models.CharField(max_length=64, blank=True)
+    status = models.CharField(max_length=16, default="PENDING")
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=["SOURCE", "PENDING", "STORED", "COMPLETED"]),
+                name="payroll_import_archive_status",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status__in=["STORED", "COMPLETED"])
+                | models.Q(submitted_file__isnull=False),
+                name="payroll_import_archive_submitted",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PositionCostImportArchive:{self.pk}"

@@ -2,6 +2,7 @@
 
 import os
 import re
+from pathlib import Path
 
 from erp_server.settings.test import *  # noqa: F403
 from output_protocol import install as install_output_protocol
@@ -27,8 +28,19 @@ FEISHU_PROJECT_APP_ID = "synthetic-project-e2e"
 FEISHU_PROJECT_APP_SECRET = "synthetic-not-a-real-secret"
 FEISHU_ALLOWED_TENANT_KEYS = ["synthetic-project-tenant"]
 FEISHU_REDIRECT_URI = E2E_ORIGIN + "/api/v1/iam/feishu/callback"
+archive_media = Path(os.environ.get("PROJECT_E2E_ARCHIVE_MEDIA_ROOT", ""))
+fixture_directory = Path(os.environ["PROJECT_E2E_FIXTURES"]).resolve().parent
+if (
+    not archive_media.is_absolute()
+    or archive_media.is_symlink()
+    or archive_media.resolve() != fixture_directory / "media"
+    or fixture_directory.name != os.environ["POSTGRES_DB"]
+):
+    raise RuntimeError("Archive media requires this runner's owned absolute directory")
+MEDIA_ROOT = archive_media
+LEGACY_MEDIA_ROOT = str(archive_media)
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 

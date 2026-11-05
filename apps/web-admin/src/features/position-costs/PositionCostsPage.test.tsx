@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Suspense } from 'react';
+import { ConfigProvider } from 'antd';
 import { AppProviders } from '../../app/AppProviders';
 import { AppRoutes } from '../../app/AppRoutes';
 import { legacyCapabilities } from '../../test/fixtures';
@@ -13,11 +14,11 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const caps = { ...legacyCapabilities, position_costs: { view_position_costs: true, create_position_costs: true, change_position_costs: true, delete_position_costs: true, import_position_costs: true } };
 const row = { id: 1, position_id: 21, version: 1, is_carried: false, position_name: '测试岗位', effective_month: '2026-09', daily_cost: '0.00', hourly_cost: '0.000000', hourly_cost_display: '0.00', status: 'available', source_reference: '' };
 const imported = { total_count: 2, created_count: 1, unchanged_count: 1, missing_count: 1, preview: true, digest: 'digest-1' };
-const mount = (allowed = true) => render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: allowed ? caps.position_costs : {} }} /></AppProviders>);
+const mount = (allowed = true) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><PositionCostsPage capabilities={{ ...caps, position_costs: allowed ? caps.position_costs : {} }} /></ConfigProvider></AppProviders>);
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockResolvedValue(ok({ items: [row, { ...row, id: 2, position_name: '缺失岗位', daily_cost: null, hourly_cost: null, hourly_cost_display: null, status: 'missing' }], total: 25, offset: 0, limit: 20, mode: 'current', month: '2026-10' }));
-  post.mockResolvedValue(ok(imported));
+  post.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/file') ? { archive_id: 'source-1', original_file_id: 71, original_name: 'costs.csv' } : imported)));
 });
 it('never requests data without the explicit capability, including the route', () => {
   const view = mount(false);
@@ -81,7 +82,7 @@ it('invalidates preview after content changes and imports precisely the previewe
   expect(screen.getByText(/取\s*消/).closest('button')).toBeDisabled();
   expect(document.querySelector('.ant-modal-close')).not.toBeInTheDocument();
   await act(async () => finish(ok({ ...imported, preview: false })));
-  await waitFor(() => expect(screen.queryByLabelText('CSV内容')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('导入回执')).toBeVisible());
 });
 it('reads the selected CSV file and blocks oversized UTF-8 content', async () => {
   mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
@@ -91,7 +92,7 @@ it('reads the selected CSV file and blocks oversized UTF-8 content', async () =>
   await waitFor(() => expect(screen.getByLabelText('CSV内容')).toHaveValue('file csv'));
   fireEvent.change(screen.getByLabelText('CSV内容'), { target: { value: '中'.repeat(350000) } });
   expect(screen.getByText('预览导入').closest('button')).toBeDisabled();
-  expect(post).not.toHaveBeenCalled();
+  expect(post.mock.calls.filter(call => call[0].endsWith('/import'))).toHaveLength(0);
 });
 it('clears a previewed payload immediately while a replacement file is reading and ignores superseded readers', async () => {
   mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
@@ -137,6 +138,78 @@ it.each(['cancel', 'oversize', 'error'] as const)('drops the old payload after r
   expect(screen.getByText('预览导入').closest('button')).toBeDisabled();
   expect(screen.getByText('确认导入').closest('button')).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
+});
+
+it('keeps selected source identity through edits and retains receipt file links', async () => {
+  mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
+  const file = new File(['raw'], 'source.csv');
+  Object.defineProperty(file, 'text', { value: async () => 'original content' });
+  fireEvent.change(screen.getByLabelText('选择 CSV 文件（最大 1 MiB）'), { target: { files: [file] } });
+  await waitFor(() => expect(screen.getByText('预览导入').closest('button')).toBeEnabled());
+  fireEvent.change(screen.getByLabelText('CSV内容'), { target: { value: 'edited content' } });
+  fireEvent.click(screen.getByText('预览导入').closest('button')!);
+  await waitFor(() => expect(screen.getByText('确认导入').closest('button')).toBeEnabled());
+  post.mockResolvedValueOnce(ok({ ...imported, preview: false, archive_id: 'receipt-1', original_file_id: 71, submitted_file_id: 72 }));
+  fireEvent.click(screen.getByText('确认导入').closest('button')!);
+  expect(await screen.findByRole('link', { name: '提交内容' })).toHaveAttribute('href', '/api/v1/integrations/files/72/download');
+  expect(screen.getByRole('link', { name: '原始文件' })).toHaveAttribute('href', '/api/v1/integrations/files/71/download');
+  expect(post).toHaveBeenLastCalledWith('/api/v1/payroll/position-costs/import', { body: { content: 'edited content', apply: true, preview_digest: 'digest-1', archive_id: 'source-1' } });
+  expect(post.mock.calls.filter(call => call[0].endsWith('/file'))).toHaveLength(1);
+});
+
+it('rejects a superseded upload response and blocks preview until the current upload finishes', async () => {
+  let oldUpload!: (value: unknown) => void;
+  let newUpload!: (value: unknown) => void;
+  post.mockImplementationOnce(() => new Promise(resolve => { oldUpload = resolve; }));
+  post.mockImplementationOnce(() => new Promise(resolve => { newUpload = resolve; }));
+  mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
+  const first = new File(['a'], 'first.csv'); const second = new File(['b'], 'second.csv');
+  Object.defineProperty(first, 'text', { value: async () => 'first content' });
+  Object.defineProperty(second, 'text', { value: async () => 'second content' });
+  const picker = screen.getByLabelText('选择 CSV 文件（最大 1 MiB）');
+  fireEvent.change(picker, { target: { files: [first] } });
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  fireEvent.change(picker, { target: { files: [second] } });
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  await act(async () => oldUpload(ok({ archive_id: 'old', original_file_id: 81, original_name: 'first.csv' })));
+  expect(screen.getByText('预览导入').closest('button')).toBeDisabled();
+  await act(async () => newUpload(ok({ archive_id: 'new', original_file_id: 82, original_name: 'second.csv' })));
+  fireEvent.click(screen.getByText('预览导入').closest('button')!);
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/v1/payroll/position-costs/import', { body: { content: 'second content', apply: false, archive_id: 'new' } }));
+});
+
+it('preserves editable text after upload failure and retries the chosen file', async () => {
+  post.mockRejectedValueOnce(new Error('归档失败'));
+  mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
+  const file = new File(['raw'], 'source.csv');
+  Object.defineProperty(file, 'text', { value: async () => 'original content' });
+  fireEvent.change(screen.getByLabelText('选择 CSV 文件（最大 1 MiB）'), { target: { files: [file] } });
+  await screen.findByText('归档失败');
+  const input = screen.getByLabelText('CSV内容');
+  expect(input).toBeEnabled(); expect(input).toHaveValue('original content');
+  fireEvent.change(input, { target: { value: 'edited after failure' } });
+  expect(screen.getByText('预览导入').closest('button')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '重试上传' }));
+  await waitFor(() => expect(screen.getByText('预览导入').closest('button')).toBeEnabled());
+  expect(input).toHaveValue('edited after failure');
+});
+
+it('loads completed import history with controlled downloads', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/archives') ? { items: [{ id: 'receipt-1', original_name: 'history.csv', actor_name: '测试人员', created_at: '2026-11-05T00:00:00Z', original_file_id: 71, submitted_file_id: 72 }], total: 1, offset: 0, limit: 20 } : { items: [], total: 0 })));
+  mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
+  fireEvent.click(screen.getByRole('tab', { name: '导入记录' }));
+  await waitFor(() => expect(screen.getByText('history.csv')).toBeVisible());
+  expect(screen.getByRole('link', { name: '提交内容' })).toHaveAttribute('href', '/api/v1/integrations/files/72/download');
+});
+
+it.each([401, 403])('clears the import modal on denied source upload (%s)', async status => {
+  post.mockResolvedValueOnce({ error: { detail: '权限已失效' }, response: new Response(null, { status }) });
+  mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
+  const file = new File(['raw'], 'source.csv');
+  Object.defineProperty(file, 'text', { value: async () => 'sensitive content' });
+  fireEvent.change(screen.getByLabelText('选择 CSV 文件（最大 1 MiB）'), { target: { files: [file] } });
+  expect(await screen.findByText('当前无权访问或记录不存在，已清除页面资料。')).toBeVisible();
+  expect(screen.queryByLabelText('CSV内容')).not.toBeInTheDocument();
 });
 it('allows closing while only reading and ignores the read after the modal unmounts', async () => {
   mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));

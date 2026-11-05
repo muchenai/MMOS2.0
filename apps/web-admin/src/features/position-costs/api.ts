@@ -10,4 +10,13 @@ export const positionCostApi = {
   apply: (body: Schema['PositionCostBatchApply']) => result(erpApi.POST('/api/v1/payroll/position-costs/batch/apply', { body })),
   retry: (changeId: string) => result(erpApi.POST('/api/v1/payroll/position-costs/changes/{change_id}/retry', { params: { path: { change_id: changeId } } })),
   import: (body: Schema['PositionCostImport']) => result(erpApi.POST('/api/v1/payroll/position-costs/import', { body })),
+  archives: (query: Schema['PositionCostImportArchiveQuery'], signal: AbortSignal) => result(erpApi.GET('/api/v1/payroll/position-costs/import/archives', { params: { query }, signal })),
+  upload: (file: File) => {
+    const payload = new FormData();
+    payload.append('file', file);
+    return result(erpApi.POST('/api/v1/payroll/position-costs/import/file', {
+      body: { file: file.name },
+      bodySerializer: () => payload,
+    }));
+  },
 };
