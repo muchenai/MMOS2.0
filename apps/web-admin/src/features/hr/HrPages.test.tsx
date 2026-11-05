@@ -61,18 +61,23 @@ it('shows safe approval details and explicitly distinguishes observation from ex
   expect(screen.getByRole('heading', { name: '事件时间线' })).toBeInTheDocument();
   expect(screen.getAllByText('2026-10-13 08:00').length).toBeGreaterThan(0);
 });
-it('loads independently permitted person sections with person-specific queries', async () => {
-  page('/people/7'); await screen.findByRole('heading', { name: '基础资料' });
-  expect(screen.getByRole('heading', { name: '当前任职' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: '任职历史' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: '关联审批' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: '人事异动' })).toBeInTheDocument();
+it('loads person tabs on demand with person-specific queries', async () => {
+  page('/people/7');
+  await screen.findByRole('heading', { name: '合成员工' });
+  expect(screen.getByText('E007')).toBeInTheDocument();
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '任职记录', '关联审批', '人事异动', '身份与登录']);
+  expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}')).toBe(true);
+  fireEvent.click(screen.getByRole('tab', { name: '人事异动' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/personnel-changes', expect.objectContaining({ params: { query: expect.objectContaining({ person_id: 7 }) } })));
+  fireEvent.click(screen.getByRole('tab', { name: '关联审批' }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ person_id: 7 }) } })));
+  fireEvent.click(screen.getByRole('button', { name: '返回人员主库' }));
+  expect(navigate).toHaveBeenCalledWith('/people');
 });
-it('does not load sections or approvals for denied and legacy permissions', async () => {
+it('does not expose tabs or load sections for denied permissions', async () => {
   page('/people/7', { ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true } });
-  await screen.findByRole('heading', { name: '基础资料' });
-  expect(screen.queryByRole('heading', { name: '任职历史' })).not.toBeInTheDocument();
+  await screen.findByRole('heading', { name: '合成员工' });
+  expect(screen.getAllByRole('tab')).toHaveLength(1);
   expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}')).toBe(true);
 });
 it('shows real before/after change evidence without inventing a source approval', async () => {
@@ -162,7 +167,7 @@ it('distinguishes future execution and cutoff states from receipt handling', asy
 
 it('shows independent probation status without assuming existing employees are on trial', async () => {
   page('/people/7');
-  await screen.findByRole('heading', { name: '基础资料' });
+  await screen.findByRole('tab', { name: '基本资料' });
   expect(screen.getByText('试用阶段')).toBeInTheDocument();
   expect(screen.getAllByText('未确认').length).toBeGreaterThan(0);
   expect(screen.getByText('转正日期')).toBeInTheDocument();
@@ -206,4 +211,20 @@ it('keeps raw receipt handling distinct from actual HR application', async () =>
   expect(screen.getByRole('cell', { name: '仅观察' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重新核验' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /同意|驳回/ })).not.toBeInTheDocument();
+});
+
+it('preserves assignment warnings and paginates assignment records', async () => {
+  const items = Array.from({ length: 11 }, (_, index) => ({
+    assignment_id: index + 1, effective_from: '2026-01-01', effective_to: null,
+    company_name_snapshot: '测试公司', department_name_snapshot: '测试部门',
+    position_name_snapshot: '岗位' + (index + 1), manager_name_snapshot: null,
+  }));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/assignments') ? { count: 11, items } : { ...person, assignment_issue: '部门信息需核实' })));
+  page('/people/7');
+  expect(await screen.findByText('部门信息需核实')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '任职记录' }));
+  await screen.findByRole('cell', { name: '岗位1' });
+  expect(screen.queryByRole('cell', { name: '岗位11' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('2'));
+  expect(await screen.findByRole('cell', { name: '岗位11' })).toBeVisible();
 });
