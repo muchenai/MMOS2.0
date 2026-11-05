@@ -309,7 +309,7 @@ const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", i
 it("shows the confirmed invoice file and registered facts on its standalone detail page", async () => {
   get.mockResolvedValue(ok({ ...invoice, status: "ISSUED", invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", is_tax_inclusive: null, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57" }));
   render(<AppProviders><InvoiceRecordPage id={9} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
-  expect(await screen.findByRole("link", { name: "invoice.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/42/download");
+  expect(await screen.findByRole("button", { name: "invoice.pdf" })).toBeVisible();
   expect(screen.getByText("专票")).toBeInTheDocument();
   expect(screen.getByText("6.00%")).toBeInTheDocument();
   expect(screen.getAllByText("待补充").length).toBeGreaterThan(0);

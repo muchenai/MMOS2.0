@@ -451,6 +451,7 @@ BUSINESS_ACTIONS = {
     "file.uploaded",
     "file.downloaded",
     "file.previewed",
+    "file.info_read",
     "acceptance.create",
     "acceptance.update",
     "acceptance.submit",
@@ -783,6 +784,7 @@ BUSINESS_ACTIONS.update(
 BUSINESS_FIELDS["contract_sync"] = {"retry_cycle"}
 BUSINESS_ACTIONS.add("contract_sync.retried")
 
+BUSINESS_FIELDS["project_incentive_attachment"] = {"plan_id", "group", "size"}
 BUSINESS_FIELDS["project_incentive"] = {"project_id", "version", "source_id", "instance_code"}
 BUSINESS_ACTIONS.add("project_incentive.associated")
 BUSINESS_FIELDS["project_incentive_source"] = {"source_id", "generation", "enabled", "company_id"}

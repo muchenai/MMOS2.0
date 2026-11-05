@@ -80,7 +80,7 @@ it("shows the real uploaded filename and blocks oversized evidence before upload
   expect(await screen.findByText("验收依据截图不能超过 2MB")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(input, { target: { files: [new File(["image"], "验收依据.png", { type: "image/png" })] } });
-  expect(await screen.findByRole("link", { name: /验收依据.png/ })).toHaveAttribute("href", "/api/v1/integrations/files/44/download");
+  expect(await screen.findByRole("button", { name: /验收依据.png/ })).toBeEnabled();
 });
 
 it("edits the compact form without sending hidden historical fields", async () => {

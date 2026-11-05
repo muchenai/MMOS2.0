@@ -6,7 +6,7 @@ import ProjectGroupSettings from '../project-groups/ProjectGroupSettings';
 import { legacyCapabilities } from '../../test/fixtures';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
-vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch }, AUTH_EXPIRED_EVENT: 'erp:auth-expired' }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const denied = () => ({ error: { detail: '权限已撤销' }, response: new Response(null, { status: 403 }) });
 const plan = { id: 31, project_id: 7, source_project_name: '合成项目', serial_number: 'JL-031', execution_date: '2026-11-01', approved_at: '2026-11-02T10:00:00Z', applicant_name: '合成申请人', source_status: 'APPROVED', is_current: true, association_status: 'LINKED', version: 2, created_at: '2026-11-02T10:01:00Z', updated_at: '2026-11-02T10:01:00Z', sync_status: 'SUCCEEDED', sync_reason: '' };
@@ -57,7 +57,8 @@ it('shows read-only attachment groups and rejects an external download URL', asy
   ], history: [], can_link: false }) : ok({ items: [plan], total: 1 }));
   showPlans();
   fireEvent.click(await screen.findByRole('button', { name: 'JL-031' }));
-  expect(await screen.findByRole('link', { name: '合成细则.pdf' })).toHaveAttribute('href', '/api/v1/integrations/project-incentives/plans/31/attachments/8');
+  expect(await screen.findByRole('button', { name: '合成细则.pdf' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '不可信链接.pdf' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '不可信链接.pdf' })).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: '理论利润率测算表' })).toHaveTextContent('敏感附件权限');
   expect(screen.getByRole('region', { name: '补充附件' })).toHaveTextContent('敏感附件权限');
@@ -215,4 +216,37 @@ it('reuses retry identity after an uncertain response and ignores completion aft
   await act(async () => finish(ok({ ...job, state: 'PENDING' })));
   expect(screen.queryByText('synthetic-instance')).not.toBeInTheDocument();
   expect(screen.queryByText('已提交重试')).not.toBeInTheDocument();
+});
+
+
+it.each([
+  [false, 'APPROVED', 'READY'],
+  [true, 'REJECTED', 'READY'],
+  [true, 'APPROVED', 'FAILED'],
+])('does not expose attachment preview when availability is revoked: %s %s %s', async (is_current, source_status, status) => {
+  get.mockImplementation(async (path: string) => path.endsWith('/{plan_id}') ? ok({ ...plan, is_current, source_status, attachments: [
+    { id: 8, group: 'rules', name: '合成细则.pdf', size: 120, status, download_url: '/api/v1/integrations/project-incentives/plans/31/attachments/8' },
+  ], history: [], can_link: false }) : ok({ items: [plan], total: 1 }));
+  showPlans();
+  fireEvent.click(await screen.findByRole('button', { name: 'JL-031' }));
+  expect(await screen.findByText('合成细则.pdf（暂不可下载）')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '合成细则.pdf' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '合成细则.pdf' })).not.toBeInTheDocument();
+});
+
+
+it('uses the plan attachment identity and displays a fresh authorization denial in the viewer', async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith('/info')) return denied();
+    if (path.endsWith('/{plan_id}')) return ok({ ...plan, attachments: [
+      { id: 8, group: 'rules', name: '合成细则.pdf', size: 120, status: 'READY', download_url: '/api/v1/integrations/project-incentives/plans/31/attachments/8' },
+    ], history: [], can_link: false });
+    return ok({ items: [plan], total: 1 });
+  });
+  showPlans();
+  fireEvent.click(await screen.findByRole('button', { name: 'JL-031' }));
+  fireEvent.click(await screen.findByRole('button', { name: '合成细则.pdf' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('当前无权查看此文件。');
+  expect(get).toHaveBeenCalledWith('/api/v1/integrations/project-incentives/plans/{plan_id}/attachments/{attachment_id}/info', expect.objectContaining({ params: { path: { plan_id: 31, attachment_id: 8 } } }));
+  expect(screen.queryByRole('link', { name: '下载原文件' })).not.toBeInTheDocument();
 });

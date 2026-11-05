@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Space, Table } from "antd";
 import { useMutation, useResource } from "../projects/useResource";
@@ -39,7 +40,7 @@ export function AcceptanceGroupDetail({ groupId, finance = false, onDenied, onCh
       { title: "类型", render: (_, row) => row.is_final ? "最终" : "阶段" }, { title: "周期", render: (_, row) => `${row.period_start} 至 ${row.period_end}` },
       { title: "原审批金额（CNY）", dataIndex: "amount" }, ...(finance ? [{ title: "当前开票目标（CNY）", dataIndex: "current_target_amount" }] : []),
       { title: "数据量", dataIndex: "quantity_description" },
-      { title: "依据", render: (_, row) => <Space wrap>{row.evidence_file_id && <a href={`/api/v1/integrations/files/${row.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a>}{row.acceptance_file_id && <a href={`/api/v1/integrations/files/${row.acceptance_file_id}/download`} target="_blank" rel="noreferrer">验收文件</a>}{row.acceptance_url && safeLink(row.acceptance_url) && <a href={row.acceptance_url} target="_blank" rel="noreferrer">验收资料</a>}</Space> },
+      { title: "依据", render: (_, row) => <Space wrap>{row.evidence_file_id && <FilePreviewLink fileId={row.evidence_file_id} label="查看截图" />}{row.acceptance_file_id && <FilePreviewLink fileId={row.acceptance_file_id} label="验收文件" />}{row.acceptance_url && safeLink(row.acceptance_url) && <a href={row.acceptance_url} target="_blank" rel="noreferrer">验收资料</a>}</Space> },
     ]} />
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
     {finance && group.invoice_facts?.map(member => <InvoiceWorkFacts key={member.billing_request_id} member={member} />)}

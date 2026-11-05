@@ -24,7 +24,7 @@ beforeEach(() => {
 it("reads an invoice directly by its route identity and retains the four financial tabs", async () => {
   window.history.replaceState(null, "", "/invoices/9");
   render(<AppProviders><InvoiceRecordPage id={9} capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
-  expect(await screen.findByRole("link", { name: "invoice.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/42/download");
+  expect(await screen.findByRole("button", { name: "invoice.pdf" })).toBeVisible();
   for (const name of ["项目与验收", "开票信息", "回款信息", "责任人"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/settlement/invoices/{invoice_id}", expect.objectContaining({ params: { path: { invoice_id: 9 } }, signal: expect.any(AbortSignal) }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

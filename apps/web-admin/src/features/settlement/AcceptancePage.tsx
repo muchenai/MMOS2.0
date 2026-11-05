@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table } from "antd";
 import { CommercialWorkbench } from "@mmos/ui";
@@ -44,8 +45,8 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
           { key: "no", label: "验收编号", children: selected.acceptance_no || "提交后生成" },
           { key: "period", label: "验收周期", children: `${selected.period_start || "—"} 至 ${selected.period_end || "—"}` },
           { key: "quantity", label: "数据量", children: selected.quantity_description || "—" },
-          { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <a href={`/api/v1/integrations/files/${selected.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
-          { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <a href={`/api/v1/integrations/files/${selected.acceptance_file_id}/download`} target="_blank" rel="noreferrer">下载文件</a> : materialLink(selected.acceptance_url) },
+          { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <FilePreviewLink fileId={selected.evidence_file_id} label="查看截图" /> : "—" },
+          { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <FilePreviewLink fileId={selected.acceptance_file_id} label="查看文件" /> : materialLink(selected.acceptance_url) },
           { key: "remarks", label: "备注", children: selected.remarks || "—" },
           { key: "handoff", label: "财务交接", children: selected.billing_error_code ? handoffFailureMessage(selected.billing_error_code) : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
           { key: "invoice", label: "开票状态", children: invoiceLabels[selected.invoice_status] ?? selected.invoice_status },

@@ -310,7 +310,7 @@ it.each([
 
 it("provides an authenticated download for a retained quotation attachment", () => {
   render(<AppProviders><QuotationReadOnly quote={{ ...quote, profit_url: "", profit_file_id: 31 }} /></AppProviders>);
-  expect(screen.getByRole("link", { name: "已关联附件 #31" })).toHaveAttribute("href", "/api/v1/integrations/files/31/download");
+  expect(screen.getByRole("button", { name: "已关联附件 #31" })).toBeVisible();
 });
 
 it.each(["0", "-1", "1.1234567"])("rejects nonpositive or overprecision price %s", async (price) => {
@@ -361,14 +361,14 @@ it("approves a quotation requiring project signing without collecting or changin
   expect(screen.queryByLabelText("确认时间（北京时间）")).not.toBeInTheDocument();
 });
 
-it("shows immutable signing review details with preview and download links", () => {
+it("shows immutable signing review details with one attachment preview entry", () => {
   render(<AppProviders><QuotationReadOnly quote={{ ...quote, status: "SUCCEEDED", requires_signing_confirmation: true,
     signing_required_at_review: true, aidp_project_id: "A-1", signing_confirmation_result: "CONFIRMED",
     signing_confirmed_at: "2026-10-14T02:30:00Z", signing_file_id: 73, signing_file_name: "签单.pdf", signing_file_content_type: "application/pdf" }} /></AppProviders>);
   expect(screen.getByText("A-1")).toBeInTheDocument();
   expect(screen.getByText("已确认")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "预览凭证" })).toHaveAttribute("href", "/api/v1/integrations/files/73/preview");
-  expect(screen.getByRole("link", { name: "签单.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
+  expect(screen.queryByRole("link", { name: "预览凭证" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "签单.pdf" })).toBeVisible();
 });
 
 it("clears loaded form on 403", async () => {
@@ -405,7 +405,7 @@ it("attaches a newly uploaded controlled profit file to a quotation draft", asyn
   post.mockImplementation(async (path: string) => path === "/api/v1/integrations/files" ? ok({ file_id: 44, original_name: "profit.xlsx", purpose: "PROFIT", size: 20, content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) : ok(quote));
   await open();
   fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["sheet"], "profit.xlsx")] } });
-  expect(await screen.findByRole("link", { name: "profit.xlsx" })).toHaveAttribute("href", "/api/v1/integrations/files/44/download");
+  expect(await screen.findByRole("button", { name: "profit.xlsx" })).toBeVisible();
   fireEvent.click(dialogButton("保存草稿"));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ profit_file_id: 44, profit_url: "" }) })));
 });

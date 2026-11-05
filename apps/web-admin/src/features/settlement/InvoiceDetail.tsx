@@ -1,4 +1,5 @@
-import { Descriptions, Image, Space, Table, Tabs, Typography } from "antd";
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
+import { Descriptions, Space, Table, Tabs, Typography } from "antd";
 import type { Invoice } from "./api";
 import { safeLink } from "../projects/fieldDefinitions";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -7,7 +8,6 @@ import { InvoiceReceiptEditor } from "./InvoiceReceiptEditor";
 type Line = Invoice["allocations"][number];
 const text = (value?: string | null, placeholder = "待补充") => value?.trim() || placeholder;
 const receiptLabels: Record<string, string> = { UNPAID: "待回款", PARTIAL: "部分回款", PAID: "已回款" };
-const fileUrl = (id: number) => `/api/v1/integrations/files/${id}/download`;
 
 export function InvoiceDetail({ invoice, initialTab = "project", canRecordReceipt = false, onReceiptChanged, onDenied }: { invoice: Invoice; initialTab?: "project" | "invoice" | "receipts"; canRecordReceipt?: boolean; onReceiptChanged?: () => void; onDenied?: (error: Error) => void }) {
   const project = <Table<Line> aria-label="发票关联项目与验收" rowKey="id" size="small" dataSource={invoice.allocations} pagination={false} scroll={{ x: 1500 }} columns={[
@@ -21,7 +21,7 @@ export function InvoiceDetail({ invoice, initialTab = "project", canRecordReceip
     { title: "数据量", dataIndex: "quantity_description", render: value => text(value) },
     { title: "本验收开票金额（CNY）", dataIndex: "amount" },
     { title: "审核时间", dataIndex: "approved_at", render: formatDateTime },
-    { title: "交付依据", render: (_, line) => <Space orientation="vertical">{line.evidence_file_id ? <><a href={fileUrl(line.evidence_file_id)} target="_blank" rel="noreferrer">查看截图</a><Image width={100} src={fileUrl(line.evidence_file_id)} alt={`${line.acceptance_no || line.batch_title}交付依据`} /></> : "待补充"}{line.acceptance_file_id && <a href={fileUrl(line.acceptance_file_id)} target="_blank" rel="noreferrer">验收文件</a>}{line.acceptance_url && (safeLink(line.acceptance_url) ? <a href={line.acceptance_url} target="_blank" rel="noreferrer">验收链接</a> : <Typography.Text>{line.acceptance_url}</Typography.Text>)}</Space> },
+    { title: "交付依据", render: (_, line) => <Space orientation="vertical">{line.evidence_file_id ? <FilePreviewLink fileId={line.evidence_file_id} label="查看截图" /> : "待补充"}{line.acceptance_file_id && <FilePreviewLink fileId={line.acceptance_file_id} label="验收文件" />}{line.acceptance_url && (safeLink(line.acceptance_url) ? <a href={line.acceptance_url} target="_blank" rel="noreferrer">验收链接</a> : <Typography.Text>{line.acceptance_url}</Typography.Text>)}</Space> },
   ]} />;
   const invoiceFacts = <>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
@@ -34,7 +34,7 @@ export function InvoiceDetail({ invoice, initialTab = "project", canRecordReceip
       { key: "rate", label: "开票税点", children: invoice.tax_rate == null ? "待补充" : `${invoice.tax_rate}%` },
       { key: "net", label: "不含税金额", children: invoice.net_amount ?? "—" }, { key: "tax", label: "税额", children: invoice.tax_amount ?? "—" },
       { key: "confirmed", label: "确认时间", children: formatDateTime(invoice.confirmed_at) },
-      { key: "file", label: "发票文件", children: invoice.invoice_file_id ? <Space orientation="vertical"><a href={fileUrl(invoice.invoice_file_id)} target="_blank" rel="noreferrer">{invoice.invoice_file_name || "查看发票文件"}</a>{/\.(png|jpe?g|webp)$/i.test(invoice.invoice_file_name) && <Image width={160} src={fileUrl(invoice.invoice_file_id)} alt="真实发票" />}</Space> : "未提供" },
+      { key: "file", label: "发票文件", children: invoice.invoice_file_id ? <FilePreviewLink fileId={invoice.invoice_file_id} label={invoice.invoice_file_name || "查看发票文件"} /> : "未提供" },
       { key: "legacyEvidence", label: "历史凭证链接", children: invoice.evidence_url ? safeLink(invoice.evidence_url) ? <a href={invoice.evidence_url} target="_blank" rel="noreferrer">查看历史凭证</a> : invoice.evidence_url : "—" },
       { key: "reason", label: "冲销原因", children: invoice.reason || "—" }, { key: "reversal", label: "冲销凭证", children: invoice.reversal_evidence_url || "—" },
     ]} />

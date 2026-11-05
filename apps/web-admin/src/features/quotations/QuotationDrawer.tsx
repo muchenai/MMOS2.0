@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Empty, Space, Table, Tabs, Typography } from "antd";
@@ -42,7 +43,7 @@ export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; co
       <h2>项目计划</h2><p className="stage-detail-prose">{quote.project_plan || "—"}</p>
       <div className="quotation-delivery-grid">
         <div><h2>理论产值</h2><p className="stage-detail-prose">{quote.theoretical_output || "—"}</p></div>
-        <div><h2>理论利润测算表</h2>{safeLink(quote.profit_url) ? <Typography.Link href={quote.profit_url} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : quote.profit_file_id ? <Typography.Link href={`/api/v1/integrations/files/${quote.profit_file_id}/download`} target="_blank" rel="noopener noreferrer">已关联附件 #{quote.profit_file_id}</Typography.Link> : "—"}</div>
+        <div><h2>理论利润测算表</h2>{safeLink(quote.profit_url) ? <Typography.Link href={quote.profit_url} target="_blank" rel="noopener noreferrer">查看测算表</Typography.Link> : quote.profit_file_id ? <FilePreviewLink fileId={quote.profit_file_id} label={`已关联附件 #${quote.profit_file_id}`} /> : "—"}</div>
       </div>
     </section>
     <QuotationSigningDetails quote={quote} />

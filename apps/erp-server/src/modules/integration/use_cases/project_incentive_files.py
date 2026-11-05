@@ -5,8 +5,11 @@ from django.db.models import Q
 from django.http import FileResponse
 from ninja.errors import HttpError
 
+from modules.audit.services import record_business_operation
+
 from ..models import ProjectIncentiveAttachment, ProjectIncentiveJob, ProjectIncentiveSource
 from .file_locations import get_file_storage
+from .file_previews import inspect_preview, preview_response
 
 
 def sync_summary(source_id, instance_code, generation=None):
@@ -89,7 +92,7 @@ def attachment_metadata(actor, plan_id):
     ]
 
 
-def download_file(actor, plan_id, attachment_id):
+def _authorized_attachment(actor, plan_id, attachment_id):
     from modules.annotation.services import authorize_project_incentive_attachment
 
     identity = authorize_project_incentive_attachment(actor, plan_id)
@@ -100,29 +103,75 @@ def download_file(actor, plan_id, attachment_id):
         authorize_project_incentive_attachment(actor, plan_id, sensitive=True)
     if row.status != "READY" or not row.storage_key:
         raise HttpError(409, "project_incentive_attachment_unavailable")
+    return identity, row
+
+
+def _recheck(actor, plan_id, identity, row):
+    from modules.annotation.services import authorize_project_incentive_attachment
+
+    current_identity = authorize_project_incentive_attachment(
+        actor, plan_id, sensitive=row.group != "rules"
+    )
+    if (
+        current_identity != identity
+        or not _rows(current_identity)
+        .filter(
+            pk=row.pk,
+            status="READY",
+            checksum=row.checksum,
+            storage_key=row.storage_key,
+            size=row.size,
+            storage_backend=row.storage_backend,
+            storage_location=row.storage_location,
+            group=row.group,
+            name=row.name,
+        )
+        .exists()
+    ):
+        raise HttpError(409, "project_incentive_attachment_changed")
+
+
+def _open(row):
     try:
-        stream = get_file_storage(row).open(row.storage_key, "rb")
+        return get_file_storage(row).open(row.storage_key, "rb")
     except Exception:
         raise HttpError(409, "project_incentive_attachment_unavailable") from None
+
+
+def _preview(actor, plan_id, attachment_id):
+    identity, row = _authorized_attachment(actor, plan_id, attachment_id)
+    with _open(row) as stream:
+        data, info = inspect_preview(stream, name=row.name, size=row.size)
+    _recheck(actor, plan_id, identity, row)
+    return row, data, info
+
+
+def _audit_preview(actor, plan_id, row, action):
+    record_business_operation(
+        actor=actor,
+        action=action,
+        object_type="project_incentive_attachment",
+        object_id=row.pk,
+        after={"plan_id": plan_id, "group": row.group, "size": row.size},
+    )
+
+
+def attachment_info(actor, plan_id, attachment_id):
+    row, _data, info = _preview(actor, plan_id, attachment_id)
+    _audit_preview(actor, plan_id, row, "file.info_read")
+    return info
+
+
+def download_file(actor, plan_id, attachment_id, *, preview=False):
+    if preview:
+        row, data, info = _preview(actor, plan_id, attachment_id)
+        response = preview_response(data, info)
+        _audit_preview(actor, plan_id, row, "file.previewed")
+        return response
+    identity, row = _authorized_attachment(actor, plan_id, attachment_id)
+    stream = _open(row)
     try:
-        current_identity = authorize_project_incentive_attachment(
-            actor, plan_id, sensitive=row.group != "rules"
-        )
-        if (
-            current_identity != identity
-            or not _rows(current_identity)
-            .filter(
-                pk=row.pk,
-                status="READY",
-                checksum=row.checksum,
-                storage_key=row.storage_key,
-                size=row.size,
-                storage_backend=row.storage_backend,
-                storage_location=row.storage_location,
-            )
-            .exists()
-        ):
-            raise HttpError(409, "project_incentive_attachment_changed")
+        _recheck(actor, plan_id, identity, row)
     except Exception:
         stream.close()
         raise

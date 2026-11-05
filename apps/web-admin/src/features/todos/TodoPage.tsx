@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { AttendanceMonthTodo } from "../attendance-month/AttendanceMonthTodo";
 import { RoutingAssignment } from "../approval-routing/RoutingAssignment";
 import { personName } from "../../shared/presentation/personName";
@@ -90,8 +91,8 @@ function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["Accept
       { key: "remarks", label: "备注", value: value("remarks", task.acceptance.remarks), wide: true },
     ]} />
     <ReviewFacts title="附件与凭证" fields={[
-      { key: "evidence", label: "验收截图", value: evidenceId ? <a href={`/api/v1/integrations/files/${evidenceId}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
-      { key: "document", label: "验收文件", value: attachmentId ? <a href={`/api/v1/integrations/files/${attachmentId}/download`} target="_blank" rel="noreferrer">下载文件</a> : safeLink(documentUrl) ? <a href={documentUrl} target="_blank" rel="noreferrer">打开链接</a> : "—" },
+      { key: "evidence", label: "验收截图", value: evidenceId ? <FilePreviewLink fileId={evidenceId} label="查看截图" /> : "—" },
+      { key: "document", label: "验收文件", value: attachmentId ? <FilePreviewLink fileId={attachmentId} label="查看文件" /> : safeLink(documentUrl) ? <a href={documentUrl} target="_blank" rel="noreferrer">打开链接</a> : "—" },
     ]} />
   </ReviewWorkspace>;
 }

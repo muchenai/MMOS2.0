@@ -35,7 +35,7 @@ it("retains the prior reference after upload failure", async () => {
   render(<AppProviders><ControlledFileUpload projectId={12} purpose="PROFIT" value={31} onChange={changed} onDenied={denied} /></AppProviders>);
   fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["sheet"], "profit.xlsx")] } });
   expect(await screen.findByText("上传中断")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /已关联附件 #31/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /已关联附件 #31/ })).toBeInTheDocument();
   expect(changed).not.toHaveBeenCalled();
   expect(denied).not.toHaveBeenCalled();
 });
@@ -50,7 +50,7 @@ it.each([401, 403, 404])("propagates upload authorization denial %s without repl
   expect(denied).toHaveBeenCalledWith(expect.any(ApiError));
   expect(denied.mock.calls[0][0].status).toBe(status);
   expect(changed).not.toHaveBeenCalled();
-  expect(screen.getByRole("link", { name: /已关联附件 #31/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /已关联附件 #31/ })).toBeVisible();
 });
 
 it("keeps upload denial local for existing consumers without onDenied", async () => {
@@ -58,7 +58,7 @@ it("keeps upload denial local for existing consumers without onDenied", async ()
   render(<AppProviders><ControlledFileUpload projectId={12} purpose="SIGNING" value={31} onChange={() => {}} /></AppProviders>);
   fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["sheet"], "profit.xlsx")] } });
   expect(await screen.findByText("附件权限已撤销")).toBeVisible();
-  expect(screen.getByRole("link", { name: /已关联附件 #31/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /已关联附件 #31/ })).toBeVisible();
 });
 
 it.each([200, 403])("ignores a late upload response %s after unmount", async status => {

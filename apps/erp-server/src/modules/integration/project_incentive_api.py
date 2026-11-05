@@ -1,12 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
+from django.http import HttpResponse
 from ninja import Query, Router, Schema, Status
 from pydantic import Field
 
 from erp_server.business import ERRORS, StrictSchema
 
 from . import services
+from .dto.file_preview import FilePreviewInfo
 
 router = Router(tags=["project-incentives"])
 
@@ -155,3 +157,32 @@ def retry(request, job_id: int, payload: ProjectIncentiveRetryInput):
 @router.get("/plans/{plan_id}/attachments/{attachment_id}", response={200: bytes, **ERRORS})
 def attachment(request, plan_id: int, attachment_id: int):
     return services.project_incentive_attachment_download(request.auth, plan_id, attachment_id)
+
+
+@router.get(
+    "/plans/{plan_id}/attachments/{attachment_id}/info", response={200: FilePreviewInfo, **ERRORS}
+)
+def attachment_info(request, response: HttpResponse, plan_id: int, attachment_id: int):
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return services.project_incentive_attachment_info(request.auth, plan_id, attachment_id)
+
+
+@router.get(
+    "/plans/{plan_id}/attachments/{attachment_id}/preview",
+    response=ERRORS,
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    content_type: {"schema": {"type": "string", "format": "binary"}}
+                    for content_type in ("image/png", "image/jpeg", "image/webp", "application/pdf")
+                }
+            }
+        }
+    },
+)
+def attachment_preview(request, plan_id: int, attachment_id: int):
+    return services.project_incentive_attachment_download(
+        request.auth, plan_id, attachment_id, preview=True
+    )

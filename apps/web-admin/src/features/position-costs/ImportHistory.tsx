@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Input, Modal, Space, Table, Tabs } from 'antd';
 import { ApiError, type Schema } from '../projects/api';
@@ -10,8 +11,8 @@ type Props = { onClose: () => void; onSaved: () => void; onDenied: (error: Error
 
 function FileLinks({ original, submitted }: { original?: number | null; submitted?: number | null }) {
   return <Space wrap>
-    {original && <a href={`/api/v1/integrations/files/${original}/download`} target="_blank" rel="noreferrer">原始文件</a>}
-    {submitted && <a href={`/api/v1/integrations/files/${submitted}/download`} target="_blank" rel="noreferrer">提交内容</a>}
+    {original && <FilePreviewLink fileId={original} label="原始文件" />}
+    {submitted && <FilePreviewLink fileId={submitted} label="提交内容" />}
   </Space>;
 }
 

@@ -120,7 +120,7 @@ it("places signing results recorded during approval in history, not submitted ma
   expect(within(material).queryByRole("region", { name: "签单审核记录" })).not.toBeInTheDocument();
   const history = screen.getByRole("region", { name: "处理记录" });
   expect(within(history).getByRole("region", { name: "签单审核记录" })).toBeInTheDocument();
-  expect(within(history).getByRole("link", { name: "审核签单凭证.pdf" })).toHaveAttribute("href", "/api/v1/integrations/files/73/download");
+  expect(within(history).getByRole("button", { name: "审核签单凭证.pdf" })).toBeVisible();
   expect(post).not.toHaveBeenCalled();
 });
 

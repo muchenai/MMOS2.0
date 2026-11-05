@@ -1,5 +1,6 @@
+import { FilePreviewLink } from "../../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
-import { Button, Space, Table, Typography } from "antd";
+import { Button, Table, Typography } from "antd";
 import { ValueTag } from "@mmos/ui";
 import { ApiError, type Schema } from "../api";
 import { formatDateTime } from "../../../shared/presentation/dateTime";
@@ -73,15 +74,11 @@ function SigningContent({ signing, canManage, navigate, onDenied, onSaved }: {
 }
 function SigningFields({ signing }: { signing: Schema["ProjectSigningSnapshot"] }) {
   const file = signing.signing_file_id;
-  const previewable = ["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(signing.signing_file_content_type);
   return <dl className="pd-field-grid pd-signing-fields">
     <div className="pd-field"><dt>AIDP项目ID</dt><dd>{signing.aidp_project_id ? <Typography.Text copyable>{signing.aidp_project_id}</Typography.Text> : "未填写"}</dd></div>
     <div className="pd-field"><dt>AIDP子项目ID</dt><dd>{signing.aidp_subproject_id ? <Typography.Text copyable>{signing.aidp_subproject_id}</Typography.Text> : "未填写"}</dd></div>
     <div className="pd-field"><dt>确认时间（北京时间）</dt><dd>{signing.signing_confirmed_at ? formatDateTime(signing.signing_confirmed_at) : "未记录"}</dd></div>
-    <div className="pd-field"><dt>签单凭证</dt><dd>{file ? <Space wrap>
-      <Typography.Link href={`/api/v1/integrations/files/${file}/download`} target="_blank" rel="noreferrer">{signing.signing_file_name || "下载凭证"}</Typography.Link>
-      {previewable && <Typography.Link href={`/api/v1/integrations/files/${file}/preview`} target="_blank" rel="noreferrer">预览凭证</Typography.Link>}
-    </Space> : "未记录"}</dd></div>
+    <div className="pd-field"><dt>签单凭证</dt><dd>{file ? <FilePreviewLink fileId={file} label={signing.signing_file_name || "查看凭证"} /> : "未记录"}</dd></div>
     <div className="pd-field pd-field--wide"><dt>备注</dt><dd>{signing.remarks || "未填写"}</dd></div>
   </dl>;
 }

@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Pagination, Space, Table, Tag } from "antd";
 import { CommercialWorkbench, ObjectDetailPage, clickableRow } from "@mmos/ui";
@@ -83,7 +84,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
       { title: "原交接金额（CNY）", dataIndex: "amount" },
       { title: "当前开票目标（CNY）", render: (_, row) => row.current_target_amount ?? row.amount },
       { title: "审核时间", dataIndex: "approved_at", render: formatDateTime },
-      { title: "截图", render: (_, row) => row.evidence_file_id ? <a href={`/api/v1/integrations/files/${row.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看</a> : "—" },
+      { title: "截图", render: (_, row) => row.evidence_file_id ? <FilePreviewLink fileId={row.evidence_file_id} label="查看" /> : "—" },
       { title: "开票状态", render: (_, row) => <Tag>{invoiceLabels[row.invoice_status] || "待开票"}</Tag> },
       { title: "到账状态", render: (_, row) => receiptLabels[row.receipt_status] || "—" },
       { title: "操作", fixed: "right", width: 220, render: (_, row) => <Space wrap><Button type="link" onClick={() => openDetail(row.id)}>查看详情</Button>{rowActions(row)}</Space> },
@@ -108,7 +109,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     { key: "project", label: "项目名称", children: detail.project_name }, { key: "code", label: "项目编号", children: detail.project_code }, { key: "customer", label: "开票对接方", children: detail.customer_name },
     { key: "pm", label: "项目经理", children: detail.pm_name }, { key: "no", label: "验收编号", children: detail.acceptance_no }, { key: "amount", label: "原交接金额（CNY）", children: detail.amount }, { key: "target", label: "当前开票目标（CNY）", children: detail.current_target_amount ?? detail.amount },
     { key: "type", label: "验收类型", children: detail.is_final ? "最终验收" : "阶段验收" }, { key: "period", label: "验收周期", children: `${detail.period_start} 至 ${detail.period_end}` }, { key: "time", label: "审核通过时间", children: formatDateTime(detail.approved_at) },
-    { key: "invoice", label: "开票状态", children: invoiceLabels[detail.invoice_status] || "—" }, { key: "receipt", label: "到账状态", children: receiptLabels[detail.receipt_status] || "—" }, { key: "file", label: "交付依据截图", children: detail.evidence_file_id ? <a href={`/api/v1/integrations/files/${detail.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "—" },
+    { key: "invoice", label: "开票状态", children: invoiceLabels[detail.invoice_status] || "—" }, { key: "receipt", label: "到账状态", children: receiptLabels[detail.receipt_status] || "—" }, { key: "file", label: "交付依据截图", children: detail.evidence_file_id ? <FilePreviewLink fileId={detail.evidence_file_id} label="查看截图" /> : "—" },
     { key: "created", label: "事项生成时间", children: formatDateTime(detail.created_at) }, { key: "completed", label: "处理完成时间", children: formatDateTime(detail.completed_at) },
   ]} />{detail.invoice_facts && <InvoiceWorkFacts member={detail.invoice_facts} />}<Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史流程保留原开票结束规则；零金额事项由财务确认无需开票。" />{rowActions(detail)}</Space>}
   </ObjectDetailPage></section>;

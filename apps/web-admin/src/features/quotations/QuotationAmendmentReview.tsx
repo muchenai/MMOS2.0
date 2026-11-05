@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Space, Table } from "antd";
 import { CommercialDetail, ReviewWorkspace } from "@mmos/ui";
@@ -13,7 +14,7 @@ const amendmentStatus: Record<string, string> = { SUBMITTED: "待审核", APPLIE
 const fields = [["pricing_method", "计价方式"], ["unit_price", "单价（CNY）"], ["project_plan", "项目计划"], ["theoretical_output", "理论产值"], ["profit_url", "利润测算链接"], ["profit_file_id", "利润附件"]] as const;
 function snapshotValue(key: string, value: unknown) {
   if (key === "profit_url" && typeof value === "string" && safeLink(value)) return <a href={value} target="_blank" rel="noreferrer">查看测算表</a>;
-  if (key === "profit_file_id" && typeof value === "number") return <a href={`/api/v1/integrations/files/${value}/download`} target="_blank" rel="noreferrer">附件 #{value}</a>;
+  if (key === "profit_file_id" && typeof value === "number") return <FilePreviewLink fileId={value} label={`附件 #${value}`} />;
   return value == null || value === "" ? "—" : String(value);
 }
 export function AmendmentComparison({ before, after, history }: Pick<Schema["QuotationAmendmentPreview"], "before" | "after" | "history">) {

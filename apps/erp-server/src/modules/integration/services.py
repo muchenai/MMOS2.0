@@ -35,7 +35,12 @@ from .use_cases.contract_fields import (
     validate_contract_mapping,
 )
 from .use_cases.contract_fields import field_status as contract_field_status
-from .use_cases.controlled_files import download_file, upload_file, validate_file_reference
+from .use_cases.controlled_files import (
+    download_file,
+    file_info,
+    upload_file,
+    validate_file_reference,
+)
 from .use_cases.directory_accounts import preview_directory_accounts, provision_directory_accounts
 from .use_cases.directory_confirmation import cancel_directory_import, confirm_directory_import
 from .use_cases.directory_execution import execute_directory_import
@@ -126,6 +131,7 @@ __all__ = [
     "execute_directory_import",
     "recover_directory_imports",
     "download_file",
+    "file_info",
     "upload_file",
     "validate_file_reference",
     "build_directory_preview",
@@ -778,10 +784,10 @@ def project_incentive_attachment_metadata(actor, plan_id):
     return attachment_metadata(actor, plan_id)
 
 
-def project_incentive_attachment_download(actor, plan_id, attachment_id):
+def project_incentive_attachment_download(actor, plan_id, attachment_id, *, preview=False):
     from .use_cases.project_incentive_files import download_file
 
-    return download_file(actor, plan_id, attachment_id)
+    return download_file(actor, plan_id, attachment_id, preview=preview)
 
 
 def project_incentive_sync_summary(source_id, instance_code, generation=None):
@@ -915,3 +921,9 @@ __all__ += [
     "run_file_migration",
     "file_migration_status",
 ]
+
+
+def project_incentive_attachment_info(actor, plan_id, attachment_id):
+    from .use_cases.project_incentive_files import attachment_info
+
+    return attachment_info(actor, plan_id, attachment_id)

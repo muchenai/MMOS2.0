@@ -151,8 +151,8 @@ it('keeps selected source identity through edits and retains receipt file links'
   await waitFor(() => expect(screen.getByText('确认导入').closest('button')).toBeEnabled());
   post.mockResolvedValueOnce(ok({ ...imported, preview: false, archive_id: 'receipt-1', original_file_id: 71, submitted_file_id: 72 }));
   fireEvent.click(screen.getByText('确认导入').closest('button')!);
-  expect(await screen.findByRole('link', { name: '提交内容' })).toHaveAttribute('href', '/api/v1/integrations/files/72/download');
-  expect(screen.getByRole('link', { name: '原始文件' })).toHaveAttribute('href', '/api/v1/integrations/files/71/download');
+  expect(await screen.findByRole('button', { name: '提交内容' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '原始文件' })).toBeVisible();
   expect(post).toHaveBeenLastCalledWith('/api/v1/payroll/position-costs/import', { body: { content: 'edited content', apply: true, preview_digest: 'digest-1', archive_id: 'source-1' } });
   expect(post.mock.calls.filter(call => call[0].endsWith('/file'))).toHaveLength(1);
 });
@@ -199,7 +199,7 @@ it('loads completed import history with controlled downloads', async () => {
   mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
   fireEvent.click(screen.getByRole('tab', { name: '导入记录' }));
   await waitFor(() => expect(screen.getByText('history.csv')).toBeVisible());
-  expect(screen.getByRole('link', { name: '提交内容' })).toHaveAttribute('href', '/api/v1/integrations/files/72/download');
+  expect(screen.getByRole('button', { name: '提交内容' })).toBeVisible();
 });
 
 it.each([401, 403])('clears the import modal on denied source upload (%s)', async status => {

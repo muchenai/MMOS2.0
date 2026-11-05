@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Select, Table, Tabs, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
@@ -68,7 +69,7 @@ function GroupInvoiceSession({ groupId, onChanged, onDenied }: Props) {
   const projectTab = <Table aria-label="本次开票验收明细" size="small" rowKey="batch_id" dataSource={group.members} pagination={false} scroll={{ x: 650 }} columns={[
     { title: "项目", render: (_, member) => `${member.project_code ?? ""} ${member.project_name}`.trim() },
     { title: "系统验收编号", dataIndex: "acceptance_no" }, { title: "本次应开票金额（CNY）", dataIndex: "current_target_amount" },
-    { title: "交付依据", render: (_, member) => member.evidence_file_id ? <a href={`/api/v1/integrations/files/${member.evidence_file_id}/download`} target="_blank" rel="noreferrer">查看截图</a> : "待补充" },
+    { title: "交付依据", render: (_, member) => member.evidence_file_id ? <FilePreviewLink fileId={member.evidence_file_id} label="查看截图" /> : "待补充" },
   ]} />;
   const invoiceTab = <>
     <Form.Item name="invoice_no" label="发票号码" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>

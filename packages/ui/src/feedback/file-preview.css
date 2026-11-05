@@ -1,0 +1,125 @@
+.file-preview-modal {
+  top: 32px;
+  max-width: calc(100vw - 24px);
+}
+.file-preview-modal .ant-modal-body {
+  min-width: 0;
+}
+.file-preview-name {
+  display: block;
+  overflow-wrap: anywhere;
+  padding-right: 32px;
+}
+.file-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-block: 8px 12px;
+  border-bottom: 1px solid var(--mmos-border);
+}
+.file-preview-size,
+.file-preview-hint {
+  font-size: 12px;
+  color: var(--mmos-muted);
+}
+.file-preview-scale {
+  font-size: 12px;
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.file-preview-body {
+  position: relative;
+  height: min(68vh, 780px);
+  min-height: 220px;
+  overflow: auto;
+  background: #f4f5f7;
+  overscroll-behavior: contain;
+}
+.file-preview-expanded .file-preview-body {
+  height: calc(100dvh - 180px);
+}
+.file-preview-feedback {
+  padding: 32px;
+  text-align: center;
+}
+.file-preview-feedback .ant-alert {
+  text-align: left;
+}
+.file-preview-image-stage {
+  min-height: 100%;
+  width: max-content;
+  min-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.file-preview-image-stage img {
+  display: block;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  object-fit: contain;
+}
+.file-preview-image-bounds {
+  position: relative;
+  flex-shrink: 0;
+}
+.file-preview-image-loading {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  font-size: 13px;
+  color: var(--mmos-muted);
+}
+.file-preview-pdf {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #e9ebef;
+}
+.file-preview-pdf-controls {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  background: var(--mmos-surface);
+}
+.file-preview-pdf-controls .ant-input-number {
+  width: 70px;
+}
+.file-preview-pdf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.file-preview-pdf-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
+  padding: 16px;
+  gap: 12px;
+}
+.file-preview-pdf-page canvas {
+  background: white;
+}
+.file-preview-hint {
+  margin: 10px 0 0;
+}
+@media (max-width: 600px) {
+  .file-preview-modal {
+    top: 12px;
+  }
+  .file-preview-feedback {
+    padding: 20px 12px;
+  }
+  .file-preview-body {
+    height: 62dvh;
+  }
+}

@@ -4,6 +4,8 @@ export type { NavigationItem } from "./layout/AppShell";
 export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";
 export { PageState } from "./feedback/PageState";
 export { ContextHint } from "./feedback/ContextHint";
+export { FilePreview } from "./feedback/FilePreview";
+export type { FilePreviewInfo } from "./feedback/FilePreview";
 export type { PageStateKind } from "./feedback/PageState";
 export {
   PageHeader,

@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Drawer, Empty, Pagination, Space, Spin, Table, Tag, Typography } from 'antd';
 import { ApiError } from '../projects/api';
@@ -76,7 +77,7 @@ function PlanDetail({ planId, onDenied }: { planId: number; onDenied?: (error: E
       <ul className="incentive-attachment-list">{plan.attachments.filter(file => file.group === group.key).map(file => {
         const expected = `/api/v1/integrations/project-incentives/plans/${plan.id}/attachments/${file.id}`;
         const downloadable = plan.is_current && plan.source_status === 'APPROVED' && file.status === 'READY' && file.download_url === expected;
-        return <li key={file.id}>{downloadable ? <a href={expected}>{file.name}</a> : <span>{file.name}（暂不可下载）</span>} <Typography.Text type="secondary">{file.size == null ? '' : `${file.size} 字节`}</Typography.Text></li>;
+        return <li key={file.id}>{downloadable ? <FilePreviewLink planId={plan.id} attachmentId={file.id} label={file.name} /> : <span>{file.name}（暂不可下载）</span>} <Typography.Text type="secondary">{file.size == null ? '' : `${file.size} 字节`}</Typography.Text></li>;
       })}</ul>
       {!plan.attachments.some(file => file.group === group.key) && <Typography.Text type="secondary">{group.key === 'rules' ? '暂无可用附件' : '暂无可查看附件；此组需敏感附件权限'}</Typography.Text>}
     </section>)}

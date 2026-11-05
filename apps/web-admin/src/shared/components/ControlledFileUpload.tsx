@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../files/FilePreviewLink";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Space } from "antd";
 import { erpApi } from "../api/client";
@@ -61,7 +62,7 @@ export function ControlledFileUpload({ projectId, purpose, value, originalName, 
     <Button size="small" disabled={disabled || pending} onClick={() => input.current?.click()}>{purpose === "EVIDENCE" ? "上传截图" : purpose === "INVOICE" ? "上传发票" : "上传文件"}</Button>
     <input ref={input} aria-label="上传受控文件" type="file" hidden style={{ display: "none" }} disabled={disabled || pending} accept={acceptFor(purpose)} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = ""; }} />
     {pending && <span role="status">正在上传文件…</span>}
-    {value != null && <Space wrap><a style={{ overflowWrap: "anywhere" }} href={`/api/v1/integrations/files/${value}/download`} target="_blank" rel="noreferrer">{filename || `已关联附件 #${value}`}</a><Button size="small" disabled={disabled || pending} onClick={() => onChange(null)}>移除</Button></Space>}
+    {value != null && <Space wrap><FilePreviewLink fileId={value} label={filename || `已关联附件 #${value}`} /><Button size="small" disabled={disabled || pending} onClick={() => onChange(null)}>移除</Button></Space>}
     {error && <Alert showIcon type="error" title={error} />}
   </Space>;
 }

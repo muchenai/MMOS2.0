@@ -18,6 +18,7 @@ from modules.audit.services import record_business_operation
 from ..models import FileObject
 from ..storage import validate_storage_key
 from .file_locations import get_file_storage
+from .file_previews import inspect_preview, preview_response
 from .file_validation import validate_upload
 
 PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT", "SIGNING", "INVOICE"}
@@ -273,7 +274,7 @@ def validate_file_reference(
     return row
 
 
-def download_file(actor, file_id, *, preview=False):
+def _download_row(actor, file_id):
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
     _owner(
         actor,
@@ -282,28 +283,51 @@ def download_file(actor, file_id, *, preview=False):
         purpose=row.purpose,
         file_id=row.pk,
     )
-    if preview and (
-        row.purpose != "SIGNING"
-        or row.content_type not in {"image/png", "image/jpeg", "image/webp", "application/pdf"}
-    ):
-        raise HttpError(422, "该文件不支持在线预览，请下载查看")
+    return row
+
+
+def _preview(actor, file_id):
+    row = _download_row(actor, file_id)
+    validate_storage_key(row.storage_key)
+    storage = get_file_storage(row)
+    if not storage.exists(row.storage_key):
+        raise HttpError(404, "文件不存在，请联系管理员核查")
+    with storage.open(row.storage_key, "rb") as stream:
+        data, info = inspect_preview(stream, name=row.original_name, size=row.size)
+    current = _download_row(actor, file_id)
+    if _file_fingerprint(row) != _file_fingerprint(current):
+        raise HttpError(409, "文件已更新，请重新打开")
+    return row, data, info
+
+
+def file_info(actor, file_id):
+    row, _data, info = _preview(actor, file_id)
+    _audit(actor, row, "file.info_read")
+    return info
+
+
+def download_file(actor, file_id, *, preview=False):
+    if preview:
+        row, data, info = _preview(actor, file_id)
+        response = preview_response(data, info)
+        _audit(actor, row, "file.previewed")
+        return response
+    row = _download_row(actor, file_id)
     validate_storage_key(row.storage_key)
     storage = get_file_storage(row)
     if not storage.exists(row.storage_key):
         raise HttpError(404, "文件不存在，请联系管理员核查")
     stream = storage.open(row.storage_key, "rb")
     try:
-        _audit(actor, row, "file.previewed" if preview else "file.downloaded")
+        _audit(actor, row, "file.downloaded")
         response = FileResponse(
             stream,
-            as_attachment=not preview,
+            as_attachment=True,
             filename=row.original_name,
             content_type=row.content_type,
         )
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
-        if preview:
-            response["Content-Security-Policy"] = "sandbox; default-src 'none'"
         return response
     except Exception:
         stream.close()

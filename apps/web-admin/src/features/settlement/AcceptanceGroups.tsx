@@ -1,3 +1,4 @@
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Input, Modal, Pagination, Select, Space, Table } from "antd";
 import { useMutation, useResource } from "../projects/useResource";
@@ -38,7 +39,7 @@ function GroupSelection({ onApproved, onDenied }: { onApproved: (id: number) => 
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Table<Acceptance> rowKey="acceptance_id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} rowSelection={{ selectedRowKeys: selected.map(row => row.acceptance_id), onChange: (_, rows) => setSelected(rows), getCheckboxProps: row => ({ disabled: mutation.pending || !row.can_approve || (selectedCustomer !== undefined && row.source?.customer_id !== selectedCustomer) }) }} columns={[
       { title: "客户", render: (_, row) => String(row.source?.customer_name) }, { title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no" },
       { title: "类型", render: (_, row) => row.is_final ? "最终" : "阶段" }, { title: "周期", render: (_, row) => `${row.period_start} 至 ${row.period_end}` }, { title: "金额（CNY）", dataIndex: "amount" },
-      { title: "依据", render: (_, row) => row.evidence_file_id ? <a target="_blank" rel="noreferrer" href={`/api/v1/integrations/files/${row.evidence_file_id}/download`}>查看截图</a> : "—" },
+      { title: "依据", render: (_, row) => row.evidence_file_id ? <FilePreviewLink fileId={row.evidence_file_id} label="查看截图" /> : "—" },
       { title: "单独处理", render: (_, row) => <AcceptanceV2Actions batch={{ ...row, can_approve: false, can_review: row.can_return }} onChanged={changed} onDenied={state.deny} /> },
     ]} /><Pagination current={page} pageSize={50} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); setSelected([]); }} />
     <strong>已选 {selected.length} 条，合计 {sumAmounts(selected)} CNY</strong>
