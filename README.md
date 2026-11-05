@@ -154,7 +154,8 @@ pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚�
 - 外部副作用在数据库事务提交后投递 Celery；任务必须有幂等键、有限重试和失败记录。
 - 浏览器使用 Django Session，长期凭据不得写入 `localStorage`。
 - 业务字段未确认前，不创建猜测性的 Model、Migration、状态和审批节点。
-- 本地未启用 TOS 时使用文件系统；生产使用私有 TOS Bucket 和短期签名 URL。
+- 本地未启用 TOS 时使用文件系统；业务附件使用私有 TOS Bucket，下载及预览经过实时业务授权。文件记录保留实际存储位置，切换默认后端不会改写已登记文件的读取位置。
+- Web 与文件处理任务使用同一份私有 `TOS_CONFIG_FILE`；凭据不入库、不进 Git。历史文件须先盘点核验并登记本地位置，再复制到 TOS、逐项核对完整哈希；本地原件保留，外部文档链接仍只保存 URL。迁移及切换步骤见[文件存储操作手册](docs/runbooks/tos-storage.md)。
 
 领域范围见 [docs/domain/README.md](docs/domain/README.md)，架构决策见 [docs/adr/README.md](docs/adr/README.md)。
 

@@ -104,13 +104,14 @@ def check_runtime():
         with Redis.from_url(url) as redis:
             if not redis.ping():
                 raise RuntimeError("Redis probe failed")
-    if not os.access(settings.MEDIA_ROOT, os.R_OK | os.W_OK):
-        raise RuntimeError("Media directory must be shared and accessible")
+    from modules.integration.storage_profiles import check_storage_runtime
+
+    storage_status = check_storage_runtime()
     return {
         **tenant_configuration,
         "db": "ok",
         "redis": "ok",
-        "media": "accessible",
+        **storage_status,
         **runtime_manifest(),
         "timezone": settings.TIME_ZONE,
         "celery_timezone": settings.CELERY_TIMEZONE,
@@ -167,14 +168,25 @@ def actual_revision(base_dir):
 
 def runtime_manifest():
     from django.conf import settings
+    from modules.integration.storage_profiles import storage_profile_manifest
 
     return {
+        **storage_profile_manifest(),
         "revision": actual_revision(settings.BASE_DIR),
         "config_version": getattr(settings, "FEISHU_PROJECT_APP_CONFIG_VERSION", ""),
         "credential_presence": bool(
             settings.FEISHU_PROJECT_APP_ID and settings.FEISHU_PROJECT_APP_SECRET
         ),
     }
+
+
+def check_storage():
+    import django
+
+    django.setup()
+    from modules.integration.storage_profiles import check_storage_runtime
+
+    return check_storage_runtime()
 
 
 def validate_essentials(settings, registered, output_queue, queues):
@@ -201,6 +213,7 @@ def preflight(queues):
     from django.core.cache import cache
     from django.db import connection
     from erp_server.celery import app
+    from modules.integration.storage_profiles import check_storage_runtime
     from redis import Redis
 
     django.setup()
@@ -223,7 +236,7 @@ def preflight(queues):
     manifest = runtime_manifest()
     if manifest["revision"] == "unknown":
         raise RuntimeError("runtime_revision_missing")
-    return manifest
+    return {**manifest, **check_storage_runtime()}
 
 
 def compare_manifests(manifests):
@@ -237,8 +250,19 @@ def compare_manifests(manifests):
         and item.get("revision") == first.get("revision")
         and item.get("config_version")
         and item.get("config_version") == first.get("config_version")
+        and item.get("storage_backend") in {"LOCAL", "TOS"}
+        and bool(item.get("storage_profile_fingerprint"))
+        and all(key in item for key in STORAGE_MANIFEST_FIELDS)
+        and all(item.get(key) == first.get(key) for key in STORAGE_MANIFEST_FIELDS)
         for item in manifests
     )
+
+
+STORAGE_MANIFEST_FIELDS = (
+    "storage_backend",
+    "storage_config_version",
+    "storage_profile_fingerprint",
+)
 
 
 def ready_matches(value, nonce, node, manifest):
@@ -249,6 +273,7 @@ def ready_matches(value, nonce, node, manifest):
             "node": node,
             "revision": manifest["revision"],
             "config_version": manifest["config_version"],
+            **{key: manifest[key] for key in STORAGE_MANIFEST_FIELDS},
         }.items()
     )
 
@@ -392,6 +417,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
     commands.add_parser("check-identity")
+    commands.add_parser("check-storage")
     heartbeat = commands.add_parser("heartbeat")
     heartbeat.add_argument("--role", choices=("worker", "beat"), required=True)
     manifest = commands.add_parser("manifest")
@@ -425,6 +451,8 @@ def main():
             print(json.dumps(check_runtime(), sort_keys=True, default=str))
         elif args.command == "check-identity":
             print(json.dumps(check_identity_configuration(), sort_keys=True))
+        elif args.command == "check-storage":
+            print(json.dumps(check_storage(), sort_keys=True))
         elif args.command == "heartbeat":
             import django
             from django.core.cache import cache
@@ -433,6 +461,9 @@ def main():
             status = cache.get(f"project-jobs:heartbeat:{args.role}") or {}
             return 0 if status.get("ready") is True else 1
         elif args.command == "manifest":
+            import django
+
+            django.setup()
             print(json.dumps(runtime_manifest(), sort_keys=True))
         elif args.command == "run":
             child = args.child[1:] if args.child[:1] == ["--"] else args.child
@@ -460,6 +491,15 @@ def main():
             "project_app_config_invalid",
             "worker_exited_before_ready",
             "worker_ready_timeout",
+            "tos_config_invalid",
+            "file_storage_config_invalid",
+            "file_storage_credentials_missing",
+            "file_storage_profile_changed",
+            "file_storage_backend_unsupported",
+            "file_storage_location_invalid",
+            "file_storage_legacy_unresolved",
+            "file_storage_scratch_unavailable",
+            "file_storage_local_unavailable",
         }
         reason = str(exc) if str(exc) in safe_codes else type(exc).__name__
         print(f"runtime_check_failed:{reason}", file=sys.stderr)

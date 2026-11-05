@@ -2,12 +2,12 @@
 
 import hashlib
 import logging
+from contextlib import suppress
 from datetime import timedelta
 from uuid import uuid4
 
 from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -23,6 +23,8 @@ from ..models import (
     ProjectIncentiveReceipt,
     ProjectIncentiveSource,
 )
+from ..storage import OwnedUploadConflict, save_owned_upload
+from .file_locations import capture_file_storage, get_file_storage
 from .project_incentive_configuration import MANAGE, RETRY, require_actor, source_rows, valid_source
 
 logger = logging.getLogger(__name__)
@@ -214,6 +216,57 @@ def _renew_lease(source, job):
         current.save(update_fields=["lease_until", "updated_at"])
 
 
+def _reserve_attachment(source, job, entry, content, checksum):
+    with transaction.atomic(durable=True):
+        _renew_lease(source, job)
+        row, _ = ProjectIncentiveAttachment.objects.select_for_update().get_or_create(
+            source=source,
+            generation=job.generation,
+            instance_code=job.instance_code,
+            group=entry["group"],
+            identity=entry["identity"],
+            defaults={
+                "name": entry["name"],
+                "status": "STAGED",
+                "current": False,
+                "size": len(content),
+                "checksum": checksum,
+            },
+        )
+        if row.checksum and row.checksum != checksum:
+            raise ProjectIncentiveError("attachment_content_conflict")
+        if not row.storage_key:
+            backend, location = capture_file_storage()
+            row.storage_key = (
+                f"private/project-incentives/{source.pk}/{job.generation}/{uuid4().hex}"
+            )
+            row.storage_backend, row.storage_location, row.checksum = backend, location, checksum
+            row.save(
+                update_fields=[
+                    "storage_key",
+                    "storage_backend",
+                    "storage_location",
+                    "checksum",
+                    "updated_at",
+                ]
+            )
+        return row
+
+
+def _store_attachment(row, content):
+    storage = get_file_storage(row)
+    with suppress(OwnedUploadConflict):
+        save_owned_upload(storage, row.storage_key, ContentFile(content))
+    # Complete readback also resolves a prior interrupted upload at this reserved key.
+    checksum, size = hashlib.sha256(), 0
+    with storage.open(row.storage_key, "rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            checksum.update(chunk)
+            size += len(chunk)
+    if size != len(content) or checksum.hexdigest() != row.checksum:
+        raise ProjectIncentiveError("attachment_content_conflict")
+
+
 def _stage_files(source, job, result, staged):
     for item in result["attachments"]:
         entry = {key: item[key] for key in ("group", "identity", "name")}
@@ -224,32 +277,20 @@ def _stage_files(source, job, result, staged):
             content = download_attachment(item["url"])
             checksum = hashlib.sha256(content).hexdigest()
             entry["identity"] = hashlib.sha256((item["identity"] + checksum).encode()).hexdigest()
-            cached = ProjectIncentiveAttachment.objects.filter(
-                source=source,
-                generation=job.generation,
-                instance_code=job.instance_code,
-                group=item["group"],
-                identity=entry["identity"],
-                checksum=checksum,
-                status="READY",
-            ).first()
-            key = (
-                cached.storage_key
-                if cached and cached.storage_key
-                else default_storage.save(
-                    f"private/project-incentives/{source.pk}/{job.generation}/{uuid4().hex}",
-                    ContentFile(content),
-                )
-            )
+            reserved = _reserve_attachment(source, job, entry, content, checksum)
+            entry["_attachment_id"] = reserved.pk
+            if reserved.status != "READY":
+                _store_attachment(reserved, content)
             staged.append(
                 entry
                 | {
                     "status": "READY",
                     "size": len(content),
-                    "storage_key": key,
+                    "storage_key": reserved.storage_key,
+                    "storage_backend": reserved.storage_backend,
+                    "storage_location": reserved.storage_location,
                     "checksum": checksum,
                     "error_code": "",
-                    "_new": not bool(cached and cached.storage_key),
                 }
             )
         except ProjectIncentiveError as exc:
@@ -289,16 +330,6 @@ def _verify_final_files(source, job, staged, final):
         _renew_lease(source, job)
 
 
-def _discard_unpublished(staged):
-    for item in staged:
-        if not item.get("_new"):
-            continue
-        try:
-            default_storage.delete(item["storage_key"])
-        except Exception:
-            logger.warning("project_incentive_storage_cleanup_failed")
-
-
 def _fail(job, code, retryable=False):
     with transaction.atomic():
         current = ProjectIncentiveJob.objects.select_for_update().get(pk=job.pk)
@@ -318,11 +349,13 @@ def _fail(job, code, retryable=False):
 def process_job(job_id):
     from modules.annotation.services import apply_project_incentive_source
 
+    if connection.in_atomic_block:
+        raise ValueError("incentive_upload_outer_transaction")
     claim = _claim(job_id)
     if claim is None:
         return
     source, job = claim
-    staged, published = [], False
+    staged = []
     try:
         client = FeishuProjectIncentiveClient(source)
         client.verify_definition()
@@ -334,7 +367,6 @@ def process_job(job_id):
         final = client.fetch_instance(job.instance_code)
         _renew_lease(source, job)
         if final["values"]["status"] != "APPROVED" and staged:
-            _discard_unpublished(staged)
             staged = []
             result = final
         if result["values"]["digest"] != final["values"]["digest"]:
@@ -343,7 +375,6 @@ def process_job(job_id):
         after_files = client.fetch_instance(job.instance_code)
         _renew_lease(source, job)
         if after_files["values"]["status"] != "APPROVED" and staged:
-            _discard_unpublished(staged)
             staged = []
         elif after_files["values"]["digest"] != final["values"]["digest"]:
             raise ProjectIncentiveError("source_changed_during_read", retryable=True)
@@ -378,6 +409,22 @@ def process_job(job_id):
             rows.update(current=False)
             for item in staged:
                 identity = {key: item[key] for key in ("group", "identity")}
+                if item.get("_attachment_id") and item["status"] == "READY":
+                    saved = ProjectIncentiveAttachment.objects.select_for_update().get(
+                        pk=item["_attachment_id"],
+                        source=source,
+                        generation=job.generation,
+                        instance_code=job.instance_code,
+                        **identity,
+                    )
+                    if (
+                        saved.checksum != item["checksum"]
+                        or saved.storage_key != item["storage_key"]
+                    ):
+                        raise ProjectIncentiveError("attachment_content_conflict")
+                    # Migration may have published a new locator during source revalidation.
+                    item["storage_backend"] = saved.storage_backend
+                    item["storage_location"] = saved.storage_location
                 ProjectIncentiveAttachment.objects.update_or_create(
                     source=source,
                     generation=job.generation,
@@ -407,15 +454,11 @@ def process_job(job_id):
                 )
             current.worker_token = current.lease_until = None
             current.save()
-        published = True
     except ProjectIncentiveError as exc:
         _fail(job, exc.code, exc.retryable)
     except Exception:
         # Never persist exception strings (source response / signed URL / secret).
         _fail(job, "source_processing_failed", True)
-    finally:
-        if not published:
-            _discard_unpublished(staged)
 
 
 def poll_source(source_id):

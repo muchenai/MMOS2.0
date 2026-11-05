@@ -30,12 +30,13 @@ from modules.integration.models import (
 from modules.integration.use_cases import project_incentive_jobs as runtime
 from modules.organization.models import Organization
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 ctx = granular.ctx
 
 
 @pytest.fixture
 def source(ctx, settings, tmp_path, monkeypatch):
+    settings.LEGACY_MEDIA_ROOT = tmp_path
     settings.FEISHU_PROJECT_APP_ID = "project-app"
     settings.FEISHU_PROJECT_APP_SECRET = "synthetic-secret"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["test-tenant"]
@@ -148,7 +149,7 @@ def test_pending_created_long_ago_is_retained_and_rechecked_after_cursor_moves(
     assert ProjectIncentivePlan.objects.count() == 1
 
 
-def test_generation_change_during_external_read_rolls_back_writer_and_cleans_new_files(
+def test_generation_change_during_external_read_retains_private_reservations(
     source, job, monkeypatch
 ):
     def change(count):
@@ -158,11 +159,10 @@ def test_generation_change_during_external_read_rolls_back_writer_and_cleans_new
     fake_reader(monkeypatch, on_fetch=change)
     runtime.process_job(job.pk)
     assert not ProjectIncentivePlan.objects.exists()
-    assert not ProjectIncentiveAttachment.objects.exists()
-    # Cleanup deletes only the newly staged objects; directories may remain empty.
-    from pathlib import Path
-
-    assert not [path for path in Path(default_storage.location).rglob("*") if path.is_file()]
+    rows = list(ProjectIncentiveAttachment.objects.all())
+    assert len(rows) == 2
+    assert all(not row.current and row.status == "STAGED" for row in rows)
+    assert all(default_storage.exists(row.storage_key) for row in rows)
 
 
 def test_partial_download_persists_success_and_retries_only_bounded_attempts(
@@ -336,7 +336,10 @@ def test_file_open_rechecks_authorization_and_closes_on_revocation(ctx, source, 
     plan = ProjectIncentivePlan.objects.get()
     file = ProjectIncentiveAttachment.objects.get(group="rules", current=True)
     opened = []
-    original_open = default_storage.open
+    from modules.integration.use_cases import project_incentive_files
+
+    storage = project_incentive_files.get_file_storage(file)
+    original_open = storage.open
 
     def slow_open(*args, **kwargs):
         stream = original_open(*args, **kwargs)
@@ -344,7 +347,8 @@ def test_file_open_rechecks_authorization_and_closes_on_revocation(ctx, source, 
         grant_operation(ctx.person, "annotation.view_project_incentive_plans", effect="deny")
         return stream
 
-    monkeypatch.setattr(default_storage, "open", slow_open)
+    monkeypatch.setattr(storage, "open", slow_open)
+    monkeypatch.setattr(project_incentive_files, "get_file_storage", lambda row: storage)
     with pytest.raises(PermissionDenied):
         services.project_incentive_attachment_download(ctx.actor, plan.pk, file.pk)
     assert opened[0].closed

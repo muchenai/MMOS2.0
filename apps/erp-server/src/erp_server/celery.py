@@ -18,6 +18,8 @@ def announce_project_worker_ready(sender=None, **kwargs):
     from django.conf import settings
     from django.core.cache import cache
 
+    from modules.integration.storage_profiles import storage_profile_manifest
+
     nonce = os.getenv("PROJECT_JOBS_RUN_NONCE", "")
     if not nonce or sender is None:
         return
@@ -51,6 +53,7 @@ def announce_project_worker_ready(sender=None, **kwargs):
             "node": sender.hostname,
             "revision": revision,
             "config_version": settings.FEISHU_PROJECT_APP_CONFIG_VERSION,
+            **storage_profile_manifest(),
         },
         timeout=120,
     )

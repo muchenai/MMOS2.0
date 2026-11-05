@@ -771,6 +771,15 @@ BUSINESS_ACTIONS.update({"customer.failed", "customer.denied"})
 BUSINESS_ACTIONS.update({"customer_contacts.replayed", "customer_contacts.unchanged"})
 
 BUSINESS_ACTIONS.add("customer.unchanged")
+BUSINESS_FIELDS["file_migration"] = {"batch_id", "item_count", "item_id", "kind"}
+BUSINESS_ACTIONS.update(
+    {
+        "file_migration.inventoried",
+        "file_migration.registered",
+        "file_migration.copied",
+    }
+)
+
 BUSINESS_FIELDS["contract_sync"] = {"retry_cycle"}
 BUSINESS_ACTIONS.add("contract_sync.retried")
 

@@ -1,12 +1,12 @@
 """Private file projection and download with current project authorization."""
 
 from django.core.exceptions import PermissionDenied
-from django.core.files.storage import default_storage
 from django.db.models import Q
 from django.http import FileResponse
 from ninja.errors import HttpError
 
 from ..models import ProjectIncentiveAttachment, ProjectIncentiveJob, ProjectIncentiveSource
+from .file_locations import get_file_storage
 
 
 def sync_summary(source_id, instance_code, generation=None):
@@ -101,7 +101,7 @@ def download_file(actor, plan_id, attachment_id):
     if row.status != "READY" or not row.storage_key:
         raise HttpError(409, "project_incentive_attachment_unavailable")
     try:
-        stream = default_storage.open(row.storage_key, "rb")
+        stream = get_file_storage(row).open(row.storage_key, "rb")
     except Exception:
         raise HttpError(409, "project_incentive_attachment_unavailable") from None
     try:
@@ -111,7 +111,15 @@ def download_file(actor, plan_id, attachment_id):
         if (
             current_identity != identity
             or not _rows(current_identity)
-            .filter(pk=row.pk, status="READY", checksum=row.checksum, storage_key=row.storage_key)
+            .filter(
+                pk=row.pk,
+                status="READY",
+                checksum=row.checksum,
+                storage_key=row.storage_key,
+                size=row.size,
+                storage_backend=row.storage_backend,
+                storage_location=row.storage_location,
+            )
             .exists()
         ):
             raise HttpError(409, "project_incentive_attachment_changed")

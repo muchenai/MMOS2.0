@@ -100,10 +100,13 @@ def test_worker_ready_signal_uses_run_nonce_and_effective_config(tmp_path, monke
         CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
     ):
         announce_project_worker_ready(sender=SimpleNamespace(hostname="worker@node"))
-        assert cache.get("project-jobs:ready:this-run") == {
+        result = cache.get("project-jobs:ready:this-run")
+        assert {key: result[key] for key in ("nonce", "node", "revision", "config_version")} == {
             "nonce": "this-run",
             "node": "worker@node",
             "revision": "actual-revision",
             "config_version": "v3",
         }
+        assert result["storage_backend"] == "LOCAL"
+        assert len(result["storage_profile_fingerprint"]) == 64
         cache.delete("project-jobs:ready:this-run")

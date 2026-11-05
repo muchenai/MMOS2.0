@@ -23,6 +23,7 @@ from .feishu import (
     FeishuSyncConfig,
     FeishuTenant,
 )
+from .file_migrations import FileMigrationBatch, FileMigrationItem
 from .files import (
     BusinessAttachment,
     FileObject,
@@ -44,6 +45,8 @@ from .sync import (
 )
 
 __all__ = [
+    "FileMigrationBatch",
+    "FileMigrationItem",
     "ContractSource",
     "ContractSyncDiagnostic",
     "ContractSyncScheduleCursor",

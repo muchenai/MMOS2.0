@@ -883,3 +883,35 @@ __all__ += [
     "cleanup_unpublished_files",
     "prepare_file_reference",
 ]
+
+
+def create_file_migration_inventory(actor):
+    from .use_cases.file_migration import create_file_migration_inventory as execute
+
+    return execute(actor)
+
+
+def register_local_file_locations(actor, batch_id):
+    from .use_cases.file_migration import register_local_file_locations as execute
+
+    return execute(actor, batch_id)
+
+
+def run_file_migration(actor, batch_id, *, limit=100, item_id=None):
+    from .use_cases.file_migration import run_file_migration as execute
+
+    return execute(actor, batch_id, limit=limit, item_id=item_id)
+
+
+def file_migration_status(actor, batch_id):
+    from .use_cases.file_migration import file_migration_status as execute
+
+    return execute(actor, batch_id)
+
+
+__all__ += [
+    "create_file_migration_inventory",
+    "register_local_file_locations",
+    "run_file_migration",
+    "file_migration_status",
+]

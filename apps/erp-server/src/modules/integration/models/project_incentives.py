@@ -107,6 +107,12 @@ class ProjectIncentiveAttachment(models.Model):
     name = models.CharField(max_length=255)
     size = models.PositiveBigIntegerField(null=True, blank=True)
     storage_key = models.CharField(max_length=512, blank=True, default="")
+    storage_backend = models.CharField(
+        max_length=16,
+        default="LEGACY",
+        choices=[("LEGACY", "LEGACY"), ("LOCAL", "LOCAL"), ("TOS", "TOS")],
+    )
+    storage_location = models.JSONField(default=dict, blank=True)
     checksum = models.CharField(max_length=64, blank=True, default="")
     status = models.CharField(max_length=16, default="PENDING")
     error_code = models.CharField(max_length=80, blank=True, default="")

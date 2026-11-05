@@ -12,6 +12,12 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+STORAGE_MANIFEST = {
+    "storage_backend": "LOCAL",
+    "storage_config_version": "",
+    "storage_profile_fingerprint": "synthetic-local-profile",
+}
+
 
 class ProjectJobsTests(unittest.TestCase):
     def run_tenant_check(self, settings_value, *command, client_id="synthetic-login-app"):
@@ -297,6 +303,10 @@ class ProjectJobsTests(unittest.TestCase):
                     "django.db": SimpleNamespace(connection=connection),
                     "erp_server.celery": SimpleNamespace(app=app),
                     "redis": SimpleNamespace(Redis=redis),
+                    "modules.integration.storage_profiles": SimpleNamespace(
+                        storage_profile_manifest=lambda: STORAGE_MANIFEST,
+                        check_storage_runtime=lambda: STORAGE_MANIFEST,
+                    ),
                 },
             ):
                 for field, empty, reason in (
@@ -317,12 +327,18 @@ class ProjectJobsTests(unittest.TestCase):
                         "revision": "synthetic-reviewed-revision",
                         "config_version": "v1",
                         "credential_presence": True,
+                        **STORAGE_MANIFEST,
                     },
                 )
 
     def test_audit_comparison_fails_unknown_revision_or_mismatch(self):
         helper = self.helper()
-        manifest = {"revision": "abc", "config_version": "v1", "credential_presence": True}
+        manifest = {
+            "revision": "abc",
+            "config_version": "v1",
+            "credential_presence": True,
+            **STORAGE_MANIFEST,
+        }
         self.assertTrue(helper.compare_manifests([manifest, dict(manifest)]))
         for changed in (
             {**manifest, "revision": "unknown"},
@@ -330,6 +346,43 @@ class ProjectJobsTests(unittest.TestCase):
             {**manifest, "credential_presence": False},
         ):
             self.assertFalse(helper.compare_manifests([manifest, changed]))
+
+    def test_manifest_and_worker_readiness_reject_storage_drift(self):
+        helper = self.helper()
+        manifest = {
+            "revision": "abc",
+            "config_version": "v1",
+            "credential_presence": True,
+            "storage_backend": "TOS",
+            "storage_config_version": "tos-v1",
+            "storage_profile_fingerprint": "first-profile",
+        }
+        changed = {**manifest, "storage_profile_fingerprint": "different-profile"}
+        self.assertFalse(helper.compare_manifests([manifest, changed]))
+        self.assertFalse(
+            helper.ready_matches(
+                {"nonce": "nonce", "node": "node", **changed}, "nonce", "node", manifest
+            )
+        )
+
+    def test_storage_cli_reports_safe_reason_without_provider_details(self):
+        import io
+        from contextlib import redirect_stderr
+        from unittest.mock import patch
+
+        helper = self.helper()
+        for message, expected in (
+            ("file_storage_legacy_unresolved", "file_storage_legacy_unresolved"),
+            ("provider-secret-value", "ValueError"),
+        ):
+            output = io.StringIO()
+            with (
+                patch.object(sys, "argv", ["runtime_checks", "check-storage"]),
+                patch.object(helper, "check_storage", side_effect=ValueError(message)),
+                redirect_stderr(output),
+            ):
+                self.assertEqual(helper.main(), 1)
+            self.assertEqual(output.getvalue().strip(), f"runtime_check_failed:{expected}")
 
     def test_supervisor_refreshes_heartbeat_while_child_busy_and_preserves_exit(self):
         import subprocess
@@ -382,15 +435,19 @@ class ProjectJobsTests(unittest.TestCase):
         child.poll.return_value = 2
         with self.assertRaisesRegex(RuntimeError, "worker_exited_before_ready"):
             helper.wait_worker_ready(
-                child, cache, "new", "node", {"revision": "rev", "config_version": "v1"}
+                child,
+                cache,
+                "new",
+                "node",
+                {"revision": "rev", "config_version": "v1", **STORAGE_MANIFEST},
             )
 
     def test_readiness_requires_matching_node_revision_and_version(self):
         helper = self.helper()
-        manifest = {"revision": "rev", "config_version": "v1"}
+        manifest = {"revision": "rev", "config_version": "v1", **STORAGE_MANIFEST}
         ready = {"nonce": "nonce", "node": "node", **manifest}
         self.assertTrue(helper.ready_matches(ready, "nonce", "node", manifest))
-        for field in ("nonce", "node", "revision", "config_version"):
+        for field in ("nonce", "node", "revision", "config_version", *STORAGE_MANIFEST):
             self.assertFalse(
                 helper.ready_matches({**ready, field: "old"}, "nonce", "node", manifest)
             )
@@ -409,7 +466,11 @@ class ProjectJobsTests(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "worker_ready_timeout"),
         ):
             helper.wait_worker_ready(
-                child, cache, "new", "node", {"revision": "rev", "config_version": "v1"}
+                child,
+                cache,
+                "new",
+                "node",
+                {"revision": "rev", "config_version": "v1", **STORAGE_MANIFEST},
             )
         cache.delete.assert_not_called()
 
