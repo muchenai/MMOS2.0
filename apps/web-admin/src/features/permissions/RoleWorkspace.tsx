@@ -1,0 +1,45 @@
+import { useState } from "react";
+import { Button, Input, Select, Space, Table, Tabs, Typography } from "antd";
+import type { Change, State } from "./api";
+import { AuthorizationBindings } from "./AuthorizationBindings";
+import { PermissionDescription, PermissionStatus } from "./PermissionGroups";
+import { EnumTag } from "../../shared/presentation/EnumTag";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import "./roleWorkspace.css";
+
+export function RoleWorkspace({ data, canManage, onCreate, onEditRole, onToggle, onEditBinding, onDeleteBinding, onEvent, onHistory }: {
+  data: State; canManage: boolean; onCreate: () => void;
+  onEditRole: (role: State["roles"][number], copy?: boolean) => void;
+  onToggle: (role: State["roles"][number]) => void;
+  onEditBinding: (change: Change) => void; onDeleteBinding: (binding: State["bindings"][number]) => void;
+  onEvent: (event: State["events"][number]) => void; onHistory: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [selected, setSelected] = useState<number>();
+  const role = data.roles.find(row => row.id === selected);
+  const belongsToRole = (snapshot: unknown) => {
+    if (!role || !snapshot || typeof snapshot !== "object" || !("configuration" in snapshot)) return false;
+    const config = snapshot.configuration;
+    if (!config || typeof config !== "object") return false;
+    return ("permission_codes" in config && "id" in config && config.id === role.id) || ("role_id" in config && config.role_id === role.id);
+  };
+  if (role) return <>
+    <div className="role-toolbar"><Button onClick={() => setSelected(undefined)}>返回角色列表</Button><Typography.Title level={4} style={{ margin: 0 }}>{role.name}</Typography.Title><EnumTag domain="permissionConfig" value={role.is_active ? "ACTIVE" : "INACTIVE"} />{canManage && <Button type="primary" onClick={() => onEditRole(role)}>编辑角色</Button>}</div>
+    <Typography.Paragraph type="secondary">{role.description || "未填写角色说明"}</Typography.Paragraph>
+    <Tabs items={[
+      { key: "permissions", label: `角色权限（${role.permission_codes.length}）`, children: <Table rowKey="code" dataSource={data.catalog.filter(item => role.permission_codes.includes(item.code))} columns={[{ title: "权限名称与用途", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> }, { title: "接入状态", render: (_, row) => <PermissionStatus permission={row} /> }]} /> },
+      { key: "bindings", label: "授权对象", children: <>{canManage && <Button onClick={() => onEditBinding({ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, role_id: role.id, target_type: "person", reason: "", is_active: true, scopes: [], person_ids: [] })}>分配此角色</Button>}<AuthorizationBindings data={{ ...data, bindings: data.bindings.filter(item => item.role_id === role.id), exceptions: [] }} canManage={canManage} onEdit={onEditBinding} onDelete={onDeleteBinding} /></> },
+      { key: "history", label: "变更记录", children: <><Typography.Paragraph type="secondary">从最近 200 条授权变更中展示本角色的相关记录。<Button type="link" onClick={onHistory}>查询完整变更记录</Button></Typography.Paragraph><Table rowKey="id" dataSource={data.events.filter(event => belongsToRole(event.before) || belongsToRole(event.after))} columns={[{ title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作人", dataIndex: "actor_name" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, event) => <Button type="link" onClick={() => onEvent(event)}>变更前后</Button> }]} /></> },
+    ]} />
+  </>;
+  return <><div className="role-toolbar"><Input.Search aria-label="搜索角色" placeholder="搜索角色名称或说明" value={search} onChange={event => setSearch(event.target.value)} allowClear /><Select aria-label="角色状态" value={status} onChange={setStatus} options={[{ value: "all", label: "全部状态" }, { value: "active", label: "启用" }, { value: "inactive", label: "停用" }]} />{canManage && <Button type="primary" onClick={onCreate}>新建角色</Button>}</div>
+    <Table rowKey="id" scroll={{ x: 850 }} dataSource={data.roles.filter(row => `${row.name} ${row.description}`.toLowerCase().includes(search.trim().toLowerCase()) && (status === "all" || row.is_active === (status === "active")))} columns={[
+      { title: "角色", render: (_, row) => <><Button type="link" style={{ padding: 0 }} onClick={() => setSelected(row.id)}>{row.name}</Button><Typography.Paragraph type="secondary" style={{ margin: 0 }}>{row.description || "—"}</Typography.Paragraph></> },
+      { title: "权限数", render: (_, row) => row.permission_codes.length },
+      { title: "授权记录数", render: (_, row) => data.bindings.filter(item => item.role_id === row.id).length },
+      { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
+      { title: "操作", render: (_, row) => <Space><Button type="link" onClick={() => setSelected(row.id)}>查看</Button>{canManage && <><Button type="link" onClick={() => onEditRole(row)}>编辑</Button><Button type="link" onClick={() => onEditRole(row, true)}>复制</Button><Button type="link" onClick={() => onToggle(row)}>{row.is_active ? "停用" : "启用"}</Button></>}</Space> },
+    ]} />
+  </>;
+}

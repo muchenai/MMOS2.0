@@ -13,6 +13,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { PermissionCatalog } from "./PermissionGroups";
 import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
+import { RoleWorkspace } from "./RoleWorkspace";
 
 function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
@@ -73,19 +74,10 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
     <Alert type="info" title={permissionsMode === "GRANULAR" ? "当前环境：GRANULAR · 已使用细粒度业务权限" : permissionsMode === "LEGACY" ? "当前环境：LEGACY · 仍使用兼容业务权限" : "当前权限模式尚未读取"} description="目录中的“已接入”表示该动作已实现；是否生效以当前环境模式为准。新权限默认未选中。" style={{ marginBottom: 16 }} />
     {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
-    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-      { key: "roles", label: "角色管理", children: <>
-        {canManage && <Button type="primary" onClick={() => setEditor(create("role"))}>新建角色</Button>}
-        <Table rowKey="id" dataSource={data.roles} columns={[
-          { title: "名称", dataIndex: "name" }, { title: "说明", dataIndex: "description" },
-          { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
-          { title: "操作权限", render: (_, row) => row.permission_codes.map((code) => data.catalog.find((item) => item.code === code)?.name ?? code).join("、") || "无" },
-          { title: "版本", dataIndex: "version" },
-          ...(canManage ? [{ title: "管理", render: (_: unknown, row: State["roles"][number]) => <Space><Button onClick={() => editRole(row)}>编辑</Button><Button onClick={() => editRole(row, true)}>复制</Button><Button onClick={() => setEditor({ ...roleDraft(row), is_active: !row.is_active })}>{row.is_active ? "停用" : "启用"}</Button></Space> }] : []),
-        ]} />
-      </> },
+    {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+      { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
       { key: "bindings", label: "授权管理", children: <>
-        {canManage && <Space><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button></Space>}
+        {canManage && <><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Collapse style={{ marginTop: 12 }} items={[{ key: "advanced", label: "高级：人员例外", children: <Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button> }]} /></>}
         <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} onDelete={setDeletion} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },

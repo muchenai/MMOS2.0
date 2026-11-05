@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
-import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Switch, Table, TreeSelect, Typography } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Steps, Switch, Table, TreeSelect, Typography } from "antd";
 import { DatePicker } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
@@ -9,17 +9,34 @@ import { OperationTable } from "./PermissionManagementPage";
 import { PersonSelect } from "./PersonSelect";
 import { RolePermissionSync } from "./RolePermissionSync";
 import { PermissionDescription, PermissionGroups, PermissionStatus } from "./PermissionGroups";
+import { RolePermissionPicker } from "./RolePermissionPicker";
+import { BEFORE_NAVIGATE } from "../../shared/navigationGuard";
 
 function departmentTree(rows: State["departments"], parent: number | null = null): { value: number; title: string; children: ReturnType<typeof departmentTree>; disabled: boolean }[] {
   return rows.filter((row) => (row.parent_id ?? null) === parent).map((row) => ({ value: row.id, title: row.name, disabled: row.status !== "ACTIVE", children: departmentTree(rows, row.id) }));
 }
 
+function EditorFrame({ role, title, close, children }: { role: boolean; title: string; close: () => void; children: ReactNode }) {
+  return role ? <section role="dialog" aria-label={title} className="role-editor-workspace"><div className="role-toolbar"><Button onClick={close}>返回角色列表</Button><Typography.Title level={4} style={{ margin: 0 }}>{title}</Typography.Title></div>{children}</section> : <Modal open title={title} width={1100} styles={{ body: { maxHeight: "75vh", overflowY: "auto" } }} footer={null} onCancel={close} destroyOnHidden>{children}</Modal>;
+}
+
 export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: { initial: Change; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [draft, setDraft] = useState<Change>(() => ({ ...changeInput(initial), sync_existing_bindings: initial.kind === "role" && !!initial.id, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}) }));
+  const [draft, setDraft] = useState<Change>(() => ({ ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}) }));
+  const [basic, setBasic] = useState(initial.kind === "role" && !initial.id);
+  const [discard, setDiscard] = useState(false);
   const [preview, setPreview] = useState<Schema["AuthorizationPreview"]>();
   const [validation, setValidation] = useState("");
   const generation = useRef(0);
   const mutation = useMutation(onDenied);
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (generation.current || mutation.pending) { event.preventDefault(); event.returnValue = ""; } };
+    const beforeNavigate = (event: Event) => {
+      if (mutation.pending || (generation.current && !window.confirm("有未保存的权限配置，是否放弃修改并离开？"))) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    window.addEventListener(BEFORE_NAVIGATE, beforeNavigate);
+    return () => { window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener(BEFORE_NAVIGATE, beforeNavigate); };
+  }, [mutation.pending]);
   const update = (patch: Partial<Change>) => { generation.current++; setDraft((value) => ({ ...value, ...patch, ...(patch.permission_codes ? { sync_scopes: value.sync_scopes?.filter(scope => patch.permission_codes?.includes(scope.permission_code)) } : {}) })); setPreview(undefined); setValidation(""); };
   const added = data.catalog.filter(item => draft.permission_codes?.includes(item.code) && !initial.permission_codes?.includes(item.code));
   const batch = draft.kind === "binding" && !draft.id && draft.target_type === "person";
@@ -47,20 +64,24 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
     const version = generation.current;
     void mutation.run(() => permissionApi.preview(draft), (value) => { if (version === generation.current) setPreview(value); });
   };
-  return <Modal open title={draft.kind === "role" ? "角色配置" : draft.kind === "binding" ? "授权配置" : "人员例外配置"} width={1000} styles={{ body: { maxHeight: "75vh", overflowY: "auto" } }} footer={null} onCancel={onClose} destroyOnHidden>
-    <Form layout="vertical">
+  const close = () => { if (generation.current && !mutation.pending) setDiscard(true); else if (!mutation.pending) onClose(); };
+  return <><EditorFrame role={draft.kind === "role"} title={draft.kind === "role" ? "角色配置" : draft.kind === "binding" ? "授权配置" : "人员例外配置"} close={close}>
+    <Form layout="vertical" disabled={mutation.pending}>
       <Space orientation="vertical" style={{ width: "100%" }}>
+        {draft.kind === "role" && <Steps size="small" current={preview ? 2 : basic ? 0 : 1} items={[{ title: "基本信息" }, { title: "配置权限" }, { title: "确认影响" }]} />}
         <Alert type="info" title="保存前必须预览影响；编辑任意字段后需要重新预览。" />
         {draft.kind === "role" ? <>
           <Form.Item label="角色名称" required><Input aria-label="角色名称" maxLength={150} value={draft.name ?? ""} onChange={(e) => update({ name: e.target.value })} /></Form.Item>
           <Form.Item label="说明"><Input.TextArea aria-label="说明" maxLength={1000} value={draft.description ?? ""} onChange={(e) => update({ description: e.target.value })} /></Form.Item>
-          <Alert type="info" title="角色决定可执行的操作，分配角色时再配置每项的数据范围。" style={{ marginBottom: 12 }} />
-          <PermissionGroups permissions={permissions} selectedCodes={draft.permission_codes ?? []} onSelectGroup={selectGroup}>{(rows) => <Table rowKey="code" size="small" pagination={false} dataSource={rows} scroll={{ x: 600 }} columns={[
-            { title: "操作权限", render: (_, row) => <><Checkbox disabled={row.deprecated} checked={draft.permission_codes?.includes(row.code)} onChange={(e) => update({ permission_codes: e.target.checked ? [...(draft.permission_codes ?? []), row.code] : draft.permission_codes?.filter((code) => code !== row.code) })}>{row.name}</Checkbox><PermissionDescription permission={row} /></> },
+          {!basic && <><Alert type="info" title="角色决定可执行的操作，分配角色时再配置每项的数据范围。" style={{ marginBottom: 12 }} />
+          <RolePermissionPicker permissions={permissions} selectedCodes={draft.permission_codes ?? []} onChange={permission_codes => update({ permission_codes })} />
+          <Table rowKey="code" size="small" pagination={{ pageSize: 10 }} dataSource={permissions.filter(row => draft.permission_codes?.includes(row.code))} scroll={{ x: 600 }} columns={[
+            { title: "已选权限", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> },
             { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
             { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
-          ]} />}</PermissionGroups>
-          {!!draft.id && <RolePermissionSync draft={draft} data={data} added={added} update={update} />}
+            { title: "操作", render: (_, row) => <Button type="link" disabled={row.deprecated} onClick={() => update({ permission_codes: draft.permission_codes?.filter(code => code !== row.code) })}>移除</Button> },
+          ]} />
+          {!!draft.id && <RolePermissionSync draft={draft} data={data} added={added} update={update} />}</>}
         </> : <>
           {draft.kind === "binding" && <>
             <Form.Item label="授权对象类型"><Select aria-label="授权对象类型" value={draft.target_type} onChange={(value) => update({ target_type: value, department_id: null, position_id: null, person_id: null, person_ids: [], include_descendants: false })} options={[{ value: "department", label: "部门" }, { value: "position", label: "职位（按 ID）" }, { value: "department_position", label: "部门 + 职位" }, { value: "person", label: "人员" }]} /></Form.Item>
@@ -84,13 +105,13 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
         <Form.Item label="变更原因" required><Input.TextArea showCount aria-label="变更原因" value={draft.reason} maxLength={1000} onChange={(e) => update({ reason: e.target.value })} /></Form.Item>
         {(validation || mutation.error) && <Alert type="error" title={validation || mutation.error?.message} />}
         {preview && <><Typography.Title level={5}>影响预览：{preview.affected_count} 人 · 配置版本 {preview.revision}</Typography.Title><Alert type="warning" title={preview.notice} /><Table rowKey="person_id" dataSource={preview.changes} columns={[{ title: "受影响人员", dataIndex: "name" }]} expandable={{ expandedRowRender: (row) => <><Typography.Text strong>变更前</Typography.Text><OperationTable rows={row.before} data={data} /><Typography.Text strong>变更后</Typography.Text><OperationTable rows={row.after} data={data} /></> }} /></>}
-        <Space><Button onClick={previewDraft} loading={mutation.pending}>预览影响</Button><Button type="primary" disabled={!preview || mutation.pending} onClick={() => {
+        <div className="role-editor-footer">{draft.kind === "role" && <Typography.Text>已选 {draft.permission_codes?.length ?? 0} 项 · 新增 {added.length} · 移除 {initial.permission_codes?.filter(code => !draft.permission_codes?.includes(code)).length ?? 0} 项</Typography.Text>}<Space>{basic ? <Button type="primary" onClick={() => { if (!draft.name?.trim() || !draft.reason.trim()) { setValidation("请填写角色名称和变更原因。"); return; } setValidation(""); setBasic(false); }}>下一步：配置权限</Button> : <><Button onClick={previewDraft} loading={mutation.pending}>预览影响</Button><Button type="primary" disabled={!preview || mutation.pending} onClick={() => {
           if (!preview) return;
           const token = preview.preview_token;
           setPreview(undefined);
           void mutation.run(() => permissionApi.save({ ...draft, preview_token: token }), onSaved);
-        }}>确认保存配置</Button><Button onClick={onClose}>取消</Button></Space>
+        }}>确认保存配置</Button></>}<Button disabled={mutation.pending} onClick={close}>取消</Button></Space></div>
       </Space>
     </Form>
-  </Modal>;
+  </EditorFrame>{discard && <Modal open title="放弃未保存的修改？" onCancel={() => setDiscard(false)} onOk={onClose} okText="放弃修改" cancelText="继续编辑">关闭后，本次配置不会保存。</Modal>}</>;
 }

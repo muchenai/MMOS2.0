@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Space } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { AppShell, PageState } from "@mmos/ui";
@@ -13,6 +13,7 @@ import { buildNavigation } from "./navigation";
 import { buildBreadcrumbs } from "./breadcrumbs";
 import { AppRoutes } from "./AppRoutes";
 import { activeNavigationKey, normalizePath } from "./router";
+import { canLeavePage } from "../shared/navigationGuard";
 
 export function AuthenticatedApp({
   auth,
@@ -36,15 +37,32 @@ export function AuthenticatedApp({
     };
   }, [todos.reload]);
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const currentUrl = useRef(window.location.href);
+  const historyIndex = useRef<number>(window.history.state?.mmosNavigationIndex ?? 0);
+  const restoringHistory = useRef(false);
   const user = auth.session?.user;
 
   useEffect(() => {
+    window.history.replaceState({ ...window.history.state, mmosNavigationIndex: historyIndex.current }, "", window.location.href);
     const changed = () => {
+      if (restoringHistory.current) { restoringHistory.current = false; return; }
+      if (window.location.href !== currentUrl.current && !canLeavePage()) {
+        const nextIndex = window.history.state?.mmosNavigationIndex;
+        if (typeof nextIndex === "number" && nextIndex !== historyIndex.current) {
+          restoringHistory.current = true;
+          window.history.go(historyIndex.current - nextIndex);
+        } else {
+          window.history.pushState({ mmosNavigationIndex: historyIndex.current }, "", currentUrl.current);
+        }
+        return;
+      }
+      historyIndex.current = window.history.state?.mmosNavigationIndex ?? historyIndex.current;
       const nextPath = normalizePath(window.location.pathname);
       if (/^\/customers\/?$/.test(window.location.pathname)) {
-        window.history.replaceState(null, "", nextPath + window.location.search + window.location.hash);
+        window.history.replaceState(window.history.state, "", nextPath + window.location.search + window.location.hash);
       }
       setPath(nextPath);
+      currentUrl.current = window.location.href;
     };
     changed();
     window.addEventListener("popstate", changed);
@@ -54,9 +72,11 @@ export function AuthenticatedApp({
   if (!user) return null;
 
   const navigate = (destination: string, options?: { replace?: boolean }) => {
-    if (options?.replace) window.history.replaceState(null, "", destination);
-    else window.history.pushState(null, "", destination);
+    if (!canLeavePage()) return;
+    if (options?.replace) window.history.replaceState({ ...window.history.state, mmosNavigationIndex: historyIndex.current }, "", destination);
+    else window.history.pushState({ mmosNavigationIndex: ++historyIndex.current }, "", destination);
     setPath(normalizePath(window.location.pathname));
+    currentUrl.current = window.location.href;
     window.requestAnimationFrame(() =>
       document.getElementById("page-title")?.focus(),
     );
@@ -94,7 +114,7 @@ export function AuthenticatedApp({
       activeKey={activeNavigationKey(path)}
       routePath={path}
       onNavigate={navigate}
-      onLogout={() => void auth.logout()}
+      onLogout={() => { if (canLeavePage()) void auth.logout(); }}
       logoutLoading={auth.loggingOut}
     >
       {auth.error && (

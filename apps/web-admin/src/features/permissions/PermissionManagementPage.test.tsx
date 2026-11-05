@@ -7,6 +7,7 @@ import { AuthorizationHistory } from "./AuthorizationHistory";
 import { PermissionEditor } from "./PermissionEditor";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Schema } from "../projects/api";
+import { canLeavePage } from "../../shared/navigationGuard";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -37,8 +38,11 @@ it("selects multiple people for one preview and save", async () => {
 it("requires ranges for new role permissions before syncing existing grants", async () => {
   const role = { id: 3, name: "原角色", description: "", is_active: true, permission_codes: [catalog[0].code], version: 1 };
   render(<AppProviders><PermissionEditor initial={{ kind: "role", ...role, reason: "加权限", effect: "allow", include_descendants: false, target_type: "person" }} data={{ ...base, roles: [role], catalog }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  expect(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
+  fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "编辑本人项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "加入待保存配置" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   expect(screen.getByText("请为每项新增权限选择同步数据范围。")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -82,8 +86,10 @@ it("preserves disabled historical items while editing a mixed live role", async 
   }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
+  fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
   expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "添加角色权限" })).getByRole("button", { name: "取消" }));
   fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "维护后的角色" } });
   fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "合法维护" } });
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
@@ -96,6 +102,10 @@ it("does not copy historical permissions into a new role", async () => {
   get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "含旧项角色", description: "", is_active: true, permission_codes: ["annotation.manage_all_projects"], version: 1 }], catalog: [{ code: "annotation.manage_all_projects", name: "旧全量管理", module: "annotation", object: "project", action: "manage", integration_status: "historical", deprecated: true, supported_scopes: ["all"] }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: /^复\s*制$/ }));
+  fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "复制角色" } });
+  fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
   expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
   expect(screen.getByRole("checkbox", { name: "旧全量管理" })).not.toBeChecked();
 });
@@ -107,6 +117,21 @@ const record: Schema["AuthorizationRecord"] = {
   effect: "allow", valid_from: null, valid_until: null,
   scopes: [{ permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] }],
 };
+it("keeps unsaved role changes until discard is confirmed", async () => {
+  const close = vi.fn();
+  render(<AppProviders><PermissionEditor initial={{ kind: "role", name: "", description: "", reason: "", effect: "allow", include_descendants: false, is_active: true, target_type: "person", permission_codes: [] }} data={base} onClose={close} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "未保存角色" } });
+  fireEvent.click(within(screen.getByRole("dialog", { name: "角色配置" })).getByRole("button", { name: /^取\s*消$/ }));
+  expect(close).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  expect(canLeavePage()).toBe(false);
+  confirm.mockReturnValue(true);
+  expect(canLeavePage()).toBe(true);
+  confirm.mockRestore();
+  fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+  expect(close).toHaveBeenCalledOnce();
+});
 it("keeps migration source rows read-only while live records remain editable", async () => {
   get.mockResolvedValue(ok({ ...base, exceptions: [{ ...record, is_legacy_source: true }, { ...record, id: 2 }], people: [{ id: 1, name: "员工", status: "ACTIVE", employee_no: "E1", department_id: null, parent_id: null }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
@@ -186,6 +211,7 @@ it("cancels permission editors and signals capabilities on preview denial", asyn
     fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
     fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "查看员" } });
     fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "新增" } });
+    fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
     fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(refreshed).toHaveBeenCalledTimes(1);
@@ -196,6 +222,7 @@ it("requires preview and invalidates it after the draft changes", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
   fireEvent.change(screen.getByRole("textbox", { name: "角色名称" }), { target: { value: "项目查看员" } });
   fireEvent.change(screen.getByRole("textbox", { name: "变更原因" }), { target: { value: "初始配置" } });
+  fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
   expect(screen.getByRole("button", { name: "确认保存配置" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
@@ -224,19 +251,23 @@ it("groups role permissions and limits bulk selection to searched results withou
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
   const dialog = screen.getByRole("dialog", { name: "角色配置" });
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: "维护人员" }));
-  fireEvent.change(within(dialog).getByRole("searchbox", { name: "搜索权限" }), { target: { value: "查看本人项目" } });
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: "选择项目管理筛选结果" }));
-  fireEvent.change(within(dialog).getByRole("searchbox", { name: "搜索权限" }), { target: { value: "" } });
-  expect(within(dialog).getByRole("checkbox", { name: "维护人员" })).toBeChecked();
-  expect(within(dialog).getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
-  expect(within(dialog).getByRole("checkbox", { name: "编辑本人项目" })).not.toBeChecked();
   fireEvent.change(within(dialog).getByRole("textbox", { name: "角色名称" }), { target: { value: "分组角色" } });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "变更原因" }), { target: { value: "按职责授权" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "下一步：配置权限" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "添加权限" }));
+  const picker = within(screen.getByRole("dialog", { name: "添加角色权限" }));
+  fireEvent.click(picker.getByRole("checkbox", { name: "维护人员" }));
+  fireEvent.change(picker.getByRole("searchbox", { name: "搜索权限" }), { target: { value: "查看本人项目" } });
+  fireEvent.click(picker.getByRole("checkbox", { name: "选择当前筛选结果" }));
+  fireEvent.change(picker.getByRole("searchbox", { name: "搜索权限" }), { target: { value: "" } });
+  expect(picker.getByRole("checkbox", { name: "维护人员" })).toBeChecked();
+  expect(picker.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
+  expect(picker.getByRole("checkbox", { name: "编辑本人项目" })).not.toBeChecked();
+  fireEvent.click(picker.getByRole("button", { name: "加入待保存配置" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(within(dialog).getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   expect(post.mock.calls.at(-1)?.[1].body.permission_codes).toEqual(["hr.manage_people", "annotation.view_project"]);
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: "选择项目管理全部权限" }));
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "移除" })[0]);
   expect(within(dialog).getByRole("button", { name: "确认保存配置" })).toBeDisabled();
 }, 30000);
 
@@ -287,9 +318,13 @@ it("groups settlement operations by object and searches only the finance actions
   ] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="LEGACY" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
-  const dialog = screen.getByRole("dialog");
+  fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "财务" } });
+  fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "配置财务" } });
+  fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
+  fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
+  const dialog = screen.getByRole("dialog", { name: "添加角色权限" });
   fireEvent.change(within(dialog).getByRole("searchbox", { name: "搜索权限" }), { target: { value: "发票" } });
-  expect(within(dialog).getByRole("checkbox", { name: "选择开票与回款筛选结果" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("checkbox", { name: "选择当前筛选结果" })).toBeInTheDocument();
   expect(within(dialog).queryByRole("checkbox", { name: "内部审核退回" })).not.toBeInTheDocument();
   expect(screen.getByText(/当前环境：LEGACY/)).toBeInTheDocument();
 });
@@ -304,11 +339,14 @@ it("preserves the exact three historical finance set in a mixed role", async () 
   ], roles: [{ id: 2, name: "混合财务", description: "", is_active: true, version: 1, permission_codes: codes }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
-  const dialog = screen.getByRole("dialog");
-  for (const name of names) expect(within(dialog).getByRole("checkbox", { name })).toBeDisabled();
-  expect(within(dialog).getByRole("checkbox", { name: names[0] })).toBeChecked();
-  expect(within(dialog).getByRole("checkbox", { name: names[1] })).not.toBeChecked();
-  expect(within(dialog).getByRole("checkbox", { name: names[2] })).toBeChecked();
+  const dialog = screen.getByRole("dialog", { name: "角色配置" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "添加权限" }));
+  const picker = within(screen.getByRole("dialog", { name: "添加角色权限" }));
+  for (const name of names) expect(picker.getByRole("checkbox", { name })).toBeDisabled();
+  expect(picker.getByRole("checkbox", { name: names[0] })).toBeChecked();
+  expect(picker.getByRole("checkbox", { name: names[1] })).not.toBeChecked();
+  expect(picker.getByRole("checkbox", { name: names[2] })).toBeChecked();
+  fireEvent.click(picker.getByRole("button", { name: "取消" }));
   fireEvent.change(within(dialog).getByLabelText("变更原因"), { target: { value: "保留原权限集合" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(post).toHaveBeenCalled());
