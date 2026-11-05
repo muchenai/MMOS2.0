@@ -7,6 +7,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
@@ -68,7 +69,7 @@ export function OutputFacts({
   page: number;
   onPage: (page: number) => void;
   currentSource: string;
-  onPerson?: (person: string) => void;
+  onPerson?: (person: string, source: string) => void;
 }) {
   const [selected, setSelected] = useState<OutputFact>();
   const [visible, setVisible] = useState(initialColumns);
@@ -109,12 +110,14 @@ export function OutputFacts({
       render: (_, row) =>
         row.record_kind === "SUMMARY" ? (
           <Tag>项目汇总</Tag>
-        ) : onPerson ? (
-          <Button type="link" onClick={() => onPerson(row.person_key)}>
+        ) : onPerson && row.can_view_person === true ? (
+          <Button type="link" onClick={() => onPerson(row.person_key, row.logical_source_id)}>
             {row.person_name || row.employee_no}
           </Button>
         ) : (
-          outputValue(row.person_name)
+          <Tooltip title={row.can_view_person === true ? undefined : row.person_view_reason || "无法定位人员"}>
+            <span tabIndex={row.can_view_person === true ? undefined : 0}>{outputValue(row.person_name || row.employee_no)}</span>
+          </Tooltip>
         ),
     },
     {

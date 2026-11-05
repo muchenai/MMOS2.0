@@ -137,9 +137,15 @@ def test_preview_unknown_external_category_is_conflict_not_success(sync_fixture)
     _, actor = custom_type()
     f = sync_fixture
     assert (
-        f.sync([f.row(工号="", 姓名="外部A", 人员类型="外部", 外部人员类型="Unknown")]).status
+        f.sync([f.row(工号="", 姓名="外部A", 人员类型="外部", 外部人员类型="兼职")]).status
         == "SUCCEEDED"
     )
+    # Simulate retained historical evidence; new imports quarantine this value.
+    fact = models.ProjectOutputFact.objects.get()
+    fact.normalized_fields["外部人员类型"] = "Unknown"
+    fact.raw_fields["外部人员类型"] = "Unknown"
+    fact.person_type_snapshot = {}
+    fact.save()
     preview = reclass.preview_output_person_type_reclassification(actor, project_id=f.project.pk)
     assert preview["conflict_count"] == 1
     assert preview["changed_count"] == 0

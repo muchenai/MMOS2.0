@@ -21,6 +21,7 @@ from modules.organization.services import company_calendar_projection, sole_cale
 from modules.payroll.services import resolve_position_cost
 
 from ..output_trial_scope import trial_output_filter
+from ..output_type_rejections import TYPE_REJECTION_CODES
 
 
 class ReportSourceReads:
@@ -34,11 +35,10 @@ class ReportSourceReads:
             row.project_id: row
             for row in ProjectOutputConfiguration.objects.filter(project_id__in=ids)
         }
-        bindings, attempts = Q(pk__in=[]), Q(pk__in=[])
+        bindings = Q(pk__in=[])
         for config in self.configs.values():
             binding = Q(project_id=config.project_id, logical_source_id=config.logical_source_id)
             bindings |= binding
-            attempts |= binding & Q(source_version=config.version)
         self.quotes, self.rates = defaultdict(list), defaultdict(list)
         quotes = (
             ProjectQuote.objects.filter(project_id__in=ids, is_legacy=False, status="SUCCEEDED")
@@ -64,20 +64,39 @@ class ReportSourceReads:
             fact_dates |= Q(work_date__range=(week, cutoff))
             job_dates |= Q(date_from__lte=cutoff, date_to__gte=week)
         self.facts, self.jobs = defaultdict(list), defaultdict(list)
-        for fact in ProjectOutputFact.objects.filter(
-            trial_output_filter(),
-            fact_dates,
-            bindings,
-            project_id__in=ids,
-            record_kind="DETAIL",
-        ).order_by("pk"):
+        for fact in (
+            ProjectOutputFact.objects.filter(
+                trial_output_filter(),
+                fact_dates,
+                bindings,
+                project_id__in=ids,
+                record_kind="DETAIL",
+            )
+            .select_related("last_job")
+            .only(
+                *(field.attname for field in ProjectOutputFact._meta.concrete_fields),
+                "last_job__requested_at",
+            )
+            .order_by("pk")
+        ):
             self.facts[fact.project_id].append(fact)
         for job in (
             ProjectOutputSyncJob.objects.filter(
-                job_dates,
-                attempts,
+                job_dates
+                | Q(
+                    row_errors__code__in=TYPE_REJECTION_CODES,
+                    row_errors__source_record_key__in={
+                        key
+                        for facts in self.facts.values()
+                        for fact in facts
+                        for key in (fact.source_record_key, fact.business_key)
+                        if key
+                    },
+                ),
+                bindings,
                 project_id__in=ids,
             )
+            .distinct()
             .prefetch_related("row_errors")
             .order_by("requested_at", "pk")
         ):
@@ -105,9 +124,18 @@ class ReportSourceReads:
     def facts_for(self, project_id, start, cutoff):
         return [fact for fact in self.facts[project_id] if start <= fact.work_date <= cutoff]
 
-    def jobs_for(self, project_id, start, cutoff):
+    def jobs_for(self, project_id, start, cutoff, *, all_versions=False):
+        config = self.configs.get(project_id)
         return [
-            job for job in self.jobs[project_id] if job.date_from <= cutoff and job.date_to >= start
+            job
+            for job in self.jobs[project_id]
+            if all_versions
+            or (
+                job.date_from <= cutoff
+                and job.date_to >= start
+                and config
+                and job.source_version == config.version
+            )
         ]
 
     def roles_for(self, facts):

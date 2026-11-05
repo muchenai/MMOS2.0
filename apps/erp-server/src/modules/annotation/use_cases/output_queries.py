@@ -3,11 +3,13 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.annotation.project_roles import is_project_operator, operator_filter
+from modules.audit.services import record_output_person_read
 from modules.iam.services import user_display_names
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputFact, ProjectOutputSyncJob
@@ -19,6 +21,7 @@ from .output_access import (
     output_scope,
     output_sync_allowed,
 )
+from .output_person_access import person_access, person_access_for_rows
 from .output_trial_scope import trial_output_filter
 
 
@@ -29,7 +32,8 @@ def pagination(query):
     return offset, limit
 
 
-def fact_result(row):
+def fact_result(row, capabilities):
+    allowed, reason, _ = person_access(row, capabilities)
     return dict(
         id=row.pk,
         project_id=row.project_id,
@@ -37,6 +41,8 @@ def fact_result(row):
         employee_no=row.employee_no,
         person_name=row.person_name,
         person_type=row.person_type,
+        can_view_person=allowed,
+        person_view_reason=reason,
         work_date=row.work_date,
         work_type=row.work_type,
         subproject_identifier=row.subproject_identifier,
@@ -51,20 +57,49 @@ def fact_result(row):
     )
 
 
-def output_person_records(actor, project_id, person_key, query):
-    output_fact_project(actor, project_id)
-    return records(
-        ProjectOutputFact.objects.filter(
+def output_person_records(actor, project_id, person_key, query, *, request=None):
+    safe_identity = {}
+    try:
+        output_fact_project(actor, project_id)
+        source = query.get("logical_source_id") or (
+            ProjectOutputConfiguration.objects.filter(project_id=project_id)
+            .values_list("logical_source_id", flat=True)
+            .first()
+        )
+        rows = ProjectOutputFact.objects.filter(
             trial_output_filter(),
             project_id=project_id,
+            logical_source_id=source or "",
             person_key=person_key,
             record_kind="DETAIL",
-        ),
-        query,
+        )
+        first = rows.first()
+        capabilities = person_access_for_rows([first]) if first else {}
+        allowed, _, identity = person_access(first, capabilities) if first else (False, "", None)
+        if not allowed:
+            raise HttpError(404, "无法定位人员")
+        safe_identity = {"person_key": person_key, f"{identity[0]}_id": identity[1]}
+        if first.employee_no:
+            safe_identity["employee_no"] = first.employee_no
+        result = records(rows, query, capabilities=capabilities)
+    except (PermissionDenied, Http404, HttpError):
+        record_output_person_read(
+            actor=actor, project_id=project_id, query=query, outcome="denied", request=request
+        )
+        raise
+    record_output_person_read(
+        actor=actor,
+        project_id=project_id,
+        query={**query, "logical_source_id": source},
+        outcome="succeeded",
+        result_count=result["count"],
+        identity=safe_identity,
+        request=request,
     )
+    return result
 
 
-def records(rows, query):
+def records(rows, query, *, capabilities=None):
     offset, limit = pagination(query)
     for key, lookup in (
         ("date_from", "work_date__gte"),
@@ -76,12 +111,12 @@ def records(rows, query):
     ):
         if query.get(key):
             rows = rows.filter(**{lookup: query[key]})
+    selected = list(rows.order_by("-work_date", "-updated_at", "-pk")[offset : offset + limit])
+    if capabilities is None:
+        capabilities = person_access_for_rows(selected)
     return dict(
         count=rows.count(),
-        items=[
-            fact_result(row)
-            for row in rows.order_by("-work_date", "-updated_at", "-pk")[offset : offset + limit]
-        ],
+        items=[fact_result(row, capabilities) for row in selected],
     )
 
 

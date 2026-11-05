@@ -13645,6 +13645,8 @@ export interface components {
         };
         /** OutputFactOut */
         OutputFactOut: {
+            /** Can View Person */
+            can_view_person: boolean;
             /** Confirmation Status */
             confirmation_status: string;
             /** Employee No */
@@ -13667,6 +13669,8 @@ export interface components {
             person_name: string;
             /** Person Type */
             person_type: string;
+            /** Person View Reason */
+            person_view_reason: string;
             /** Project Id */
             project_id: number;
             /**
@@ -32533,6 +32537,7 @@ export interface operations {
                 date_to?: string | null;
                 confirmation_status?: string;
                 work_type?: string;
+                logical_source_id?: string;
             };
             header?: never;
             path: {

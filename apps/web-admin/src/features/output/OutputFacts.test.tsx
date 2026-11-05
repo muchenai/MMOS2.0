@@ -9,6 +9,8 @@ const row: OutputFact = {
   id: 1,
   project_id: 12,
   person_key: "external:12:张三",
+  can_view_person: true,
+  person_view_reason: "",
   employee_no: "",
   person_name: "张三",
   person_type: "外部",
@@ -51,6 +53,29 @@ async function openColumns() {
 }
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
+
+it.each(["", "E001"])("keeps an unresolvable person as text even with employee number %s", async (employeeNo) => {
+  const onPerson = vi.fn();
+  render(<AppProviders><OutputFacts rows={[{ ...row, employee_no: employeeNo, can_view_person: false, person_view_reason: "无法定位人员" }]} count={1} page={1} onPage={vi.fn()} currentSource="current" onPerson={onPerson} /></AppProviders>);
+  expect(screen.queryByRole("button", { name: "张三" })).not.toBeInTheDocument();
+  fireEvent.mouseOver(screen.getByText("张三"));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("无法定位人员");
+  fireEvent.click(screen.getByText("张三"));
+  expect(onPerson).not.toHaveBeenCalled();
+});
+
+it("opens an allowed external identity without an employee number", () => {
+  const onPerson = vi.fn();
+  render(<AppProviders><OutputFacts rows={[row]} count={1} page={1} onPage={vi.fn()} currentSource="current" onPerson={onPerson} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "张三" }));
+  expect(onPerson).toHaveBeenCalledWith(row.person_key, row.logical_source_id);
+});
+
+it("never offers person navigation for summary rows", () => {
+  render(<AppProviders><OutputFacts rows={[{ ...row, record_kind: "SUMMARY", can_view_person: false, person_view_reason: "汇总行不可查看人员" }]} count={1} page={1} onPage={vi.fn()} currentSource="current" onPerson={vi.fn()} /></AppProviders>);
+  expect(screen.getByText("项目汇总")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "张三" })).not.toBeInTheDocument();
+});
 
 it.each([
   { quantity: 0, category: "兼职", expectedQuantity: "0", expectedCategory: "兼职" },

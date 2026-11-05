@@ -21,6 +21,14 @@ it('retains unknown error codes as a diagnostic fallback', () => {
   expect(outputError('new_source_failure')).toContain('new_source_failure');
 });
 
+it.each([
+  ['person_type_unknown', '未登记'],
+  ['person_type_disabled', '已停用'],
+])('explains type validation %s using safe actionable text', (code, explanation) => {
+  expect(outputError(code)).toContain(explanation);
+  expect(outputError(code)).not.toContain(code);
+});
+
 it('does not misdiagnose ERP access revocation as a Feishu-only permission failure', () => {
   for (const format of [outputError, outputSourceError]) {
     expect(format('permission_denied')).toContain('系统权限');

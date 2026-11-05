@@ -326,6 +326,7 @@ def issue_message(code):
         "trial_cost": "试标成本",
         "external_person_type": "外部人员类别",
         "source_kind": "内外部人员身份",
+        "rejected_person_type": "来源人员类型校验失败，旧事实已排除当前计算",
         "source_quantity": "产出数量单位与计价方式",
         "first_submission_month": "首次提交所属月份",
         "project_week_source": "该项目本周来源数据",

@@ -175,6 +175,7 @@ def output_person_records(
     date_to: date | None = None,
     confirmation_status: str = "",
     work_type: str = "",
+    logical_source_id: str = "",
 ):
     return services.output_person_records(
         request.auth,
@@ -187,7 +188,9 @@ def output_person_records(
             date_to=date_to,
             confirmation_status=confirmation_status,
             work_type=work_type,
+            logical_source_id=logical_source_id,
         ),
+        request=request,
     )
 
 

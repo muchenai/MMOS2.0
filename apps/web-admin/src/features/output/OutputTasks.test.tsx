@@ -101,6 +101,28 @@ it("opens jobs by task number and preserves server pagination", async () => {
   await waitFor(() => expect(jobs).toHaveBeenLastCalledWith(12, { offset: 20, limit: 20 }, expect.any(AbortSignal)));
 });
 
+it("shows version, deletion verification and safe failure context beside compact numeric counts", async () => {
+  jobs.mockResolvedValue({ count: 2, items: [
+    { ...outputJobFixture, id: 1, source_version: 7, status: "FAILED", deletion_status: "VERIFIED", error_code: "invalid_field_mapping", processed_count: 1024, updated_count: 12, error_count: 3, deleted_count: 0 },
+    { ...outputJobFixture, id: 2, source_version: 8, deletion_status: "PENDING_VERIFICATION", error_code: "" },
+  ] });
+  render(<AppProviders><OutputTasks projectId={12} navigate={vi.fn()} /></AppProviders>);
+  const first = (await screen.findByRole("button", { name: "#1" })).closest("tr")!;
+  expect(within(first).getByText("来源 v7")).toBeVisible();
+  expect(within(first).getByText("已核实")).toBeVisible();
+  expect(within(first).getByText("1 / 4 次")).toBeVisible();
+  for (const [label, count] of [["处理", "1,024"], ["更新", "12"], ["异常", "3"], ["删除", "0"]]) {
+    expect(within(first).getByText(label).parentElement).toHaveTextContent(`${label}${count}`);
+  }
+  const reason = within(first).getByText(/字段映射无效/);
+  fireEvent.mouseOver(reason);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("字段映射无效，请检查来源列和标准字段映射；原有数据已保留");
+  const second = screen.getByRole("button", { name: "#2" }).closest("tr")!;
+  expect(within(second).getByText("待核实")).toBeVisible();
+  expect(within(second).queryByText(/字段映射无效/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole("columnheader")).toHaveLength(7);
+});
+
 it("distinguishes unmatched staff, unidentified people and duplicate rows", async () => {
   job.mockReset();
   job.mockResolvedValue({

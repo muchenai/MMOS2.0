@@ -4,11 +4,14 @@ from collections import Counter
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 
-from ..models import ProjectOutputError, ProjectOutputFact
+from django.db.models import Q
+
+from ..models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
 from .output_normalization import NUMBERS, RowError, text, work_date, work_type_text
 from .output_person_types import source_field_value
 from .output_queries import summarize_output_rows
 from .output_trial_scope import is_trial_project, is_trial_work
+from .output_type_rejections import TYPE_REJECTION_CODES, rejected_type_issues
 
 COLUMNS = {
     "output_quantity": "产出量",
@@ -130,25 +133,73 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
     """Keep latest rejected rows until a newer valid observation or verified deletion."""
     if not source:
         return []
+    facts = list(
+        ProjectOutputFact.objects.filter(project=project, logical_source_id=source)
+        .select_related("last_job")
+        .only(
+            "project_id",
+            "logical_source_id",
+            "source_record_key",
+            "business_key",
+            "work_date",
+            "confirmation_status",
+            "work_type",
+            "last_job_id",
+            "last_job__requested_at",
+        )
+    )
+    relevant_keys = {
+        key
+        for fact in facts
+        if start <= fact.work_date <= end
+        for key in (fact.source_record_key, fact.business_key)
+        if key
+    }
     errors = (
         ProjectOutputError.objects.filter(
             job__project=project,
             job__logical_source_id=source,
             job__status__in=["SUCCEEDED", "PARTIAL", "FAILED"],
-            job__date_from__lte=end,
-            job__date_to__gte=start,
+        )
+        .filter(
+            Q(job__date_from__lte=end, job__date_to__gte=start)
+            | Q(code__in=TYPE_REJECTION_CODES, source_record_key__in=relevant_keys)
         )
         .select_related("job")
         .order_by("-job__requested_at", "-job_id", "-pk")
     )
     observed = {
-        row["source_record_key"]: (row["last_job__requested_at"], row["last_job_id"])
-        for row in ProjectOutputFact.objects.filter(
-            project=project, logical_source_id=source
-        ).values("source_record_key", "last_job_id", "last_job__requested_at")
+        row.source_record_key: (row.last_job.requested_at, row.last_job_id) for row in facts
     }
-    seen, issues = set(), []
-    for error in errors.iterator(chunk_size=1000):
+    errors = list(errors)
+    issues = rejected_type_issues(
+        errors,
+        facts,
+        start,
+        end,
+        confirmation=confirmation,
+        trial_only=is_trial_project(project),
+        jobs=list(
+            ProjectOutputSyncJob.objects.filter(
+                project=project,
+                logical_source_id=source,
+                status="SUCCEEDED",
+                deletion_status="VERIFIED",
+                date_from__lte=end,
+                date_to__gte=start,
+            ).only(
+                "project_id",
+                "logical_source_id",
+                "status",
+                "deletion_status",
+                "date_from",
+                "date_to",
+                "requested_at",
+            )
+        ),
+    )
+    seen = set()
+    for error in errors:
         key = error.source_record_key or f"job:{error.job_id}:row:{error.row_index}"
         if key in seen:
             continue

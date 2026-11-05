@@ -588,10 +588,10 @@ def verify_output_source_deletions(job_id):
     return execute(job_id)
 
 
-def output_person_records(actor, project_id, person_key, query):
+def output_person_records(actor, project_id, person_key, query, *, request=None):
     from .use_cases.output_queries import output_person_records as execute
 
-    return execute(actor, project_id, person_key, query)
+    return execute(actor, project_id, person_key, query, request=request)
 
 
 def output_records(actor, project_id, query):
