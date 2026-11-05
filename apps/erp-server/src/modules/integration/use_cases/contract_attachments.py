@@ -21,7 +21,7 @@ from ..models import ContractAttachment, ContractSource
 from ..storage import save_owned_upload, validate_storage_key
 from .contract_access import authorize_contract
 from .file_locations import capture_file_storage, get_file_storage
-from .file_validation import TYPES, validate_upload
+from .file_validation import TYPES, _office, validate_upload
 
 FIELDS = ("合同扫描件", "合同扫描件附件")
 LIMIT = 20 * 1024 * 1024
@@ -114,6 +114,16 @@ def _validation(name, data):
         return "application/octet-stream", False
     if extension not in TYPES or extension == ".csv":
         raise ValueError("contract_attachment_type")
+    if extension in {".docx", ".xlsx"}:
+        # Historical originals may reference templates or linked workbooks. Archive
+        # them unchanged, never execute relationships or offer inline rendering.
+        if not data or len(data) > TYPES[extension][1]:
+            raise ValueError("contract_attachment_limit")
+        try:
+            _office(data, extension, allow_external_relationships=True)
+        except Exception:
+            raise ValueError("contract_attachment_invalid") from None
+        return "application/octet-stream", False
     try:
         _, content_type, _ = validate_upload(ContentFile(data, name=name))
     except HttpError:
