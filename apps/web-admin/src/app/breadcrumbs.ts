@@ -37,6 +37,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (labels.has("/output-attendance")) {
     const parent: AppBreadcrumbItem = { label: "产出出勤", href: currentPath.startsWith("/attendance/") ? "/attendance" : "/outputs" };
     if (currentPath === "/outputs" || currentPath === "/attendance") return [root, { label: "产出出勤" }];
+    if (/^\/attendance\/month-changes\/\d+$/.test(currentPath)) return [root, parent, { label: "月度变更详情" }];
     if (currentPath.startsWith("/attendance/projects")) return [root, parent, { label: "项目工作台" }];
     if (/^\/attendance\/submissions\/\d+$/.test(currentPath)) return [root, parent, { label: "提报详情" }];
     const project = /^\/outputs\/projects\/(\d+)(\/people\/[^/]+)?$/.exec(currentPath);

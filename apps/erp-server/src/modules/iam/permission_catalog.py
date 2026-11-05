@@ -691,6 +691,17 @@ for _code, _name, _object, _action, _status in (
 ):
     BUSINESS_CATALOG[_code] = PermissionDefinition(_name, _object, _action, ("all",), _status)
 
+# Explicit configuration only: deliberately absent from role/conversion expansions.
+for _key, _name, _action in (
+    ("manage_attendance_scope", "维护出勤责任范围", "manage_scope"),
+    ("view_attendance_month_summary", "查看全量人员月度出勤汇总", "view_summary"),
+    ("reconcile_attendance_duplicates", "核对跨 PM 疑似重复出勤", "reconcile"),
+):
+    BUSINESS_CATALOG["annotation." + _key] = PermissionDefinition(
+        _name, "attendance_month", _action, ("all",), "integrated"
+    )
+
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

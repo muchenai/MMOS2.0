@@ -3,44 +3,14 @@
 import hashlib
 import json
 
-from ..attendance_headers import normalize_attendance_header
-from ..dto.project_tables import ATTENDANCE_COLUMNS, ProjectTableRow, ProjectTableSnapshot
+from ..attendance_headers import parse_attendance_values
+from ..dto.project_tables import ProjectTableSnapshot
 from ..feishu.table_client import FeishuTableClient, segment
 from .project_tables import _column, _id, _sheets, _validate_values, fail
 
-_KEY_COLUMNS = {"员工编号", "成员", "项目编号", "所在项目"}
-
 
 def _parse(values):
-    # The template has instruction rows; recognize only explicit business column names.
-    candidates = []
-    for index, row in enumerate(values[:100]):
-        names = [normalize_attendance_header(value) for value in row]
-        score = len(set(names).intersection(ATTENDANCE_COLUMNS))
-        if score:
-            candidates.append((score, index, names))
-    if not candidates:
-        fail("attendance_headers_not_found")
-    highest = max(candidate[0] for candidate in candidates)
-    best = [candidate for candidate in candidates if candidate[0] == highest]
-    if len(best) != 1:
-        fail("ambiguous_attendance_headers")
-    _, header_index, names = best[0]
-    positions = [(index, name) for index, name in enumerate(names) if name != ""]
-    headers = tuple(name for _, name in positions)
-    if any(name not in ATTENDANCE_COLUMNS for name in headers) or len(set(headers)) != len(headers):
-        fail("invalid_attendance_headers")
-    if not _KEY_COLUMNS.issubset(headers):
-        fail("missing_attendance_key_columns")
-    rows = []
-    for source_row, row in enumerate(values[header_index + 1 :], start=header_index + 2):
-        if not any(
-            value is not None and (not isinstance(value, str) or value.strip()) for value in row
-        ):
-            continue
-        mapped = {name: row[index] if index < len(row) else None for index, name in positions}
-        rows.append(ProjectTableRow("", mapped, source_row=source_row))
-    return headers, tuple(rows)
+    return parse_attendance_values(values)
 
 
 def _revision(value):

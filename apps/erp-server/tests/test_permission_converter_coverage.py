@@ -29,7 +29,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.set_company_status",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "project-incentive-manual-grants.v15"
+    assert coverage["version"] == "attendance-month-manual-grants.v16"
     assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
         "annotation.view_project_incentive_plans",
         "annotation.view_project_incentive_sensitive_attachments",
@@ -62,6 +62,9 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",
+        "annotation.manage_attendance_scope",
+        "annotation.view_attendance_month_summary",
+        "annotation.reconcile_attendance_duplicates",
         "annotation.view_project_output_configuration",
         "annotation.view_project_output",
         "annotation.sync_project_output",
@@ -242,6 +245,9 @@ def test_actual_project_conversion_never_grants_independent_manual_operations(se
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",
+        "annotation.manage_attendance_scope",
+        "annotation.view_attendance_month_summary",
+        "annotation.reconcile_attendance_duplicates",
         "payroll.view_position_costs",
         "payroll.view_current_position_costs",
         "payroll.create_position_costs",
@@ -277,6 +283,9 @@ def test_preview_from_pre_attendance_converter_is_stale_after_registration(monke
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",
+        "annotation.manage_attendance_scope",
+        "annotation.view_attendance_month_summary",
+        "annotation.reconcile_attendance_duplicates",
     }
     with monkeypatch.context() as old:
         old.setattr(conversion, "CONVERTER_COVERAGE_VERSION", "company-sync-manual-grants.v5")

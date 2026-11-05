@@ -21,7 +21,7 @@ import { AttendanceSubmit } from "./AttendanceSubmit";
 import { AttendanceTodo } from "./AttendanceTodo";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
 import { AttendanceDetail } from "./AttendanceDetail";
-import AttendancePage from "./AttendancePage";
+import { LegacyAttendancePage as AttendancePage } from "./AttendancePage";
 import type { Schema } from "../projects/api";
 const {
   submit,
@@ -166,7 +166,7 @@ it("places independent attendance read/submit under combined entry and keeps rev
     buildBreadcrumbs("/attendance/submissions/5", "MMOS", navigation).map(
       (item) => item.label,
     ),
-  ).toEqual(["MMOS", "产出出勤", "出勤提报", "提报详情"]);
+  ).toEqual(["MMOS", "产出出勤", "提报详情"]);
   expect(
     JSON.stringify(
       buildNavigation({

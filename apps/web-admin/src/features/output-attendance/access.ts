@@ -12,6 +12,9 @@ export function outputAttendanceAccess(capabilities: Capabilities) {
     attendance: [
       "annotation.view_monthly_attendance",
       "annotation.submit_monthly_attendance",
+      "annotation.manage_attendance_scope",
+      "annotation.view_attendance_month_summary",
+      "annotation.reconcile_attendance_duplicates",
     ].some((code) => hasBusinessAccess(capabilities, code)),
   };
 }

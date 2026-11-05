@@ -70,7 +70,7 @@ def read_attendance_batch(batch_id):
         if (
             any(type(pos) is not int or pos < 1 for pos in positions)
             or len(set(positions)) != len(positions)
-            or not {"员工编号", "成员", "项目编号", "所在项目"}.issubset(snapshot.headers)
+            or not {"员工编号", "成员", "项目编号", "项目名称"}.issubset(snapshot.headers)
         ):
             raise integration.ProjectTableSourceError("invalid_source_rows")
         rows = [

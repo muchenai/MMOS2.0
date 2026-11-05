@@ -1,0 +1,66 @@
+.attendance-month {
+  width: 100%;
+  min-width: 0;
+}
+.attendance-month-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-block: 16px;
+}
+.attendance-month-selectors > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+}
+.attendance-month-selectors .ant-select {
+  width: 260px;
+  max-width: 100%;
+}
+.attendance-month .ant-space-vertical > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.attendance-month p {
+  max-width: 80ch;
+  overflow-wrap: anywhere;
+}
+.attendance-month details {
+  margin-block: 12px;
+}
+.attendance-month summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+@media (max-width: 600px) {
+  .attendance-month-selectors > label,
+  .attendance-month-selectors .ant-select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+.attendance-month-original {
+  display: block;
+  color: var(--mmos-muted);
+  overflow-wrap: anywhere;
+}
+.attendance-month-tabs-desktop {
+  width: 100%;
+  min-width: 0;
+}
+.attendance-month-tabs-mobile {
+  display: none;
+}
+@media (max-width: 600px) {
+  .attendance-month-tabs-desktop {
+    display: none;
+  }
+  .attendance-month-tabs-mobile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    margin-block: 12px;
+  }
+}

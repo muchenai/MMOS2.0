@@ -553,3 +553,9 @@ def retry_customer_finance_sync(request, customer_id: int):
 
 
 router.add_router("", project_incentive_router)
+
+from .attendance_month_api import router as attendance_month_router  # noqa: E402
+from .attendance_scope_api import router as attendance_scope_router  # noqa: E402
+
+router.add_router("", attendance_scope_router)
+router.add_router("", attendance_month_router)

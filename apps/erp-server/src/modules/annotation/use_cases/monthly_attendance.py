@@ -104,6 +104,9 @@ def _identity(values, roster):
 
 
 def submit_monthly_attendance(actor, data):
+    from ..attendance_cutover import guard_legacy_attendance_write
+
+    guard_legacy_attendance_write()
     submitted_at = timezone.now().astimezone(SHANGHAI)
     payload = validated(AttendanceInput, data)
     actor, project = attendance_project(actor, payload["project_id"], submit=True)

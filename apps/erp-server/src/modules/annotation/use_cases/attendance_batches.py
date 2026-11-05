@@ -46,6 +46,9 @@ def _submit_auth(actor):
 
 
 def create_attendance_batch(actor, data):
+    from ..attendance_cutover import guard_legacy_attendance_write
+
+    guard_legacy_attendance_write()
     payload = validated(AttendanceBatchInput, data)
     auth = _submit_auth(actor)
     intent = {**payload, "idempotency_key": str(payload["idempotency_key"]), "actor_id": auth[0].pk}
@@ -311,6 +314,9 @@ def _confirm_attendance_batch(actor, batch_id, payload):
 
 
 def confirm_attendance_batch(actor, batch_id, data):
+    from ..attendance_cutover import guard_legacy_attendance_write
+
+    guard_legacy_attendance_write()
     payload = validated(AttendanceBatchConfirmInput, data)
     try:
         return _confirm_attendance_batch(actor, batch_id, payload)

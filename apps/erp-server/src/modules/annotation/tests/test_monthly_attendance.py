@@ -13,6 +13,20 @@ from modules.hr.models import Person
 from modules.iam.models import User
 from modules.integration import services as integration
 
+_ATTENDANCE_TEMPLATE_HEADERS = (
+    "员工编号",
+    "成员",
+    "员工类型（线上/线下）",
+    "工资天数",
+    "出勤总天数",
+    "提成/绩效（特殊项目，非人事核算）",
+    "项目负责人",
+    "项目编号",
+    "项目名称",
+    "其他额外发放金额（如有，请在列备注）",
+    "备注",
+)
+
 
 @pytest.fixture
 def attendance_fixture(db, monkeypatch):
@@ -115,19 +129,7 @@ def attendance_template_source(attendance_fixture, monkeypatch):
     from modules.integration.use_cases import project_tables
 
     f = attendance_fixture
-    headers = [
-        "员工编号*",
-        "成员*",
-        "员工类型\n（线上/线下）*",
-        "工资天数*",
-        "出勤总天数*",
-        "提成/绩效\n（特殊项目，非人事核算）",
-        "项目负责人*",
-        "项目编号*",
-        "所在项目*",
-        "其他额外发放金额\n（如有，请在I列备注）",
-        "备注",
-    ]
+    headers = list(_ATTENDANCE_TEMPLATE_HEADERS)
     values = [headers]
 
     def get_source(client, path, params=None):
@@ -150,7 +152,7 @@ def attendance_template_source(attendance_fixture, monkeypatch):
             return {"valueRange": {"range": span, "values": values, "revision": "1"}}
         if path == "sheets/v2/spreadsheets/doc/values/tab!A1:K1":
             assert params == {"valueRenderOption": "UnformattedValue"}
-            return {"valueRange": {"range": "tab!A1:K1", "values": [headers], "revision": "1"}}
+            return {"valueRange": {"range": "tab!A1:K1", "values": values[:1], "revision": "1"}}
         raise AssertionError(f"Unexpected Feishu table request: {path}")
 
     monkeypatch.setattr(FeishuTableClient, "get", get_source)
@@ -161,8 +163,8 @@ def attendance_template_source(attendance_fixture, monkeypatch):
         integration, "read_project_table_source", project_tables.read_project_table_source
     )
 
-    def read(rows):
-        values[:] = [headers, *rows]
+    def read(rows, *, template_headers=None):
+        values[:] = [headers if template_headers is None else template_headers, *rows]
         result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
         return services.read_monthly_attendance(result["id"])
 
@@ -185,6 +187,38 @@ def _template_attendance_row(employee_no, *, name=None, days="10", project_code=
     ]
 
 
+def _attendance_source_row(
+    record_key,
+    *,
+    employee_no="E1",
+    name=None,
+    wage_days="10",
+    attendance_days="10",
+    project_code="ATT-1",
+):
+    """Business-boundary source double with the complete current template schema."""
+    values = dict(
+        zip(
+            _ATTENDANCE_TEMPLATE_HEADERS,
+            [
+                employee_no,
+                employee_no if name is None else name,
+                "线上",
+                wage_days,
+                attendance_days,
+                None,
+                "Leader",
+                project_code,
+                "Attendance",
+                None,
+                None,
+            ],
+            strict=True,
+        )
+    )
+    return integration.ProjectTableRow(record_key, values)
+
+
 def test_online_template_headers_produce_effective_attendance(attendance_template_source):
     source = attendance_template_source
     f = source.attendance
@@ -205,6 +239,25 @@ def test_online_template_headers_produce_effective_attendance(attendance_templat
         "extra_amount": "8.25",
         "remarks": "已确认",
     }
+
+
+@pytest.mark.parametrize("column,name", [(0, "员工编号*"), (8, "所在项目"), (4, "")])
+def test_legacy_or_partial_template_headers_never_write_effective_rows(
+    attendance_template_source, column, name
+):
+    source = attendance_template_source
+    f = source.attendance
+    f.submit()
+    headers = list(_ATTENDANCE_TEMPLATE_HEADERS)
+    headers[column] = name
+    read = source.read([_template_attendance_row("E1", days="99")], template_headers=headers)
+    assert read["read_status"] == "QUEUED" and read["error_code"] == "source_read_failed"
+    for _ in range(2):
+        read = services.read_monthly_attendance(read["id"])
+    assert read["read_status"] == "FAILED" and read["error_code"] == "source_read_failed"
+    assert not models.MonthlyAttendanceRow.objects.filter(submission_id=read["id"]).exists()
+    assert f.effective_days("2026-09", "E1", "ANNOTATOR") == "20"
+    assert models.EffectiveMonthlyAttendance.objects.count() == 3
 
 
 def test_online_template_duplicate_employees_preserve_previous_effective_attendance(
@@ -374,8 +427,8 @@ def test_online_click_time_roster_and_source_frozen_before_read(attendance_fixtu
     models.ProjectMember.objects.filter(person=f.people[0]).update(status="EXITED")
     f.clock[0] = datetime(2026, 10, 4, tzinfo=ZoneInfo("Asia/Shanghai"))
     f.snapshot[0] = integration.ProjectTableSnapshot(
-        ("员工编号", "成员", "工资天数"),
-        (integration.ProjectTableRow("r1", {"员工编号": "E1", "成员": "E1", "工资天数": "10"}),),
+        _ATTENDANCE_TEMPLATE_HEADERS,
+        (_attendance_source_row("r1"),),
         True,
         "SOURCE",
         (),
@@ -384,7 +437,7 @@ def test_online_click_time_roster_and_source_frozen_before_read(attendance_fixtu
     assert read["approval_status"] == "NOT_REQUIRED"
     assert read["read_status"] == "SUCCEEDED"
     assert read["source_snapshot"]["project_name"] == "Attendance"
-    assert "出勤总天数" in read["missing_columns"]
+    assert read["missing_columns"] == []
     assert f.effective_days("2026-09", "E1", "ANNOTATOR") == "10"
 
 
@@ -392,12 +445,8 @@ def test_source_all_failure_does_not_replace_previous_data(attendance_fixture):
     f = attendance_fixture
     f.submit()
     f.snapshot[0] = integration.ProjectTableSnapshot(
-        ("员工编号", "工资天数", "项目编号"),
-        (
-            integration.ProjectTableRow(
-                "r1", {"员工编号": "E1", "工资天数": "bad", "项目编号": "other"}
-            ),
-        ),
+        _ATTENDANCE_TEMPLATE_HEADERS,
+        (_attendance_source_row("r1", wage_days="bad", project_code="other"),),
         True,
         "SOURCE",
         (),
@@ -439,9 +488,11 @@ def test_external_temporary_and_unknown_are_visible_but_never_effective(attendan
         next(r for r in roster if r["name"] == "ext-0")["reason"] == "temporary_external_excluded"
     )
     f.snapshot[0] = integration.ProjectTableSnapshot(
-        ("成员", "工资天数"),
+        _ATTENDANCE_TEMPLATE_HEADERS,
         tuple(
-            integration.ProjectTableRow(f"r{n}", {"成员": f"ext-{n}", "工资天数": "5"})
+            _attendance_source_row(
+                f"r{n}", employee_no=None, name=f"ext-{n}", wage_days="5", attendance_days="5"
+            )
             for n in range(3)
         ),
         True,
@@ -569,10 +620,10 @@ def test_submit_only_permission_can_open_roster_and_project_list(attendance_fixt
 def test_source_invalid_value_retained_and_rows_are_paginated(attendance_fixture):
     f = attendance_fixture
     f.snapshot[0] = integration.ProjectTableSnapshot(
-        ("员工编号", "工资天数"),
+        _ATTENDANCE_TEMPLATE_HEADERS,
         (
-            integration.ProjectTableRow("r1", {"员工编号": "E1", "工资天数": "bad"}),
-            integration.ProjectTableRow("r2", {"员工编号": "E2", "工资天数": "10"}),
+            _attendance_source_row("r1", wage_days="bad"),
+            _attendance_source_row("r2", employee_no="E2"),
         ),
         True,
         "SOURCE",
@@ -658,15 +709,15 @@ def test_expired_read_lease_stale_worker_cannot_overwrite_new_worker(
     f = attendance_fixture
     result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
     new = integration.ProjectTableSnapshot(
-        ("员工编号", "工资天数"),
-        (integration.ProjectTableRow("new", {"员工编号": "E1", "工资天数": "10"}),),
+        _ATTENDANCE_TEMPLATE_HEADERS,
+        (_attendance_source_row("new", wage_days="10"),),
         True,
         "SOURCE",
         (),
     )
     old = integration.ProjectTableSnapshot(
-        ("员工编号", "工资天数"),
-        (integration.ProjectTableRow("old", {"员工编号": "E1", "工资天数": "99"}),),
+        _ATTENDANCE_TEMPLATE_HEADERS,
+        (_attendance_source_row("old", wage_days="99"),),
         True,
         "SOURCE",
         (),
@@ -692,8 +743,8 @@ def test_read_rechecks_authorization_after_external_read(attendance_fixture, mon
     def revoke(*args, **kwargs):
         User.objects.filter(pk=f.actor.pk).update(is_active=False)
         return integration.ProjectTableSnapshot(
-            ("员工编号", "工资天数"),
-            (integration.ProjectTableRow("r1", {"员工编号": "E1", "工资天数": "10"}),),
+            _ATTENDANCE_TEMPLATE_HEADERS,
+            (_attendance_source_row("r1", wage_days="10"),),
             True,
             "SOURCE",
             (),
@@ -761,18 +812,25 @@ def test_history_actor_names_are_batched_without_row_query_growth(attendance_fix
     assert len(large) == len(small)
 
 
-def test_missing_source_column_cannot_overwrite_with_unadvertised_field(attendance_fixture):
+def test_missing_source_column_cannot_overwrite_with_unadvertised_field(
+    attendance_fixture, monkeypatch
+):
+    from modules.integration.use_cases.project_tables import _snapshot
+
     f = attendance_fixture
     f.submit()
-    f.snapshot[0] = integration.ProjectTableSnapshot(
-        ("员工编号",),
-        (integration.ProjectTableRow("r1", {"员工编号": "E1", "工资天数": "99"}),),
-        True,
-        "SOURCE",
-        (),
+    monkeypatch.setattr(
+        integration,
+        "read_project_table_source",
+        lambda *args, **kwargs: _snapshot(
+            [["员工编号"], ["E1", "99"]], "SOURCE", header_profile="ATTENDANCE"
+        ),
     )
     result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
-    services.read_monthly_attendance(result["id"])
+    for _ in range(3):
+        read = services.read_monthly_attendance(result["id"])
+    assert read["read_status"] == "FAILED" and read["error_code"] == "source_read_failed"
+    assert not models.MonthlyAttendanceRow.objects.filter(submission_id=result["id"]).exists()
     assert f.effective_days("2026-09", "E1", "ANNOTATOR") == "20"
 
 
@@ -912,8 +970,11 @@ def test_base_proved_text_segments_are_normalized_without_contact_identity_guess
         "成员": segment("E1"),
         "员工类型（线上/线下）": segment("线上"),
         "工资天数": "20",
+        "出勤总天数": "20",
+        "提成/绩效（特殊项目，非人事核算）": None,
+        "项目负责人": None,
         "项目编号": segment("ATT-1"),
-        "所在项目": segment("Attendance"),
+        "项目名称": segment("Attendance"),
         "其他额外发放金额（如有，请在列备注）": "0",
         "备注": segment("已确认"),
     }
@@ -939,7 +1000,9 @@ def test_base_proved_text_segments_are_normalized_without_contact_identity_guess
     assert detail["rows"][1]["errors"] == ["unidentified_person"]
 
 
-def test_sparse_header_read_persists_missing_identity_row(attendance_fixture, monkeypatch):
+def test_sparse_header_read_fails_structure_without_persisting_identity_row(
+    attendance_fixture, monkeypatch
+):
     from modules.integration.use_cases.project_tables import _snapshot
 
     f = attendance_fixture
@@ -951,12 +1014,12 @@ def test_sparse_header_read_persists_missing_identity_row(attendance_fixture, mo
         ),
     )
     result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
-    read = services.read_monthly_attendance(result["id"])
-    assert read["read_status"] == "FAILED" and read["error_count"] == 1
-    assert "员工编号" in read["missing_columns"]
-    assert services.monthly_attendance_detail(f.actor, result["id"])["rows"][0]["errors"] == [
-        "unidentified_person"
-    ]
+    for _ in range(3):
+        read = services.read_monthly_attendance(result["id"])
+    assert read["read_status"] == "FAILED" and read["error_code"] == "source_read_failed"
+    assert read["valid_count"] == 0 and read["error_count"] == 0
+    assert not models.MonthlyAttendanceRow.objects.filter(submission_id=result["id"]).exists()
+    assert not models.EffectiveMonthlyAttendance.objects.exists()
 
 
 @pytest.mark.django_db(transaction=True)

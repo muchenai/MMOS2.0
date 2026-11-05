@@ -13,6 +13,15 @@ from .acceptance_groups import (
     AcceptanceGroupHandoffAttempt,
 )
 from .attendance_batch import AttendanceBatch, AttendanceBatchRow
+from .attendance_month import (
+    AttendanceDuplicateReview,
+    AttendanceLegacyMapping,
+    AttendanceMonth,
+    AttendanceMonthChange,
+    AttendanceMonthEffective,
+    AttendanceMonthRow,
+    AttendanceResponsibility,
+)
 from .billing_requests import AcceptanceBillingRequest
 from .cash_journal import (
     CashJournalAllocation,
@@ -288,3 +297,14 @@ __all__ += [
 
 
 __all__ += ["ReminderIncident", "ReminderRead", "ReminderSweep"]
+
+
+__all__ += [
+    "AttendanceDuplicateReview",
+    "AttendanceLegacyMapping",
+    "AttendanceMonth",
+    "AttendanceMonthChange",
+    "AttendanceMonthEffective",
+    "AttendanceMonthRow",
+    "AttendanceResponsibility",
+]

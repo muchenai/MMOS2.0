@@ -349,6 +349,24 @@ def _todo_query(actor, tab, authorization, *, task_id=None):
     else:
         attendance = attendance.filter(initiator=actor)
     amendments = _amendment_tasks(actor, tab, authorization)
+    month_ids = annotation_services.attendance_month_task_scope(
+        actor,
+        review=tab != "INITIATED",
+        authorization_snapshot=(
+            authorization["actor"],
+            authorization["scopes"],
+            authorization["person_id"],
+        ),
+    )
+    month_attendance = ApprovalTask.objects.filter(
+        instance__approval_type="PM_MONTH_ATTENDANCE", instance__object_id__in=month_ids
+    )
+    if tab == "PENDING":
+        month_attendance = month_attendance.filter(status="PENDING").exclude(initiator=actor)
+    elif tab == "HANDLED":
+        month_attendance = month_attendance.filter(handled_by=actor).exclude(status="PENDING")
+    else:
+        month_attendance = month_attendance.filter(initiator=actor)
     configured_query = ApprovalTask.objects.filter(
         Q(instance__approval_type="PROJECT_QUOTATION", instance__object_id__in=quote_ids)
         | Q(pk__in=amendments.values("pk"))
@@ -362,6 +380,7 @@ def _todo_query(actor, tab, authorization, *, task_id=None):
         | Q(pk__in=acceptances.values("pk"))
         | Q(pk__in=outputs.values("pk"))
         | Q(pk__in=attendance.values("pk"))
+        | Q(pk__in=month_attendance.values("pk"))
         | Q(
             pk__in=amendments.filter(
                 Q(details__snapshot__quotation_policy__isnull=True)
@@ -415,6 +434,9 @@ def _todo_result(actor, task, *, can_review, authorization=None):
         "project_id": task.details.get("snapshot", {}).get("project_id"),
         "attendance_submission_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE"
+        else None,
+        "attendance_month_change_id": task.instance.object_id
+        if task.instance.approval_type == "PM_MONTH_ATTENDANCE"
         else None,
         "output_request_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL"
@@ -551,6 +573,7 @@ def todo_detail(actor, task_id):
             "PROJECT_ACCEPTANCE",
             "PROJECT_OUTPUT_BACKFILL",
             "PROJECT_MONTHLY_ATTENDANCE",
+            "PM_MONTH_ATTENDANCE",
         ],
     )
     authorization = _read_authorization(actor)
@@ -572,6 +595,14 @@ def todo_detail(actor, task_id):
         in {"PROJECT_QUOTATION", "PROJECT_ACCEPTANCE", "PROJECT_QUOTATION_AMENDMENT"}
         else authorization["reviewer_eligible"]
     )
+    if task.instance.approval_type == "PM_MONTH_ATTENDANCE":
+        return {
+            **_todo_result(actor, task, can_review=pending, authorization=authorization),
+            "attendance_month_change": annotation_services.attendance_month_review_request_detail(
+                actor, task.instance.object_id
+            ),
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
     if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE":
         return {
             **_todo_result(actor, task, can_review=pending, authorization=authorization),
@@ -645,6 +676,22 @@ def review_todo(actor, task_id, data):
     from modules.annotation import services as annotation_services
     from modules.organization.services import lock_structure_mutation
 
+    month_task = (
+        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="PM_MONTH_ATTENDANCE")
+        .select_related("instance")
+        .first()
+    )
+    if month_task:
+        from ninja.errors import HttpError
+
+        if data.get("period_start") is not None or data.get("period_end") is not None:
+            raise HttpError(422, "出勤审批不能修改月份或时限")
+        return annotation_services.review_attendance_month_change(
+            actor,
+            month_task.instance.object_id,
+            {key: data.get(key) for key in ("version", "decision", "reason", "idempotency_key")},
+            task_id=task_id,
+        )
     # Attendance takes project -> submission -> task locks in its public service.
     task = (
         ApprovalTask.objects.filter(

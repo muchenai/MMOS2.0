@@ -15,8 +15,11 @@ export const permissionCategories = [
 ] as const;
 type Category = typeof permissionCategories[number]["key"];
 const descriptions: Record<string, { category: Category; description: string }> = {
-  'annotation.view_monthly_attendance': {category:'hr',description:'查看授权项目出勤、工资天数及金额和历史；读取、提报、HR 审核分别授权。'},
-  'annotation.submit_monthly_attendance': {category:'hr',description:'提报授权项目当前月或上个月出勤；不自动取得历史读取或 HR 审核权限。'},
+  "annotation.manage_attendance_scope": { category: "hr", description: "独立维护 PM、项目或标准部门、PA 代提与有效月份；不会自动授予出勤读取、提报或审核。" },
+  "annotation.view_attendance_month_summary": { category: "hr", description: "独立查看跨 PM 人员月度出勤汇总；还需全量出勤读取权限，合计仅使用当前有效出勤天数。" },
+  "annotation.reconcile_attendance_duplicates": { category: "hr", description: "核对跨 PM 同项目同员工疑似重复并记录结论；不修改出勤业务值，仍需全量读取和汇总权限。" },
+  'annotation.view_monthly_attendance': {category:'hr',description:'查看授权 PM 月表内项目/部门出勤、工资天数及金额和历史；读取、提报、HR 审核分别授权。'},
+  'annotation.submit_monthly_attendance': {category:'hr',description:'提报授权 PM 及对象范围内当前月或上个月出勤；不自动取得历史读取或 HR 审核权限。'},
   'annotation.review_monthly_attendance': {category:'hr',description:'HR 审核固定出勤快照，只能通过或驳回；不授予项目出勤全量读取或修改权限。'},
   "annotation.view_project_output": { category: "projects", description: "查看授权项目的产出事实、人员历史和同步任务；不包含来源链接或文件配置。" },
   "annotation.sync_project_output": { category: "projects", description: "同步授权项目最近 15 个自然日的产出；历史日期需补采审核或独立直接补采权限。" },

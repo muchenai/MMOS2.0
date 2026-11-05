@@ -17,6 +17,9 @@ BASE_BUSINESS_CODES = frozenset(
         "annotation.view_monthly_attendance",
         "annotation.submit_monthly_attendance",
         "annotation.review_monthly_attendance",
+        "annotation.manage_attendance_scope",
+        "annotation.view_attendance_month_summary",
+        "annotation.reconcile_attendance_duplicates",
         "annotation.view_project_output_configuration",
         "annotation.view_project_output",
         "annotation.sync_project_output",
@@ -287,7 +290,7 @@ DEPENDENCIES = {
 
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
-    assert len(BASE_BUSINESS_CODES) == 108
+    assert len(BASE_BUSINESS_CODES) == 111
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
     assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
     assert set(BUSINESS_CATALOG) - BASE_BUSINESS_CODES == set(QUOTATION_AMENDMENT_SCOPES) | {
@@ -332,9 +335,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 153
+    assert len(BUSINESS_CATALOG) == 156
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 151
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 154
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (
