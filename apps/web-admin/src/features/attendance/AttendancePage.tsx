@@ -598,14 +598,9 @@ export default function AttendancePage({
   if (change)
     return (
       <>
-        <Alert
-          type="info"
-          title={
-            caps.ready
-              ? "月度变更按归属 PM 和统计月管理。"
-              : "迁移预检未完成，当前只读。"
-          }
-        />
+        {!caps.ready && (
+          <Alert type="warning" title="迁移预检未完成，当前只读。" />
+        )}
         <MonthChangeDetail
           key={path}
           id={Number(change[1])}
@@ -633,21 +628,16 @@ export default function AttendancePage({
   const selected = legacyPath ? "legacy" : tab;
   return (
     <>
-      <Tabs
-        activeKey={selected}
-        onChange={(value) => {
-          setTab(value);
-          if (legacyPath) navigate("/attendance");
-        }}
-        items={[
-          { key: "month", label: "PM 月度表" },
-          ...(caps.can_read
-            ? [{ key: "legacy", label: "历史提报（只读）" }]
-            : []),
-        ]}
-      />
       {selected === "legacy" && caps.can_read ? (
         <>
+          <Button
+            onClick={() => {
+              setTab("month");
+              if (legacyPath) navigate("/attendance");
+            }}
+          >
+            返回月度出勤
+          </Button>
           <Alert
             type="info"
             title="旧口径提报仅供追溯，保留原有效数据；未完成迁移预检前不切换写入。"
@@ -655,7 +645,11 @@ export default function AttendancePage({
           <HistoryList navigate={navigate} revision={0} />
         </>
       ) : (
-        <AttendanceMonthWorkspace capabilities={caps} navigate={navigate} />
+        <AttendanceMonthWorkspace
+          capabilities={caps}
+          navigate={navigate}
+          onLegacy={() => setTab("legacy")}
+        />
       )}
     </>
   );

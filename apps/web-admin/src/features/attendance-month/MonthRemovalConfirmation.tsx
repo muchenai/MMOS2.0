@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Checkbox, Space, Table } from "antd";
+import { Button, Checkbox, Space, Table } from "antd";
 export type RemovalCandidate = {
   id: number;
   version: number;
@@ -24,16 +24,22 @@ export function MonthRemovalConfirmation({
   const selected = selection.token === fingerprint ? selection.keys : [];
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Alert
-        type="info"
-        title="源表未出现的有效记录默认保留。仅勾选的记录会随本次变更移除；逾期时统一等待人事审核。"
-      />
+      {rows.length > 0 && (
+        <div className="attendance-removal-heading">
+          <h3>源表缺失记录</h3>
+          <p className="attendance-month-note">
+            以下 {rows.length}{" "}
+            条已生效记录在源表中缺失，默认全部保留。勾选后才会随本次变更移除，逾期时提交人事审核。
+          </p>
+        </div>
+      )}
       {rows.length > 0 && (
         <Table
           size="small"
           rowKey="id"
           dataSource={rows}
-          pagination={false}
+          scroll={{ x: 560, y: 280 }}
+          pagination={{ pageSize: 10, showSizeChanger: false }}
           columns={[
             {
               title: "确认移除",
@@ -61,20 +67,26 @@ export function MonthRemovalConfirmation({
           ]}
         />
       )}
-      <Button
-        type="primary"
-        disabled={pending}
-        loading={pending}
-        onClick={() =>
-          onConfirm(
-            rows
-              .filter((row) => selected.includes(`${row.id}@${row.version}`))
-              .map(({ id, version }) => ({ id, version })),
-          )
-        }
-      >
-        确认本次变更
-      </Button>
+      <div className="attendance-submit-actions">
+        <span className="attendance-month-note">
+          本次拟移除 {selected.length} 条，保留缺失记录{" "}
+          {rows.length - selected.length} 条
+        </span>
+        <Button
+          type="primary"
+          disabled={pending}
+          loading={pending}
+          onClick={() =>
+            onConfirm(
+              rows
+                .filter((row) => selected.includes(`${row.id}@${row.version}`))
+                .map(({ id, version }) => ({ id, version })),
+            )
+          }
+        >
+          确认本次变更
+        </Button>
+      </div>
     </Space>
   );
 }

@@ -1,5 +1,16 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Card, Descriptions, Select, Space } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Dropdown,
+  Modal,
+  Radio,
+  Select,
+  Space,
+  Steps,
+} from "antd";
+import { DownOutlined } from "@ant-design/icons";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -16,6 +27,7 @@ import { MonthTabs } from "./MonthTabs";
 import "../output-attendance/workspace.css";
 import "../attendance/attendance.css";
 import "./attendance-month.css";
+
 function SelectedMonth({
   ownerId,
   ownerName,
@@ -36,7 +48,12 @@ function SelectedMonth({
     ),
     { refreshOnPermissionsChanged: true },
   );
-  const [tab, setTab] = useState("effective");
+  const [tab, setTab] = useState(
+    capabilities.can_read ? "effective" : "history",
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [method, setMethod] = useState("source");
+  const [submitPending, setSubmitPending] = useState(false);
   const editable =
     capabilities.ready &&
     capabilities.can_submit &&
@@ -46,119 +63,188 @@ function SelectedMonth({
     return <ResourceState error={state.error} reload={state.reload} />;
   const record = state.data.items[0];
   const tabs = [
-    { key: "effective", label: "当前有效明细" },
+    ...(capabilities.can_read ? [{ key: "effective", label: "当月明细" }] : []),
     { key: "history", label: "提交历史" },
     ...(capabilities.can_read
-      ? [{ key: "owner-summary", label: "本 PM 人员小计" }]
-      : []),
-    ...(editable
-      ? [
-          { key: "source", label: "在线整表" },
-          { key: "fill", label: "按对象填补" },
-        ]
+      ? [{ key: "owner-summary", label: "人员小计" }]
       : []),
   ];
+  const activeTab = tabs.some((item) => item.key === tab) ? tab : tabs[0].key;
   return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
-      {record && (
-        <Descriptions
-          size="small"
-          column={{ xs: 1, sm: 2, lg: 5 }}
-          items={[
-            { key: "version", label: "月表版本", children: record.version },
-            ...(capabilities.can_read && record.totals
-              ? [
-                  {
-                    key: "count",
-                    label: "有效记录",
-                    children: record.effective_count,
-                  },
-                  {
-                    key: "projects",
-                    label: "项目出勤天数",
-                    children: displayValue(record.totals.project_days),
-                  },
-                  {
-                    key: "departments",
-                    label: "部门出勤天数",
-                    children: displayValue(record.totals.department_days),
-                  },
-                  {
-                    key: "missing",
-                    label: "出勤缺项数",
-                    children: record.totals.missing_count,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
-      <MonthTabs value={tab} onChange={setTab} items={tabs} label="月表内容" />
-      {tab === "effective" &&
-        (capabilities.can_read ? (
-          record ? (
-            <MonthEffectiveTable
-              monthId={record.id}
-              ownerName={ownerName}
-              month={month}
-              writable={editable}
-              changed={created}
-            />
+    <>
+      <div className="attendance-month-overview">
+        <div className="attendance-month-totals">
+          {record?.totals && capabilities.can_read ? (
+            <>
+              <span>
+                有效记录 <strong>{record.effective_count}</strong> 条
+              </span>
+              <span>
+                项目出勤{" "}
+                <strong>{displayValue(record.totals.project_days)}</strong> 天
+              </span>
+              <span>
+                部门出勤{" "}
+                <strong>{displayValue(record.totals.department_days)}</strong>{" "}
+                天
+              </span>
+              {record.totals.missing_count > 0 && (
+                <span>
+                  出勤缺项 <strong>{record.totals.missing_count}</strong> 处
+                </span>
+              )}
+            </>
           ) : (
-            <Alert
-              type="info"
-              title="本月尚无有效出勤，可从在线整表或按对象填补开始。"
-            />
-          )
+            <span>
+              {capabilities.can_read
+                ? "本月尚无生效出勤"
+                : "可查看提交历史并提报出勤"}
+            </span>
+          )}
+        </div>
+        <Space wrap>
+          <Button onClick={state.reload}>刷新月表</Button>
+          {editable && (
+            <Button
+              type="primary"
+              onClick={() => {
+                setMethod("source");
+                setSubmitting(true);
+              }}
+            >
+              提报出勤
+            </Button>
+          )}
+        </Space>
+      </div>
+      <MonthTabs
+        value={activeTab}
+        onChange={setTab}
+        items={tabs}
+        label="月表内容"
+      />
+      {activeTab === "effective" &&
+        capabilities.can_read &&
+        (record ? (
+          <MonthEffectiveTable
+            monthId={record.id}
+            ownerName={ownerName}
+            month={month}
+            writable={editable}
+            changed={created}
+          />
         ) : (
-          <Alert type="info" title="有效明细需要独立读取权限。" />
+          <div className="attendance-month-empty">
+            <strong>开始填写本月出勤</strong>
+            <p>
+              {editable
+                ? "点击“提报出勤”，导入飞书表格或选择人员手工填写。"
+                : "该月份尚无已生效的出勤记录。"}
+            </p>
+          </div>
         ))}
-      {tab === "history" &&
+      {activeTab === "history" &&
         (record ? (
           <MonthHistory monthId={record.id} navigate={navigate} />
         ) : (
-          <Alert type="info" title="本月尚无提交历史。" />
+          <div className="attendance-month-empty">本月尚无提交历史</div>
         ))}
-      {tab === "owner-summary" && capabilities.can_read && (
+      {activeTab === "owner-summary" && capabilities.can_read && (
         <MonthSummary month={month} ownerId={ownerId} />
       )}
-      {tab === "source" && editable && (
-        <MonthSource
-          ownerId={ownerId}
-          month={month}
-          onCreated={created}
-          onDenied={state.deny}
-        />
+      {editable && submitting && (
+        <Modal
+          title="提报出勤"
+          open
+          footer={null}
+          width={1100}
+          className="attendance-month-dialog"
+          destroyOnHidden
+          closable={!submitPending}
+          keyboard={!submitPending}
+          mask={{ closable: false }}
+          onCancel={() => setSubmitting(false)}
+        >
+          <div className="attendance-month submission-form">
+            <p className="attendance-submission-context">
+              <strong>{ownerName}</strong>
+              <span>{month} 出勤</span>
+            </p>
+            {method === "source" && (
+              <Steps
+                size="small"
+                current={0}
+                items={[
+                  { title: "填写来源" },
+                  { title: "校验与变更预览" },
+                  { title: "确认提交" },
+                ]}
+              />
+            )}
+            <Radio.Group
+              disabled={submitPending}
+              className="attendance-method"
+              aria-label="提报方式"
+              value={method}
+              onChange={(event) => setMethod(event.target.value)}
+              options={[
+                { value: "source", label: "从飞书表格导入" },
+                { value: "fill", label: "手工填报" },
+              ]}
+            />
+            {method === "source" ? (
+              <MonthSource
+                ownerId={ownerId}
+                month={month}
+                onCreated={created}
+                onDenied={state.deny}
+                onPendingChange={setSubmitPending}
+              />
+            ) : (
+              <MonthRosterFill
+                ownerId={ownerId}
+                month={month}
+                onCreated={created}
+                onDenied={state.deny}
+                onPendingChange={setSubmitPending}
+              />
+            )}
+          </div>
+        </Modal>
       )}
-      {tab === "fill" && editable && (
-        <MonthRosterFill
-          ownerId={ownerId}
-          month={month}
-          onCreated={created}
-          onDenied={state.deny}
-        />
-      )}
-      <Button onClick={state.reload}>刷新月表</Button>
-    </Space>
+    </>
   );
 }
+
 export function AttendanceMonthWorkspace({
   capabilities,
   navigate,
+  onLegacy,
 }: {
   capabilities: Schema["AttendanceMonthCapabilities"];
   navigate: (path: string) => void;
+  onLegacy?: () => void;
 }) {
   const canOpenMonth = capabilities.can_read || capabilities.can_submit;
-  const [month, setMonth] = useState(capabilities.selectable_months[0] || ""),
-    [chosenOwner, setChosenOwner] = useState<number>(),
-    [tab, setTab] = useState(
-      canOpenMonth
-        ? "month"
-        : capabilities.can_manage_scope
-          ? "scope"
-          : "global-summary",
-    );
+  const [month, setMonth] = useState(capabilities.selectable_months[0] || "");
+  const [chosenOwner, setChosenOwner] = useState<number>();
+  const [section, setSection] = useState("month");
+  const management = [
+    ...(capabilities.can_view_summary
+      ? [{ key: "global-summary", label: "全量人员月度汇总" }]
+      : []),
+    ...(capabilities.can_reconcile_duplicates
+      ? [{ key: "duplicates", label: "疑似重复核对" }]
+      : []),
+    ...(capabilities.can_manage_scope
+      ? [{ key: "scope", label: "责任范围配置" }]
+      : []),
+  ];
+  const available = [
+    ...(canOpenMonth ? [{ key: "month", label: "月度出勤" }] : []),
+    ...management,
+  ];
+  const active = available.find((item) => item.key === section) || available[0];
   const owners = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -178,72 +264,88 @@ export function AttendanceMonthWorkspace({
     owners.data?.items.find((item) => item.id === ownerId)?.name || "";
   return (
     <Card className="oa-work-card attendance-month" variant="borderless">
-      <div className="oa-toolbar">
-        <strong>PM 月度出勤</strong>
-        {canOpenMonth && (
-          <Space wrap>
-            <Button onClick={owners.reload}>刷新归属列表</Button>
-          </Space>
-        )}
+      <div className="attendance-month-heading">
+        <h2>{active?.key === "month" ? "PM 月度出勤" : active?.label}</h2>
+        <Space wrap>
+          {canOpenMonth && active?.key !== "month" && (
+            <Button onClick={() => setSection("month")}>返回月度出勤</Button>
+          )}
+          {(management.length > 0 || (onLegacy && capabilities.can_read)) && (
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  ...management,
+                  ...(onLegacy && capabilities.can_read
+                    ? [{ key: "legacy", label: "旧版提报记录（只读）" }]
+                    : []),
+                ],
+                selectedKeys: [active?.key || ""],
+                onClick: ({ key }) =>
+                  key === "legacy" ? onLegacy?.() : setSection(key),
+              }}
+            >
+              <Button>
+                出勤管理 <DownOutlined aria-hidden="true" />
+              </Button>
+            </Dropdown>
+          )}
+        </Space>
       </div>
       {!capabilities.ready && (
         <Alert
           type="warning"
           title={
             capabilities.readiness_message ||
-            "旧数据迁移预检尚未完成，月表当前只读。请先处理归属、冲突及在途审批。"
+            "请先完成历史数据迁移预检，处理归属、冲突及在途审批。"
           }
         />
       )}
-      {canOpenMonth && (
+      {active?.key !== "scope" && (
         <div className="attendance-month-selectors">
+          {canOpenMonth && active?.key === "month" && (
+            <label>
+              归属 PM
+              <Select
+                id="attendance-month-owner"
+                aria-label="归属 PM"
+                value={ownerId}
+                loading={owners.loading}
+                options={
+                  owners.data?.items.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                  })) || []
+                }
+                placeholder="选择已授权 PM"
+                onChange={setChosenOwner}
+              />
+            </label>
+          )}
           <label>
-            归属 PM
-            <Select
-              aria-label="归属 PM"
-              value={ownerId}
-              loading={owners.loading}
-              options={
-                owners.data?.items.map((item) => ({
-                  value: item.id,
-                  label: item.name,
-                })) || []
-              }
-              placeholder="选择已授权 PM"
-              onChange={setChosenOwner}
-            />
-          </label>
-          <label>
-            统计月
-            <InputMonth
+            出勤月份
+            <input
+              className="attendance-select"
+              aria-label="出勤月份"
+              type="month"
               value={month}
-              onChange={(value) => {
-                setMonth(value);
-                setChosenOwner(undefined);
+              onChange={(event) => {
+                if (event.target.value) {
+                  setMonth(event.target.value);
+                  setChosenOwner(undefined);
+                }
               }}
             />
           </label>
+          {active?.key === "month" && (
+            <p className="attendance-month-cutoff">
+              次月 3 日截止按时提报，逾期变更提交人事审核
+            </p>
+          )}
         </div>
       )}
-      <MonthTabs
-        label="出勤查看范围"
-        value={tab}
-        onChange={setTab}
-        items={[
-          ...(canOpenMonth ? [{ key: "month", label: "月表明细" }] : []),
-          ...(capabilities.can_view_summary
-            ? [{ key: "global-summary", label: "全量人员月度汇总" }]
-            : []),
-          ...(capabilities.can_reconcile_duplicates
-            ? [{ key: "duplicates", label: "疑似重复核对" }]
-            : []),
-          ...(capabilities.can_manage_scope
-            ? [{ key: "scope", label: "责任范围配置" }]
-            : []),
-        ]}
-      />
       {canOpenMonth &&
-        tab === "month" &&
+        active?.key === "month" &&
         (!owners.data ? (
           <ResourceState error={owners.error} reload={owners.reload} />
         ) : ownerId ? (
@@ -259,40 +361,27 @@ export function AttendanceMonthWorkspace({
           <Alert
             type="info"
             title="当前月份暂无已授权归属 PM，请确认责任范围及 PA 代提范围。"
+            action={
+              <Button size="small" onClick={owners.reload}>
+                刷新归属列表
+              </Button>
+            }
           />
         ))}
-      {tab === "global-summary" && capabilities.can_view_summary && (
+      {active?.key === "global-summary" && capabilities.can_view_summary && (
         <MonthSummary key={month} month={month} />
       )}
-      {tab === "duplicates" && capabilities.can_reconcile_duplicates && (
-        <MonthDuplicates
-          key={month}
-          month={month}
-          writable={capabilities.ready}
-        />
-      )}
-      {tab === "scope" && capabilities.can_manage_scope && (
+      {active?.key === "duplicates" &&
+        capabilities.can_reconcile_duplicates && (
+          <MonthDuplicates
+            key={month}
+            month={month}
+            writable={capabilities.ready}
+          />
+        )}
+      {active?.key === "scope" && capabilities.can_manage_scope && (
         <MonthScopeConfiguration writable={capabilities.ready} />
       )}
     </Card>
-  );
-}
-function InputMonth({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <input
-      className="attendance-select"
-      aria-label="统计月"
-      type="month"
-      value={value}
-      onChange={(event) => {
-        if (event.target.value) onChange(event.target.value);
-      }}
-    />
   );
 }

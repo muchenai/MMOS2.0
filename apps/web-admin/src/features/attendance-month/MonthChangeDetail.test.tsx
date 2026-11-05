@@ -78,6 +78,8 @@ it("shows actor separately and requires explicit exclusion before confirming val
     </AppProviders>,
   );
   await screen.findByText("李PA");
+  expect(screen.getByRole("heading", { name: "校验与变更预览" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "新增 1" })).toBeVisible();
   expect(screen.getByText("实际操作人")).toBeVisible();
   expect(screen.getByText("原值：错误天数")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "确认本次变更" }));

@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   effective: vi.fn(),
   create: vi.fn(),
   scopes: vi.fn(),
+  history: vi.fn(),
 }));
 vi.mock("./api", () => ({ monthApi: api }));
 const caps = {
@@ -43,6 +44,7 @@ beforeEach(() => {
   api.months.mockResolvedValue({ items: [], total: 0 });
   api.targets.mockResolvedValue({ items: [], total: 0 });
   api.summary.mockResolvedValue({ items: [], total: 0, scope: "OWNER" });
+  api.history.mockResolvedValue({ items: [], total: 0 });
 });
 it("opens scope configuration independently without requesting month read or submit data", async () => {
   api.scopes.mockResolvedValue({ items: [], total: 0 });
@@ -70,7 +72,13 @@ it("opens scope configuration independently without requesting month read or sub
 });
 it("allows submit-only users to create a month change without fetching effective facts or summaries", async () => {
   const navigate = vi.fn();
-  api.create.mockResolvedValue({ id: 21 });
+  let complete!: (value: { id: number }) => void;
+  api.create.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
   api.months.mockResolvedValue({
     total: 1,
     items: [
@@ -93,7 +101,11 @@ it("allows submit-only users to create a month change without fetching effective
       />
     </AppProviders>,
   );
-  fireEvent.click(await screen.findByRole("tab", { name: "在线整表" }));
+  fireEvent.click(await screen.findByRole("button", { name: "提报出勤" }));
+  expect(
+    await screen.findByRole("dialog", { name: "提报出勤" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "从飞书表格导入" }));
   fireEvent.change(screen.getByLabelText("飞书出勤表格链接"), {
     target: { value: "https://example.feishu.cn/sheets/doc?sheet=one" },
   });
@@ -103,12 +115,51 @@ it("allows submit-only users to create a month change without fetching effective
       expect.objectContaining({ owner_pm_id: 3, month: "2026-11" }),
     ),
   );
+  expect(
+    screen.queryByRole("button", { name: "关闭" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "手工填报" })).toBeDisabled();
+  await act(async () => complete({ id: 21 }));
   expect(navigate).toHaveBeenCalledWith("/attendance/month-changes/21");
   expect(api.effective).not.toHaveBeenCalled();
   expect(api.summary).not.toHaveBeenCalled();
   expect(
     screen.queryByRole("tab", { name: "本 PM 人员小计" }),
   ).not.toBeInTheDocument();
+});
+it("keeps management behind a separate entry and binds submission to the selected month", async () => {
+  render(
+    <AppProviders>
+      <AttendanceMonthWorkspace
+        capabilities={{ ...caps, can_manage_scope: true }}
+        navigate={() => {}}
+      />
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("button", { name: "出勤管理" })).toBeVisible();
+  expect(
+    screen.queryByRole("tab", { name: "责任范围配置" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("tab", { name: "在线整表" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "提报出勤" }));
+  expect(await screen.findByText("填写来源")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  fireEvent.change(screen.getByLabelText("出勤月份"), {
+    target: { value: "2026-10" },
+  });
+  await waitFor(() =>
+    expect(api.months).toHaveBeenLastCalledWith(
+      3,
+      "2026-10",
+      0,
+      expect.any(AbortSignal),
+    ),
+  );
 });
 it("defaults to the current owner and only presents authorized PM choices", async () => {
   render(

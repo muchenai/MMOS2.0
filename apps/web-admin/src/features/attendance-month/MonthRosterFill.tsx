@@ -1,6 +1,6 @@
 import { useMonthMutation as useMutation } from "./useMonthMutation";
-import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Input, Select, Space, Table } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button, Input, Select, Space, Steps, Table } from "antd";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -9,6 +9,7 @@ import {
   attendanceFields,
   attendanceReason,
   emptyValues,
+  displayValue,
   type AttendanceValues,
 } from "../attendance/presentation";
 import { monthApi } from "./api";
@@ -20,6 +21,7 @@ function RosterEntries({
   target,
   onCreated,
   onDenied,
+  onPendingChange,
 }: {
   ownerId: number;
   month: string;
@@ -27,6 +29,7 @@ function RosterEntries({
   target: Schema["AttendanceMonthTarget"];
   onCreated: (id: number) => void;
   onDenied: (error: Error) => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const state = useResource(
     useCallback(
@@ -46,7 +49,11 @@ function RosterEntries({
     [selected, setSelected] = useState<number[]>([]);
   const [validation, setValidation] = useState("");
   const [search, setSearch] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const mutation = useMutation(onDenied);
+  useEffect(() => {
+    onPendingChange?.(mutation.pending);
+  }, [mutation.pending, onPendingChange]);
   const attempt = useRef<{ content: string; key: string } | undefined>(
     undefined,
   );
@@ -90,12 +97,80 @@ function RosterEntries({
       },
     );
   };
+  if (reviewing)
+    return (
+      <div className="attendance-fill-review">
+        <Steps
+          size="small"
+          current={1}
+          items={[
+            { title: "填写出勤" },
+            { title: "核对填写内容" },
+            { title: "确认提交" },
+          ]}
+        />
+        <h3>确认填报内容</h3>
+        <p className="attendance-month-note">
+          {target.name}，本次提交 {selected.length}{" "}
+          人。请核对后确认，系统将在提交时校验数据并根据时限决定生效或转人事审核。
+        </p>
+        <Table
+          size="small"
+          rowKey="person_id"
+          scroll={{ x: 1150 }}
+          dataSource={people.filter(
+            (person) => person.person_id && selected.includes(person.person_id),
+          )}
+          pagination={{ pageSize: 10, showSizeChanger: false }}
+          columns={[
+            { title: "工号", dataIndex: "employee_no", width: 110 },
+            { title: "姓名", dataIndex: "name", width: 110 },
+            ...attendanceFields.map(([field, label]) => ({
+              title: label,
+              width: field === "remarks" ? 220 : 125,
+              render: (
+                _: unknown,
+                row: Schema["AttendanceMonthRosterPerson"],
+              ) => displayValue(values[row.person_id!]?.[field]),
+            })),
+          ]}
+        />
+        {mutation.error && (
+          <Alert type="error" title={mutation.error.message} />
+        )}
+        {validation && <Alert type="error" title={validation} />}
+        <div className="attendance-submit-actions">
+          <Button
+            disabled={mutation.pending}
+            onClick={() => setReviewing(false)}
+          >
+            返回修改
+          </Button>
+          <Button
+            type="primary"
+            disabled={mutation.pending}
+            loading={mutation.pending}
+            onClick={submit}
+          >
+            确认提交出勤
+          </Button>
+        </div>
+      </div>
+    );
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Alert
-        type="info"
-        title="仅提交勾选人员的局部变更，保留本月其他项目、部门及人员的有效出勤。人员身份和归集对象不可修改。"
+      <Steps
+        size="small"
+        current={0}
+        items={[
+          { title: "填写出勤" },
+          { title: "核对填写内容" },
+          { title: "确认提交" },
+        ]}
       />
+      <p className="attendance-month-note">
+        勾选需要填报的人员并填写出勤。提交范围为所选人员，其他有效记录继续保留。
+      </p>
       <Input.Search
         aria-label="填补人员搜索"
         placeholder="按员工编号或姓名查找"
@@ -156,9 +231,12 @@ function RosterEntries({
         type="primary"
         disabled={!selected.length || mutation.pending}
         loading={mutation.pending}
-        onClick={submit}
+        onClick={() => {
+          setValidation("");
+          setReviewing(true);
+        }}
       >
-        提交所选人员填补
+        预览所选人员
       </Button>
     </Space>
   );
@@ -168,11 +246,13 @@ export function MonthRosterFill({
   month,
   onCreated,
   onDenied,
+  onPendingChange,
 }: {
   ownerId: number;
   month: string;
   onCreated: (id: number) => void;
   onDenied: (error: Error) => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const state = useResource(
     useCallback(
@@ -183,7 +263,12 @@ export function MonthRosterFill({
   );
   const [targetKey, setTargetKey] = useState(""),
     [monthId, setMonthId] = useState<number>();
+  const [rosterPending, setRosterPending] = useState(false);
   const mutation = useMutation(onDenied);
+  const pending = mutation.pending || rosterPending;
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [pending, onPendingChange]);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const target = state.data.items.find(
@@ -195,6 +280,7 @@ export function MonthRosterFill({
         填补归集对象
         <Select
           aria-label="填补归集对象"
+          disabled={pending}
           style={{ width: 350, maxWidth: "100%" }}
           value={targetKey || undefined}
           placeholder="选择已授权项目或部门"
@@ -238,6 +324,7 @@ export function MonthRosterFill({
           target={target}
           onCreated={onCreated}
           onDenied={onDenied}
+          onPendingChange={setRosterPending}
         />
       )}
     </Space>

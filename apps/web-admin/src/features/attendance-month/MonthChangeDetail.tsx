@@ -6,6 +6,7 @@ import {
   Checkbox,
   Descriptions,
   Space,
+  Steps,
   Table,
   Tabs,
   Tag,
@@ -37,6 +38,7 @@ function ChangeContent({
 }) {
   const [exclude, setExclude] = useState(false),
     [validation, setValidation] = useState("");
+  const [rowFilter, setRowFilter] = useState("all");
   const mutation = useMutation(denied);
   const attempt = useRef<{ content: string; key: string } | undefined>(
     undefined,
@@ -133,8 +135,81 @@ function ChangeContent({
       />
     ),
   };
+  const additions = change.rows.filter(
+    (row) =>
+      row.action !== "REMOVE" &&
+      !row.expected_effective_id &&
+      !row.errors.length,
+  );
+  const updates = change.rows.filter(
+    (row) =>
+      row.action !== "REMOVE" &&
+      row.expected_effective_id &&
+      !row.errors.length,
+  );
+  const errors = change.rows.filter((row) => row.errors.length > 0);
+  const removed = change.rows.filter((row) => row.action === "REMOVE");
+  const rowGroups: Record<string, typeof change.rows> = {
+    all: change.rows,
+    additions,
+    updates,
+    errors,
+    removed,
+  };
+  const previewing = change.status === "PREVIEW";
+  const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
+      <div className="attendance-change-heading">
+        <h2>{previewing ? "校验与变更预览" : "出勤提报详情"}</h2>
+        <Tag
+          color={
+            applied
+              ? "success"
+              : change.status === "PENDING_REVIEW"
+                ? "warning"
+                : undefined
+          }
+        >
+          {monthStatus(change.status)}
+        </Tag>
+      </div>
+      {change.kind === "ONLINE" &&
+        ["QUEUED", "RUNNING", "PREVIEW", "APPLIED", "PENDING_REVIEW"].includes(
+          change.status,
+        ) &&
+        !change.can_review && (
+          <Steps
+            size="small"
+            current={
+              previewing || ["QUEUED", "RUNNING"].includes(change.status)
+                ? 1
+                : 2
+            }
+            status={
+              applied || change.status === "PENDING_REVIEW"
+                ? "finish"
+                : "process"
+            }
+            items={[
+              { title: "填写来源" },
+              { title: "校验与变更预览" },
+              { title: "确认提交" },
+            ]}
+          />
+        )}
+      {applied && <Alert type="success" title="本次出勤已生效" />}
+      {change.status === "PENDING_REVIEW" && (
+        <Alert
+          type="info"
+          title="本次出勤已提交，等待人事审核"
+          description={
+            change.late
+              ? "提交时间超过次月 3 日，整次变更将在审核通过后生效。"
+              : "审核通过后，本次变更生效。"
+          }
+        />
+      )}
       <Descriptions
         size="small"
         column={{ xs: 1, sm: 2, lg: 4 }}
@@ -142,11 +217,6 @@ function ChangeContent({
           { key: "owner", label: "归属 PM", children: change.owner_pm_name },
           { key: "month", label: "统计月", children: change.month },
           { key: "actor", label: "实际操作人", children: change.actor_name },
-          {
-            key: "status",
-            label: "处理状态",
-            children: <Tag>{monthStatus(change.status)}</Tag>,
-          },
           {
             key: "submitted",
             label: "提交时间",
@@ -158,15 +228,13 @@ function ChangeContent({
             children: change.late ? "逾期，统一人事审核" : "按时",
           },
           { key: "version", label: "提交版本", children: change.version },
-          {
-            key: "count",
-            label: "明细",
-            children: `有效 ${change.valid_count} / 异常 ${change.error_count}`,
-          },
         ]}
       />
       {change.source_url && (
-        <p className="attendance-batch-url">来源：{change.source_url}</p>
+        <details className="attendance-source-details">
+          <summary>查看来源链接</summary>
+          <p className="attendance-batch-url">{change.source_url}</p>
+        </details>
       )}
       {change.error_code && (
         <Alert type="error" title={monthReason(change.error_code)} />
@@ -178,63 +246,52 @@ function ChangeContent({
         />
       )}
       <Tabs
+        activeKey={rowFilter}
+        onChange={setRowFilter}
         items={[
-          {
-            key: "all",
-            label: "本次明细",
-            children: (
-              <Table
-                size="small"
-                rowKey="id"
-                dataSource={change.rows}
-                expandable={expandable}
-                columns={columns}
-                scroll={{ x: 1650 }}
-                pagination={{ pageSize: 20, showSizeChanger: false }}
-              />
-            ),
-          },
-          {
-            key: "errors",
-            label: `异常 ${change.error_count}`,
-            children: (
-              <Table
-                size="small"
-                rowKey="id"
-                dataSource={change.rows.filter((row) => row.errors.length > 0)}
-                expandable={expandable}
-                columns={columns}
-                scroll={{ x: 1650 }}
-                pagination={{ pageSize: 20, showSizeChanger: false }}
-              />
-            ),
-          },
+          { key: "all", label: `全部 ${change.rows.length}` },
+          { key: "additions", label: `新增 ${additions.length}` },
+          { key: "updates", label: `修改 ${updates.length}` },
+          { key: "errors", label: `异常 ${change.error_count}` },
+          ...(removed.length
+            ? [{ key: "removed", label: `移除 ${removed.length}` }]
+            : []),
         ]}
       />
+      <Table
+        key={rowFilter}
+        size="small"
+        rowKey="id"
+        dataSource={rowGroups[rowFilter]}
+        expandable={expandable}
+        columns={columns}
+        scroll={{ x: 1650, y: 420 }}
+        pagination={{ pageSize: 20, showSizeChanger: false }}
+      />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      {writable && change.can_cancel && (
-        <Button
-          danger
-          loading={mutation.pending}
-          disabled={mutation.pending}
-          onClick={() =>
-            run(
-              `cancel:${change.version}`,
-              (key) =>
-                monthApi.cancel(change.id, {
-                  version: change.version,
-                  idempotency_key: key,
-                }),
-              onCancelled,
-            )
-          }
-        >
-          取消本次提报
-        </Button>
-      )}
-      {validation && <Alert type="error" title={validation} />}
-      {writable && change.can_confirm && (
-        <>
+      <Space wrap className="attendance-preview-actions">
+        {writable && change.can_cancel && (
+          <Button
+            danger
+            type="text"
+            loading={mutation.pending}
+            disabled={mutation.pending}
+            onClick={() =>
+              run(
+                `cancel:${change.version}`,
+                (key) =>
+                  monthApi.cancel(change.id, {
+                    version: change.version,
+                    idempotency_key: key,
+                  }),
+                onCancelled,
+              )
+            }
+          >
+            取消本次提报
+          </Button>
+        )}
+        {writable && change.can_confirm && (
           <Button
             disabled={mutation.pending}
             onClick={() => {
@@ -246,6 +303,11 @@ function ChangeContent({
           >
             刷新差异预览
           </Button>
+        )}
+      </Space>
+      {validation && <Alert type="error" title={validation} />}
+      {writable && change.can_confirm && (
+        <>
           {change.error_count > 0 && (
             <Checkbox
               checked={exclude}
@@ -354,7 +416,7 @@ export function MonthChangeDetail({
   return (
     <Space
       orientation="vertical"
-      className="attendance-month"
+      className="attendance-month attendance-change-panel"
       style={{ width: "100%" }}
     >
       <Space>

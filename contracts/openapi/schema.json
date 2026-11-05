@@ -48992,6 +48992,31 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "PROJECT",
+                "DEPARTMENT"
+              ],
+              "title": "Target Type",
+              "type": "string"
+            }
           }
         ],
         "responses": {

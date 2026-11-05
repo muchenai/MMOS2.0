@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { MonthRosterFill } from "./MonthRosterFill";
@@ -44,8 +50,15 @@ it("fills selected people only within the chosen stable target while preserving 
       },
     ],
   });
-  api.fill.mockResolvedValue({ id: 21, status: "APPLIED" });
+  let complete!: (value: { id: number; status: string }) => void;
+  api.fill.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
   const created = vi.fn();
+  const pending = vi.fn();
   render(
     <AppProviders>
       <MonthRosterFill
@@ -53,6 +66,7 @@ it("fills selected people only within the chosen stable target while preserving 
         month="2026-10"
         onCreated={created}
         onDenied={() => {}}
+        onPendingChange={pending}
       />
     </AppProviders>,
   );
@@ -75,7 +89,12 @@ it("fills selected people only within the chosen stable target while preserving 
     code: "Enter",
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "填补 员工乙" }));
-  fireEvent.click(screen.getByRole("button", { name: "提交所选人员填补" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览所选人员" }));
+  expect(api.fill).not.toHaveBeenCalled();
+  expect(screen.getByText("确认填报内容")).toBeVisible();
+  expect(screen.getByText("员工甲")).toBeVisible();
+  expect(screen.getByText("员工乙")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "确认提交出勤" }));
   await waitFor(() =>
     expect(api.fill).toHaveBeenCalledWith(
       11,
@@ -89,5 +108,9 @@ it("fills selected people only within the chosen stable target while preserving 
       }),
     ),
   );
+  expect(screen.getByLabelText("填补归集对象")).toBeDisabled();
+  expect(pending).toHaveBeenLastCalledWith(true);
+  await act(async () => complete({ id: 21, status: "APPLIED" }));
   expect(created).toHaveBeenCalledWith(21);
+  expect(pending).toHaveBeenLastCalledWith(false);
 });

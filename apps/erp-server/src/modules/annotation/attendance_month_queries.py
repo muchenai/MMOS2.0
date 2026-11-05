@@ -374,6 +374,19 @@ def month_effective(actor, month_id, params):
         .filter(month=month)
         .select_related("person", "project", "department")
     )
+    search = params.get("search", "").strip()
+    if search:
+        query = query.filter(
+            Q(person__name__icontains=search)
+            | Q(person__employee_no__icontains=search)
+            | Q(project__project_name__icontains=search)
+            | Q(project__project_code__icontains=search)
+            | Q(department__organization_name__icontains=search)
+        )
+    if params.get("target_type") == "PROJECT":
+        query = query.filter(project__isnull=False)
+    elif params.get("target_type") == "DEPARTMENT":
+        query = query.filter(department__isnull=False)
     try:
         editable = authorized_targets(actor, month.owner_pm_id, month.month, submit=True)[2]
     except PermissionDenied:

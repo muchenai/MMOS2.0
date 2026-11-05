@@ -25640,6 +25640,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                search?: string;
+                target_type?: "" | "PROJECT" | "DEPARTMENT";
             };
             header?: never;
             path: {

@@ -49,10 +49,10 @@ export function MonthHistory({
           dataIndex: "kind",
           render: (value: string) =>
             value === "ONLINE"
-              ? "在线整表"
+              ? "飞书表格导入"
               : value === "ROW_EDIT"
                 ? "单条修改"
-                : "按对象填补",
+                : "手工填报",
         },
         { title: "状态", dataIndex: "status", render: monthStatus },
         {

@@ -158,6 +158,39 @@ def effective_factory(domain_fixture):
     return create
 
 
+def test_effective_filters_apply_before_pagination_and_preserve_scope(
+    domain_fixture, effective_factory
+):
+    from modules.annotation.attendance_month_queries import month_effective
+
+    f = domain_fixture
+    models.AttendanceResponsibility.objects.create(
+        owner_pm=f.pm, department=f.pm.organization, from_month=f.month.month
+    )
+    first = effective_factory()
+    second = effective_factory(project=f.second)
+    department = effective_factory(department=f.pm.organization, person=f.pm)
+    for params, expected in [
+        ({"search": "Second"}, [second.pk]),
+        ({"search": f.pm.employee_no, "target_type": "DEPARTMENT"}, [department.pk]),
+        (
+            {"search": "Month Project", "target_type": "PROJECT", "offset": 0, "limit": 1},
+            [first.pk],
+        ),
+        ({"search": "no-matching-employee"}, []),
+    ]:
+        result = month_effective(f.actor, f.month.pk, params)
+        assert [item["id"] for item in result["items"]] == expected
+        assert result["total"] == len(expected)
+    result = month_effective(f.pa_actor, f.month.pk, {"search": "Second"})
+    assert result == {"items": [], "total": 0}
+    result = month_effective(
+        f.actor, f.month.pk, {"target_type": "PROJECT", "limit": 1, "offset": 1}
+    )
+    assert result["total"] == 2
+    assert [item["id"] for item in result["items"]] == [second.pk]
+
+
 def test_summary_uses_days_across_pm_retains_missing_and_duplicate(
     domain_fixture, effective_factory
 ):

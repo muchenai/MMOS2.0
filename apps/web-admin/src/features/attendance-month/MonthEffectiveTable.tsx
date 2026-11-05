@@ -1,6 +1,6 @@
 import { useMonthMutation as useMutation } from "./useMonthMutation";
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Modal, Space, Table } from "antd";
+import { Alert, Button, Input, Modal, Select, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -25,11 +25,18 @@ export function MonthEffectiveTable({
   const [page, setPage] = useState(1),
     [editing, setEditing] = useState<MonthEditableRow>();
   const [validation, setValidation] = useState("");
+  const [search, setSearch] = useState("");
+  const [targetType, setTargetType] = useState<"" | "PROJECT" | "DEPARTMENT">(
+    "",
+  );
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
-        monthApi.effective(monthId, (page - 1) * 20, signal),
-      [monthId, page],
+        monthApi.effective(monthId, (page - 1) * 20, signal, {
+          search,
+          target_type: targetType,
+        }),
+      [monthId, page, search, targetType],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -42,6 +49,31 @@ export function MonthEffectiveTable({
   );
   return (
     <>
+      <div className="attendance-month-filters">
+        <Input.Search
+          aria-label="搜索出勤明细"
+          placeholder="项目、部门、姓名或工号"
+          allowClear
+          onSearch={(value) => {
+            setSearch(value.trim());
+            setPage(1);
+          }}
+        />
+        <Select
+          aria-label="出勤归集类型"
+          value={targetType}
+          options={[
+            { value: "", label: "全部归集类型" },
+            { value: "PROJECT", label: "项目" },
+            { value: "DEPARTMENT", label: "部门 / 交付线" },
+          ]}
+          onChange={(value) => {
+            setTargetType(value);
+            setPage(1);
+          }}
+        />
+        <Button onClick={state.reload}>刷新有效明细</Button>
+      </div>
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
@@ -50,7 +82,13 @@ export function MonthEffectiveTable({
           size="small"
           rowKey="id"
           dataSource={state.data.items}
-          scroll={{ x: 1550 }}
+          scroll={{ x: 1550, y: 480 }}
+          locale={{
+            emptyText:
+              search || targetType
+                ? "没有符合筛选条件的出勤记录"
+                : "本月尚无已生效的出勤记录",
+          }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -151,9 +189,6 @@ export function MonthEffectiveTable({
           {validation && <Alert type="error" title={validation} />}
         </Modal>
       )}
-      <Space>
-        <Button onClick={state.reload}>刷新有效明细</Button>
-      </Space>
     </>
   );
 }

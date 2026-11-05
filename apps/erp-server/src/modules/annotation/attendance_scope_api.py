@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS
@@ -95,9 +97,18 @@ def attendance_month_detail(request, month_id: int):
     "/attendance/months/{month_id}/effective",
     response={200: AttendanceMonthEffectivePage, **ERRORS},
 )
-def attendance_month_effective(request, month_id: int, offset: int = 0, limit: int = 20):
+def attendance_month_effective(
+    request,
+    month_id: int,
+    offset: int = 0,
+    limit: int = 20,
+    search: str = "",
+    target_type: Literal["", "PROJECT", "DEPARTMENT"] = "",
+):
     return services.attendance_month_effective(
-        request.auth, month_id, dict(offset=offset, limit=limit)
+        request.auth,
+        month_id,
+        dict(offset=offset, limit=limit, search=search, target_type=target_type),
     )
 
 

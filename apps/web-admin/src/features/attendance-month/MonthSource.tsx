@@ -1,5 +1,5 @@
 import { useMonthMutation as useMutation } from "./useMonthMutation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Input, Space } from "antd";
 
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -9,14 +9,19 @@ export function MonthSource({
   month,
   onCreated,
   onDenied,
+  onPendingChange,
 }: {
   ownerId: number;
   month: string;
   onCreated: (id: number) => void;
   onDenied: (error: Error) => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const [url, setUrl] = useState("");
   const mutation = useMutation(onDenied);
+  useEffect(() => {
+    onPendingChange?.(mutation.pending);
+  }, [mutation.pending, onPendingChange]);
   const attempt = useRef<{ content: string; key: string } | undefined>(
     undefined,
   );
@@ -32,11 +37,11 @@ export function MonthSource({
   };
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Alert
-        type="info"
-        title="整表归属当前选择的 PM 和统计月。项目和部门可在同表提报；源表“项目负责人”仅作原值留存。次月 3 日含当天按时，之后的上月变更统一人事审核。"
-      />
-      <label>
+      <p className="attendance-month-note">
+        同一张表可填写多个项目和部门。整表归属当前 PM
+        和月份，读取后可预览变更，再确认提交。
+      </p>
+      <label className="attendance-source-field">
         飞书出勤表格链接
         <Input
           aria-label="飞书出勤表格链接"
@@ -56,14 +61,16 @@ export function MonthSource({
         </p>
       </details>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Button
-        type="primary"
-        disabled={!url.trim() || mutation.pending}
-        loading={mutation.pending}
-        onClick={submit}
-      >
-        读取并预览出勤表
-      </Button>
+      <div className="attendance-submit-actions">
+        <Button
+          type="primary"
+          disabled={!url.trim() || mutation.pending}
+          loading={mutation.pending}
+          onClick={submit}
+        >
+          读取并预览出勤表
+        </Button>
+      </div>
     </Space>
   );
 }
