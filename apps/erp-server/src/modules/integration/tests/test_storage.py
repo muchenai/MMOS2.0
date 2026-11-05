@@ -6,7 +6,7 @@ import pytest
 from django.core.files.base import ContentFile
 from pytest_mock import MockerFixture
 from tos.enum import HttpMethodType
-from tos.exceptions import TosServerError
+from tos.exceptions import TosServerError, make_server_error
 
 from modules.integration.storage import TOSStorage
 
@@ -14,6 +14,16 @@ from modules.integration.storage import TOSStorage
 def missing_object_error(code: str = "NoSuchKey") -> TosServerError:
     response = SimpleNamespace(request_id="request-id", headers={}, status=404)
     return TosServerError(response, "missing", code, "host-id", "resource")
+
+
+def empty_head_error(status: int = 404) -> TosServerError:
+    response = SimpleNamespace(
+        request_id="synthetic-head",
+        headers={},
+        status=status,
+        read=lambda: b"",
+    )
+    return make_server_error(response)
 
 
 class FakeObjectResponse:
@@ -133,6 +143,66 @@ def test_tos_storage_does_not_hide_bucket_errors() -> None:
 
     with pytest.raises(TosServerError, match="NoSuchBucket"):
         storage.exists("contracts/demo.txt")
+
+
+@pytest.mark.parametrize("code", ["", None])
+def test_empty_head_404_is_missing_only_after_bucket_is_accessible(mocker, code):
+    missing = empty_head_error()
+    assert missing.code == ""
+    missing.code = code
+    client = SimpleNamespace(
+        head_object=mocker.Mock(side_effect=missing),
+        head_bucket=mocker.Mock(return_value=None),
+    )
+    storage = create_storage(client)
+
+    assert storage.exists("contracts/missing.txt") is False
+    client.head_bucket.assert_called_once_with("erp-private")
+
+
+@pytest.mark.parametrize("code", ["", None])
+@pytest.mark.parametrize("bucket_status", [404, 403, 503, "network"])
+def test_ambiguous_object_404_propagates_bucket_failure(mocker, code, bucket_status):
+    missing = empty_head_error()
+    missing.code = code
+    bucket_error = (
+        OSError("synthetic bucket transport unavailable")
+        if bucket_status == "network"
+        else empty_head_error(bucket_status)
+    )
+    client = SimpleNamespace(
+        head_object=mocker.Mock(side_effect=missing),
+        head_bucket=mocker.Mock(side_effect=bucket_error),
+    )
+    storage = create_storage(client)
+
+    with pytest.raises(type(bucket_error)) as observed:
+        storage.exists("contracts/missing.txt")
+    assert observed.value is bucket_error
+
+
+@pytest.mark.parametrize("code", ["NoSuchKey", "NotFound"])
+def test_explicit_missing_object_code_does_not_require_bucket_probe(mocker, code):
+    client = SimpleNamespace(
+        head_object=mocker.Mock(side_effect=missing_object_error(code)),
+        head_bucket=mocker.Mock(side_effect=AssertionError("unexpected bucket probe")),
+    )
+    assert create_storage(client).exists("contracts/missing.txt") is False
+
+
+@pytest.mark.parametrize(
+    "status,code", [(404, "NoSuchBucket"), (404, "Unexpected"), (403, ""), (503, None)]
+)
+def test_other_object_head_errors_are_preserved(mocker, status, code):
+    error = empty_head_error(status)
+    error.code = code
+    client = SimpleNamespace(
+        head_object=mocker.Mock(side_effect=error),
+        head_bucket=mocker.Mock(side_effect=AssertionError("unexpected bucket probe")),
+    )
+    with pytest.raises(TosServerError) as observed:
+        create_storage(client).exists("contracts/missing.txt")
+    assert observed.value is error
 
 
 def test_tos_storage_builds_official_client(mocker: MockerFixture) -> None:

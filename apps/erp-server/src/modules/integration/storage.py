@@ -167,6 +167,11 @@ class TOSStorage(Storage):
         except TosServerError as exc:
             if exc.status_code == 404 and exc.code in {"NoSuchKey", "NotFound"}:
                 return False
+            if exc.status_code == 404 and exc.code in {"", None}:
+                # HEAD errors can have no body/code. Prove bucket accessibility
+                # before interpreting this ambiguous 404 as a missing object.
+                self.client.head_bucket(self.bucket_name)
+                return False
             raise
         return True
 
