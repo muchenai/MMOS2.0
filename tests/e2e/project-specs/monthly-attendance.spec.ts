@@ -236,7 +236,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
       page.getByRole("tab", { name: "当前有效数据", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "提报出勤", exact: true }).click();
-    await modal.getByText("全员填补", { exact: true }).click();
+    await modal.getByText("手动填写", { exact: true }).click();
     await expect(
       modal.getByText(/合成出勤兼职：临时外部兼职不支持提报/),
     ).toBeVisible();
@@ -335,7 +335,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
         ontime.items.find((row) => row.employee_no === "SYNTH-PM1")?.row_id,
     ).toBe(true);
     await page.getByRole("button", { name: "提报出勤", exact: true }).click();
-    await modal.getByText("全员填补", { exact: true }).click();
+    await modal.getByText("手动填写", { exact: true }).click();
     await fillRoster(modal);
     const conflict = page.waitForResponse(
       (response) =>
@@ -435,7 +435,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
       name: "提报项目出勤",
       exact: true,
     });
-    await paModal.getByText("全员填补", { exact: true }).click();
+    await paModal.getByText("手动填写", { exact: true }).click();
     await fillRoster(paModal);
     const october = await post(paPage, `${base}/submissions`, () =>
       paModal
@@ -472,7 +472,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
       name: "提报项目出勤",
       exact: true,
     });
-    await submitModal.getByText("全员填补", { exact: true }).click();
+    await submitModal.getByText("手动填写", { exact: true }).click();
     await fillRoster(submitModal);
     const submitOnly = await post(submitPage, `${base}/submissions`, () =>
       submitModal

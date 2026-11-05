@@ -587,7 +587,7 @@ it("keeps full roster including invalid rows and requires explicit role choices 
       <AttendanceSubmit roster={roster} onSaved={vi.fn()} onDenied={vi.fn()} />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByText("全员填补"));
+  fireEvent.click(screen.getByText("手动填写"));
   expect(screen.getByText(/合成兼职/)).toBeInTheDocument();
   expect(screen.getByLabelText("合成乙 项目角色")).toHaveValue("");
   fireEvent.change(screen.getByLabelText("合成甲 员工类型"), {

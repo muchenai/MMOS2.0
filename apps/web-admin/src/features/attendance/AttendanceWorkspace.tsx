@@ -112,7 +112,7 @@ function ManualSubmitDialog({
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <p>
-        选择项目和统计月，在线读取或全员填补均使用项目当前可提报人员。审批请到待办中心处理。
+        每次提报一个项目、一个月份。可从飞书读取出勤，也可按项目当前可提报人员清单手动填写。需要审批时，请到待办中心处理。
       </p>
       <div className="oa-detail-toolbar attendance-submit-toolbar">
         <label className="attendance-submit-project-field">
@@ -515,7 +515,7 @@ export function AttendanceWorkspace({
             value={method}
             options={[
               { value: "BATCH", label: "在线整表" },
-              { value: "MANUAL", label: "人工单项目" },
+              { value: "MANUAL", label: "单项目提报" },
             ]}
             onChange={setMethod}
           />

@@ -123,7 +123,7 @@ it("opens reusable submit form for submit-only accounts without ever fetching gl
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
-  fireEvent.click(await screen.findByText("人工单项目", { exact: true }));
+  fireEvent.click(await screen.findByText("单项目提报", { exact: true }));
   const select = await screen.findByLabelText("提报项目");
   fireEvent.mouseDown(select);
   fireEvent.click(
@@ -154,7 +154,7 @@ it("closes protected submit form and ignores late roster after permission events
     </AppProviders>,
   );
   fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
-  fireEvent.click(await screen.findByText("人工单项目", { exact: true }));
+  fireEvent.click(await screen.findByText("单项目提报", { exact: true }));
   fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
   fireEvent.click(
     await screen.findByText("项目甲", {

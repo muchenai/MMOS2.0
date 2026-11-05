@@ -162,8 +162,8 @@ function SubmitForm({
         disabled={mutation.pending}
         value={method}
         options={[
-          { value: "ONLINE", label: "在线读取" },
-          { value: "ROSTER", label: "全员填补" },
+          { value: "ONLINE", label: "从飞书读取" },
+          { value: "ROSTER", label: "手动填写" },
         ]}
         onChange={(value) => {
           setMethod(value);

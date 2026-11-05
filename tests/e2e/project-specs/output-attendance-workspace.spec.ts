@@ -444,7 +444,7 @@ test("attendance workspace submits online and roster entries with separate effec
     await page.getByRole("tab", { name: "出勤提报", exact: true }).click();
     await page.getByRole("button", { name: "提交出勤", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "提交出勤", exact: true });
-    await modal.getByText("人工单项目", { exact: true }).click();
+    await modal.getByText("单项目提报", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).fill(project.code);
     await page
@@ -484,7 +484,7 @@ test("attendance workspace submits online and roster entries with separate effec
       )
       .toBe("ALL_EFFECTIVE");
     await page.getByRole("button", { name: "提交出勤", exact: true }).click();
-    await modal.getByText("人工单项目", { exact: true }).click();
+    await modal.getByText("单项目提报", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).click();
     await modal.getByLabel("提报项目", { exact: true }).fill(project.code);
     await page
@@ -492,7 +492,7 @@ test("attendance workspace submits online and roster entries with separate effec
       .filter({ hasText: project.name })
       .click();
     await chooseSubmissionMonth(page, modal, "2026-09");
-    await modal.getByText("全员填补", { exact: true }).click();
+    await modal.getByText("手动填写", { exact: true }).click();
     for (const name of [project.pm_name, project.pa_name]) {
       await modal
         .getByLabel(`${name} 员工类型`, { exact: true })
