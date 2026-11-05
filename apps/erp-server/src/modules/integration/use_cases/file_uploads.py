@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from ..models import FileObject
+from ..models import FileMigrationItem, FileObject
 from ..storage import OwnedUploadConflict, save_owned_upload, validate_storage_key
 from .file_locations import capture_file_storage, get_file_storage
 
@@ -90,10 +90,14 @@ def _deadline(details, key):
 
 
 def _referenced(row):
-    # Read-only cross-module references: an unpublished row must have no consumer.
+    # Migration accounting keeps its FK and receipt after cleanup; it is not a
+    # business consumer. Every other relation still protects the file.
     return any(
         relation.related_model._base_manager.filter(**{relation.field.attname: row.pk}).exists()
         for relation in FileObject._meta.related_objects
+        if not (
+            relation.related_model is FileMigrationItem and relation.field.name == "file_object"
+        )
     )
 
 

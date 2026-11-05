@@ -121,6 +121,107 @@ def test_reserved_keys_never_become_orphans(setup, state):
     assert client.objects == {}
 
 
+@pytest.mark.parametrize("state", ["UPLOAD_RESERVED", "UPLOAD_CLEANUP_PENDING", "UPLOAD_CLEANED"])
+@pytest.mark.parametrize("business_reference", [False, True])
+def test_inventory_accounting_preserves_cleanup_and_real_consumer_protection(
+    setup,
+    state,
+    business_reference,
+):
+    from modules.annotation.models import Customer, Project, ProjectSigning
+    from modules.integration import services
+    from modules.integration.models import FileMigrationItem
+
+    actor, root, _client = setup
+    token = uuid4().hex
+    key, data = f"controlled/{token}.csv", b"unpublished upload"
+    path = root / key
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    expired = (timezone.now() - timedelta(minutes=31)).isoformat()
+    row = FileObject.objects.create(
+        status=state,
+        storage_backend="LOCAL",
+        storage_key=key,
+        original_name="upload.csv",
+        content_type="text/csv",
+        size=len(data),
+        checksum=hashlib.sha256(data).hexdigest(),
+        uploader=actor,
+        owner_kind="POSITION_COST_IMPORT",
+        owner_reference=str(uuid4()),
+        purpose="POSITION_COST_IMPORT_CONTENT",
+        details={
+            "upload_token": token,
+            "upload_expires_at": expired,
+            "cleanup_attempts": 0,
+            "cleanup_verify_after": expired,
+        },
+    )
+    if business_reference:
+        customer = Customer.objects.create(customer_name="Cleanup protection fixture")
+        project = Project.objects.create(
+            project_code="MIGRATION-CLEANUP-REF",
+            project_name="Fixture",
+            customer=customer,
+        )
+        ProjectSigning.objects.create(
+            project=project,
+            signing_file=row,
+            required=True,
+            state="HISTORICAL",
+        )
+    inventory = services.create_file_migration_inventory(actor)
+    assert inventory["counts"] == {"EXCLUDED": 1}
+    item = FileMigrationItem.objects.get(batch_id=inventory["batch_id"], file_object=row)
+    snapshot = item.source_snapshot
+    assert item.state == "EXCLUDED" and item.error_code == "registered_nonready"
+
+    result = services.cleanup_unpublished_files()
+
+    assert result == {"deleted": int(not business_reference), "failed": 0}
+    row.refresh_from_db()
+    item.refresh_from_db()
+    assert row.status == ("UPLOAD_PROTECTED" if business_reference else "UPLOAD_CLEANED")
+    assert path.exists() is business_reference
+    assert row.details["upload_token"] == token
+    assert item.file_object_id == row.pk
+    assert item.state == "EXCLUDED" and item.source_snapshot == snapshot
+
+
+def test_inventory_during_upload_does_not_block_failure_cleanup(setup, monkeypatch):
+    from modules.integration import services
+    from modules.integration.models import FileMigrationItem
+    from modules.integration.use_cases import file_uploads
+    from modules.payroll import services as payroll
+
+    actor, root, _client = setup
+    monkeypatch.setattr(payroll, "position_cost_import_file_access", lambda *a, **kw: None)
+    write = file_uploads.save_owned_upload
+
+    def inventoried_write(storage, key, content):
+        result = write(storage, key, content)
+        assert services.create_file_migration_inventory(actor)["counts"] == {"EXCLUDED": 1}
+        User.objects.filter(pk=actor.pk).update(is_active=False)
+        return result
+
+    monkeypatch.setattr(file_uploads, "save_owned_upload", inventoried_write)
+    with pytest.raises(PermissionDenied):
+        services.store_owned_file(
+            actor,
+            owner_kind="POSITION_COST_IMPORT",
+            owner_reference=uuid4(),
+            purpose="POSITION_COST_IMPORT_CONTENT",
+            data=b"unpublished upload",
+            original_name="upload.csv",
+            content_type="text/csv",
+        )
+    row = FileObject.objects.get()
+    assert row.status == "UPLOAD_CLEANED"
+    assert not (root / row.storage_key).exists()
+    assert FileMigrationItem.objects.get(file_object=row).state == "EXCLUDED"
+
+
 @pytest.mark.parametrize("remote", [b"original", b"conflicting"])
 def test_existing_exact_target_verified_without_overwrite(setup, remote):
     row = registered(setup)
