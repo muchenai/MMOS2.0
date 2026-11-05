@@ -180,3 +180,15 @@ def test_unified_endpoints_reload_actor_authorization(sync_fixture, settings, fi
     ):
         with pytest.raises(PermissionDenied):
             call()
+
+
+def test_output_notice_links_to_detailed_reason(sync_fixture, settings):
+    f = sync_fixture
+    notice = failure(f, settings)
+    ProjectOutputSyncJob.objects.filter(pk=notice.job_id).update(
+        error_code="project_name_not_found"
+    )
+    page = services.notification_center_list(f.actor)
+    item = next(item for item in page["items"] if item["id"] == f"output:{notice.pk}")
+    assert "项目名称" in item["reason"]
+    assert item["target_url"] == f"/outputs/jobs/{notice.job_id}"

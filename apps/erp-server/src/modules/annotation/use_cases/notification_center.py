@@ -9,6 +9,7 @@ from ninja.errors import HttpError
 
 from ..models import ProjectNotification, ProjectNotificationRead, ProjectOutputNotice, ReminderRead
 from .output_access import output_project_allowed
+from .output_diagnostics import job_error_message
 from .output_notifications import output_notice_rows
 from .project_notifications import _notifications
 from .reminders import _visible
@@ -103,7 +104,11 @@ def _item(source, row, actor, costs, output_auth):
         category = CATEGORIES.get(row.kind, "operating")
         target = ""
         if row.kind == "output_sync":
-            target = f"/outputs/projects/{row.project_id}"
+            target = (
+                f"/outputs/jobs/{row.source_job_id}"
+                if row.source_job_id
+                else f"/outputs/projects/{row.project_id}"
+            )
         elif row.kind in {"weekly_calculation", "position_cost"}:
             can_manage = costs["allowed"] and (
                 costs["company_id"] is None or row.evidence.get("company_id") == costs["company_id"]
@@ -119,6 +124,12 @@ def _item(source, row, actor, costs, output_auth):
             )
         project = row.project
         title, reason, kind = row.title, row.reason, row.kind
+        if (
+            row.kind == "output_sync"
+            and row.source_job_id
+            and row.source_job.status in {"FAILED", "PARTIAL"}
+        ):
+            reason = f"任务#{row.source_job_id} · {job_error_message(row.source_job)}"
         first, last, resolved = row.first_occurred_at, row.last_occurred_at, row.resolved_at
         severity = row.severity
     elif source == "project":
@@ -136,11 +147,14 @@ def _item(source, row, actor, costs, output_auth):
         category, project = "output", row.job.project
         title, kind = "产出同步通知", "output_notice"
         # Do not expose arbitrary legacy JSON or raw external errors.
-        reason = f"任务#{row.job_id} · {row.job.date_from}至{row.job.date_to}：产出同步未全部完成。"
+        reason = (
+            f"任务#{row.job_id} · {row.job.date_from}至{row.job.date_to} · "
+            f"{job_error_message(row.job)}"
+        )
         first = last = row.created_at
         resolved, severity = None, "warning"
         target = (
-            f"/outputs/projects/{project.pk}"
+            f"/outputs/jobs/{row.job_id}"
             if output_project_allowed(actor, project, authorization=output_auth)
             else ""
         )
@@ -193,7 +207,7 @@ def notification_center_list(actor, *, status="all", category="all", offset=0, l
     for source, rows in filtered.items():
         ids = [key["entry_id"] for key in page if key["source"] == source]
         if source == "reminder":
-            rows = rows.select_related("project")
+            rows = rows.select_related("project", "source_job__project")
         hydrated[source] = {row.pk: row for row in rows.filter(pk__in=ids)}
     items = [
         _item(key["source"], hydrated[key["source"]][key["entry_id"]], actor, costs, output_auth)

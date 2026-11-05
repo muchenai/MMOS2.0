@@ -19,6 +19,7 @@ from ..models import (
     ProjectOutputSyncJob,
 )
 from .output_access import output_fact_project
+from .output_diagnostics import empty_diagnostics, row_diagnostics, summarize_rows
 from .output_mapping import map_snapshot
 from .output_normalization import (
     error_record_key,
@@ -149,10 +150,14 @@ def record_schema(job, token, **evidence):
         lease_token=token,
         lease_expires_at__gt=timezone.now(),
         version=job.version,
-    ).update(schema_attempts=attempts)
+    ).update(
+        schema_attempts=attempts,
+        diagnostics={**job.diagnostics, **evidence.get("diagnostics", {})},
+    )
     if not accepted:
         return False
     job.schema_attempts = attempts
+    job.diagnostics = {**job.diagnostics, **evidence.get("diagnostics", {})}
     return True
 
 
@@ -241,6 +246,7 @@ def execute_output_sync(job_id):
             job.save()
             return result(job)
         job.status = "RUNNING"
+        job.diagnostics = empty_diagnostics()
         if "person_type_registry" not in job.frozen_source:
             from .output_person_type_registry import registry_snapshot
 
@@ -272,12 +278,27 @@ def execute_output_sync(job_id):
             actual_columns=list(snapshot.headers),
             read_mode=snapshot.read_mode,
             source_revision=snapshot.revision,
+            diagnostics={
+                **empty_diagnostics("CAPTURED"),
+                "source_row_count": len(snapshot.rows),
+            },
         ):
             return result(ProjectOutputSyncJob.objects.get(pk=job_id))
         if not snapshot.complete or snapshot.errors or snapshot.scope not in {"SOURCE", "FILE"}:
-            return fail(job_id, token, "incomplete_source", expected_version=job.version)
+            code = next(
+                (code for code in snapshot.errors if code in SAFE_SOURCE_ERRORS),
+                "incomplete_source",
+            )
+            return fail(job_id, token, code, expected_version=job.version)
         kind = job.frozen_source["locator"]["kind"]
         snapshot = map_snapshot(snapshot, job.frozen_source.get("field_mapping", {}))
+        if not record_schema(
+            job,
+            token,
+            mapped_columns=list(snapshot.headers),
+            missing_columns=list(snapshot.missing_columns),
+        ):
+            return result(ProjectOutputSyncJob.objects.get(pk=job_id))
         validate_output_snapshot(snapshot, kind, project=job.project)
         if not record_schema(
             job,
@@ -307,6 +328,12 @@ def execute_output_sync(job_id):
             and not errors
             and not (is_trial_project(job.project) and has_project_rows(job.project, snapshot))
         ):
+            if not record_schema(
+                job,
+                token,
+                diagnostics=summarize_rows(job, snapshot, valid, [], []),
+            ):
+                return result(ProjectOutputSyncJob.objects.get(pk=job_id))
             raise integration.ProjectTableSourceError("project_name_not_found")
         evidence = {
             "kind": kind,
@@ -365,6 +392,7 @@ def execute_output_sync(job_id):
                 raise integration.ProjectTableSourceError("project_output_scope_changed")
             ProjectOutputError.objects.filter(job=current).delete()
             scoped_errors = []
+            diagnostic_details = []
             for index, row, code in errors:
                 # Unknown dates are errors. Identifiable out-of-window rows stay outside.
                 from .output_normalization import RowError, work_date
@@ -375,11 +403,14 @@ def execute_output_sync(job_id):
                     day = None
                 if day is None or current.date_from <= day <= current.date_to:
                     scoped_errors.append((index, row, code))
+                    detail = row_diagnostics(row, code, kind)
+                    diagnostic_details.append(detail)
                     ProjectOutputError.objects.create(
                         job=current,
                         row_index=row.source_row if row.source_row is not None else index,
                         source_record_key=error_record_key(current.project, row, kind),
                         code=code,
+                        diagnostic_detail=detail,
                         raw_fields={
                             k: json_value(v)
                             for k, v in row.values.items()
@@ -478,6 +509,9 @@ def execute_output_sync(job_id):
                     },
                 )
                 updated += 1
+            current.diagnostics = summarize_rows(
+                current, snapshot, valid, scoped_errors, diagnostic_details
+            )
             current.processed_count = accepted_count + len(scoped_errors)
             current.error_count = len(scoped_errors)
             current.updated_count = updated
@@ -511,8 +545,13 @@ def execute_output_sync(job_id):
         return fail(job_id, token, "permission_denied", expected_version=job.version)
     except integration.ProjectTableSourceError as error:
         code = str(error)
+        schema_evidence = {}
         if error.read_mode:
-            record_schema(job, token, read_mode=error.read_mode)
+            schema_evidence["read_mode"] = error.read_mode
+        if error.missing_columns:
+            schema_evidence["missing_columns"] = list(error.missing_columns)
+        if schema_evidence:
+            record_schema(job, token, **schema_evidence)
         return fail(
             job_id,
             token,

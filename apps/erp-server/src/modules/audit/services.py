@@ -874,3 +874,43 @@ def record_output_person_read(
             request._output_person_read_audits = seen
         seen.add(dedup_key)
     return event
+
+
+BUSINESS_FIELDS["attendance_scope"] = {
+    "owner_pm_id",
+    "project_id",
+    "department_id",
+    "from_month",
+    "to_month",
+    "pa_delegate_ids",
+    "active",
+    "version",
+}
+BUSINESS_FIELDS["attendance_duplicate_review"] = {
+    "month",
+    "person_id",
+    "project_id",
+    "fingerprint",
+    "outcome",
+}
+BUSINESS_FIELDS["attendance_month_change"] = {
+    "month_id",
+    "owner_pm_id",
+    "month",
+    "version",
+    "status",
+    "kind",
+    "valid_count",
+    "error_count",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "attendance.scope_changed",
+        "attendance.duplicate_reconciled",
+        "attendance.month_submitted",
+        "attendance.month_confirmed",
+        "attendance.month_reviewed",
+        "attendance.month_read",
+    }
+)
+BUSINESS_ACTIONS.add("attendance.month_cancelled")

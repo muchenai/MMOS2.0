@@ -252,9 +252,11 @@ export function AttendanceRows({
 export function AttendanceDetail({
   id,
   navigate,
+  readOnly = false,
 }: {
   id: number;
   navigate: (path: string) => void;
+  readOnly?: boolean;
 }) {
   const [selected, setSelected] = useState<Schema["AttendanceRowOut"]>();
   useEffect(() => {
@@ -301,7 +303,7 @@ export function AttendanceDetail({
           name: displayValue(state.data.source_snapshot.project_name),
         }}
         onDenied={state.deny}
-        onEdit={setSelected}
+        onEdit={readOnly ? undefined : setSelected}
       />
       <Modal
         title="修改人员出勤"

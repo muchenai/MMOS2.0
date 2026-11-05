@@ -1,0 +1,558 @@
+import { expect, test, type Page } from "@playwright/test";
+import { EMPTY_CAPABILITIES } from "../../../apps/web-admin/src/features/projects/permissions";
+
+test.use({ baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:4197" });
+const prefix = "/api/v1/annotation-projects/attendance";
+const values = {
+  employee_type: "线上",
+  wage_days: "20",
+  attendance_days: "15",
+  performance_amount: null,
+  extra_amount: null,
+  remarks: "项目执行",
+};
+const totals = {
+  project_days: "15",
+  department_days: "5",
+  total_days: "20",
+  missing_count: 0,
+};
+function changeFixture(review = false, owner = 3) {
+  return {
+    id: 21,
+    month_id: 11,
+    owner_pm_id: owner,
+    owner_pm_name: owner === 4 ? "合成乙PM" : "合成甲PM",
+    month: "2026-10",
+    actor_id: 7,
+    actor_name: "合成操作人",
+    kind: "ONLINE",
+    status: review ? "PENDING_REVIEW" : "PREVIEW",
+    submitted_at: review ? "2026-11-03T16:00:00Z" : "2026-11-03T15:59:59Z",
+    late: review,
+    version: 2,
+    source_url: "https://synthetic.feishu.cn/sheets/local?sheet=one",
+    preview_token: "synthetic-preview-v2",
+    valid_count: review ? 3 : 2,
+    error_count: 0,
+    error_code: "",
+    can_confirm: !review,
+    can_review: review,
+    can_retry: false,
+    can_cancel: !review,
+    review_reason: "",
+    reviewed_at: null,
+    rows: [
+      {
+        id: 51,
+        ordinal: 2,
+        target_kind: "PROJECT",
+        target_id: 12,
+        target_name: "合成项目甲",
+        person_id: 5,
+        employee_no: "SYNTH-E5",
+        name: "合成员工甲",
+        action: "UPSERT",
+        errors: [],
+        values,
+        raw_values: {
+          ...values,
+          employee_no: "SYNTH-E5",
+          name: "合成员工甲",
+          project_manager: "源表负责人原值",
+          project_code: "SYNTH-P12",
+          project_name: "合成项目甲",
+        },
+        expected_effective_id: null,
+        expected_effective_version: null,
+      },
+      {
+        id: 52,
+        ordinal: 3,
+        target_kind: "DEPARTMENT",
+        target_id: 13,
+        target_name: "合成交付线",
+        person_id: 5,
+        employee_no: "SYNTH-E5",
+        name: "合成员工甲",
+        action: "UPSERT",
+        errors: [],
+        values: { ...values, attendance_days: "5", remarks: "部门专项工作" },
+        raw_values: null,
+        expected_effective_id: null,
+        expected_effective_version: null,
+      },
+      ...(review
+        ? [
+            {
+              id: 53,
+              ordinal: 4,
+              target_kind: "PROJECT",
+              target_id: 12,
+              target_name: "合成项目甲",
+              person_id: 6,
+              employee_no: "SYNTH-E6",
+              name: "合成员工乙",
+              action: "REMOVE",
+              errors: [],
+              values: { ...values, attendance_days: "3" },
+              raw_values: null,
+              expected_effective_id: 88,
+              expected_effective_version: 4,
+            },
+          ]
+        : []),
+    ],
+    missing_records: review
+      ? []
+      : [
+          {
+            id: 88,
+            version: 4,
+            target_kind: "PROJECT",
+            target_id: 12,
+            target_name: "合成项目甲",
+            person_id: 6,
+            employee_no: "SYNTH-E6",
+            name: "合成员工乙",
+            values: { ...values, attendance_days: "3" },
+          },
+        ],
+  };
+}
+async function installFixtures(page: Page, mode: "PM" | "PA" | "HR") {
+  const writes: { path: string; body: Record<string, unknown> }[] = [],
+    unexpected: string[] = [],
+    errors: string[] = [];
+  let change = changeFixture(mode === "HR");
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    async (route) => {
+      const request = route.request(),
+        url = new URL(request.url()),
+        path = url.pathname,
+        method = request.method();
+      if (method !== "GET") {
+        const body = request.postDataJSON() as Record<string, unknown>;
+        if (method === "POST" && path === prefix + "/month-changes/21/cancel") {
+          writes.push({ path, body });
+          change = {
+            ...change,
+            status: "CANCELLED",
+            version: 3,
+            can_confirm: false,
+            can_cancel: false,
+          };
+          return route.fulfill({
+            json: { id: 21, status: "CANCELLED", version: 3 },
+          });
+        }
+        if (method === "POST" && path === prefix + "/month-changes") {
+          writes.push({ path, body });
+          change = {
+            ...changeFixture(false, Number(body.owner_pm_id)),
+            month: String(body.month),
+          };
+          return route.fulfill({ json: change });
+        }
+        if (method === "POST" && path === prefix + "/months") {
+          writes.push({ path, body });
+          return route.fulfill({ json: { id: 11 } });
+        }
+        if (method === "POST" && path === prefix + "/months/11/fill") {
+          writes.push({ path, body });
+          change = {
+            ...changeFixture(false),
+            kind: "ROSTER",
+            status: "APPLIED",
+            can_confirm: false,
+            can_review: false,
+            can_cancel: false,
+            missing_records: [],
+          };
+          return route.fulfill({ json: change });
+        }
+        if (
+          method === "POST" &&
+          [
+            prefix + "/month-changes/21/confirm",
+            prefix + "/month-changes/21/review",
+          ].includes(path)
+        ) {
+          writes.push({ path, body });
+          change = {
+            ...change,
+            status: "APPLIED",
+            version: 3,
+            can_confirm: false,
+            can_review: false,
+            can_cancel: false,
+            missing_records: [],
+          };
+          return route.fulfill({ json: change });
+        }
+        unexpected.push(`${method} ${path}`);
+        return route.fulfill({
+          status: 405,
+          json: { detail: "合成验证禁止未配置业务写入" },
+        });
+      }
+      const owner = Number(url.searchParams.get("owner_pm_id") || 3);
+      const base: Record<string, unknown> = {
+        "/api/v1/iam/session": {
+          authenticated: true,
+          configured: true,
+          user: {
+            id: mode === "HR" ? 9 : 7,
+            employee_no: "SYNTH-SESSION",
+            display_name: `合成${mode}`,
+            permissions: [],
+          },
+        },
+        "/api/v1/annotation-projects/capabilities": {
+          ...EMPTY_CAPABILITIES,
+          person_id: mode === "PA" ? 8 : 3,
+          operations:
+            mode === "HR"
+              ? { "annotation.review_monthly_attendance": true }
+              : {
+                  "annotation.view_monthly_attendance": true,
+                  "annotation.submit_monthly_attendance": true,
+                },
+        },
+        "/api/v1/approvals/todos/count": { count: mode === "HR" ? 1 : 0 },
+        "/api/v1/annotation-projects/notifications/unread-count": { count: 0 },
+        [prefix + "/months/capabilities"]: {
+          enabled: true,
+          ready: true,
+          readiness_message: "",
+          can_read: mode !== "HR",
+          can_submit: mode !== "HR",
+          can_manage_scope: false,
+          can_view_summary: false,
+          can_reconcile_duplicates: false,
+          default_owner_pm_id: mode === "PA" ? 8 : 3,
+          selectable_months: ["2026-11", "2026-10"],
+        },
+        [prefix + "/months/owners"]: {
+          total: mode === "PA" ? 2 : 1,
+          items: [
+            { id: 3, name: "合成甲PM", employee_no: "SYNTH-PM3" },
+            ...(mode === "PA"
+              ? [{ id: 4, name: "合成乙PM", employee_no: "SYNTH-PM4" }]
+              : []),
+          ],
+        },
+        [prefix + "/months"]: {
+          total: 1,
+          items: [
+            {
+              id: 11,
+              owner_pm_id: owner,
+              owner_pm_name: owner === 4 ? "合成乙PM" : "合成甲PM",
+              month: "2026-11",
+              version: 1,
+              effective_count: 2,
+              latest_status: "APPLIED",
+              latest_change_id: 21,
+              totals,
+            },
+          ],
+        },
+        [prefix + "/months/11/effective"]: {
+          total: 2,
+          items: changeFixture().rows.map((row) => ({
+            ...row,
+            version: 1,
+            target_type: row.target_kind,
+            target_name:
+              row.target_kind === "PROJECT"
+                ? "合成项目甲 · 多语言数据质检与标注交付"
+                : row.target_name,
+            row_id: row.id,
+            submitted_at: "2026-11-03T08:00:00Z",
+            effective_at: "2026-11-03T08:02:00Z",
+            can_edit: true,
+          })),
+        },
+        [prefix + "/months/targets"]: {
+          total: 1,
+          items: [
+            {
+              target_type: "PROJECT",
+              target_id: 12,
+              code: "SYNTH-P12",
+              name: "PA唯一授权项目",
+            },
+          ],
+        },
+        [prefix + "/month-changes/21"]: change,
+        [prefix + "/months/roster"]: {
+          items: [
+            {
+              person_id: 5,
+              person_key: "p5",
+              employee_no: "SYNTH-E5",
+              name: "合成员工甲",
+              eligible: true,
+              reason: "",
+              roles: [],
+            },
+          ],
+        },
+        "/api/v1/approvals/todos/71": {
+          id: 71,
+          type: "PM_MONTH_ATTENDANCE",
+          status: change.status === "APPLIED" ? "APPROVED" : "PENDING",
+          title: "合成甲PM 2026-10 月度出勤审批",
+          project_id: null,
+          application_id: 0,
+          customer_name: "",
+          initiator_id: 7,
+          initiator_name: "合成操作人",
+          initiator_department_name: "合成部门",
+          created_at: change.submitted_at,
+          handled_at: null,
+          round: 1,
+          routing_mode: "LEGACY",
+          assignment_version: 0,
+          can_reassign: false,
+          can_review: change.can_review,
+          attendance_month_change_id: 21,
+          attendance_month_change: change,
+          submitted_snapshot: { owner_pm_name: "合成甲PM", month: "2026-10" },
+        },
+      };
+      if (!(path in base)) unexpected.push(`${method} ${path}`);
+      return route.fulfill({
+        status: path in base ? 200 : 404,
+        json: base[path] ?? { detail: "未配置的合成接口" },
+      });
+    },
+  );
+  return { writes, unexpected, errors };
+}
+
+for (const width of [1440, 390])
+  test(`PM mixed project and department preview keeps missing rows by default at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    const fixture = await installFixtures(page, "PM");
+    await page.goto("/attendance");
+    await expect(
+      page.getByRole("button", { name: "提报出勤", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("合成项目甲 · 多语言数据质检与标注交付", { exact: true }),
+    ).toBeVisible();
+    await page.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath(`pm-month-${width}.png`),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "提报出勤", exact: true }).click();
+    await expect(
+      page.getByRole("dialog", { name: "提报出勤", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByLabel("飞书出勤表格链接", { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".ant-modal")).not.toHaveClass(/ant-zoom-(appear|enter)/);
+    await expect(page.locator(".ant-modal")).toHaveCSS("opacity", "1");
+    await page.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath(`pm-source-${width}.png`),
+      fullPage: true,
+    });
+    await page
+      .getByLabel("飞书出勤表格链接", { exact: true })
+      .fill("https://synthetic.feishu.cn/sheets/local?sheet=one");
+    await page
+      .getByRole("button", { name: "读取并预览出勤表", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/attendance\/month-changes\/21$/);
+    await expect(page.getByText("合成交付线", { exact: true })).toBeVisible();
+    await expect(page.getByText("实际操作人", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", {
+        name: "移除 合成员工乙 合成项目甲",
+        exact: true,
+      }),
+    ).not.toBeChecked();
+    await expect(
+      page.getByRole("button", { name: "确认本次变更", exact: true }),
+    ).toBeEnabled();
+    await page.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath(`pm-preview-${width}.png`),
+      fullPage: true,
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).toBe(true);
+    await page
+      .getByRole("button", { name: "确认本次变更", exact: true })
+      .click();
+    await expect(page.getByText("已生效", { exact: true })).toBeVisible();
+    expect(fixture.writes).toHaveLength(2);
+    expect(fixture.writes[0].body).toMatchObject({
+      owner_pm_id: 3,
+      month: "2026-11",
+    });
+    expect(fixture.writes[1].body).toMatchObject({
+      version: 2,
+      preview_token: "synthetic-preview-v2",
+      remove_effective_rows: [],
+      exclude_errors: false,
+    });
+    expect(fixture.unexpected).toEqual([]);
+    expect(fixture.errors).toEqual([]);
+  });
+
+test("PA chooses an authorized owner and sees only the delegated target", async ({
+  page,
+}, testInfo) => {
+  const fixture = await installFixtures(page, "PA");
+  await page.goto("/attendance");
+  await page.getByLabel("归属 PM", { exact: true }).click();
+  await page
+    .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+    .filter({ hasText: /^合成乙PM$/ })
+    .click();
+  await page.getByRole("button", { name: "提报出勤", exact: true }).click();
+  await page.getByRole("radio", { name: "手工填报", exact: true }).click();
+  await page.getByLabel("填补归集对象", { exact: true }).click();
+  await expect(
+    page
+      .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+      .filter({ hasText: "PA唯一授权项目" }),
+  ).toBeVisible();
+  await expect(
+    page.locator(
+      ".ant-select-dropdown:visible .ant-select-item-option-content",
+    ),
+  ).toHaveCount(1);
+  await page
+    .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+    .filter({ hasText: "PA唯一授权项目" })
+    .click();
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("pa-delegated-owner.png"),
+    fullPage: true,
+  });
+  expect(fixture.writes).toHaveLength(0);
+  expect(fixture.unexpected).toEqual([]);
+  expect(fixture.errors).toEqual([]);
+});
+
+test("manual attendance previews selected people before sending the change", async ({
+  page,
+}, testInfo) => {
+  const fixture = await installFixtures(page, "PM");
+  await page.goto("/attendance");
+  await page.getByRole("button", { name: "提报出勤", exact: true }).click();
+  await page.getByRole("radio", { name: "手工填报", exact: true }).click();
+  await page.getByLabel("填补归集对象", { exact: true }).click();
+  await page
+    .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+    .click();
+  await page
+    .getByRole("button", { name: "载入对象人员名单", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "填补 合成员工甲", exact: true })
+    .check();
+  await page.getByLabel("合成员工甲 员工类型", { exact: true }).fill("线上");
+  await page.getByLabel("合成员工甲 出勤天数", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "预览所选人员", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "确认填报内容", exact: true }),
+  ).toBeVisible();
+  expect(fixture.writes.map((write) => write.path)).toEqual([
+    prefix + "/months",
+  ]);
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("manual-confirm.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "确认提交出勤", exact: true }).click();
+  await expect(page.getByText("本次出勤已生效", { exact: true })).toBeVisible();
+  expect(fixture.writes[1].body).toMatchObject({
+    target_kind: "PROJECT",
+    target_id: 12,
+    rows: [expect.objectContaining({ person_id: 5, attendance_days: "5" })],
+  });
+  expect(fixture.unexpected).toEqual([]);
+  expect(fixture.errors).toEqual([]);
+});
+
+test("review-only HR decides the frozen project, department and removal change once", async ({
+  page,
+}, testInfo) => {
+  const fixture = await installFixtures(page, "HR");
+  await page.goto("/todos/71");
+  await expect(
+    page.getByRole("heading", {
+      name: "合成甲PM 2026-10 月度出勤审批",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("合成交付线", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("出勤天数", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "提交修改", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "确认本次变更", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByLabel("人事核对意见", { exact: true })
+    .fill("已核对新增、部门出勤和移除记录");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("hr-whole-change-review.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "通过本次变更", exact: true }).click();
+  await expect(page.getByText("已生效", { exact: true })).toBeVisible();
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.writes[0]).toMatchObject({
+    path: prefix + "/month-changes/21/review",
+    body: {
+      version: 2,
+      decision: "APPROVE",
+      reason: "已核对新增、部门出勤和移除记录",
+    },
+  });
+  expect(fixture.unexpected).toEqual([]);
+  expect(fixture.errors).toEqual([]);
+});
+test("an unconfirmed source can be cancelled without publishing effective changes", async ({
+  page,
+}) => {
+  const fixture = await installFixtures(page, "PM");
+  await page.goto("/attendance/month-changes/21");
+  await page.getByRole("button", { name: "取消本次提报", exact: true }).click();
+  await expect(page).toHaveURL(/\/attendance$/);
+  await expect(page.getByText("PM 月度出勤", { exact: true })).toBeVisible();
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.writes[0]).toMatchObject({
+    path: prefix + "/month-changes/21/cancel",
+    body: { version: 2 },
+  });
+  expect(fixture.unexpected).toEqual([]);
+  expect(fixture.errors).toEqual([]);
+});

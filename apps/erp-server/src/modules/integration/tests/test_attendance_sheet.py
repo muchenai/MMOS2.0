@@ -15,16 +15,16 @@ from modules.integration.dto.project_tables import (
 from modules.integration.feishu.table_client import FeishuTableClient
 
 HEADERS = [
-    " *员工编号\n",
-    "成员*",
-    "员工类型(线上/线下)",
+    "员工编号",
+    "成员",
+    "员工类型（线上/线下）",
     "工资天数",
     "出勤总天数",
-    "提成/绩效\n(特殊项目，非人事核算)",
+    "提成/绩效（特殊项目，非人事核算）",
     "项目负责人",
-    "项目编号*",
-    "所在项目*",
-    "其他额外发放金额\n（如有，请在I列备注）",
+    "项目编号",
+    "项目名称",
+    "其他额外发放金额（如有，请在列备注）",
     "备注",
 ]
 
@@ -90,7 +90,7 @@ def read():
     return services.read_attendance_sheet_source(ProjectTableLocator("SHEETS", "doc", "sheet"))
 
 
-def test_fixed_template_normalizes_headers_preserves_values_and_actual_rows(monkeypatch):
+def test_exact_template_preserves_values_and_actual_rows(monkeypatch):
     install_sheet(monkeypatch, template())
     result = read()
     assert result.headers == ATTENDANCE_COLUMNS
@@ -107,22 +107,10 @@ def test_fixed_template_normalizes_headers_preserves_values_and_actual_rows(monk
 
 
 @pytest.mark.parametrize("schema_only", [False, True])
-@pytest.mark.parametrize("note_column", ["I", "K"])
-def test_single_project_reader_normalizes_template_headers(monkeypatch, schema_only, note_column):
+def test_single_project_reader_uses_exact_template_without_coercing_values(
+    monkeypatch, schema_only
+):
     values = template()
-    values[2] = [
-        "员工编号*",
-        "成员＊",
-        "员工类型\n（线上/线下）*",
-        "工资天数*",
-        "出勤总天数*",
-        "提成/绩效\n(特殊项目，非人事核算)",
-        "项目负责人*",
-        "项目编号*",
-        "所在项目*",
-        f"其他额外发放金额\n（如有，请在{note_column}列备注）",
-        "备注",
-    ]
     values[3][0] = " SYN001 "
     values[3][1] = "合成*人员\n甲"
     install_sheet(monkeypatch, values, render_options=("Formula", "UnformattedValue"))
@@ -131,19 +119,7 @@ def test_single_project_reader_normalizes_template_headers(monkeypatch, schema_o
         header_profile="ATTENDANCE",
         schema_only=schema_only,
     )
-    assert result.headers == (
-        "员工编号",
-        "成员",
-        "员工类型（线上/线下）",
-        "工资天数",
-        "出勤总天数",
-        "提成/绩效（特殊项目，非人事核算）",
-        "项目负责人",
-        "项目编号",
-        "所在项目",
-        "其他额外发放金额（如有，请在列备注）",
-        "备注",
-    )
+    assert result.headers == tuple(HEADERS)
     if schema_only:
         assert result.rows == ()
     else:
@@ -152,6 +128,39 @@ def test_single_project_reader_normalizes_template_headers(monkeypatch, schema_o
         assert result.rows[0].values["出勤总天数"] == "#DIV/0!"
         assert result.rows[0].values["工资天数"] == ""
         assert result.rows[0].values["提成/绩效（特殊项目，非人事核算）"] is None
+
+
+@pytest.mark.parametrize("schema_only", [False, True])
+@pytest.mark.parametrize("reader", ["selected_sheet", "single_project"])
+@pytest.mark.parametrize(
+    "index, name",
+    [
+        (0, "员工编号*"),
+        (0, " 员工编号"),
+        (0, "员工编号 "),
+        (0, "员工\n编号"),
+        (2, "员工类型(线上/线下)"),
+        (8, "所在项目"),
+        (9, "其他额外发放金额（如有，请在I列备注）"),
+        (9, "其他额外发放金额（如有，请在K列备注）"),
+        (9, "其他额外发放金额(如有，请在列备注)"),
+    ],
+)
+def test_attendance_readers_reject_legacy_aliases_and_decorated_headers(
+    monkeypatch, schema_only, reader, index, name
+):
+    values = template()
+    values[2][index] = name
+    install_sheet(monkeypatch, values, render_options=("ToString", "Formula", "UnformattedValue"))
+    with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
+        if reader == "selected_sheet":
+            read()
+        else:
+            services.read_project_table_source(
+                ProjectTableLocator("SHEETS", "doc", "sheet"),
+                header_profile="ATTENDANCE",
+                schema_only=schema_only,
+            )
 
 
 def test_old_snapshot_constructors_keep_evidence_defaults():
@@ -181,16 +190,6 @@ def test_second_read_block_keeps_unreturned_blank_rows_and_sheet_selection(monke
 
 
 @pytest.mark.parametrize(
-    "alias", ["其他额外发放金额（如有，请在K列备注）", "其他额外发放金额(如有，请在列备注)"]
-)
-def test_extra_amount_uses_only_explicit_note_aliases(monkeypatch, alias):
-    values = template()
-    values[2][9] = alias
-    install_sheet(monkeypatch, values)
-    assert read().headers[9] == "其他额外发放金额（如有，请在列备注）"
-
-
-@pytest.mark.parametrize(
     "name", ["额外发放金额", "其他额外发放金额（如有，请在J列备注）", "任意未知字段"]
 )
 def test_unknown_headers_fail_without_fuzzy_mapping(monkeypatch, name):
@@ -201,33 +200,80 @@ def test_unknown_headers_fail_without_fuzzy_mapping(monkeypatch, name):
         read()
 
 
-def test_duplicate_normalized_headers_fail(monkeypatch):
+def test_duplicate_headers_fail(monkeypatch):
     values = template()
-    values[2][10] = "员工编号*"
+    values[2][10] = "员工编号"
     install_sheet(monkeypatch, values)
     with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
         read()
 
 
-@pytest.mark.parametrize("index", [0, 1, 7, 8])
-def test_missing_identity_or_project_column_fails(monkeypatch, index):
+@pytest.mark.parametrize("index", range(11))
+@pytest.mark.parametrize("reader", ["selected_sheet", "single_project"])
+def test_missing_any_template_column_fails_whole_read(monkeypatch, index, reader):
     values = template()
     values[2][index] = ""
+    install_sheet(monkeypatch, values, render_options=("ToString", "Formula", "UnformattedValue"))
+    with pytest.raises(ProjectTableSourceError, match="^missing_attendance_columns$"):
+        if reader == "selected_sheet":
+            read()
+        else:
+            services.read_project_table_source(
+                ProjectTableLocator("SHEETS", "doc", "sheet"), header_profile="ATTENDANCE"
+            )
+
+
+def test_reordered_headers_and_blank_columns_preserve_source_positions(monkeypatch):
+    values = [
+        ["填写说明", "员工编号"],
+        list(reversed(HEADERS[:4])) + [None, " \n"] + HEADERS[4:],
+        [
+            "20",
+            "线上",
+            "合成人员",
+            "SYN001",
+            "ignored",
+            None,
+            "18",
+            None,
+            "源负责人",
+            "SYN-P1",
+            "合成项目",
+            None,
+            "原始备注",
+        ],
+    ]
+    install_sheet(monkeypatch, values, columns=13)
+    result = read()
+    assert result.headers == tuple(list(reversed(HEADERS[:4])) + HEADERS[4:])
+    assert result.rows[0].source_row == 3
+    assert result.rows[0].values["员工编号"] == "SYN001"
+    assert result.rows[0].values["工资天数"] == "20"
+    assert result.rows[0].values["项目名称"] == "合成项目"
+    assert result.rows[0].values["备注"] == "原始备注"
+
+
+def test_missing_employee_or_project_and_instruction_like_rows_are_not_discarded(monkeypatch):
+    values = [HEADERS.copy(), [], [None, " \n"], [None, "合成人员", "线上"], ["请填写员工编号"]]
     install_sheet(monkeypatch, values)
-    with pytest.raises(ProjectTableSourceError, match="^missing_attendance_key_columns$"):
+    result = read()
+    assert [row.source_row for row in result.rows] == [4, 5]
+    assert result.rows[0].values["员工编号"] is None
+    assert result.rows[0].values["项目编号"] is None
+    assert result.rows[1].values["员工编号"] == "请填写员工编号"
+
+
+@pytest.mark.parametrize("values", [[], [["只有标题"]], [[], ["填写说明"]]])
+def test_missing_headers_fail_even_for_empty_sheet(monkeypatch, values):
+    install_sheet(monkeypatch, values, count=max(1, len(values)))
+    with pytest.raises(ProjectTableSourceError, match="^attendance_headers_not_found$"):
         read()
 
 
-def test_optional_missing_column_and_no_project_row_remain_visible(monkeypatch):
-    values = template()
-    values[2][3] = ""
-    values[3][7] = ""
-    install_sheet(monkeypatch, values)
-    result = read()
-    assert "工资天数" not in result.headers
-    assert "工资天数" not in result.rows[0].values
-    assert result.rows[0].values["项目编号"] == ""
-    assert result.rows[-1].source_row == 6
+def test_repeated_complete_headers_fail_as_ambiguous(monkeypatch):
+    install_sheet(monkeypatch, [HEADERS.copy(), HEADERS.copy(), ["SYN001"]])
+    with pytest.raises(ProjectTableSourceError, match="^ambiguous_attendance_headers$"):
+        read()
 
 
 @pytest.mark.parametrize("number", [1, 2, 3])

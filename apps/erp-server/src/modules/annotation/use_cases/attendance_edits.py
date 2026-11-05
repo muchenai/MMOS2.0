@@ -120,6 +120,9 @@ def edit_reason(actor, row, *, auth=None, context=None):
 
 @transaction.atomic
 def _submit_attendance_row_edit(actor, row_id, data):
+    from ..attendance_cutover import guard_legacy_attendance_write
+
+    guard_legacy_attendance_write()
     submitted_at = timezone.now().astimezone(SHANGHAI)
     payload = validated(AttendanceRowEditInput, data)
     initial = get_object_or_404(

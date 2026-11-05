@@ -50,9 +50,9 @@ def test_trial_scope_change_during_read_does_not_publish(sync_fixture, monkeypat
     trial(f)
     original = output_sync.prepare
 
-    def prepare(*args):
+    def prepare(*args, **kwargs):
         models.Project.objects.filter(pk=f.project.pk).update(status="OPERATING")
-        return original(*args)
+        return original(*args, **kwargs)
 
     monkeypatch.setattr(output_sync, "prepare", prepare)
     job = f.sync([f.row(工作类型="试标")])

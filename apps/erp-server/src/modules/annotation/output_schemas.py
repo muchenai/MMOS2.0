@@ -127,7 +127,39 @@ class OutputFactPage(Schema):
     items: list[OutputFactOut]
 
 
+class OutputDiagnosticCount(Schema):
+    category: str
+    count: int
+
+
+class OutputSkipCount(Schema):
+    code: str
+    count: int
+
+
+class OutputDiagnostics(Schema):
+    evidence_status: Literal["CAPTURED", "LEGACY", "NOT_READ"]
+    source_row_count: int | None = None
+    candidate_row_count: int | None = None
+    accepted_row_count: int | None = None
+    failed_row_count: int | None = None
+    skipped_row_count: int | None = None
+    issue_count: int | None = None
+    categories: list[OutputDiagnosticCount] = Field(default_factory=list)
+    skip_reasons: list[OutputSkipCount] = Field(default_factory=list)
+
+
+class OutputDiagnosticIssue(Schema):
+    code: str
+    category: str
+    field: str
+    source_value: str
+    expected: str
+    advice: str
+
+
 class OutputJobOut(Schema):
+    error_message: str = ""
     id: int
     project_id: int
     actor_id: int | None
@@ -176,6 +208,10 @@ class OutputJobPage(Schema):
 
 
 class OutputErrorOut(Schema):
+    location_kind: Literal["SHEET_ROW", "BASE_RECORD", "UNKNOWN"] = "UNKNOWN"
+    source_row: int | None = None
+    source_record_id: str = ""
+    issues: list[OutputDiagnosticIssue] = Field(default_factory=list)
     id: int
     row_index: int
     source_record_key: str
@@ -198,6 +234,7 @@ class OutputSchemaAttempt(Schema):
 
 
 class OutputJobDetail(Schema):
+    diagnostics: OutputDiagnostics
     job: OutputJobOut
     error_count: int
     errors: list[OutputErrorOut]
@@ -296,7 +333,18 @@ class OutputRuntimeIssue(Schema):
     count: int
 
 
+class OutputRuntimeSourceFailure(Schema):
+    job_id: int
+    project_id: int
+    project_code: str
+    project_name: str
+    error_code: str
+    error_message: str
+
+
 class OutputRuntimeHealth(Schema):
+    source_failures: list[OutputRuntimeSourceFailure] = Field(default_factory=list)
+    source_failure_count: int = 0
     checked_at: datetime
     issues: list[OutputRuntimeIssue]
 

@@ -17,7 +17,10 @@ import {
   displayValue,
   sourceLabel,
 } from "./presentation";
-import { AttendanceWorkspace } from "./AttendanceWorkspace";
+import { AttendanceWorkspace, HistoryList } from "./AttendanceWorkspace";
+import { monthApi } from "../attendance-month/api";
+import { AttendanceMonthWorkspace } from "../attendance-month/AttendanceMonthWorkspace";
+import { MonthChangeDetail } from "../attendance-month/MonthChangeDetail";
 import { AttendanceStatus } from "./AttendanceStatus";
 import { AttendanceSubmit } from "./AttendanceSubmit";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
@@ -509,7 +512,7 @@ function AttendanceList({
     </Card>
   );
 }
-export default function AttendancePage({
+export function LegacyAttendancePage({
   path = "/attendance",
   navigate = () => {},
   capabilities,
@@ -553,5 +556,101 @@ export default function AttendancePage({
     </>
   ) : (
     <PageState state="forbidden" />
+  );
+}
+
+export default function AttendancePage({
+  path = "/attendance",
+  navigate = () => {},
+  capabilities,
+}: {
+  path?: string;
+  navigate?: (path: string) => void;
+  capabilities: Capabilities;
+}) {
+  const state = useResource(
+    useCallback((signal: AbortSignal) => monthApi.capabilities(signal), []),
+    { refreshOnPermissionsChanged: true },
+  );
+  const [tab, setTab] = useState("month");
+  if (!state.data)
+    return <ResourceState error={state.error} reload={state.reload} />;
+  const caps = state.data;
+  if (!caps.enabled)
+    return (
+      <LegacyAttendancePage
+        path={path}
+        navigate={navigate}
+        capabilities={capabilities}
+      />
+    );
+  if (
+    ![
+      caps.can_read,
+      caps.can_submit,
+      caps.can_manage_scope,
+      caps.can_view_summary,
+      caps.can_reconcile_duplicates,
+    ].some(Boolean)
+  )
+    return <PageState state="forbidden" />;
+  const change = /^\/attendance\/month-changes\/(\d+)$/.exec(path);
+  if (change)
+    return (
+      <>
+        {!caps.ready && (
+          <Alert type="warning" title="迁移预检未完成，当前只读。" />
+        )}
+        <MonthChangeDetail
+          key={path}
+          id={Number(change[1])}
+          writable={caps.ready}
+          navigate={navigate}
+        />
+      </>
+    );
+  const detail = /^\/attendance\/submissions\/(\d+)$/.exec(path);
+  if (detail)
+    return caps.can_read ? (
+      <>
+        <Alert type="info" title="历史提报只读，新的出勤请使用 PM 月度表。" />
+        <AttendanceDetail
+          key={path}
+          id={Number(detail[1])}
+          navigate={navigate}
+          readOnly
+        />
+      </>
+    ) : (
+      <PageState state="forbidden" />
+    );
+  const legacyPath = path !== "/attendance";
+  const selected = legacyPath ? "legacy" : tab;
+  return (
+    <>
+      {selected === "legacy" && caps.can_read ? (
+        <>
+          <Button
+            onClick={() => {
+              setTab("month");
+              if (legacyPath) navigate("/attendance");
+            }}
+          >
+            返回月度出勤
+          </Button>
+          <Alert
+            type="info"
+            title="旧口径提报仅供追溯，保留原有效数据；未完成迁移预检前不切换写入。"
+          />
+          <HistoryList navigate={navigate} revision={0} />
+        </>
+      ) : (
+        <AttendanceMonthWorkspace
+          capabilities={caps}
+          navigate={navigate}
+          onLegacy={() => setTab("legacy")}
+        />
+      )}
+    </>
   );
 }

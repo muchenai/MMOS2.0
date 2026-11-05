@@ -1613,3 +1613,196 @@ __all__ += [
     "associate_project_incentive_plan",
     "authorize_project_incentive_attachment",
 ]
+
+
+# PM-month domain public read and configuration services.
+
+
+def attendance_month_capabilities(*args, **kwargs):
+    from .attendance_month_queries import month_capabilities
+
+    return month_capabilities(*args, **kwargs)
+
+
+def attendance_month_owners(*args, **kwargs):
+    from .attendance_month_queries import month_owners
+
+    return month_owners(*args, **kwargs)
+
+
+def attendance_month_targets(*args, **kwargs):
+    from .attendance_month_queries import month_targets
+
+    return month_targets(*args, **kwargs)
+
+
+def attendance_month_roster(*args, **kwargs):
+    from .attendance_month_queries import month_roster
+
+    return month_roster(*args, **kwargs)
+
+
+def attendance_month_summary(*args, **kwargs):
+    from .attendance_month_queries import month_summary
+
+    return month_summary(*args, **kwargs)
+
+
+def attendance_month_duplicates(*args, **kwargs):
+    from .attendance_month_queries import month_duplicates
+
+    return month_duplicates(*args, **kwargs)
+
+
+def attendance_months(*args, **kwargs):
+    from .attendance_month_queries import month_list
+
+    return month_list(*args, **kwargs)
+
+
+def attendance_month_detail(*args, **kwargs):
+    from .attendance_month_queries import month_detail
+
+    return month_detail(*args, **kwargs)
+
+
+def attendance_month_effective(*args, **kwargs):
+    from .attendance_month_queries import month_effective
+
+    return month_effective(*args, **kwargs)
+
+
+def attendance_scope_options(*args, **kwargs):
+    from .use_cases.attendance_scope import scope_options
+
+    return scope_options(*args, **kwargs)
+
+
+def attendance_scopes(*args, **kwargs):
+    from .use_cases.attendance_scope import attendance_scopes
+
+    return attendance_scopes(*args, **kwargs)
+
+
+def save_attendance_scope(*args, **kwargs):
+    from .use_cases.attendance_scope import save_attendance_scope
+
+    return save_attendance_scope(*args, **kwargs)
+
+
+def reconcile_attendance_duplicate(*args, **kwargs):
+    from .use_cases.attendance_scope import reconcile_duplicate
+
+    return reconcile_duplicate(*args, **kwargs)
+
+
+def ensure_attendance_month(*args, **kwargs):
+    from .use_cases.attendance_month_changes import ensure_attendance_month as execute
+
+    return execute(*args, **kwargs)
+
+
+def create_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import create_attendance_month_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def attendance_month_change_detail(*args, **kwargs):
+    from .use_cases.attendance_month_changes import attendance_month_change_detail as execute
+
+    return execute(*args, **kwargs)
+
+
+def attendance_month_changes(*args, **kwargs):
+    from .use_cases.attendance_month_changes import attendance_month_changes as execute
+
+    return execute(*args, **kwargs)
+
+
+def preview_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import preview_attendance_month_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def confirm_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import confirm_attendance_month_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def fill_attendance_month(*args, **kwargs):
+    from .use_cases.attendance_month_changes import fill_attendance_month as execute
+
+    return execute(*args, **kwargs)
+
+
+def edit_attendance_month_effective(*args, **kwargs):
+    from .use_cases.attendance_month_changes import edit_attendance_month_effective as execute
+
+    return execute(*args, **kwargs)
+
+
+def review_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import review_attendance_month_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import retry_attendance_month_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def read_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import read_attendance_month_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def recover_attendance_month_changes(*args, **kwargs):
+    from .use_cases.attendance_month_jobs import recover_attendance_month_changes as execute
+
+    return execute(*args, **kwargs)
+
+
+def attendance_month_migration_readiness(*args, **kwargs):
+    from .use_cases.attendance_month_migration import (
+        attendance_month_migration_readiness as execute,
+    )
+
+    return execute(*args, **kwargs)
+
+
+def preflight_attendance_month_legacy(*args, **kwargs):
+    from .use_cases.attendance_month_migration import preflight_attendance_month_legacy as execute
+
+    return execute(*args, **kwargs)
+
+
+def import_attendance_month_legacy(*args, **kwargs):
+    from .use_cases.attendance_month_migration import import_attendance_month_legacy as execute
+
+    return execute(*args, **kwargs)
+
+
+def attendance_month_task_scope(*args, **kwargs):
+    from .use_cases.attendance_month_approval import attendance_month_task_scope as execute
+
+    return execute(*args, **kwargs)
+
+
+def attendance_month_review_request_detail(*args, **kwargs):
+    from .use_cases.attendance_month_approval import (
+        attendance_month_review_request_detail as execute,
+    )
+
+    return execute(*args, **kwargs)
+
+
+def cancel_attendance_month_change(*args, **kwargs):
+    from .use_cases.attendance_month_changes import cancel_attendance_month_change as execute
+
+    return execute(*args, **kwargs)

@@ -8,6 +8,7 @@ from erp_server.business import ERRORS, PositiveId
 from modules.annotation.types import (
     AcceptanceOut,
     AttendanceDetail,
+    AttendanceMonthChangeOut,
     AttendanceSubmissionOut,
     OutputJobOut,
     QuotationAmendmentOut,
@@ -35,6 +36,7 @@ class TodoOut(RoutingAssignmentOut):
     acceptance_id: int | None = None
     output_request_id: int | None = None
     attendance_submission_id: int | None = None
+    attendance_month_change_id: int | None = None
     project_id: int | None = None
     status: str
     round: int
@@ -86,6 +88,11 @@ class OutputBackfillTodoDetail(TodoOut):
 
 class AttendanceTodoDetail(TodoOut):
     attendance_request: AttendanceDetail | None
+    submitted_snapshot: dict
+
+
+class AttendanceMonthTodoDetail(TodoOut):
+    attendance_month_change: AttendanceMonthChangeOut | None
     submitted_snapshot: dict
 
 
@@ -143,6 +150,7 @@ def project_manager_todos(
         | AcceptanceTodoDetail
         | OutputBackfillTodoDetail
         | AttendanceTodoDetail
+        | AttendanceMonthTodoDetail
         | QuotationAmendmentTodoDetail,
         **ERRORS,
     },
@@ -159,6 +167,7 @@ def todo_detail(request, task_id: int):
         | AcceptanceOut
         | OutputJobOut
         | AttendanceSubmissionOut
+        | AttendanceMonthChangeOut
         | QuotationAmendmentOut,
         **ERRORS,
     },

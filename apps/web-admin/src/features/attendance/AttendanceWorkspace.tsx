@@ -205,7 +205,7 @@ function ManualSubmitDialog({
     </Space>
   );
 }
-function HistoryList({
+export function HistoryList({
   navigate,
   revision,
 }: {

@@ -188,7 +188,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "project-incentive-manual-grants.v15"
+CONVERTER_COVERAGE_VERSION = "attendance-month-manual-grants.v16"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(
@@ -232,6 +232,9 @@ MANUAL_ONLY_OPERATIONS = (
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",
+            "annotation.manage_attendance_scope",
+            "annotation.view_attendance_month_summary",
+            "annotation.reconcile_attendance_duplicates",
             "annotation.view_operating_reports",
             "annotation.submit_operating_reports",
             "annotation.comment_operating_reports",

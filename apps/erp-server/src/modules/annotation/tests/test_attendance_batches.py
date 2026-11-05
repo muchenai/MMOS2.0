@@ -105,7 +105,7 @@ def batch_fixture(attendance_fixture, monkeypatch):
             "工资天数": "20",
             "出勤总天数": "20",
             "项目编号": project.project_code,
-            "所在项目": project.project_name,
+            "项目名称": project.project_name,
             **extra,
         }
         return integration.ProjectTableRow("", values, source_row=source_row)
@@ -217,7 +217,7 @@ def test_name_difference_needs_explicit_confirmation_and_keeps_both_names(batch_
     f = batch_fixture
     f.source[0] = integration.ProjectTableSnapshot(
         integration.ATTENDANCE_COLUMNS,
-        (f.raw(**{"所在项目": "Source name"}),),
+        (f.raw(**{"项目名称": "Source name"}),),
         True,
         "SOURCE",
         (),

@@ -11,7 +11,7 @@ import {
   EMPTY_CAPABILITIES,
   PERMISSIONS_CHANGED_EVENT,
 } from "../projects/permissions";
-import AttendancePage from "./AttendancePage";
+import { LegacyAttendancePage as AttendancePage } from "./AttendancePage";
 import { ApiError } from "../projects/api";
 import { TODO_CHANGED } from "../todos/api";
 const api = vi.hoisted(() => ({

@@ -1,0 +1,222 @@
+.attendance-month {
+  width: 100%;
+  min-width: 0;
+}
+.attendance-month.oa-work-card > .ant-card-body {
+  padding: 20px;
+}
+.attendance-change-panel {
+  padding: 20px;
+  border: 1px solid var(--mmos-border);
+  border-radius: var(--mmos-radius-card);
+  background: var(--mmos-surface);
+}
+.attendance-source-details {
+  font-size: 13px;
+  color: var(--mmos-muted);
+}
+.attendance-preview-actions {
+  justify-content: flex-end;
+  width: 100%;
+}
+.attendance-month .ant-space-item:has(> .attendance-submit-actions) {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+.attendance-month-heading,
+.attendance-month-overview,
+.attendance-change-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.attendance-month-heading h2,
+.attendance-change-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--mmos-heading);
+}
+.attendance-month-overview {
+  padding-block: 14px;
+  border-top: 1px solid var(--mmos-border);
+}
+.attendance-month-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 13px;
+  color: var(--mmos-muted);
+}
+.attendance-month-totals strong {
+  margin-inline: 4px;
+  color: var(--mmos-text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.attendance-month-note,
+.attendance-month-cutoff {
+  color: var(--mmos-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.attendance-month-cutoff {
+  margin: 0 0 6px;
+  align-self: flex-end;
+}
+.attendance-month-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--mmos-muted);
+}
+.attendance-month-empty p {
+  margin: 8px auto 0;
+}
+.attendance-submission-context {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  margin-block: 12px 20px;
+  color: var(--mmos-muted);
+}
+.attendance-submission-context strong {
+  color: var(--mmos-heading);
+}
+.attendance-method {
+  margin-block: 20px 8px;
+}
+.attendance-source-field {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px;
+}
+.attendance-submit-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-block: 14px 6px;
+  margin-top: 12px;
+  background: var(--mmos-surface);
+  border-top: 1px solid var(--mmos-border);
+}
+.attendance-submit-actions > span {
+  margin-right: auto;
+}
+.attendance-fill-review h3,
+.attendance-removal-heading h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-block: 20px 8px;
+}
+.attendance-month-dialog {
+  top: 48px;
+}
+.attendance-month-dialog .ant-modal-body {
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.attendance-month-dialog .ant-steps {
+  margin-bottom: 16px;
+}
+.attendance-month-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 0 14px;
+}
+.attendance-month-filters .ant-input-search {
+  width: 320px;
+  max-width: 100%;
+}
+.attendance-month-filters .ant-select {
+  width: 160px;
+}
+.attendance-month-filters > button {
+  margin-left: auto;
+}
+.attendance-month-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-block: 16px;
+}
+.attendance-month-selectors > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+}
+.attendance-month-selectors .ant-select {
+  width: 260px;
+  max-width: 100%;
+}
+.attendance-month .ant-space-vertical > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.attendance-month p {
+  max-width: 80ch;
+  overflow-wrap: anywhere;
+}
+.attendance-month details {
+  margin-block: 12px;
+}
+.attendance-month summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+@media (max-width: 600px) {
+  .attendance-month.oa-work-card > .ant-card-body {
+    padding: 14px;
+  }
+  .attendance-month-dialog {
+    top: 16px;
+  }
+  .attendance-month-dialog .ant-modal-body {
+    max-height: calc(100vh - 115px);
+  }
+  .attendance-month-overview > .ant-space {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .attendance-month-selectors > label,
+  .attendance-month-selectors .ant-select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+.attendance-month-original {
+  display: block;
+  color: var(--mmos-muted);
+  overflow-wrap: anywhere;
+}
+.attendance-month-tabs-desktop {
+  width: 100%;
+  min-width: 0;
+}
+.attendance-month-tabs-mobile {
+  display: none;
+}
+@media (max-width: 600px) {
+  .attendance-month-tabs-desktop {
+    display: none;
+  }
+  .attendance-month-tabs-mobile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    margin-block: 12px;
+  }
+}

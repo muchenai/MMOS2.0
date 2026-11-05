@@ -4,6 +4,7 @@ from calendar import monthrange
 from decimal import Decimal, localcontext
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -292,11 +293,22 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
     except PermissionDenied:
         can_attend = False
     if can_attend:
-        rows = list(EffectiveMonthlyAttendance.objects.filter(project=project, month=start))
+        if getattr(settings, "ATTENDANCE_MONTH_ENABLED", False):
+            from ..models import AttendanceMonthEffective
+
+            rows = list(
+                AttendanceMonthEffective.objects.filter(
+                    project=project, month__month=start, is_removed=False
+                )
+            )
+            people_count = len({row.person_id for row in rows})
+        else:
+            rows = list(EffectiveMonthlyAttendance.objects.filter(project=project, month=start))
+            people_count = len({row.person_key for row in rows})
         days = [row.values.get("attendance_days") for row in rows]
         result["attendance"] = dict(
             row_count=len(rows),
-            people_count=len({row.person_key for row in rows}),
+            people_count=people_count,
             total_days=metric(sum((Decimal(str(day)) for day in days), Decimal(0)))
             if days and all(day not in (None, "") for day in days)
             else metric(reason="MISSING_FIELD" if days else "NO_DATA"),

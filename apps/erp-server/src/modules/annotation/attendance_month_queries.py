@@ -1,0 +1,526 @@
+"""Paginated, identity-based projections; only attendance_days is aggregated."""
+
+import hashlib
+import json
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from modules.hr.models import EmploymentAssignment, Person
+
+from .attendance_access import SUBMIT, VIEW
+from .attendance_month_access import (
+    MANAGE_SCOPE,
+    RECONCILE,
+    VIEW_SUMMARY,
+    authorized_targets,
+    month_authorization,
+    month_value,
+    require_month_access,
+    require_operation,
+)
+from .attendance_queries import SHANGHAI, selectable_months
+from .attendance_roster import roster_snapshot
+from .models import (
+    AttendanceDuplicateReview,
+    AttendanceMonth,
+    AttendanceMonthChange,
+    AttendanceMonthEffective,
+    AttendanceResponsibility,
+    Project,
+    ProjectRoleAssignment,
+)
+
+
+def pagination(params):
+    offset, limit = params.get("offset", 0), params.get("limit", 20)
+    from ninja.errors import HttpError
+
+    if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页范围无效")
+    return offset, limit
+
+
+def month_capabilities(actor):
+    from .services import attendance_month_migration_readiness
+
+    _, scopes, person = month_authorization(actor)
+    enabled = bool(getattr(settings, "ATTENDANCE_MONTH_ENABLED", False))
+    ready = attendance_month_migration_readiness()["ready"]
+    return dict(
+        enabled=enabled,
+        ready=ready,
+        readiness_message="" if ready else "历史出勤尚未完成核对迁移，暂不可提交",
+        can_read=scopes.get(VIEW, "none") != "none",
+        can_submit=scopes.get(SUBMIT, "none") != "none",
+        can_manage_scope=scopes.get(MANAGE_SCOPE) == "all",
+        can_view_summary=scopes.get(VIEW_SUMMARY) == "all" and scopes.get(VIEW) == "all",
+        can_reconcile_duplicates=(
+            scopes.get(RECONCILE) == "all"
+            and scopes.get(VIEW_SUMMARY) == "all"
+            and scopes.get(VIEW) == "all"
+        ),
+        default_owner_pm_id=person,
+        selectable_months=selectable_months(),
+    )
+
+
+def owner_ids(actor, month, *, submit=False):
+    _, scopes, person = month_authorization(actor)
+    scope = scopes.get(SUBMIT if submit else VIEW, "none")
+    if scope == "none":
+        raise PermissionDenied
+    if not submit and scopes.get(VIEW_SUMMARY) == "all" and scope in {"all", "all_except_self"}:
+        return (
+            Person.objects.filter(
+                Q(attendance_responsibilities__isnull=False)
+                | Q(pk__in=Project.objects.values("pm_id"))
+                | Q(pk__in=AttendanceMonth.objects.values("owner_pm_id"))
+            )
+            .values("pk")
+            .distinct()
+        )
+    if scope not in {"all", "self"} or not person:
+        return Person.objects.none().values("pk")
+    pa_projects = ProjectRoleAssignment.objects.filter(person_id=person, role="PA").values(
+        "project_id"
+    )
+    responsibilities = (
+        AttendanceResponsibility.objects.filter(active=True, from_month__lte=month)
+        .filter(Q(to_month__isnull=True) | Q(to_month__gte=month))
+        .filter(Q(owner_pm_id=person) | Q(pa_delegates=person) | Q(project_id__in=pa_projects))
+    )
+    return (
+        Person.objects.filter(
+            Q(pk__in=Project.objects.filter(pm_id=person).values("pm_id"))
+            | Q(pk__in=Project.objects.filter(pk__in=pa_projects).values("pm_id"))
+            | Q(pk__in=responsibilities.values("owner_pm_id"))
+        )
+        .distinct()
+        .values("pk")
+    )
+
+
+def month_owners(actor, params):
+    month = month_value(params["month"])
+    offset, limit = pagination(params)
+    submit = month_authorization(actor)[1].get(SUBMIT, "none") != "none"
+    query = Person.objects.filter(pk__in=owner_ids(actor, month, submit=submit)).order_by("pk")
+    return dict(
+        items=[
+            dict(id=p.pk, name=p.name, employee_no=p.employee_no or "", code=p.employee_no or "")
+            for p in query[offset : offset + limit]
+        ],
+        total=query.count(),
+    )
+
+
+def month_targets(actor, params):
+    submit = month_authorization(actor)[1].get(SUBMIT, "none") != "none"
+    _, _, targets = authorized_targets(actor, params["owner_pm_id"], params["month"], submit=submit)
+    return dict(
+        items=[
+            dict(
+                target_type=kind,
+                target_id=pk,
+                code=obj.project_code if kind == "PROJECT" else obj.organization_code,
+                name=obj.project_name if kind == "PROJECT" else obj.organization_name,
+            )
+            for (kind, pk), obj in targets.items()
+        ],
+        total=len(targets),
+    )
+
+
+def month_roster(actor, params):
+    month = month_value(params["month"])
+    _, _, targets = authorized_targets(actor, params["owner_pm_id"], month, submit=True)
+    key = (params["target_type"], params["target_id"])
+    if key not in targets:
+        raise PermissionDenied
+    items = target_roster(key[0], targets[key], month, timezone.now())
+    return dict(
+        items=items,
+        owner_pm_id=params["owner_pm_id"],
+        month=month.strftime("%Y-%m"),
+        target_type=key[0],
+        target_id=key[1],
+    )
+
+
+def target_roster(target_kind, target, month, submitted_at):
+    if target_kind == "PROJECT":
+        items = roster_snapshot(target, submitted_at, month)
+        for item in items:
+            if not item["person_id"]:
+                item.update(eligible=False, reason="unverified_external_identity")
+    else:
+        next_month = (
+            month.replace(year=month.year + 1, month=1)
+            if month.month == 12
+            else month.replace(month=month.month + 1)
+        )
+        assignments = (
+            EmploymentAssignment.objects.filter(
+                effective_from__lt=next_month,
+                effective_from__lte=submitted_at.astimezone(SHANGHAI).date(),
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month))
+            .exclude(employment_type="PART_TIME")
+        )
+        if target.company_id:
+            assignments = assignments.filter(
+                Q(company_id=target.company_id)
+                | Q(company__isnull=True, organization__company_id=target.company_id)
+            )
+        people = (
+            Person.objects.filter(pk__in=assignments.values("person_id"), person_type="INTERNAL")
+            .exclude(employee_no__isnull=True)
+            .exclude(employee_no="")
+            .order_by("pk")
+        )
+        items = [
+            dict(
+                person_id=p.pk,
+                person_key=f"person:{p.pk}",
+                employee_no=p.employee_no or "",
+                name=p.name,
+                roles=["DEPARTMENT"],
+                eligible=bool(p.employee_no),
+                reason="" if p.employee_no else "missing_employee_no",
+            )
+            for p in people
+        ]
+    return items
+
+
+def visible_effectives(actor, month=None):
+    _, scopes, person = month_authorization(actor)
+    scope = scopes.get(VIEW, "none")
+    query = AttendanceMonthEffective.objects.filter(is_removed=False)
+    if month:
+        query = query.filter(month__month=month)
+    if scope == "none":
+        raise PermissionDenied
+    if scopes.get(VIEW_SUMMARY) == "all" and scope == "all":
+        return query
+    if scope not in {"all", "self"} or not person:
+        return query.none()
+    responsibility = (
+        AttendanceResponsibility.objects.filter(
+            owner_pm_id=OuterRef("month__owner_pm_id"),
+            active=True,
+            from_month__lte=OuterRef("month__month"),
+        )
+        .filter(Q(to_month__isnull=True) | Q(to_month__gte=OuterRef("month__month")))
+        .filter(
+            Q(project_id=OuterRef("project_id"), project__isnull=False)
+            | Q(department_id=OuterRef("department_id"), department__isnull=False)
+        )
+    )
+    delegated = responsibility.filter(pa_delegates=person)
+    from django.db.models import F
+
+    query = query.alias(_responsible=Exists(responsibility), _delegated=Exists(delegated))
+    pa_projects = ProjectRoleAssignment.objects.filter(person_id=person, role="PA").values(
+        "project_id"
+    )
+    return query.filter(Q(project__pm_id=F("month__owner_pm_id")) | Q(_responsible=True)).filter(
+        Q(month__owner_pm_id=person) | Q(project_id__in=pa_projects) | Q(_delegated=True)
+    )
+
+
+def totals(rows):
+    sums = {"project_days": Decimal(0), "department_days": Decimal(0)}
+    known = dict.fromkeys(sums, 0)
+    missing = 0
+    for row in rows:
+        key = "project_days" if row.project_id else "department_days"
+        try:
+            value = Decimal(str(row.values.get("attendance_days")))
+            if not value.is_finite():
+                raise InvalidOperation
+        except (InvalidOperation, ValueError):
+            missing += 1
+            continue
+        sums[key] += value
+        known[key] += 1
+    return {
+        **{key: str(value) if known[key] else None for key, value in sums.items()},
+        "total_days": str(sum(sums.values())) if sum(known.values()) else None,
+        "missing_count": missing,
+    }
+
+
+def month_result(month, rows, status=""):
+    return dict(
+        id=month.pk,
+        owner_pm_id=month.owner_pm_id,
+        owner_pm_name=month.owner_pm.name,
+        month=month.month.strftime("%Y-%m"),
+        version=month.version,
+        effective_count=len(rows) if rows is not None else None,
+        latest_status=status,
+        latest_change_id=getattr(month, "_latest_change_id", None),
+        totals=totals(rows) if rows is not None else None,
+    )
+
+
+def submittable_months(actor, query):
+    _, scopes, person = month_authorization(actor)
+    if not person or scopes.get(SUBMIT) not in {"self", "all"}:
+        raise PermissionDenied
+    pa_projects = ProjectRoleAssignment.objects.filter(person_id=person, role="PA").values(
+        "project_id"
+    )
+    implicit = Project.objects.filter(pm_id=OuterRef("owner_pm_id")).filter(
+        Q(pm_id=person) | Q(pk__in=pa_projects)
+    )
+    responsibility = (
+        AttendanceResponsibility.objects.filter(
+            owner_pm_id=OuterRef("owner_pm_id"), active=True, from_month__lte=OuterRef("month")
+        )
+        .filter(Q(to_month__isnull=True) | Q(to_month__gte=OuterRef("month")))
+        .filter(Q(owner_pm_id=person) | Q(pa_delegates=person) | Q(project_id__in=pa_projects))
+        .filter(Q(project__isnull=False) | Q(department__status="ACTIVE"))
+    )
+    return query.alias(
+        _implicit_submission=Exists(implicit), _explicit_submission=Exists(responsibility)
+    ).filter(
+        Q(_implicit_submission=True) | Q(_explicit_submission=True),
+        owner_pm__status="ACTIVE",
+        owner_pm__person_type="INTERNAL",
+    )
+
+
+def month_list(actor, params):
+    offset, limit = pagination(params)
+    selected = month_value(params["month"]) if params.get("month") else None
+    _, scopes, person = month_authorization(actor)
+    can_read = scopes.get(VIEW, "none") != "none"
+    latest = AttendanceMonthChange.objects.filter(month_id=OuterRef("pk")).order_by(
+        "-submitted_at", "-pk"
+    )
+    query = AttendanceMonth.objects.select_related("owner_pm").annotate(
+        _latest_change_id=Subquery(latest.values("pk")[:1]),
+        _latest_status=Subquery(latest.values("status")[:1]),
+    )
+    if selected:
+        query = query.filter(month=selected)
+    global_read = scopes.get(VIEW_SUMMARY) == "all" and scopes.get(VIEW) == "all"
+    visible = visible_effectives(actor, selected) if can_read else None
+    if not can_read:
+        query = submittable_months(actor, query)
+    elif not global_read:
+        own = Q(owner_pm_id=person) if scopes.get(VIEW) in {"self", "all"} else Q(pk__in=[])
+        accessible = Q(pk__in=visible.values("month_id")) | own
+        if person and scopes.get(SUBMIT) in {"self", "all"}:
+            metadata = submittable_months(actor, AttendanceMonth.objects.all()).values("pk")
+            accessible |= Q(pk__in=metadata)
+        query = query.filter(accessible)
+    if params.get("owner_pm_id"):
+        query = query.filter(owner_pm_id=params["owner_pm_id"])
+    total = query.count()
+    page = list(query.order_by("-month", "owner_pm_id")[offset : offset + limit])
+    grouped = {m.pk: [] for m in page}
+    if visible is not None:
+        for row in visible.filter(month_id__in=grouped):
+            grouped[row.month_id].append(row)
+    items = []
+    for m in page:
+        own_read = scopes.get(VIEW) in {"self", "all"} and person == m.owner_pm_id
+        full_view = global_read or own_read
+        if not full_view:
+            m._latest_change_id = None
+        items.append(
+            month_result(
+                m,
+                grouped[m.pk] if scopes.get(VIEW) in {"self", "all"} else None,
+                (m._latest_status or "") if full_view else "",
+            )
+        )
+    return dict(items=items, total=total)
+
+
+def month_detail(actor, month_id):
+    month = get_object_or_404(AttendanceMonth.objects.select_related("owner_pm"), pk=month_id)
+    try:
+        require_month_access(actor, month)
+    except PermissionDenied:
+        require_month_access(actor, month, submit=True)
+        return month_result(month, None)
+    rows = list(visible_effectives(actor).filter(month=month))
+    status = ""
+    _, scopes, person = month_authorization(actor)
+    if person == month.owner_pm_id or (
+        scopes.get(VIEW_SUMMARY) == "all" and scopes.get(VIEW) == "all"
+    ):
+        latest = month.changes.order_by("-submitted_at", "-pk").first()
+        status = latest.status if latest else ""
+        month._latest_change_id = latest.pk if latest else None
+    return month_result(month, rows, status)
+
+
+def month_effective(actor, month_id, params):
+    month = get_object_or_404(AttendanceMonth, pk=month_id)
+    require_month_access(actor, month)
+    offset, limit = pagination(params)
+    query = (
+        visible_effectives(actor)
+        .filter(month=month)
+        .select_related("person", "project", "department")
+    )
+    search = params.get("search", "").strip()
+    if search:
+        query = query.filter(
+            Q(person__name__icontains=search)
+            | Q(person__employee_no__icontains=search)
+            | Q(project__project_name__icontains=search)
+            | Q(project__project_code__icontains=search)
+            | Q(department__organization_name__icontains=search)
+        )
+    if params.get("target_type") == "PROJECT":
+        query = query.filter(project__isnull=False)
+    elif params.get("target_type") == "DEPARTMENT":
+        query = query.filter(department__isnull=False)
+    try:
+        editable = authorized_targets(actor, month.owner_pm_id, month.month, submit=True)[2]
+    except PermissionDenied:
+        editable = {}
+    items = []
+    for row in query.order_by("pk")[offset : offset + limit]:
+        key = ("PROJECT", row.project_id) if row.project_id else ("DEPARTMENT", row.department_id)
+        items.append(
+            dict(
+                id=row.pk,
+                version=row.version,
+                person_id=row.person_id,
+                employee_no=row.person.employee_no or "",
+                name=row.person.name,
+                target_type=key[0],
+                target_id=key[1],
+                target_name=row.project.project_name
+                if row.project_id
+                else row.department.organization_name,
+                values=row.values,
+                row_id=row.row_id,
+                submitted_at=row.submitted_at,
+                effective_at=row.effective_at,
+                can_edit=key in editable,
+            )
+        )
+    return dict(items=items, total=query.count())
+
+
+def month_summary(actor, params):
+    month = month_value(params["month"])
+    offset, limit = pagination(params)
+    global_scope = not params.get("owner_pm_id")
+    if global_scope:
+        require_global_read(actor)
+    query = visible_effectives(actor, month)
+    if not global_scope:
+        authorized_targets(actor, params["owner_pm_id"], month)
+        query = query.filter(month__owner_pm_id=params["owner_pm_id"])
+    people = Person.objects.filter(pk__in=query.values("person_id")).order_by("pk")
+    total = people.count()
+    page = list(people[offset : offset + limit])
+    rows = list(query.filter(person_id__in=[p.pk for p in page]).select_related("month__owner_pm"))
+    grouped = {p.pk: [] for p in page}
+    for row in rows:
+        grouped[row.person_id].append(row)
+    items = []
+    for person in page:
+        person_rows = grouped[person.pk]
+        owners = {}
+        for row in person_rows:
+            owners.setdefault(row.month.owner_pm_id, []).append(row)
+        owner_totals = [
+            dict(
+                owner_pm_id=pk,
+                owner_pm_name=owner_rows[0].month.owner_pm.name,
+                **totals(owner_rows),
+            )
+            for pk, owner_rows in sorted(owners.items())
+        ]
+        duplicate_count = 0
+        if global_scope:
+            projects = {}
+            for row in person_rows:
+                if row.project_id:
+                    projects.setdefault(row.project_id, set()).add(row.month_id)
+            duplicate_count = sum(len(owners) > 1 for owners in projects.values())
+        items.append(
+            dict(
+                person_id=person.pk,
+                name=person.name,
+                employee_no=person.employee_no or "",
+                **totals(person_rows),
+                duplicate_count=duplicate_count,
+                owners=owner_totals,
+            )
+        )
+    return dict(items=items, total=total, scope="GLOBAL" if global_scope else "OWNER")
+
+
+def duplicate_fingerprint(rows):
+    return hashlib.sha256(
+        json.dumps(sorted((r.pk, r.version) for r in rows), separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def require_global_read(actor):
+    require_operation(actor, VIEW_SUMMARY)
+    if month_authorization(actor)[1].get(VIEW) != "all":
+        raise PermissionDenied
+
+
+def month_duplicates(actor, params):
+    require_global_read(actor)
+    month = month_value(params["month"])
+    offset, limit = pagination(params)
+    query = visible_effectives(actor, month).filter(project__isnull=False)
+    groups = (
+        query.values("person_id", "project_id")
+        .annotate(owner_count=Count("month__owner_pm_id", distinct=True))
+        .filter(owner_count__gt=1)
+        .order_by("person_id", "project_id")
+    )
+    total = groups.count()
+    page = list(groups[offset : offset + limit])
+    keys = Q(pk__in=[])
+    for group in page:
+        keys |= Q(person_id=group["person_id"], project_id=group["project_id"])
+    grouped = {}
+    for row in query.filter(keys).select_related("person", "project").order_by("pk"):
+        grouped.setdefault((row.person_id, row.project_id), []).append(row)
+    reviews = {
+        r.fingerprint: r
+        for r in AttendanceDuplicateReview.objects.filter(
+            month=month, fingerprint__in=[duplicate_fingerprint(rows) for rows in grouped.values()]
+        )
+    }
+    items = []
+    for (person_id, project_id), rows in grouped.items():
+        fingerprint = duplicate_fingerprint(rows)
+        review = reviews.get(fingerprint)
+        items.append(
+            dict(
+                month=month.strftime("%Y-%m"),
+                person_id=person_id,
+                name=rows[0].person.name,
+                employee_no=rows[0].person.employee_no or "",
+                project_id=project_id,
+                project_name=rows[0].project.project_name,
+                fingerprint=fingerprint,
+                effective_ids=[r.pk for r in rows],
+                versions=[r.version for r in rows],
+                outcome=review.outcome if review else "",
+                note=review.note if review else "",
+            )
+        )
+    return dict(items=items, total=total)

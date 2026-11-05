@@ -202,8 +202,12 @@ def output_jobs(request, project_id: int, offset: int = 0, limit: int = 20, stat
 
 
 @router.get("/output-jobs/{job_id}", response={200: OutputJobDetail, **ERRORS})
-def output_job_detail(request, job_id: int, offset: int = 0, limit: int = 20):
-    return services.output_job_detail(request.auth, job_id, dict(offset=offset, limit=limit))
+def output_job_detail(
+    request, job_id: int, offset: int = 0, limit: int = 20, category: str = "", field: str = ""
+):
+    return services.output_job_detail(
+        request.auth, job_id, dict(offset=offset, limit=limit, category=category, field=field)
+    )
 
 
 @router.get("/projects/{project_id}/output-summary", response={200: OutputSummaryOut, **ERRORS})

@@ -32,6 +32,7 @@ class ProjectOutputSyncJob(models.Model):
     logical_source_id = models.CharField(max_length=64)
     frozen_source = models.JSONField(default=dict)
     schema_attempts = models.JSONField(default=list, blank=True)
+    diagnostics = models.JSONField(default=dict, blank=True)
     idempotency_key = models.UUIDField(default=uuid4, unique=True)
     request_intent = models.JSONField(default=dict)
     authority_mode = models.CharField(
@@ -159,6 +160,7 @@ class ProjectOutputError(models.Model):
     source_record_key = models.CharField(max_length=128, blank=True)
     row_index = models.PositiveIntegerField()
     code = models.CharField(max_length=64)
+    diagnostic_detail = models.JSONField(default=dict, blank=True)
     raw_fields = models.JSONField(default=dict)
     missing_columns = models.JSONField(default=list)
     created_at = models.DateTimeField(auto_now_add=True)

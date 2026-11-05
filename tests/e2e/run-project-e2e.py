@@ -687,12 +687,12 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 153
+        assert len(BUSINESS_CATALOG) == 156
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 92
-        assert len(coverage["manual_only_operations"]) == 61
-        assert coverage["version"] == "project-incentive-manual-grants.v15"
+        assert len(coverage["manual_only_operations"]) == 64
+        assert coverage["version"] == "attendance-month-manual-grants.v16"
         assert {
             "annotation.request_quotation_amendment",
             "annotation.review_quotation_amendment",
@@ -740,6 +740,9 @@ def main(mode, arguments, *, partition=None):
             "annotation.view_monthly_attendance",
             "annotation.submit_monthly_attendance",
             "annotation.review_monthly_attendance",
+            "annotation.manage_attendance_scope",
+            "annotation.view_attendance_month_summary",
+            "annotation.reconcile_attendance_duplicates",
             "annotation.view_project_output_configuration",
             "annotation.view_project_output",
             "annotation.sync_project_output",

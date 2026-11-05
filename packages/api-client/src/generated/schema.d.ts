@@ -586,6 +586,347 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/attendance/month-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["modules_annotation_attendance_month_api_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-changes/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["modules_annotation_attendance_month_api_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-changes/{change_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["modules_annotation_attendance_month_api_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-changes/{change_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm */
+        post: operations["modules_annotation_attendance_month_api_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-changes/{change_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["modules_annotation_attendance_month_api_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-changes/{change_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["modules_annotation_attendance_month_api_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-changes/{change_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review */
+        post: operations["modules_annotation_attendance_month_api_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/month-effective/{effective_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit */
+        post: operations["modules_annotation_attendance_month_api_edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Months */
+        get: operations["modules_annotation_attendance_scope_api_attendance_months"];
+        put?: never;
+        /** Ensure Month */
+        post: operations["modules_annotation_attendance_month_api_ensure_month"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Capabilities */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Duplicates */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/duplicates/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile Attendance Duplicate */
+        post: operations["modules_annotation_attendance_scope_api_reconcile_attendance_duplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Owners */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_owners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Roster */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_roster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Summary */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Targets */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_targets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/{month_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Detail */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/{month_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Changes */
+        get: operations["modules_annotation_attendance_month_api_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/{month_id}/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Effective */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_effective"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/months/{month_id}/fill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fill */
+        post: operations["modules_annotation_attendance_month_api_fill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/attendance/projects": {
         parameters: {
             query?: never;
@@ -682,6 +1023,58 @@ export interface paths {
         put?: never;
         /** Edit Attendance Row */
         post: operations["modules_annotation_attendance_api_edit_attendance_row"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Scopes */
+        get: operations["modules_annotation_attendance_scope_api_attendance_scopes"];
+        put?: never;
+        /** Create Attendance Scope */
+        post: operations["modules_annotation_attendance_scope_api_create_attendance_scope"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/scopes/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Scope Options */
+        get: operations["modules_annotation_attendance_scope_api_attendance_scope_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/attendance/scopes/{scope_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Attendance Scope */
+        put: operations["modules_annotation_attendance_scope_api_update_attendance_scope"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6618,6 +7011,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
             /**
@@ -7752,6 +8147,59 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AttendanceDuplicateInput */
+        AttendanceDuplicateInput: {
+            /** Fingerprint */
+            fingerprint: string;
+            /** Month */
+            month: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "NORMAL_SEGMENT" | "NEEDS_CORRECTION";
+            /** Person Id */
+            person_id: number;
+            /** Project Id */
+            project_id: number;
+        };
+        /** AttendanceDuplicateOut */
+        AttendanceDuplicateOut: {
+            /** Effective Ids */
+            effective_ids: number[];
+            /** Employee No */
+            employee_no: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Month */
+            month: string;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Outcome */
+            outcome: string;
+            /** Person Id */
+            person_id: number;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Versions */
+            versions: number[];
+        };
+        /** AttendanceDuplicatePage */
+        AttendanceDuplicatePage: {
+            /** Items */
+            items: components["schemas"]["AttendanceDuplicateOut"][];
+            /** Total */
+            total: number;
+        };
         /** AttendanceEffectivePage */
         AttendanceEffectivePage: {
             /** Count */
@@ -7837,6 +8285,590 @@ export interface components {
              * @default
              */
             source_url: string;
+        };
+        /** AttendanceMonthCancelOut */
+        AttendanceMonthCancelOut: {
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthCandidateOut */
+        AttendanceMonthCandidateOut: {
+            /** Action */
+            action: string;
+            /** Employee No */
+            employee_no: string;
+            /** Errors */
+            errors: string[];
+            /** Expected Effective Id */
+            expected_effective_id: number | null;
+            /** Expected Effective Version */
+            expected_effective_version: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Person Id */
+            person_id: number | null;
+            /** Raw Values */
+            raw_values?: {
+                [key: string]: unknown;
+            } | null;
+            /** Target Id */
+            target_id: number | null;
+            /** Target Kind */
+            target_kind: string;
+            /** Target Name */
+            target_name: string;
+            values: components["schemas"]["AttendanceMonthValuesOut"] | null;
+        };
+        /** AttendanceMonthCapabilities */
+        AttendanceMonthCapabilities: {
+            /** Can Manage Scope */
+            can_manage_scope: boolean;
+            /** Can Read */
+            can_read: boolean;
+            /** Can Reconcile Duplicates */
+            can_reconcile_duplicates: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can View Summary */
+            can_view_summary: boolean;
+            /** Default Owner Pm Id */
+            default_owner_pm_id: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Readiness Message */
+            readiness_message: string;
+            /** Ready */
+            ready: boolean;
+            /** Selectable Months */
+            selectable_months: string[];
+        };
+        /** AttendanceMonthChangeOut */
+        AttendanceMonthChangeOut: {
+            /** Actor Id */
+            actor_id: number;
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Can Cancel
+             * @default false
+             */
+            can_cancel: boolean;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Error Code */
+            error_code: string;
+            /** Error Count */
+            error_count: number;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Late */
+            late: boolean;
+            /** Missing Records */
+            missing_records: components["schemas"]["AttendanceMonthMissingOut"][];
+            /** Month */
+            month: string;
+            /** Month Id */
+            month_id: number;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            /** Preview Token */
+            preview_token: string;
+            /** Review Reason */
+            review_reason: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Rows */
+            rows: components["schemas"]["AttendanceMonthCandidateOut"][];
+            /** Source Url */
+            source_url: string;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Valid Count */
+            valid_count: number;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthChangePage */
+        AttendanceMonthChangePage: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthHistoryOut"][];
+            /** Total */
+            total: number;
+        };
+        /** AttendanceMonthConfirmInput */
+        AttendanceMonthConfirmInput: {
+            /**
+             * Exclude Errors
+             * @default false
+             */
+            exclude_errors: boolean;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Preview Token */
+            preview_token: string;
+            /** Remove Effective Rows */
+            remove_effective_rows?: components["schemas"]["AttendanceMonthRemovalInput"][];
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthCreateInput */
+        AttendanceMonthCreateInput: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Month */
+            month: string;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Source Url */
+            source_url: string;
+        };
+        /** AttendanceMonthEditInput */
+        AttendanceMonthEditInput: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthEffectiveOut */
+        AttendanceMonthEffectiveOut: {
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Effective At
+             * Format: date-time
+             */
+            effective_at: string;
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** Row Id */
+            row_id: number;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Target Id */
+            target_id: number;
+            /** Target Name */
+            target_name: string;
+            /** Target Type */
+            target_type: string;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthEffectivePage */
+        AttendanceMonthEffectivePage: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthEffectiveOut"][];
+            /** Total */
+            total: number;
+        };
+        /** AttendanceMonthEnsureInput */
+        AttendanceMonthEnsureInput: {
+            /** Month */
+            month: string;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+        };
+        /** AttendanceMonthFillInput */
+        AttendanceMonthFillInput: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Rows */
+            rows: {
+                [key: string]: unknown;
+            }[];
+            /** Target Id */
+            target_id: number;
+            /**
+             * Target Kind
+             * @enum {string}
+             */
+            target_kind: "PROJECT" | "DEPARTMENT";
+        };
+        /** AttendanceMonthHistoryOut */
+        AttendanceMonthHistoryOut: {
+            /** Actor Id */
+            actor_id: number;
+            /** Actor Name */
+            actor_name: string;
+            /** Error Count */
+            error_count: number;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Late */
+            late: boolean;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Valid Count */
+            valid_count: number;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthMissingOut */
+        AttendanceMonthMissingOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** Target Id */
+            target_id: number;
+            /** Target Kind */
+            target_kind: string;
+            /** Target Name */
+            target_name: string;
+            values: components["schemas"]["AttendanceMonthValuesOut"] | null;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthOption */
+        AttendanceMonthOption: {
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** AttendanceMonthOptionPage */
+        AttendanceMonthOptionPage: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthOption"][];
+            /** Total */
+            total: number;
+        };
+        /** AttendanceMonthOut */
+        AttendanceMonthOut: {
+            /** Effective Count */
+            effective_count: number | null;
+            /** Id */
+            id: number;
+            /** Latest Change Id */
+            latest_change_id?: number | null;
+            /** Latest Status */
+            latest_status: string;
+            /** Month */
+            month: string;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            totals: components["schemas"]["AttendanceMonthTotals"] | null;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthOwnerSummary */
+        AttendanceMonthOwnerSummary: {
+            /** Department Days */
+            department_days: string | null;
+            /** Missing Count */
+            missing_count: number;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            /** Project Days */
+            project_days: string | null;
+            /** Total Days */
+            total_days: string | null;
+        };
+        /** AttendanceMonthPage */
+        AttendanceMonthPage: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthOut"][];
+            /** Total */
+            total: number;
+        };
+        /** AttendanceMonthRemovalInput */
+        AttendanceMonthRemovalInput: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthRetryInput */
+        AttendanceMonthRetryInput: {
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthReviewInput */
+        AttendanceMonthReviewInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "RETURN";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceMonthRoster */
+        AttendanceMonthRoster: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthRosterPerson"][];
+            /** Month */
+            month: string;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Target Id */
+            target_id: number;
+            /** Target Type */
+            target_type: string;
+        };
+        /** AttendanceMonthRosterPerson */
+        AttendanceMonthRosterPerson: {
+            /** Eligible */
+            eligible: boolean;
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number | null;
+            /** Person Key */
+            person_key: string;
+            /** Reason */
+            reason: string;
+            /** Roles */
+            roles: string[];
+        };
+        /** AttendanceMonthSummaryPage */
+        AttendanceMonthSummaryPage: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthSummaryPerson"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "OWNER" | "GLOBAL";
+            /** Total */
+            total: number;
+        };
+        /** AttendanceMonthSummaryPerson */
+        AttendanceMonthSummaryPerson: {
+            /** Department Days */
+            department_days: string | null;
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Employee No */
+            employee_no: string;
+            /** Missing Count */
+            missing_count: number;
+            /** Name */
+            name: string;
+            /** Owners */
+            owners: components["schemas"]["AttendanceMonthOwnerSummary"][];
+            /** Person Id */
+            person_id: number;
+            /** Project Days */
+            project_days: string | null;
+            /** Total Days */
+            total_days: string | null;
+        };
+        /** AttendanceMonthTarget */
+        AttendanceMonthTarget: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Target Id */
+            target_id: number;
+            /**
+             * Target Type
+             * @enum {string}
+             */
+            target_type: "PROJECT" | "DEPARTMENT";
+        };
+        /** AttendanceMonthTargetPage */
+        AttendanceMonthTargetPage: {
+            /** Items */
+            items: components["schemas"]["AttendanceMonthTarget"][];
+            /** Total */
+            total: number;
+        };
+        /** AttendanceMonthTodoDetail */
+        AttendanceMonthTodoDetail: {
+            /** Acceptance Id */
+            acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
+            /** Application Id */
+            application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            attendance_month_change: components["schemas"]["AttendanceMonthChangeOut"] | null;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
+            /** Attendance Submission Id */
+            attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Handled At */
+            handled_at: string | null;
+            /** Id */
+            id: number;
+            /** Initiator Department Name */
+            initiator_department_name: string;
+            /** Initiator Id */
+            initiator_id: number;
+            /** Initiator Name */
+            initiator_name: string;
+            /** Output Request Id */
+            output_request_id?: number | null;
+            /** Project Id */
+            project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
+            /** Quote Id */
+            quote_id?: number | null;
+            /** Round */
+            round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
+            /** Status */
+            status: string;
+            /** Submitted Snapshot */
+            submitted_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** AttendanceMonthTotals */
+        AttendanceMonthTotals: {
+            /** Department Days */
+            department_days: string | null;
+            /** Missing Count */
+            missing_count: number;
+            /** Project Days */
+            project_days: string | null;
+            /** Total Days */
+            total_days: string | null;
+        };
+        /** AttendanceMonthValuesOut */
+        AttendanceMonthValuesOut: {
+            /** Attendance Days */
+            attendance_days?: string | null;
+            /** Employee Type */
+            employee_type?: string | null;
+            /** Extra Amount */
+            extra_amount?: string | null;
+            /** Performance Amount */
+            performance_amount?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Wage Days */
+            wage_days?: string | null;
+        };
+        /** AttendanceMonthVersionInput */
+        AttendanceMonthVersionInput: {
+            /** Version */
+            version: number;
         };
         /** AttendanceProjectItem */
         AttendanceProjectItem: {
@@ -7976,6 +9008,65 @@ export interface components {
             /** Items */
             items: components["schemas"]["AttendanceRowOut"][];
         };
+        /** AttendanceScopeInput */
+        AttendanceScopeInput: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Department Id */
+            department_id?: number | null;
+            /** From Month */
+            from_month: string;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Pa Delegate Ids */
+            pa_delegate_ids?: number[];
+            /** Project Id */
+            project_id?: number | null;
+            /** To Month */
+            to_month?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** AttendanceScopeOut */
+        AttendanceScopeOut: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Department Id */
+            department_id?: number | null;
+            /** From Month */
+            from_month: string;
+            /** Id */
+            id: number;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            /** Pa Delegate Ids */
+            pa_delegate_ids?: number[];
+            /** Pa Delegate Names */
+            pa_delegate_names: string[];
+            /** Project Id */
+            project_id?: number | null;
+            /** Target Name */
+            target_name: string;
+            /** To Month */
+            to_month?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** AttendanceScopePage */
+        AttendanceScopePage: {
+            /** Items */
+            items: components["schemas"]["AttendanceScopeOut"][];
+            /** Total */
+            total: number;
+        };
         /** AttendanceSubmissionOut */
         AttendanceSubmissionOut: {
             /** Actor Id */
@@ -8043,6 +9134,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             attendance_request: components["schemas"]["AttendanceDetail"] | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
@@ -13498,6 +14591,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
             /**
@@ -13660,12 +14755,66 @@ export interface components {
             /** View Id */
             view_id: string;
         };
+        /** OutputDiagnosticCount */
+        OutputDiagnosticCount: {
+            /** Category */
+            category: string;
+            /** Count */
+            count: number;
+        };
+        /** OutputDiagnosticIssue */
+        OutputDiagnosticIssue: {
+            /** Advice */
+            advice: string;
+            /** Category */
+            category: string;
+            /** Code */
+            code: string;
+            /** Expected */
+            expected: string;
+            /** Field */
+            field: string;
+            /** Source Value */
+            source_value: string;
+        };
+        /** OutputDiagnostics */
+        OutputDiagnostics: {
+            /** Accepted Row Count */
+            accepted_row_count?: number | null;
+            /** Candidate Row Count */
+            candidate_row_count?: number | null;
+            /** Categories */
+            categories?: components["schemas"]["OutputDiagnosticCount"][];
+            /**
+             * Evidence Status
+             * @enum {string}
+             */
+            evidence_status: "CAPTURED" | "LEGACY" | "NOT_READ";
+            /** Failed Row Count */
+            failed_row_count?: number | null;
+            /** Issue Count */
+            issue_count?: number | null;
+            /** Skip Reasons */
+            skip_reasons?: components["schemas"]["OutputSkipCount"][];
+            /** Skipped Row Count */
+            skipped_row_count?: number | null;
+            /** Source Row Count */
+            source_row_count?: number | null;
+        };
         /** OutputErrorOut */
         OutputErrorOut: {
             /** Code */
             code: string;
             /** Id */
             id: number;
+            /** Issues */
+            issues?: components["schemas"]["OutputDiagnosticIssue"][];
+            /**
+             * Location Kind
+             * @default UNKNOWN
+             * @enum {string}
+             */
+            location_kind: "SHEET_ROW" | "BASE_RECORD" | "UNKNOWN";
             /** Missing Columns */
             missing_columns: string[];
             /** Raw Fields */
@@ -13674,8 +14823,15 @@ export interface components {
             };
             /** Row Index */
             row_index: number;
+            /**
+             * Source Record Id
+             * @default
+             */
+            source_record_id: string;
             /** Source Record Key */
             source_record_key: string;
+            /** Source Row */
+            source_row?: number | null;
         };
         /** OutputFactOut */
         OutputFactOut: {
@@ -13766,6 +14922,7 @@ export interface components {
         };
         /** OutputJobDetail */
         OutputJobDetail: {
+            diagnostics: components["schemas"]["OutputDiagnostics"];
             /** Error Count */
             error_count: number;
             /** Errors */
@@ -13809,6 +14966,11 @@ export interface components {
             error_code: string;
             /** Error Count */
             error_count: number;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /** Finished At */
             finished_at: string | null;
             /** Id */
@@ -14187,6 +15349,13 @@ export interface components {
             checked_at: string;
             /** Issues */
             issues: components["schemas"]["OutputRuntimeIssue"][];
+            /**
+             * Source Failure Count
+             * @default 0
+             */
+            source_failure_count: number;
+            /** Source Failures */
+            source_failures?: components["schemas"]["OutputRuntimeSourceFailure"][];
         };
         /** OutputRuntimeIssue */
         OutputRuntimeIssue: {
@@ -14194,6 +15363,21 @@ export interface components {
             code: string;
             /** Count */
             count: number;
+        };
+        /** OutputRuntimeSourceFailure */
+        OutputRuntimeSourceFailure: {
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+            /** Job Id */
+            job_id: number;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
         };
         /** OutputSchemaAttempt */
         OutputSchemaAttempt: {
@@ -14232,6 +15416,13 @@ export interface components {
              * @enum {string}
              */
             status: "READING" | "VALIDATED" | "FAILED";
+        };
+        /** OutputSkipCount */
+        OutputSkipCount: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
         };
         /** OutputSourceOption */
         OutputSourceOption: {
@@ -17442,6 +18633,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
             /**
@@ -18122,6 +19315,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
             /**
@@ -20000,6 +21195,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
             /**
@@ -20072,6 +21269,8 @@ export interface components {
              * @default 0
              */
             assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
             /** Attendance Submission Id */
             attendance_submission_id?: number | null;
             /**
@@ -23214,6 +24413,1467 @@ export interface operations {
             };
         };
     };
+    modules_annotation_attendance_month_api_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthCreateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthRetryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthCancelOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthVersionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthRetryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthReviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                effective_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthEditInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_months: {
+        parameters: {
+            query?: {
+                owner_pm_id?: number | null;
+                month?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_ensure_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthEnsureInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthCapabilities"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_duplicates: {
+        parameters: {
+            query: {
+                month: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDuplicatePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_reconcile_attendance_duplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceDuplicateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDuplicateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_owners: {
+        parameters: {
+            query: {
+                month: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthOptionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_roster: {
+        parameters: {
+            query: {
+                owner_pm_id: number;
+                month: string;
+                target_type: string;
+                target_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthRoster"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_summary: {
+        parameters: {
+            query: {
+                month: string;
+                owner_pm_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthSummaryPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_targets: {
+        parameters: {
+            query: {
+                owner_pm_id: number;
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthTargetPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_changes: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                month_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_effective: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                search?: string;
+                target_type?: "" | "PROJECT" | "DEPARTMENT";
+            };
+            header?: never;
+            path: {
+                month_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthEffectivePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_month_api_fill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMonthFillInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthChangeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_attendance_api_attendance_projects: {
         parameters: {
             query?: {
@@ -23590,6 +26250,285 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceSubmissionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_scopes: {
+        parameters: {
+            query?: {
+                owner_pm_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceScopePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_create_attendance_scope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceScopeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceScopeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_scope_options: {
+        parameters: {
+            query: {
+                kind: string;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthOptionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_update_attendance_scope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceScopeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceScopeOut"];
                 };
             };
             /** @description Unauthorized */
@@ -29345,6 +32284,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                category?: string;
+                field?: string;
             };
             header?: never;
             path: {
@@ -39385,7 +42326,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"];
+                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["AttendanceMonthTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"];
                 };
             };
             /** @description Unauthorized */
@@ -39598,7 +42539,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["OutputJobOut"] | components["schemas"]["AttendanceSubmissionOut"] | components["schemas"]["QuotationAmendmentOut"];
+                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["OutputJobOut"] | components["schemas"]["AttendanceSubmissionOut"] | components["schemas"]["AttendanceMonthChangeOut"] | components["schemas"]["QuotationAmendmentOut"];
                 };
             };
             /** @description Unauthorized */

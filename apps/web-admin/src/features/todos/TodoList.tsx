@@ -20,6 +20,7 @@ const types: Record<string, string> = {
   PROJECT_QUOTATION: "报价审核", PROJECT_QUOTATION_AMENDMENT: "报价修改审核",
   PROJECT_ACCEPTANCE: "验收审核", PROJECT_MONTHLY_ATTENDANCE: "项目出勤审核",
   PROJECT_OUTPUT_BACKFILL: "产出补采审核",
+  PM_MONTH_ATTENDANCE: "月度出勤审批",
 };
 const descriptions: Record<TodoTab, string> = {
   PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",

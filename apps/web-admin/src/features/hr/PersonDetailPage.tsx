@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
-import { ObjectDetailPage } from '@mmos/ui';
-import { Alert, Button, Descriptions, Table, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
+import { Alert, Button, Descriptions, Space, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -12,13 +12,15 @@ import { hrApi } from './api';
 import { ApprovalListPage } from './ApprovalListPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
 import { canReadApprovals, canReadChanges } from './permissions';
+import { canReadLinks } from '../person-links/permissions';
+import './person-detail.css';
 import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 
 function AssignmentHistory({ personId }: { personId: number }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.assignmentHistory(personId, signal), [personId]), { refreshOnPermissionsChanged: true });
-  return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={false} dataSource={state.data.items} scroll={{ x: 760 }} columns={[
+  return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 760 }} columns={[
     { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: value => value ?? '当前' },
-    ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '历史未采集' })),
+    ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '—' })),
   ]} />;
 }
 export function PersonDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
@@ -27,25 +29,41 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const row = state.data;
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
-  return <div className="hr-detail-page"><ObjectDetailPage title="人员详情" actions={<Button onClick={() => navigate('/people')}>返回人员主库</Button>}>
+  const [selectedTab, setSelectedTab] = useState('basic');
+  const tabs = [
+    { key: 'basic', label: '基本资料', children: <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical" items={row ? [
+      { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
+      { key: 'type', label: '用工类型', children: row.employment_type || '—' },
+      { key: 'level', label: '职级', children: row.job_level || '—' },
+      { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status ?? 'UNKNOWN'} /> },
+      { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
+      { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
+      { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },
+    ] : []} /> },
+    ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} /> }] : []),
+    ...(canReadApprovals(capabilities) ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
+    ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事异动', children: <PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
+    ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),
+  ];
+  return <div className="person-detail">
+    <Button type="text" aria-label="返回人员主库" icon={<ArrowLeftOutlined />} onClick={() => navigate('/people')}>返回人员主库</Button>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      <Typography.Title level={2}>基础资料</Typography.Title>
-      <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
-        { key: 'no', label: '工号', children: row.employee_no ?? '未匹配' }, { key: 'name', label: '姓名', children: row.name },
-        { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> }, { key: 'employment', label: '在职状态', children: <EnumTag domain="employment" value={row.employment_status} /> },
-        { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status ?? 'UNKNOWN'} /> }, { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
-        { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' }, { key: 'type', label: '用工类型', children: row.employment_type || '—' }, { key: 'level', label: '职级', children: row.job_level || '—' }, { key: 'created', label: '建档时间', children: formatDateTime(row.created_at) },
-      ]} />
-      <Typography.Title level={2}>当前任职</Typography.Title>
-      <Descriptions bordered items={[
-        { key: 'company', label: '公司', children: row.current_company?.name ?? '未确认' }, { key: 'department', label: '部门', children: row.current_department?.name ?? '未分配' }, { key: 'position', label: '公司职位', children: row.current_position?.name ?? '未分配' },
-      ]} />
-      {row.assignment_issue && <Alert type="warning" showIcon title="当前任职需核实" description={row.assignment_issue} />}
-      {(history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}
-      <PersonIdentityPanel personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} />
-      {history && <><Typography.Title level={2}>任职历史</Typography.Title><AssignmentHistory personId={id} /></>}
-      {canReadApprovals(capabilities) && <><Typography.Title level={2}>关联审批</Typography.Title><ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /></>}
-      {canReadChanges(capabilities) && <><Typography.Title level={2}>人事异动</Typography.Title><PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /></>}
+      <header className="person-detail__header">
+        <div>
+          <Space wrap align="center"><Typography.Title level={1}>{row.name}</Typography.Title><EnumTag domain="employment" value={row.employment_status} /></Space>
+          <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>
+        </div>
+        {(history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}
+      </header>
+      <section className="person-detail__card" aria-label="人员资料">
+        <Descriptions className="person-detail__assignment" column={{ xs: 1, sm: 2, lg: 3 }} items={[
+          { key: 'company', label: '公司', children: row.current_company?.name ?? '未确认' },
+          { key: 'department', label: '部门', children: row.current_department?.name ?? '未分配' },
+          { key: 'position', label: '岗位', children: row.current_position?.name ?? '未分配' },
+        ]} />
+        {row.assignment_issue && <Alert className="person-detail__issue" type="warning" showIcon title="当前任职需核实" description={row.assignment_issue} />}
+        <Tabs activeKey={tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} />
+      </section>
     </>}
-  </ObjectDetailPage></div>;
+  </div>;
 }

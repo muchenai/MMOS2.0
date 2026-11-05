@@ -11,9 +11,8 @@ from django.conf import settings
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from ..attendance_headers import normalize_attendance_header
+from ..attendance_headers import parse_attendance_values
 from ..dto.project_tables import (
-    ATTENDANCE_COLUMNS,
     OUTPUT_COLUMNS,
     ProjectTableDeletionEvidence,
     ProjectTableLocator,
@@ -39,7 +38,7 @@ def _id(value):
 
 def _sheets(client, document):
     result = client.get(f"sheets/v3/spreadsheets/{segment(document)}/sheets/query").get("sheets")
-    if not isinstance(result, list):
+    if not isinstance(result, list) or any(not isinstance(row, dict) for row in result):
         fail("upstream_invalid")
     if all(isinstance(row.get("index"), int) for row in result):
         result = sorted(result, key=lambda row: row["index"])
@@ -288,34 +287,14 @@ def _snapshot(values, scope, *, header_profile="OUTPUT", field_mapping=None):
     if header_profile not in {"OUTPUT", "ATTENDANCE"}:
         fail("invalid_header_profile")
     _validate_values(values)
+    if header_profile == "ATTENDANCE":
+        headers, rows = parse_attendance_values(values)
+        return ProjectTableSnapshot(headers, rows, True, scope, ())
     if not values:
         return ProjectTableSnapshot((), (), True, scope, ())
-    header_index = 0
-    if header_profile == "ATTENDANCE":
-        candidates = []
-        for index, row in enumerate(values):
-            names = [normalize_attendance_header(value) for value in row]
-            score = len(set(names).intersection(ATTENDANCE_COLUMNS))
-            if score:
-                candidates.append((score, index))
-        if not candidates:
-            fail("attendance_headers_not_found")
-        highest = max(score for score, index in candidates)
-        best = [index for score, index in candidates if score == highest]
-        if len(best) != 1:
-            fail("ambiguous_attendance_headers")
-        header_index = best[0]
-    else:
-        header_index = _output_header_index(values, field_mapping)
+    header_index = _output_header_index(values, field_mapping)
     values = values[header_index:]
-    names = [
-        normalize_attendance_header(value)
-        if header_profile == "ATTENDANCE" and isinstance(value, str)
-        else str(value).strip()
-        if value is not None
-        else ""
-        for value in values[0]
-    ]
+    names = [str(value).strip() if value is not None else "" for value in values[0]]
     positions = [(i, name) for i, name in enumerate(names) if name]
     headers = tuple(name for _, name in positions)
     if len(set(headers)) != len(headers):

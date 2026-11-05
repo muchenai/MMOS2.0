@@ -18,6 +18,7 @@ from .output_access import (
     output_project_allowed,
     output_review_allowed,
 )
+from .output_diagnostics import job_error_message
 from .output_queries import pagination
 from .output_requests import fresh_actor
 
@@ -44,6 +45,7 @@ def summary(job):
         date_from=job.date_from.isoformat(),
         date_to=job.date_to.isoformat(),
         status=job.status,
+        error_message=job_error_message(job),
         processed_count=job.processed_count,
         error_count=job.error_count,
         updated_count=job.updated_count,

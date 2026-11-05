@@ -410,3 +410,11 @@ CELERY_BEAT_SCHEDULE["recover-project-incentive-approvals"] = {
     "task": "modules.integration.tasks.recover_project_incentive_jobs_task",
     "schedule": 600.0,
 }
+
+# Activate only after explicit legacy attendance preflight/import and release.
+ATTENDANCE_MONTH_ENABLED = os.getenv("ATTENDANCE_MONTH_ENABLED", "false").lower() == "true"
+if ATTENDANCE_MONTH_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-pm-month-attendance"] = {
+        "task": "modules.annotation.tasks.recover_attendance_month_changes_task",
+        "schedule": 60.0,
+    }

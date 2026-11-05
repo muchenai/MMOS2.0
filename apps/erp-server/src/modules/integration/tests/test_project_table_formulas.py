@@ -154,10 +154,26 @@ def test_all_paginated_ranges_use_computed_values(monkeypatch):
 def test_attendance_profile_still_finds_headers_below_instructions(monkeypatch):
     install_sheet(
         monkeypatch,
-        [["填写说明"], ["员工编号", "成员", "工资天数"], ["0001", "合成人员", 20]],
+        [
+            ["填写说明"],
+            [
+                "员工编号",
+                "成员",
+                "员工类型（线上/线下）",
+                "工资天数",
+                "出勤总天数",
+                "提成/绩效（特殊项目，非人事核算）",
+                "项目负责人",
+                "项目编号",
+                "项目名称",
+                "其他额外发放金额（如有，请在列备注）",
+                "备注",
+            ],
+            ["0001", "合成人员", "线上", 20],
+        ],
     )
     result = read_source(header_profile="ATTENDANCE")
-    assert result.headers == ("员工编号", "成员", "工资天数")
+    assert "项目名称" in result.headers and len(result.headers) == 11
     assert result.rows[0].values["工资天数"] == 20
 
 
