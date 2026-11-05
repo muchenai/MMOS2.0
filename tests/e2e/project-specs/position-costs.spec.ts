@@ -51,13 +51,13 @@ test('administrator imports cost history, preserves precise prices and appends v
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: '批量维护' }).click();
     const drawer = page.getByRole('dialog', { name: '批量维护岗位成本' });
-    await drawer.getByLabel('岗位（可搜索）').fill('合成成本岗位A');
-    await page.getByText(/^合成成本岗位A \/ SYNTH-COST-1 \/ 公司 /).click();
+    await drawer.getByRole('searchbox', { name: '搜索岗位', exact: true }).fill('合成成本岗位A');
+    await drawer.getByRole('checkbox', { name: '选择岗位 合成成本岗位A', exact: true }).check();
     await drawer.getByLabel('月份或季度').fill('2026-10');
     await drawer.getByLabel('月份或季度').press('Tab');
-    await drawer.getByLabel('季度（三个月）').check();
+    await drawer.getByRole('radio', { name: '季度', exact: true }).check();
     await drawer.getByLabel('日成本（元/人天）').fill('300');
-    await drawer.getByLabel('仅调整某个月').check();
+    await drawer.getByRole('radio', { name: '仅调整所选月份', exact: true }).check();
     await drawer.getByLabel('跳过').check();
     await drawer.getByRole('button', { name: '预览影响' }).click();
     await expect(drawer.getByLabel('影响预览')).toBeVisible();
@@ -72,9 +72,9 @@ test('administrator imports cost history, preserves precise prices and appends v
     await drawer.screenshot({ path: info.outputPath('position-costs-preview-desktop.png') });
     await page.setViewportSize({ width: 390, height: 844 });
     const scrollableTables = drawer.locator('.ant-table-content');
-    expect(await scrollableTables.first().evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect.poll(() => scrollableTables.first().evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
     await scrollableTables.first().evaluate(element => { element.scrollLeft = element.scrollWidth; });
-    expect(await scrollableTables.first().evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await expect.poll(() => scrollableTables.first().evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     await scrollableTables.last().evaluate(element => { element.scrollLeft = element.scrollWidth; });
     await expect(drawer.getByRole('button', { name: '确认保存' })).toBeVisible();
     await drawer.screenshot({ path: info.outputPath('position-costs-preview-mobile.png') });
@@ -92,12 +92,12 @@ test('administrator imports cost history, preserves precise prices and appends v
     expect(await readCost('2027-01')).toBe('200.00');
     await drawer.getByRole('button', { name: '关闭' }).click();
     await page.getByRole('button', { name: '批量维护' }).click();
-    await drawer.getByLabel('岗位（可搜索）').fill('合成成本岗位A');
-    await page.getByText(/^合成成本岗位A \/ SYNTH-COST-1 \/ 公司 /).click();
+    await drawer.getByRole('searchbox', { name: '搜索岗位', exact: true }).fill('合成成本岗位A');
+    await drawer.getByRole('checkbox', { name: '选择岗位 合成成本岗位A', exact: true }).check();
     await drawer.getByLabel('月份或季度').fill('2027-02');
     await drawer.getByLabel('月份或季度').press('Tab');
     await drawer.getByLabel('日成本（元/人天）').fill('400');
-    await drawer.getByLabel('从某月起调整').check();
+    await drawer.getByRole('radio', { name: '从所选月份起持续生效', exact: true }).check();
     await drawer.getByLabel('跳过').check();
     await drawer.getByRole('button', { name: '预览影响' }).click();
     await expect(drawer.getByLabel('影响预览')).toContainText('200.00（沿用 2027-01）');
@@ -173,7 +173,8 @@ test('archives raw and edited CSV with private downloads and completed history',
     await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
     await page.getByRole('tab', { name: '导入记录', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'cost-original.csv', exact: true })).toBeVisible();
-    const archivedFile = await page.getByRole('link', { name: '提交内容', exact: true }).getAttribute('href');
+    const archivedRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'cost-original.csv', exact: true }) });
+    const archivedFile = await archivedRow.getByRole('link', { name: '提交内容', exact: true }).getAttribute('href');
     expect((await unauthorized.request.get(archivedFile!)).status()).toBe(403);
     await page.screenshot({ path: info.outputPath('cost-import-archives.png'), fullPage: true });
   } finally {
