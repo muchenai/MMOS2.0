@@ -143,7 +143,7 @@ it("keeps migration source rows read-only while live records remain editable", a
   fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
   expect(screen.getByText("历史来源只读")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "管理授权" })).not.toBeInTheDocument();
-  expect(screen.getByText(/当前环境：GRANULAR/)).toBeInTheDocument();
+  expect(screen.queryByText(/当前环境：GRANULAR/)).not.toBeInTheDocument();
 });
 
 it("preserves second-precision authorization instants and invalidates preview when cleared", async () => {
@@ -326,7 +326,7 @@ it("groups settlement operations by object and searches only the finance actions
   fireEvent.change(within(dialog).getByRole("searchbox", { name: "搜索权限" }), { target: { value: "发票" } });
   expect(within(dialog).getByRole("checkbox", { name: "选择当前筛选结果" })).toBeInTheDocument();
   expect(within(dialog).queryByRole("checkbox", { name: "内部审核退回" })).not.toBeInTheDocument();
-  expect(screen.getByText(/当前环境：LEGACY/)).toBeInTheDocument();
+  expect(screen.queryByText(/当前环境：LEGACY/)).not.toBeInTheDocument();
 });
 
 it("preserves the exact three historical finance set in a mixed role", async () => {

@@ -69,11 +69,10 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
     <Form layout="vertical" disabled={mutation.pending}>
       <Space orientation="vertical" style={{ width: "100%" }}>
         {draft.kind === "role" && <Steps size="small" current={preview ? 2 : basic ? 0 : 1} items={[{ title: "基本信息" }, { title: "配置权限" }, { title: "确认影响" }]} />}
-        <Alert type="info" title="保存前必须预览影响；编辑任意字段后需要重新预览。" />
         {draft.kind === "role" ? <>
           <Form.Item label="角色名称" required><Input aria-label="角色名称" maxLength={150} value={draft.name ?? ""} onChange={(e) => update({ name: e.target.value })} /></Form.Item>
           <Form.Item label="说明"><Input.TextArea aria-label="说明" maxLength={1000} value={draft.description ?? ""} onChange={(e) => update({ description: e.target.value })} /></Form.Item>
-          {!basic && <><Alert type="info" title="角色决定可执行的操作，分配角色时再配置每项的数据范围。" style={{ marginBottom: 12 }} />
+          {!basic && <>
           <RolePermissionPicker permissions={permissions} selectedCodes={draft.permission_codes ?? []} onChange={permission_codes => update({ permission_codes })} />
           <Table rowKey="code" size="small" pagination={{ pageSize: 10 }} dataSource={permissions.filter(row => draft.permission_codes?.includes(row.code))} scroll={{ x: 600 }} columns={[
             { title: "已选权限", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> },

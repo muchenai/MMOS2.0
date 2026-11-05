@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Input, Select, Space, Table, Tabs, Typography } from "antd";
+import { Button, Input, Select, Space, Table, Tabs, Typography } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { scopeLabels, type Change, type State } from "./api";
@@ -59,8 +59,6 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
     ]} />;
 
   return <>
-    <Alert type="info" showIcon title="同一对象的授权按角色和成员覆盖范围分组，展开查看原始记录。"
-      description="分组仅用于展示，不合并权限；启用状态不等于当前生效，实际权限还受有效期、角色状态和人员资格影响。" />
     <Tabs activeKey={source} onChange={key => { setSource(key); setExpanded([]); }} items={[
       { key: "current", label: `当前授权配置（${records.length - legacyCount}）` },
       { key: "legacy", label: `历史迁移来源（${legacyCount}）` },

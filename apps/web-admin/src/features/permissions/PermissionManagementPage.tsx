@@ -57,7 +57,7 @@ function PersonQuery({ data }: { data: State }) {
   </Space>;
 }
 
-export function PermissionManagementPage({ canManage, permissionsMode }: { canManage: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
+export function PermissionManagementPage({ canManage }: { canManage: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [deletion, setDeletion] = useState<State["bindings"][number]>();
@@ -71,8 +71,6 @@ export function PermissionManagementPage({ canManage, permissionsMode }: { canMa
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => !data?.catalog.find((item) => item.code === code)?.deprecated) : row.permission_codes });
   return <EntityListPage title="权限管理">
-    <Alert type="info" title={permissionsMode === "GRANULAR" ? "当前环境：GRANULAR · 已使用细粒度业务权限" : permissionsMode === "LEGACY" ? "当前环境：LEGACY · 仍使用兼容业务权限" : "当前权限模式尚未读取"} description="目录中的“已接入”表示该动作已实现；是否生效以当前环境模式为准。新权限默认未选中。" style={{ marginBottom: 16 }} />
-    {data?.notice && <Alert type="info" title={data.notice} style={{ marginBottom: 16 }} />}
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
