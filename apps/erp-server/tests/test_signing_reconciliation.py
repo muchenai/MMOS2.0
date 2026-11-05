@@ -44,7 +44,7 @@ def test_preview_preserves_missing_historical_evidence_and_apply_flags_it():
     signing.save()
     initial = signing.version
     with patch(
-        "modules.annotation.use_cases.signing_reconciliation.default_storage.exists",
+        "modules.integration.services.file_object_exists",
         return_value=False,
     ):
         preview = reconcile_project_signing(project_id=project.pk)
@@ -76,10 +76,50 @@ def test_storage_outage_never_invalidates_existing_evidence():
         required=True, state="CONFIRMED", signing_file=file, signing_confirmed_at=timezone.now()
     )
     with patch(
-        "modules.annotation.use_cases.signing_reconciliation.default_storage.exists",
+        "modules.integration.services.file_object_exists",
         side_effect=OSError,
     ):
         report = reconcile_project_signing(actor=actor, apply=True, project_id=project.pk)
+    assert report["storage_unavailable"] == 1
+    assert report["invalid_files"] == 0
+    assert ProjectSigning.objects.get(project=project).state == "CONFIRMED"
+
+
+def test_storage_probe_releases_business_transaction_and_revalidates_signing():
+    from django.db import connection
+
+    pmo, _, project, _, _ = setup_quote()
+    actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    file = FileObject.objects.create(
+        project=project,
+        uploader=actor,
+        purpose="SIGNING",
+        status="READY",
+        storage_key="synthetic/concurrent.pdf",
+        original_name="proof.pdf",
+        content_type="application/pdf",
+        size=1,
+        checksum="0" * 64,
+    )
+    ProjectSigning.objects.filter(project=project).update(
+        required=True,
+        state="CONFIRMED",
+        signing_file=file,
+        signing_confirmed_at=timezone.now(),
+    )
+    depth = len(connection.atomic_blocks)
+    observed_depths = []
+
+    def probe(file_id):
+        observed_depths.append(len(connection.atomic_blocks))
+        signing = ProjectSigning.objects.get(project=project)
+        signing.version += 1
+        signing.save(update_fields=["version"])
+        return False
+
+    with patch("modules.integration.services.file_object_exists", side_effect=probe):
+        report = reconcile_project_signing(actor=actor, apply=True, project_id=project.pk)
+    assert observed_depths == [depth]
     assert report["storage_unavailable"] == 1
     assert report["invalid_files"] == 0
     assert ProjectSigning.objects.get(project=project).state == "CONFIRMED"

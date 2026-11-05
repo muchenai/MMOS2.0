@@ -14,7 +14,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import user_display_names
-from modules.integration.services import validate_file_reference
+from modules.integration.services import prepare_file_reference, validate_file_reference
 from modules.organization.services import lock_structure_mutation
 
 from ..models import Project, ProjectSigning, ProjectSigningRevision
@@ -229,6 +229,26 @@ def update_project_signing(actor, project_id, data):
     ).hexdigest()
     with transaction.atomic():
         project = signing_project(actor, project_id, write=True, lock=True)
+        existing = ProjectSigning.objects.select_for_update().filter(project=project).first()
+        receipt = (
+            existing.revisions.filter(
+                actor=actor, idempotency_key=payload["idempotency_key"]
+            ).first()
+            if existing
+            else None
+        )
+        if receipt:
+            if receipt.payload_hash != digest:
+                raise HttpError(409, "请求标识已用于其他签单资料")
+            return _result(actor, project, existing)
+    prepared = prepare_file_reference(
+        actor,
+        payload["signing_file_id"],
+        project_id=project_id,
+        purpose="SIGNING",
+    )
+    with transaction.atomic():
+        project = signing_project(actor, project_id, write=True, lock=True)
         row = ensure_project_signing(project)
         row = ProjectSigning.objects.select_for_update().get(pk=row.pk)
         receipt = row.revisions.filter(
@@ -243,7 +263,11 @@ def update_project_signing(actor, project_id, data):
         if row.state == "CONFIRMED" and not payload["reason"]:
             raise HttpError(422, "修改已确认签单资料必须填写原因")
         file = validate_file_reference(
-            actor, payload["signing_file_id"], project_id=project.pk, purpose="SIGNING"
+            actor,
+            payload["signing_file_id"],
+            project_id=project.pk,
+            purpose="SIGNING",
+            prepared=prepared,
         )
         before = signing_snapshot(row)
         action = "UPDATED" if row.state == "CONFIRMED" else "CONFIRMED"

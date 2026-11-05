@@ -511,8 +511,36 @@ def _receipt_write_result(actor, row):
     )
 
 
-@transaction.atomic
 def settlement_create_invoice(actor, data):
+    from modules.integration.services import prepare_file_reference
+
+    actor = _actor(actor)
+    payload = validated(SettlementInvoiceCreate, data)
+    payload["invoice_no"] = payload["invoice_no"].strip()
+    if not payload["invoice_no"] or not payload["idempotency_key"].strip():
+        raise HttpError(422, "发票号码和请求标识不能为空")
+    if payload["issued_on"] > timezone.localdate():
+        raise HttpError(422, "开票日期不能晚于今天")
+    with transaction.atomic():
+        project = _project(actor, payload["project_id"], "annotation.create_settlement_invoice")
+        if project.flow_revision >= 7:
+            raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
+        if payload["evidence_url"]:
+            check_url(payload["evidence_url"])
+        replay = _replay(SettlementInvoice, actor, payload)
+        if replay:
+            return _invoice_write_result(actor, replay)
+    prepared = prepare_file_reference(
+        actor,
+        payload["invoice_file_id"],
+        project_id=project.pk,
+        purpose="INVOICE",
+    )
+    return _settlement_create_invoice(actor, data, prepared=prepared)
+
+
+@transaction.atomic
+def _settlement_create_invoice(actor, data, *, prepared):
     from ..models.acceptance import AcceptanceBatch
 
     actor = _actor(actor)
@@ -542,7 +570,12 @@ def settlement_create_invoice(actor, data):
     from modules.integration.services import validate_file_reference
 
     file = validate_file_reference(
-        actor, data["invoice_file_id"], project_id=project.pk, purpose="INVOICE", write=True
+        actor,
+        data["invoice_file_id"],
+        project_id=project.pk,
+        purpose="INVOICE",
+        write=True,
+        prepared=prepared,
     )
     if SettlementInvoice.objects.filter(invoice_file=file, status="ISSUED").exists():
         raise HttpError(409, "该发票文件已关联有效发票，请核对")

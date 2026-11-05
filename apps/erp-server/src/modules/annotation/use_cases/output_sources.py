@@ -355,6 +355,7 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
                     file.original_name,
                     sheet_name=data.get("sheet_name", ""),
                     field_mapping=mapping,
+                    file_id=file.pk,
                 )
                 locator = {"kind": "FILE"}
             if snapshot.errors or not snapshot.complete:
@@ -476,6 +477,7 @@ def preview_output_source(actor, project_id, data):
                 file.original_name,
                 sheet_name=data.get("sheet_name", ""),
                 field_mapping=data.get("field_mapping", {}),
+                file_id=file.pk,
             )
         else:
             raise HttpError(422, "来源类型无效")

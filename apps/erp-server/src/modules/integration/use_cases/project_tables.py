@@ -507,14 +507,28 @@ def verify_project_table_records(locator, record_ids):
     return ProjectTableDeletionEvidence(tuple(absent), tuple(unresolved))
 
 
-def inspect_project_output_file(storage_key, original_name, sheet_name="", *, field_mapping=None):
+def inspect_project_output_file(
+    storage_key,
+    original_name,
+    sheet_name="",
+    *,
+    field_mapping=None,
+    file_id=None,
+):
     from pathlib import PurePath
+
+    from .file_locations import open_file_object
 
     extension = PurePath(original_name).suffix.lower()
     if extension not in {".csv", ".xlsx"}:
         fail("unsupported_output_file")
     try:
-        with default_storage.open(storage_key, "rb") as stream:
+        stream = (
+            open_file_object(file_id)
+            if file_id is not None
+            else default_storage.open(storage_key, "rb")
+        )
+        with stream:
             data = stream.read(20 * 1024 * 1024 + 1)
         if extension == ".csv" and not data:
             fail("empty_output_file")

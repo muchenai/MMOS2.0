@@ -6,6 +6,7 @@ from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
 from .project_app import load_project_app_config
+from .tos import load_tos_config
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -134,6 +135,7 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+LEGACY_MEDIA_ROOT = os.getenv("LEGACY_MEDIA_ROOT", "")
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -150,6 +152,22 @@ TOS_KEY_PREFIX = os.getenv("TOS_KEY_PREFIX", "enterprise-erp")
 TOS_CUSTOM_DOMAIN = os.getenv("TOS_CUSTOM_DOMAIN", "")
 TOS_SIGNED_URL_EXPIRE_SECONDS = int(os.getenv("TOS_SIGNED_URL_EXPIRE_SECONDS", "3600"))
 TOS_ENABLED = env_bool("TOS_ENABLED", bool(TOS_BUCKET_NAME))
+TOS_CONFIG_FILE = os.getenv("TOS_CONFIG_FILE", "")
+TOS_CONFIG_VERSION = ""
+if TOS_CONFIG_FILE:
+    _tos_config = load_tos_config(TOS_CONFIG_FILE)
+    TOS_CONFIG_VERSION = _tos_config["version"]
+    TOS_ENDPOINT = _tos_config["TOS_ENDPOINT"]
+    TOS_REGION = _tos_config["TOS_REGION"]
+    TOS_BUCKET_NAME = _tos_config["TOS_BUCKET_NAME"]
+    TOS_ACCESS_KEY = _tos_config["TOS_ACCESS_KEY"]
+    TOS_SECRET_KEY = _tos_config["TOS_SECRET_KEY"]
+    TOS_SECURITY_TOKEN = _tos_config["TOS_SECURITY_TOKEN"]
+    TOS_KEY_PREFIX = _tos_config["TOS_KEY_PREFIX"]
+    TOS_CUSTOM_DOMAIN = _tos_config["TOS_CUSTOM_DOMAIN"]
+    TOS_SIGNED_URL_EXPIRE_SECONDS = _tos_config["TOS_SIGNED_URL_EXPIRE_SECONDS"]
+    TOS_ENABLED = _tos_config["TOS_ENABLED"]
+    del _tos_config
 
 _tos_required_settings = {
     "TOS_ENDPOINT": TOS_ENDPOINT,
@@ -184,6 +202,10 @@ TRIAL_RESOURCE_DISPATCH_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_DISPATCH_SCAN
 TRIAL_RESOURCE_INBOX_STALE_SECONDS = int(os.getenv("TRIAL_RESOURCE_INBOX_STALE_SECONDS", "300"))
 TRIAL_RESOURCE_INBOX_SCAN_LIMIT = int(os.getenv("TRIAL_RESOURCE_INBOX_SCAN_LIMIT", "100"))
 CELERY_BEAT_SCHEDULE = {
+    "cleanup-unpublished-files": {
+        "task": "modules.integration.tasks.cleanup_unpublished_files_task",
+        "schedule": 60.0,
+    },
     "refresh-company-holiday-calendar": {
         "task": "modules.organization.tasks.schedule_holiday_calendar_refresh_task",
         "schedule": crontab(hour=6, minute=10),

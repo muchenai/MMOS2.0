@@ -1,13 +1,14 @@
 """Storage operations are separated from the short authorization/DB transaction."""
 
 import hashlib
-import logging
+import json
+from dataclasses import dataclass
 from pathlib import PurePath
-from uuid import uuid4
+from time import monotonic
+from uuid import UUID
 
-from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
-from django.db import transaction
+from django.core.exceptions import PermissionDenied
+from django.db import connection
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
@@ -15,9 +16,12 @@ from ninja.errors import HttpError
 from modules.audit.services import record_business_operation
 
 from ..models import FileObject
+from ..storage import validate_storage_key
+from .file_locations import get_file_storage
 from .file_validation import validate_upload
 
 PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT", "SIGNING", "INVOICE"}
+COST_PURPOSES = {"POSITION_COST_IMPORT_SOURCE", "POSITION_COST_IMPORT_CONTENT"}
 INVOICE_TYPES = {
     "application/pdf",
     "image/png",
@@ -25,7 +29,6 @@ INVOICE_TYPES = {
     "image/webp",
 }
 INVOICE_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
-logger = logging.getLogger(__name__)
 
 
 def _project(actor, project_id, *, purpose, write=False, lock=False, file_id=None):
@@ -44,6 +47,8 @@ def _audit(actor, row, action):
         object_id=row.pk,
         after={
             "project_id": row.project_id,
+            "owner_kind": row.owner_kind,
+            "owner_reference": row.owner_reference,
             "purpose": row.purpose,
             "size": row.size,
             "content_type": row.content_type,
@@ -66,53 +71,227 @@ def upload_file(actor, project_id, purpose, upload):
         content_type not in INVOICE_TYPES or extension not in INVOICE_EXTENSIONS
     ):
         raise HttpError(422, "发票文件须为 PDF 或常见图片格式")
-    name = PurePath(upload.name.replace("\\", "/")).name[:255]
-    key = default_storage.save(f"controlled/{uuid4().hex}{extension}", ContentFile(data))
-    try:
-        with transaction.atomic():
-            _project(actor, project_id, purpose=purpose, write=True, lock=True)
-            row = FileObject.objects.create(
-                status="READY",
-                storage_key=key,
-                original_name=name,
-                content_type=content_type,
-                size=len(data),
-                checksum=hashlib.sha256(data).hexdigest(),
-                uploader=actor,
-                project_id=project_id,
-                purpose=purpose,
-            )
-            _audit(actor, row, "file.uploaded")
-            return row
-    except Exception:
+    return store_owned_file(
+        actor,
+        owner_kind="PROJECT",
+        owner_reference=str(project_id),
+        purpose=purpose,
+        data=data,
+        original_name=upload.name,
+        content_type=content_type,
+    )
+
+
+def canonical_owner_reference(owner_kind, owner_reference):
+    reference = str(owner_reference)
+    if owner_kind == "PROJECT":
+        if (
+            not reference.isascii()
+            or not reference.isdecimal()
+            or int(reference) <= 0
+            or len(reference) > 64
+        ):
+            raise HttpError(422, "文件归属不合法")
+        return str(int(reference))
+    if owner_kind == "POSITION_COST_IMPORT":
         try:
-            default_storage.delete(key)
-        except Exception:
-            logger.error("controlled_file_cleanup_failed")
-        raise
+            return str(UUID(reference))
+        except (ValueError, AttributeError):
+            raise HttpError(422, "文件归属不合法") from None
+    raise HttpError(422, "文件归属或用途不合法")
 
 
-def validate_file_reference(actor, file_id, *, project_id, purpose=None, write=True):
-    row = get_object_or_404(FileObject, pk=file_id, status="READY")
-    if row.project_id != project_id or (purpose is not None and row.purpose != purpose):
+def _owner(actor, *, owner_kind, owner_reference, purpose, write=False, lock=False, file_id=None):
+    reference = canonical_owner_reference(owner_kind, owner_reference)
+    if owner_kind == "PROJECT" and purpose in PURPOSES:
+        return _project(
+            actor,
+            int(reference),
+            purpose=purpose,
+            write=write,
+            lock=lock,
+            file_id=file_id,
+        )
+    if owner_kind == "POSITION_COST_IMPORT" and purpose in COST_PURPOSES:
+        from modules.payroll import services as payroll
+
+        access = getattr(payroll, "position_cost_import_file_access", None)
+        if access is None:
+            raise PermissionDenied("文件归属授权服务未启用")
+        return access(actor, reference, write=write, purpose=purpose)
+    raise HttpError(422, "文件归属或用途不合法")
+
+
+def store_owned_file(
+    actor,
+    *,
+    owner_kind,
+    owner_reference,
+    purpose,
+    data: bytes,
+    original_name: str,
+    content_type: str,
+):
+    from .file_uploads import store_owned_file as execute
+
+    return execute(
+        actor,
+        owner_kind=owner_kind,
+        owner_reference=owner_reference,
+        purpose=purpose,
+        data=data,
+        original_name=original_name,
+        content_type=content_type,
+    )
+
+
+def cleanup_unpublished_files(*, limit=100):
+    from .file_uploads import cleanup_unpublished_files as execute
+
+    return execute(limit=limit)
+
+
+@dataclass(frozen=True)
+class _FileReferenceProof:
+    actor_id: int
+    file_id: int
+    project_id: int
+    purpose: str
+    write: bool
+    fingerprint: str
+    expires_at: float
+
+
+def _file_fingerprint(row):
+    return hashlib.sha256(
+        json.dumps(
+            {
+                key: getattr(row, key)
+                for key in (
+                    "id",
+                    "status",
+                    "storage_key",
+                    "storage_backend",
+                    "storage_location",
+                    "owner_kind",
+                    "owner_reference",
+                    "project_id",
+                    "purpose",
+                    "checksum",
+                    "size",
+                    "content_type",
+                    "original_name",
+                    "uploader_id",
+                )
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+
+
+def _authorized_file_reference(actor, file_id, *, project_id, purpose, write, row=None):
+    if row is None:
+        row = get_object_or_404(FileObject, pk=file_id, status="READY")
+    if (
+        row.owner_kind != "PROJECT"
+        or row.project_id != project_id
+        or (purpose is not None and row.purpose != purpose)
+    ):
         raise HttpError(422, "文件与项目或用途不匹配")
     _project(actor, project_id, purpose=row.purpose, write=write, file_id=row.pk)
-    if purpose in {"SIGNING", "INVOICE"} and not default_storage.exists(row.storage_key):
+    validate_storage_key(row.storage_key)
+    return row
+
+
+def prepare_file_reference(actor, file_id, *, project_id, purpose=None, write=True):
+    """Authorize and probe before entering the caller's business transaction."""
+    row = _authorized_file_reference(
+        actor,
+        file_id,
+        project_id=project_id,
+        purpose=purpose,
+        write=write,
+    )
+    fingerprint = _file_fingerprint(row)
+    if not get_file_storage(row).exists(row.storage_key):
         raise HttpError(422, "凭证存储对象不存在，请重新上传")
+    return _FileReferenceProof(
+        actor.pk,
+        row.pk,
+        project_id,
+        row.purpose,
+        write,
+        fingerprint,
+        monotonic() + 60,
+    )
+
+
+def validate_file_reference(
+    actor,
+    file_id,
+    *,
+    project_id,
+    purpose=None,
+    write=True,
+    prepared=None,
+):
+    current = None
+    if prepared is not None:
+        rows = (
+            FileObject.objects.select_for_update()
+            if connection.in_atomic_block
+            else FileObject.objects.all()
+        )
+        current = rows.filter(pk=file_id).first()
+        if (
+            not isinstance(prepared, _FileReferenceProof)
+            or current is None
+            or prepared.actor_id != actor.pk
+            or prepared.file_id != file_id
+            or prepared.project_id != project_id
+            or prepared.write != write
+            or prepared.purpose != current.purpose
+            or (purpose is not None and prepared.purpose != purpose)
+            or prepared.expires_at < monotonic()
+            or prepared.fingerprint != _file_fingerprint(current)
+        ):
+            raise HttpError(409, "文件已更新或校验已失效，请重新提交")
+    row = _authorized_file_reference(
+        actor,
+        file_id,
+        project_id=project_id,
+        purpose=purpose,
+        write=write,
+        row=current,
+    )
+    if prepared is None and row.purpose in {"SIGNING", "INVOICE"}:
+        if connection.in_atomic_block:
+            raise HttpError(409, "请先完成文件存储校验后重新提交")
+        if not get_file_storage(row).exists(row.storage_key):
+            raise HttpError(422, "凭证存储对象不存在，请重新上传")
     return row
 
 
 def download_file(actor, file_id, *, preview=False):
     row = get_object_or_404(FileObject, pk=file_id, status="READY")
-    _project(actor, row.project_id, purpose=row.purpose, file_id=row.pk)
+    _owner(
+        actor,
+        owner_kind=row.owner_kind,
+        owner_reference=str(row.project_id) if row.owner_kind == "PROJECT" else row.owner_reference,
+        purpose=row.purpose,
+        file_id=row.pk,
+    )
     if preview and (
         row.purpose != "SIGNING"
         or row.content_type not in {"image/png", "image/jpeg", "image/webp", "application/pdf"}
     ):
         raise HttpError(422, "该文件不支持在线预览，请下载查看")
-    if not default_storage.exists(row.storage_key):
+    validate_storage_key(row.storage_key)
+    storage = get_file_storage(row)
+    if not storage.exists(row.storage_key):
         raise HttpError(404, "文件不存在，请联系管理员核查")
-    stream = default_storage.open(row.storage_key, "rb")
+    stream = storage.open(row.storage_key, "rb")
     try:
         _audit(actor, row, "file.previewed" if preview else "file.downloaded")
         response = FileResponse(

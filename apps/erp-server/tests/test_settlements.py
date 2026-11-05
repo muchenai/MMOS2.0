@@ -119,6 +119,57 @@ def invoice_payload(project, batches, **changes):
     return payload | changes
 
 
+@pytest.mark.parametrize("change", ["none", "file", "revoke"])
+def test_invoice_storage_probe_is_outside_lock_and_rechecks_state(
+    ledger_project, monkeypatch, change
+):
+    from django.db import connection
+
+    from modules.integration.models import FileObject
+    from modules.integration.use_cases import controlled_files
+
+    user, project, batches = ledger_project
+    depth = len(connection.atomic_blocks)
+    observed = []
+    storage = controlled_files.get_file_storage(
+        FileObject.objects.get(pk=project.test_invoice_file_id)
+    )
+    original = storage.exists
+
+    def exists(key):
+        observed.append(len(connection.atomic_blocks))
+        if change == "file":
+            FileObject.objects.filter(pk=project.test_invoice_file_id).update(checksum="f" * 64)
+        if change == "revoke":
+            User.objects.filter(pk=user.pk).update(is_active=False)
+        return original(key)
+
+    monkeypatch.setattr(controlled_files, "get_file_storage", lambda row: storage)
+    monkeypatch.setattr(storage, "exists", exists)
+    if change == "none":
+        assert (
+            ledger.settlement_create_invoice(user, invoice_payload(project, batches))["status"]
+            == "ISSUED"
+        )
+    else:
+        with pytest.raises((HttpError, PermissionDenied)):
+            ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+        assert not SettlementInvoice.objects.exists()
+    assert observed == [depth]
+
+
+def test_invoice_replay_does_not_require_new_storage_probe(ledger_project, monkeypatch):
+    from modules.integration.use_cases import controlled_files
+
+    user, project, batches = ledger_project
+    data = invoice_payload(project, batches)
+    first = ledger.settlement_create_invoice(user, data)
+    monkeypatch.setattr(
+        controlled_files, "get_file_storage", lambda *a: pytest.fail("replay probed storage")
+    )
+    assert ledger.settlement_create_invoice(user, data)["id"] == first["id"]
+
+
 def receipt_payload(project, **changes):
     return (
         dict(

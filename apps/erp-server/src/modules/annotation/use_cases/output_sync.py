@@ -128,6 +128,7 @@ def read_source(job, *, original=False):
             file.original_name,
             sheet_name=source["sheet_name"],
             field_mapping=source.get("field_mapping", {}),
+            file_id=file.pk,
         )
     else:
         snapshot = integration.read_project_table_source(

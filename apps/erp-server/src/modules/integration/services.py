@@ -830,3 +830,56 @@ def project_incentive_source_options(actor):
     from .use_cases.project_incentive_configuration import source_options
 
     return source_options(actor)
+
+
+def capture_file_storage():
+    from .use_cases.file_locations import capture_file_storage as execute
+
+    return execute()
+
+
+def get_file_storage(file_object):
+    from .use_cases.file_locations import get_file_storage as execute
+
+    return execute(file_object)
+
+
+def file_object_exists(file_id):
+    from .use_cases.file_locations import file_object_exists as execute
+
+    return execute(file_id)
+
+
+def open_file_object(file_id):
+    from .use_cases.file_locations import open_file_object as execute
+
+    return execute(file_id)
+
+
+def store_owned_file(actor, **data):
+    from .use_cases.controlled_files import store_owned_file as execute
+
+    return execute(actor, **data)
+
+
+def cleanup_unpublished_files(*, limit=100):
+    from .use_cases.controlled_files import cleanup_unpublished_files as execute
+
+    return execute(limit=limit)
+
+
+def prepare_file_reference(actor, file_id, **options):
+    from .use_cases.controlled_files import prepare_file_reference as execute
+
+    return execute(actor, file_id, **options)
+
+
+__all__ += [
+    "capture_file_storage",
+    "get_file_storage",
+    "file_object_exists",
+    "open_file_object",
+    "store_owned_file",
+    "cleanup_unpublished_files",
+    "prepare_file_reference",
+]

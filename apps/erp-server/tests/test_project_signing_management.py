@@ -135,6 +135,99 @@ def test_retry_is_idempotent_and_changes_need_reason_and_current_version(signing
     assert updated["history"][-1]["reason"] == "客户更正"
 
 
+@pytest.mark.parametrize("change", ["none", "file", "revoke"])
+def test_signing_storage_probe_is_outside_lock_and_rechecks_state(signing, monkeypatch, change):
+    from django.db import connection
+
+    from modules.integration.models import FileObject
+    from modules.integration.use_cases import controlled_files
+
+    ctx = signing
+    services.ensure_project_signing(ctx.project)
+    data = payload(ctx)
+    depth = len(connection.atomic_blocks)
+    observed = []
+    storage = controlled_files.get_file_storage(FileObject.objects.get(pk=data["signing_file_id"]))
+    original_exists = storage.exists
+
+    def exists(key):
+        observed.append(len(connection.atomic_blocks))
+        if change == "file":
+            FileObject.objects.filter(pk=data["signing_file_id"]).update(checksum="f" * 64)
+        if change == "revoke":
+            grant_operation(ctx.other_person, "annotation.manage_project_signing", effect="deny")
+        return original_exists(key)
+
+    monkeypatch.setattr(controlled_files, "get_file_storage", lambda row: storage)
+    monkeypatch.setattr(storage, "exists", exists)
+    if change == "none":
+        result = services.update_project_signing(ctx.other, ctx.project.pk, data)
+        assert result["state"] == "CONFIRMED"
+    else:
+        with pytest.raises((HttpError, PermissionDenied)):
+            services.update_project_signing(ctx.other, ctx.project.pk, data)
+        assert services.project_signing(ctx.other, ctx.project.pk)["state"] != "CONFIRMED"
+    assert observed == [depth]
+
+
+def test_signing_replay_and_missing_proof_never_probe_inside_lock(signing, monkeypatch):
+    from django.db import transaction
+
+    from modules.integration.use_cases import controlled_files
+
+    ctx = signing
+    services.ensure_project_signing(ctx.project)
+    data = payload(ctx)
+    first = services.update_project_signing(ctx.other, ctx.project.pk, data)
+    monkeypatch.setattr(
+        controlled_files, "get_file_storage", lambda *a: pytest.fail("unexpected storage probe")
+    )
+    assert services.update_project_signing(ctx.other, ctx.project.pk, data) == first
+    with transaction.atomic(), pytest.raises(HttpError) as missing:
+        files.validate_file_reference(
+            ctx.other,
+            data["signing_file_id"],
+            project_id=ctx.project.pk,
+            purpose="SIGNING",
+        )
+    assert missing.value.status_code == 409
+
+
+def test_signing_replay_reads_state_and_history_under_same_short_lock(signing, monkeypatch):
+    from django.db import connection
+    from django.db.models.query import QuerySet
+
+    from modules.annotation.models import ProjectSigning
+
+    services.ensure_project_signing(signing.project)
+    data = payload(signing)
+    original = QuerySet.first
+    armed = True
+    returned_without_lock = []
+    committed = []
+    depth = len(connection.atomic_blocks)
+
+    def first(query):
+        nonlocal armed
+        row = original(query)
+        if armed and query.model is ProjectSigning:
+            armed = False
+            returned_without_lock.append(not query.query.select_for_update)
+            if not query.query.select_for_update:
+                committed.append(
+                    services.update_project_signing(signing.other, signing.project.pk, data)
+                )
+            else:
+                assert len(connection.atomic_blocks) == depth + 1
+        return row
+
+    monkeypatch.setattr(QuerySet, "first", first)
+    response = services.update_project_signing(signing.other, signing.project.pk, data)
+    assert returned_without_lock == [False]
+    assert response["state"] == "CONFIRMED"
+    assert response["version"] == response["history"][-1]["version"]
+
+
 @pytest.mark.parametrize(
     "change",
     [

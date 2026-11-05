@@ -19,6 +19,18 @@ class FileObject(models.Model):
         "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
     )
     purpose = models.CharField(max_length=32, blank=True)
+    storage_backend = models.CharField(
+        max_length=16,
+        choices=[("LEGACY", "LEGACY"), ("LOCAL", "LOCAL"), ("TOS", "TOS")],
+        default="LEGACY",
+    )
+    storage_location = models.JSONField(default=dict, blank=True)
+    owner_kind = models.CharField(
+        max_length=32,
+        choices=[("PROJECT", "PROJECT"), ("POSITION_COST_IMPORT", "POSITION_COST_IMPORT")],
+        default="PROJECT",
+    )
+    owner_reference = models.CharField(max_length=64, blank=True)
 
     class Meta:
         db_table = "file_object"
@@ -29,7 +41,6 @@ class FileObject(models.Model):
                     models.Q(
                         storage_key__isnull=False,
                         uploader__isnull=False,
-                        project__isnull=False,
                         size__isnull=False,
                     )
                     & ~models.Q(storage_key="")
@@ -37,6 +48,20 @@ class FileObject(models.Model):
                     & ~models.Q(content_type="")
                     & ~models.Q(checksum="")
                     & ~models.Q(purpose="")
+                    & (
+                        models.Q(owner_kind="PROJECT", project__isnull=False)
+                        | (
+                            models.Q(
+                                owner_kind="POSITION_COST_IMPORT",
+                                project__isnull=True,
+                                purpose__in=[
+                                    "POSITION_COST_IMPORT_SOURCE",
+                                    "POSITION_COST_IMPORT_CONTENT",
+                                ],
+                            )
+                            & ~models.Q(owner_reference="")
+                        )
+                    )
                 ),
                 name="file_ready_required_links",
             )

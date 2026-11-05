@@ -157,6 +157,51 @@ def approved_group(*, second_amount="50.00"):
     return pmo, pm, first, second, group, batches, body
 
 
+@pytest.mark.parametrize("change", ["none", "file", "revoke"])
+def test_group_invoice_storage_probe_is_outside_business_lock(monkeypatch, change):
+    from django.db import connection
+
+    from modules.integration.models import FileObject
+    from modules.integration.use_cases import controlled_files
+
+    pmo, _, _, _, _, _, body = approved_group()
+    depth = len(connection.atomic_blocks)
+    observed = []
+    storage = controlled_files.get_file_storage(FileObject.objects.get(pk=body["invoice_file_id"]))
+    original = storage.exists
+
+    def exists(key):
+        observed.append(len(connection.atomic_blocks))
+        if change == "file":
+            FileObject.objects.filter(pk=body["invoice_file_id"]).update(checksum="f" * 64)
+        if change == "revoke":
+            get_user_model().objects.filter(pk=pmo.session["_auth_user_id"]).update(is_active=False)
+        return original(key)
+
+    monkeypatch.setattr(controlled_files, "get_file_storage", lambda row: storage)
+    monkeypatch.setattr(storage, "exists", exists)
+    response = post(pmo, URL, body)
+    assert response.status_code == {"none": 200, "file": 409, "revoke": 403}[change], (
+        response.content
+    )
+    assert SettlementInvoice.objects.exists() == (change == "none")
+    assert observed == [depth]
+
+
+def test_group_invoice_replay_does_not_require_new_storage_probe(monkeypatch):
+    from modules.integration.use_cases import controlled_files
+
+    pmo, _, _, _, _, _, body = approved_group()
+    first = post(pmo, URL, body)
+    assert first.status_code == 200, first.content
+    monkeypatch.setattr(
+        controlled_files, "get_file_storage", lambda *a: pytest.fail("replay probed storage")
+    )
+    repeated = post(pmo, URL, body)
+    assert repeated.status_code == 200, repeated.content
+    assert repeated.json()["id"] == first.json()["id"]
+
+
 def test_one_invoice_multiple_projects_allocates_exactly_once_and_reverses_without_reopening():
     from modules.annotation.use_cases.settlements import settlement_project_totals
 

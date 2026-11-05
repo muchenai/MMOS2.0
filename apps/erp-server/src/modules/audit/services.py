@@ -175,7 +175,14 @@ BUSINESS_FIELDS = {
         "submitted_by_id",
         "source",
     },
-    "controlled_file": {"project_id", "purpose", "size", "content_type"},
+    "controlled_file": {
+        "project_id",
+        "purpose",
+        "size",
+        "content_type",
+        "owner_kind",
+        "owner_reference",
+    },
     "acceptance_batch": {
         "acceptance_no",
         "period_start",

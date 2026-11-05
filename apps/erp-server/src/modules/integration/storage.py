@@ -7,11 +7,60 @@ from functools import cached_property
 
 import tos
 from django.conf import settings
+from django.core.exceptions import SuspiciousFileOperation
 from django.core.files.base import File
-from django.core.files.storage import Storage
+from django.core.files.storage import FileSystemStorage, Storage
 from django.utils.deconstruct import deconstructible
 from tos.enum import HttpMethodType
 from tos.exceptions import TosServerError
+
+
+def validate_storage_key(name: str) -> None:
+    if (
+        not isinstance(name, str)
+        or not name
+        or "\\" in name
+        or ":" in name
+        or any(part in {"", ".", ".."} for part in name.split("/"))
+        or any(ord(char) < 32 for char in name)
+    ):
+        raise SuspiciousFileOperation("unsafe_storage_key")
+
+
+class OwnedUploadConflict(Exception):
+    """The reserved key already exists; its ownership cannot be assumed."""
+
+
+class _ExactFileSystemStorage(FileSystemStorage):
+    def get_available_name(self, name, max_length=None):
+        validate_storage_key(name)
+        if self.exists(name) or (max_length is not None and len(name) > max_length):
+            raise FileExistsError("reserved_upload_key_conflict")
+        return name
+
+
+def save_owned_upload(storage: Storage, name: str, content: File) -> str:
+    """Save the exact reserved key without overwriting or silently choosing another name."""
+    validate_storage_key(name)
+    try:
+        if storage.exists(name):
+            raise OwnedUploadConflict("reserved_upload_key_conflict")
+        if isinstance(storage, TOSStorage):
+            return storage._save(name, content)
+        if isinstance(storage, FileSystemStorage):
+            exact = _ExactFileSystemStorage(
+                location=storage.location,
+                file_permissions_mode=storage.file_permissions_mode,
+                directory_permissions_mode=storage.directory_permissions_mode,
+            )
+            return exact.save(name, content)
+        raise ValueError("file_storage_backend_unsupported")
+    except FileExistsError:
+        raise OwnedUploadConflict("reserved_upload_key_conflict") from None
+    except TosServerError as error:
+        if error.status_code == 409:
+            raise OwnedUploadConflict("reserved_upload_key_conflict") from None
+        raise
 
 
 class TOSObjectFile(File):
@@ -77,7 +126,10 @@ class TOSStorage(Storage):
         )
 
     def _object_key(self, name: str) -> str:
-        normalized_name = name.replace("\\", "/").lstrip("/")
+        validate_storage_key(name)
+        if self.key_prefix:
+            validate_storage_key(self.key_prefix)
+        normalized_name = name
         if not self.key_prefix:
             return normalized_name
         return posixpath.join(self.key_prefix, normalized_name)

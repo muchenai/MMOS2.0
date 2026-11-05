@@ -9,6 +9,12 @@ from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchErr
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def cleanup_unpublished_files_task():
+    # Durable upload markers own the lease and finite attempt budget.
+    return services.cleanup_unpublished_files(limit=100)
+
+
 @shared_task(max_retries=0, queue="hr-approval-execution")
 def queue_approval_execution_observation_task(event_id: int):
     result = services.queue_approval_execution_observation(event_id)

@@ -113,8 +113,45 @@ def sync_group_invoice_work(group_id):
     item.save(update_fields=fields)
 
 
-@transaction.atomic
 def create_group_invoice(actor, data):
+    from modules.integration.services import prepare_file_reference
+
+    from .settlements import _actor, _invoice_write_result, _replay
+
+    actor = _actor(actor)
+    payload = validated(SettlementGroupInvoiceCreate, data)
+    payload["invoice_no"] = payload["invoice_no"].strip()
+    if not payload["invoice_no"] or not payload["idempotency_key"].strip():
+        raise HttpError(422, "发票号码和请求标识不能为空")
+    # Keep existing group-wide permission and replay rules ahead of remote IO.
+    with transaction.atomic():
+        lock_structure_mutation()
+        _group, _handoff, batches = _lock_group(
+            actor,
+            payload["group_id"],
+            "annotation.create_settlement_invoice",
+        )
+        if payload["issued_on"] > timezone.localdate():
+            raise HttpError(422, "开票日期不能晚于今天")
+        if payload["evidence_url"]:
+            check_url(payload["evidence_url"])
+        replay = _replay(SettlementInvoice, actor, payload)
+        if replay:
+            return _invoice_write_result(actor, replay)
+        owner = batches.get(payload["allocations"][0]["batch_id"])
+        if owner is None:
+            raise HttpError(422, "发票分项不属于本验收组")
+    prepared = prepare_file_reference(
+        actor,
+        payload["invoice_file_id"],
+        project_id=owner.project_id,
+        purpose="INVOICE",
+    )
+    return _create_group_invoice(actor, data, prepared=prepared)
+
+
+@transaction.atomic
+def _create_group_invoice(actor, data, *, prepared):
     from .acceptance_billing import _complete_zero_request, sync_billing_completion
     from .settlements import _actor, _audit, _hash, _invoice_write_result, _replay
 
@@ -203,6 +240,7 @@ def create_group_invoice(actor, data):
         project_id=owner.project_id,
         purpose="INVOICE",
         write=True,
+        prepared=prepared,
     )
     if SettlementInvoice.objects.filter(invoice_file=invoice_file, status="ISSUED").exists():
         raise HttpError(409, "该发票文件已关联有效发票，请核对")

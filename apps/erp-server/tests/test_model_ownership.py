@@ -12,6 +12,7 @@ from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 # Approved project/organization-sync/routing work authorizes these additive fields only.
 # Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
+    "ExternalWorkSubject": {"version", "merged_into"},
     "User": {"is_integration_principal"},
     "FeishuTenant": {"tenant_key", "name"},
     "IntegrationSyncFailure": {
@@ -96,6 +97,10 @@ V1_ADDITIONS = {
         "uploader",
         "project",
         "purpose",
+        "storage_backend",
+        "storage_location",
+        "owner_kind",
+        "owner_reference",
     },
     "ApprovalTask": {
         "instance",

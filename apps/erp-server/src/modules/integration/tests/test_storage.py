@@ -154,3 +154,17 @@ def test_tos_storage_builds_official_client(mocker: MockerFixture) -> None:
         "cn-beijing",
         security_token="temporary-token",
     )
+
+
+def test_reserved_filesystem_write_never_renames_or_overwrites(tmp_path):
+    from django.core.files.storage import FileSystemStorage
+
+    from modules.integration.storage import OwnedUploadConflict, save_owned_upload
+
+    storage = FileSystemStorage(location=tmp_path)
+    key = "controlled/reserved.csv"
+    assert save_owned_upload(storage, key, ContentFile(b"original")) == key
+    with pytest.raises(OwnedUploadConflict):
+        save_owned_upload(storage, key, ContentFile(b"different"))
+    assert storage.open(key).read() == b"original"
+    assert len(list(tmp_path.rglob("*.csv"))) == 1
