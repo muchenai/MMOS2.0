@@ -1,5 +1,4 @@
-.cash-overview { display: grid; gap: 20px; min-width: 0; }
-.cash-heading { display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: wrap; }
+.cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; }
 .cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .cash-journal-toolbar h5.ant-typography { margin: 0; }
 .cash-journal-toolbar .ant-btn { min-width: 88px; }
@@ -10,6 +9,16 @@
 .cash-filter-payer { flex: 2 1 280px; }
 .cash-filter-field .ant-input-group .ant-input, .cash-filter-field .ant-input-search-button { height: 36px; }
 .cash-filters > .ant-btn { height: 36px; }
+.cash-filters--with-actions { gap: 12px; padding: 16px 18px; }
+.cash-filters--with-actions .cash-filter-field { flex: 1 1 140px; }
+.cash-filters--with-actions .cash-filter-payer { flex: 1.7 1 220px; }
+.cash-filters--with-actions .cash-filter-grain { flex: .8 1 110px; }
+.cash-filter-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.cash-filter-actions .ant-btn { height: 36px; }
+@container cash-overview (min-width: 600px) and (max-width: 1050px) {
+  .cash-filters--with-actions .cash-filter-field { flex-basis: calc((100% - 24px) / 3); }
+  .cash-filters--with-actions .cash-filter-grain { flex: 1 1 140px; }
+}
 .cash-source-note.ant-typography { margin: -6px 0 0; font-size: 12px; line-height: 1.7; }
 .cash-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .cash-kpi { border: 1px solid #e7eff9; border-radius: 10px; padding: 20px 24px; background: #fff; text-align: left; color: #192a46; cursor: pointer; display: grid; gap: 8px; }
@@ -49,5 +58,10 @@
   .cash-filter-field { flex-basis: 100%; }
   .cash-filter-field > .ant-picker, .cash-filter-field > .ant-select { height: 40px; }
   .cash-filters > .ant-btn { width: 100%; }
+  .cash-filters--with-actions .cash-filter-field { flex-basis: calc(50% - 12px); }
+  .cash-filters--with-actions .cash-filter-payer { flex-basis: 100%; }
+  .cash-filters--with-actions > .ant-btn { width: auto; }
+  .cash-filter-actions { width: 100%; margin-left: 0; padding-top: 12px; border-top: 1px solid var(--mmos-border); }
+  .cash-filter-actions .ant-btn { flex: 1; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .operations-workbench .cash-kpi { transition: none; } }
