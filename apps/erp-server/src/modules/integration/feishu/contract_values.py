@@ -70,6 +70,11 @@ def validate_metadata(mapping, metadata):
         if kind == 11 and prop.get("multiple") not in (None, False):
             raise ValueError("contract_metadata_invalid")
         result_type = prop.get("type") if kind == 20 else None
+        if type(result_type) is dict:
+            # Native Bitable metadata wraps formula results in property.type.
+            result_type = result_type.get("data_type")
+            if type(result_type) is not int:
+                raise ValueError("contract_metadata_invalid")
         if result_type is not None and type(result_type) is not int:
             raise ValueError("contract_metadata_invalid")
         matched[fid] = {"name": name, "type": kind, "result_type": result_type}
@@ -108,10 +113,15 @@ def _text(value):
     for segment in value:
         if (
             type(segment) is not dict
-            or segment.get("type") != "text"
+            or segment.get("type") not in {"text", "url"}
             or not isinstance(segment.get("text"), str)
+            or (
+                segment.get("type") == "url"
+                and (not isinstance(segment.get("link"), str) or not segment["link"])
+            )
         ):
             raise ValueError
+        # Contract text fields keep displayed text, never fetch/render link markup.
         segments.append(segment["text"])
     return "".join(segments)
 

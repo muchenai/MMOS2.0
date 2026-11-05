@@ -122,6 +122,84 @@ def test_metadata_digest_changes_with_formula_result_type():
     assert adapter.metadata_digest(a) != adapter.metadata_digest(b)
 
 
+def test_native_formula_metadata_result_type_object():
+    adapter = _adapter()
+    mapping = {"是否物资采购": "f"}
+    schema = adapter.validate_metadata(
+        mapping,
+        [
+            {
+                "field_id": "f",
+                "field_name": "是否物资采购",
+                "type": 20,
+                "property": {"type": {"data_type": 1}},
+            }
+        ],
+    )
+    assert schema["f"]["result_type"] == 1
+    values = adapter.normalize_record(
+        mapping,
+        schema,
+        {
+            "是否物资采购": {"type": 1, "value": [{"type": "text", "text": "true"}]},
+        },
+    )
+    assert values["是否物资采购"] == "true"
+
+
+def test_native_text_preserves_url_segment_display_text_without_fetching():
+    adapter = _adapter()
+    mapping = {"AI提取结果": "f"}
+    schema = adapter.validate_metadata(mapping, [{"field_id": "f", "field_name": "AI", "type": 1}])
+    assert adapter.normalize_record(
+        mapping,
+        schema,
+        {
+            "AI": [
+                {"type": "text", "text": "来源："},
+                {"type": "url", "text": "合同原文", "link": "https://example.com/contract"},
+                {"type": "text", "text": "\n已提取"},
+            ]
+        },
+    ) == {"AI提取结果": "来源：合同原文\n已提取"}
+
+
+@pytest.mark.parametrize(
+    "segment",
+    [
+        {"type": "url", "text": "missing link"},
+        {"type": "url", "text": "bad link", "link": True},
+        {"type": "url", "link": "https://example.com"},
+        {"type": "mention", "text": "unsupported"},
+    ],
+)
+def test_native_text_rejects_malformed_or_unknown_segments(segment):
+    adapter = _adapter()
+    mapping = {"AI提取结果": "f"}
+    schema = adapter.validate_metadata(mapping, [{"field_id": "f", "field_name": "AI", "type": 1}])
+    with pytest.raises(ValueError, match="contract_value_invalid"):
+        adapter.normalize_record(mapping, schema, {"AI": [segment]})
+
+
+@pytest.mark.parametrize(
+    "result", [{}, {"data_type": None}, {"data_type": True}, {"data_type": "1"}]
+)
+def test_native_formula_metadata_rejects_invalid_result_type_object(result):
+    adapter = _adapter()
+    with pytest.raises(ValueError, match="contract_metadata_invalid"):
+        adapter.validate_metadata(
+            {"是否物资采购": "f"},
+            [
+                {
+                    "field_id": "f",
+                    "field_name": "是否物资采购",
+                    "type": 20,
+                    "property": {"type": result},
+                }
+            ],
+        )
+
+
 def test_formula_result_must_match_metadata_result_type():
     adapter = _adapter()
     mapping = {"是否物资采购": "f"}
