@@ -181,6 +181,9 @@ it('refreshes approval display after applying and keeps batch results reviewable
   let applied = false;
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/items') ? { count: 1, items: [{ ...item, execution_status: applied ? 'APPLIED' : 'PENDING', display_refresh_status: applied ? 'FAILED' : 'NOT_REQUESTED' }] } : path.endsWith('/approvals') ? { count: 0, items: [], summary: {}, statistics: { pending: 0, approved: 0, waiting: 0, needs_attention: 0, observed: 0 } } : path.includes('/person-links/') ? person : detail)));
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><PersonDetailPage id={12} capabilities={{ ...caps, operations: { ...caps.operations, 'integration.view_approval_events': true } }} navigate={vi.fn()} /></AppProviders></ConfigProvider>);
+  fireEvent.click(await screen.findByRole('tab', { name: '关联审批' }));
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith('/approvals'))).toBe(true));
+  fireEvent.click(screen.getByRole('tab', { name: '身份与登录' }));
   fireEvent.click(await screen.findByRole('button', { name: '核验关联' }));
   fireEvent.click(await screen.findByRole('button', { name: '生成预检' }));
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择人员 12' }));

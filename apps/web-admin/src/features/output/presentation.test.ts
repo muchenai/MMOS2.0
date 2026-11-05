@@ -48,3 +48,14 @@ it.each([
   expect(outputError(code)).toMatch(message);
   expect(outputError(code)).not.toContain('第一行');
 });
+
+it.each([
+  ["invalid_text", "字段值无法识别为文本"],
+  ["text_too_long", "字段文本超过允许长度"],
+  ["project_mismatch", "项目标识与当前项目不一致"],
+  ["subproject_mismatch", "子项目标识不属于当前项目"],
+  ["unknown_hierarchy", "无法识别记录层级"],
+  ["missing_record_key", "来源记录缺少多维表格记录 ID"],
+])("explains diagnostic issue %s", (code, message) => {
+  expect(outputError(code)).toBe(message);
+});

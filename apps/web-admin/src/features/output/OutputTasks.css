@@ -57,3 +57,12 @@
   .output-job-counts--compact dd { font-size: 14px; }
   .output-job-schema { grid-template-columns: 1fr; }
 }
+.output-job-error-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.output-job-error-header h2 { margin: 0; }
+.output-job-error-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.output-diagnostic-summary { margin-bottom: 20px; }
+.output-diagnostic-summary p { margin: 0; color: var(--mmos-muted); }
+.output-row-issues { display: grid; gap: 12px; }
+.output-row-issue > div:first-child { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 6px; }
+.output-row-issue + .output-row-issue { padding-top: 12px; border-top: 1px solid var(--mmos-divider); }
+.output-diagnostic-totals { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; color: var(--mmos-muted); font-size: 13px; }

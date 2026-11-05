@@ -108,7 +108,7 @@ def test_duplicate_reasons_are_aggregated_without_project_details(
         {"code": "stalled_jobs", "count": 1},
         {"code": "repeated_source_failure", "count": 1},
     ]
-    assert set(result) == {"checked_at", "issues"}
+    assert set(result) == {"checked_at", "issues", "source_failures", "source_failure_count"}
     assert ProjectOutputSyncJob.objects.get(pk=job.pk).status == "QUEUED"
 
 
@@ -219,3 +219,58 @@ def test_starting_worker_is_unavailable_until_celery_ready(health_admin):
     )
     result = services.output_runtime_health(health_admin)
     assert result["issues"] == [{"code": "worker_unavailable", "count": 1}]
+
+
+@pytest.mark.parametrize("state", ["replaced", "DISABLED", "UNCONFIGURED", "NEEDS_VALIDATION"])
+def test_inactive_source_failures_are_not_current_health_issues(health_admin, sync_fixture, state):
+    f = sync_fixture
+    job = f.job()
+    ProjectOutputSyncJob.objects.filter(pk=job.pk).update(
+        status="FAILED", attempt=3, error_code="project_name_not_found", finished_at=timezone.now()
+    )
+    if state == "replaced":
+        f.config.logical_source_id = "replacement-source"
+    else:
+        f.config.source_status = state
+    f.config.save()
+    result = services.output_runtime_health(health_admin)
+    assert not any(issue["code"] == "repeated_source_failure" for issue in result["issues"])
+    job.refresh_from_db()
+    assert job.status == "FAILED"
+    assert job.error_code == "project_name_not_found"
+
+
+def test_same_source_configuration_change_does_not_hide_unresolved_failure(
+    health_admin, sync_fixture
+):
+    f = sync_fixture
+    job = f.job()
+    ProjectOutputSyncJob.objects.filter(pk=job.pk).update(
+        status="FAILED", attempt=2, error_code="project_name_not_found", finished_at=timezone.now()
+    )
+    f.config.version += 1
+    f.config.save()
+    assert {"code": "repeated_source_failure", "count": 1} in services.output_runtime_health(
+        health_admin
+    )["issues"]
+
+
+def test_health_details_require_output_access(health_admin, sync_fixture, monkeypatch):
+    from modules.annotation.use_cases import output_health
+
+    job = sync_fixture.job()
+    ProjectOutputSyncJob.objects.filter(pk=job.pk).update(
+        status="FAILED", attempt=2, error_code="project_name_not_found", finished_at=timezone.now()
+    )
+    monkeypatch.setattr(output_health, "output_scope", lambda actor: ("none", None))
+    hidden = services.output_runtime_health(health_admin)
+    assert hidden["source_failures"] == []
+    assert hidden["source_failure_count"] == 0
+    assert {"code": "repeated_source_failure", "count": 1} in hidden["issues"]
+    monkeypatch.setattr(output_health, "output_scope", lambda actor: ("all", None))
+    visible = services.output_runtime_health(health_admin)
+    assert visible["source_failure_count"] == 1
+    detail = visible["source_failures"][0]
+    assert detail["job_id"] == job.pk
+    assert detail["project_id"] == job.project_id
+    assert "项目名称" in detail["error_message"]

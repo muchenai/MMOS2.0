@@ -376,7 +376,22 @@ function Workspace({
           刷新
         </Button>
       </div>
-      {healthIssues.length > 0 && <Alert showIcon type="warning" title="产出同步运行异常" description={<><div>{healthIssues.join("；")}</div><small>检查时间：{formatDateTime(runtimeHealth?.checked_at)} · 请处理原因后刷新状态</small></>} />}
+      {healthIssues.length > 0 && <Alert showIcon type="warning" title="产出同步运行异常" description={
+        <>
+          <div>{healthIssues.join("；")}</div>
+          {!!runtimeHealth?.source_failures?.length && <details className="output-runtime-failures">
+            <summary>查看受影响项目（{runtimeHealth.source_failure_count}）</summary>
+            <ul>{runtimeHealth.source_failures.map(failure => <li key={failure.job_id}>
+              <strong>{failure.project_name}</strong> · {failure.project_code}
+              <div>{failure.error_message}</div>
+              <Button type="link" onClick={() => navigate(`/outputs/jobs/${failure.job_id}`)}>查看失败任务 #{failure.job_id}</Button>
+            </li>)}</ul>
+            {runtimeHealth.source_failure_count > runtimeHealth.source_failures.length && <small>显示最近 {runtimeHealth.source_failures.length} 个项目</small>}
+          </details>}
+          <small>检查时间：{formatDateTime(runtimeHealth?.checked_at)} · 请处理原因后刷新状态</small>
+        </>
+      } />}
+
       {state.error && state.data && <Alert type="warning" title="刷新失败，当前显示上次加载的数据" action={<Button onClick={refresh}>重试</Button>} />}
       {!state.data ? (
         <ResourceState error={state.error} reload={refresh} />

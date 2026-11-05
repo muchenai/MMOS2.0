@@ -5,6 +5,8 @@ import {
   Collapse,
   Descriptions,
   Modal,
+  Select,
+  Input,
   Table,
   Tag,
   Tooltip,
@@ -13,6 +15,9 @@ import {
 import { LeftOutlined, ReloadOutlined } from "@ant-design/icons";
 import type { Schema } from "../projects/api";
 import "./OutputTasks.css";
+import { diagnosticCategories, diagnosticLocation } from "./diagnostics";
+import { OutputDiagnosticSummary } from "./OutputDiagnosticSummary";
+import { OutputErrorExport } from "./OutputErrorExport";
 import { useOutputPolling } from "./useOutputPolling";
 import { outputApi } from "./api";
 import { outputValue } from "./presentation";
@@ -29,13 +34,13 @@ function JobStatus({ job }: { job: Schema["OutputJobOut"] }) {
     : status === "CANCELED" ? "default" : "processing";
   return <Tag color={color}>{outputJobStatus(job)}</Tag>;
 }
-function JobCounts({ job, compact = false }: { job: Schema["OutputJobOut"]; compact?: boolean }) {
+function JobCounts({ job, compact = false, unread = false }: { job: Schema["OutputJobOut"]; compact?: boolean; unread?: boolean }) {
   return <dl className={compact ? "output-job-counts output-job-counts--compact" : "output-job-counts"}>
     {([
       ["处理", job.processed_count], ["更新", job.updated_count],
       ["异常", job.error_count], ["删除", job.deleted_count],
     ] as const).map(([label, count]) => <div key={label} className={label === "异常" && count > 0 ? "output-job-count--error" : undefined}>
-      <dt>{label}</dt><dd>{count.toLocaleString()}</dd>
+      <dt>{label}</dt><dd>{unread && label === "处理" ? "未获取" : count.toLocaleString()}</dd>
     </div>)}
   </dl>;
 }
@@ -90,7 +95,7 @@ export function OutputTasks({
           title: "状态",
           width: 150,
           dataIndex: "status",
-          render: (_, job) => <><JobStatus job={job} /><div>{job.attempt} / {job.max_attempts ?? 4} 次</div>{job.error_code && <Tooltip title={outputError(job.error_code)}><div className="output-job-failure" tabIndex={0}>{outputError(job.error_code)}</div></Tooltip>}</>,
+          render: (_, job) => <><JobStatus job={job} /><div>{job.attempt} / {job.max_attempts ?? 4} 次</div>{job.error_code && <Tooltip title={(job.error_message || outputError(job.error_code))}><div className="output-job-failure" tabIndex={0}>{(job.error_message || outputError(job.error_code))}</div></Tooltip>}</>,
         },
         {
           title: "同步日期", width: 208,
@@ -122,11 +127,16 @@ export function OutputJobDetail({
   navigate: (path: string) => void;
 }) {
   const [page, setPage] = useState(1);
+  const [category, setCategory] = useState("");
+  const [field, setField] = useState("");
+  const [fieldInput, setFieldInput] = useState("");
   const [fields, setFields] = useState<Record<string, unknown>>();
   const state = useResource(
     useCallback(
-      (signal: AbortSignal) => outputApi.job(jobId, (page - 1) * 20, signal),
-      [jobId, page],
+      (signal: AbortSignal) => category || field
+        ? outputApi.job(jobId, (page - 1) * 20, signal, true, category, field)
+        : outputApi.job(jobId, (page - 1) * 20, signal),
+      [jobId, page, category, field],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -182,23 +192,32 @@ export function OutputJobDetail({
           },
         ]}
       />
-      <JobCounts job={job} />
+      <JobCounts job={job} unread={state.data.diagnostics?.evidence_status === "NOT_READ"} />
       {job.retry_exhausted && <Alert className="output-job-alert" showIcon type="error" title="已达到自动重试上限，请检查失败原因后重新同步。" />}
       {(job.error_code || job.status === "FAILED" || schemaFailed) && (
         <Alert
           className="output-job-alert" showIcon
           type={job.status === "FAILED" ? "error" : "warning"}
-          title={schemaFailed ? "字段校验失败，历史产出保留" : job.error_code ? outputError(job.error_code) : "同步失败，请检查来源授权与字段后重新同步。"}
-          description={schemaFailed && job.error_code ? outputError(job.error_code) : undefined}
+          title={job.error_message || (job.error_code ? outputError(job.error_code) : "同步失败，请检查来源授权与字段后重新同步。")}
         />
       )}
-      {schemaFailed && Boolean(latestAttempt?.missing_columns?.length) && <Alert className="output-job-alert" showIcon type="warning" title={`本次缺失列：${latestAttempt.missing_columns?.join("、")}`} />}
+      <OutputDiagnosticSummary detail={state.data} />
       <section className="output-job-errors" aria-label="异常记录">
-      <h2>异常记录 <span>{error_count}</span></h2>
-      {error_count === 0 ? <div className="output-job-empty">无异常记录</div> : <Table
+      <div className="output-job-error-header">
+        <h2>异常记录 <span>{error_count}</span></h2>
+        {(job.error_count > 0 || error_count > 0 || category || field) && <div className="output-job-error-actions">
+          <Select aria-label="异常类别筛选" value={category} style={{ minWidth: 170 }} options={[
+            { value: "", label: "全部异常类别" },
+            ...(state.data.diagnostics?.categories || []).map(item => ({ value: item.category, label: `${diagnosticCategories[item.category] || item.category}（${item.count}）` })),
+          ]} onChange={value => { setCategory(value); setPage(1); }} />
+          <Input.Search aria-label="异常字段筛选" placeholder="按字段筛选" value={fieldInput} onChange={event => setFieldInput(event.target.value)} allowClear style={{ width: 180 }} onSearch={value => { setField(value.trim()); setPage(1); }} />
+          <OutputErrorExport job={job} category={category} field={field} onDenied={state.deny} />
+        </div>}
+      </div>
+      {error_count === 0 ? <div className="output-job-empty">{category || field ? "当前筛选下无异常记录" : "无异常记录"}</div> : <Table
         rowKey="id"
         size="small"
-        scroll={{ x: 600 }}
+        scroll={{ x: 1000 }}
         dataSource={errors}
         pagination={{
           current: page,
@@ -210,14 +229,21 @@ export function OutputJobDetail({
           onChange: setPage,
         }}
         columns={[
-          { title: "行号", dataIndex: "row_index", width: 72 },
+          { title: "来源位置", width: 180, render: (_, row) => diagnosticLocation(row) },
           {
-            title: "来源记录",
-            dataIndex: "source_record_key",
-            width: 200,
-            render: outputValue,
+            title: "字段问题",
+            render: (_, row) => row.issues?.length ? <div className="output-row-issues">
+              {row.issues.filter(issue => (!category || issue.category === category) && (!field || issue.field === field)).map((issue, index) => <div className="output-row-issue" key={`${issue.code}-${issue.field}-${index}`}>
+                <div><strong>{issue.field || "字段未记录"}</strong><span className="output-job-secondary">{diagnosticCategories[issue.category] || issue.category}</span></div>
+                <Descriptions size="small" column={1} items={[
+                  { key: "value", label: "来源值", children: issue.source_value || (issue.field ? "空值" : "未记录") },
+                  { key: "reason", label: "原因", children: outputError(issue.code) },
+                  ...(issue.expected ? [{ key: "expected", label: "预期格式", children: issue.expected }] : []),
+                  ...(issue.advice ? [{ key: "advice", label: "修复建议", children: issue.advice }] : []),
+                ]} />
+              </div>)}
+            </div> : outputError(row.code),
           },
-          { title: "原因", dataIndex: "code", render: outputError },
           {
             title: "操作",
             width: 100,

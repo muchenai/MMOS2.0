@@ -5,14 +5,17 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db.models import Exists, OuterRef, Q, Sum
+from django.db.models import Exists, Max, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from erp_server.celery import app
+from modules.annotation.project_roles import operator_filter
 
-from ..models import ProjectOutputSyncJob
+from ..models import Project, ProjectOutputConfiguration, ProjectOutputSyncJob
+from .output_access import output_scope
+from .output_diagnostics import job_error_message
 from .output_sync import SAFE_SOURCE_ERRORS
 
 
@@ -88,9 +91,17 @@ def output_runtime_health(actor):
         status="SUCCEEDED",
         requested_at__gt=OuterRef("requested_at"),
     )
+    # Replaced/disabled sources remain in task history, not current runtime health.
+    # Do not filter by configuration version: edits alone do not prove recovery.
+    current_source = ProjectOutputConfiguration.objects.filter(
+        project_id=OuterRef("project_id"),
+        logical_source_id=OuterRef("logical_source_id"),
+        source_status="CONFIGURED",
+    ).exclude(logical_source_id="")
     # Count affected sources, not raw errors or attempts, to avoid duplicate notices.
-    counts["repeated_source_failure"] = (
+    failed_sources = (
         jobs.filter(
+            Exists(current_source),
             ~Exists(recovered),
             Q(finished_at__gte=now - timedelta(hours=24))
             | Q(status="QUEUED", dispatched_at__gte=now - timedelta(hours=24)),
@@ -98,11 +109,43 @@ def output_runtime_health(actor):
             error_code__in=SAFE_SOURCE_ERRORS,
         )
         .values("project_id", "logical_source_id")
-        .annotate(total_attempts=Sum("attempt"))
+        .annotate(total_attempts=Sum("attempt"), latest_job_id=Max("pk"))
         .filter(total_attempts__gte=2)
-        .count()
     )
+    counts["repeated_source_failure"] = failed_sources.count()
+    failures, visible_count = _visible_source_failures(user, failed_sources)
     return {
+        "source_failures": failures,
+        "source_failure_count": visible_count,
         "checked_at": now,
         "issues": [{"code": code, "count": count} for code, count in counts.items() if count],
     }
+
+
+def _visible_source_failures(actor, failed_sources):
+    scope, person_id = output_scope(actor)
+    projects = Project.objects.all()
+    if scope == "self":
+        projects = projects.filter(operator_filter(person_id))
+    elif scope == "all_except_self":
+        projects = projects.exclude(operator_filter(person_id))
+    elif scope != "all":
+        return [], 0
+    selected = failed_sources.filter(project_id__in=projects)
+    visible_count = selected.count()
+    jobs = (
+        ProjectOutputSyncJob.objects.filter(pk__in=selected.values("latest_job_id"))
+        .select_related("project")
+        .order_by("-requested_at", "-pk")[:20]
+    )
+    return [
+        {
+            "job_id": job.pk,
+            "project_id": job.project_id,
+            "project_code": job.project.project_code,
+            "project_name": job.project.project_name,
+            "error_code": job.error_code,
+            "error_message": job_error_message(job),
+        }
+        for job in jobs
+    ], visible_count

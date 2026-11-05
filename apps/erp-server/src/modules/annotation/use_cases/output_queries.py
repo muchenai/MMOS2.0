@@ -21,6 +21,7 @@ from .output_access import (
     output_scope,
     output_sync_allowed,
 )
+from .output_diagnostics import ISSUES, empty_diagnostics, issue, job_error_message
 from .output_person_access import person_access, person_access_for_rows
 from .output_trial_scope import trial_output_filter
 
@@ -182,6 +183,7 @@ def job_result(row, names):
             "notification_status",
         )
     }
+    result["error_message"] = job_error_message(row)
     result.update(job_waiting_state(row))
     result.update(
         actor_name=names.get(row.actor_id, "姓名未维护") if row.actor_id else "系统定时同步",
@@ -209,13 +211,33 @@ def output_job_detail(actor, job_id, query):
     row = get_object_or_404(ProjectOutputSyncJob.objects.select_related("project"), pk=job_id)
     output_fact_project(actor, row.project_id)
     offset, limit = pagination(query)
-    errors = row.row_errors.order_by("row_index")
+    errors = row.row_errors.order_by("row_index", "pk")
+    issue_filter = {key: query[key] for key in ("category", "field") if query.get(key)}
+    if issue_filter:
+        condition = Q(diagnostic_detail__issues__contains=[issue_filter])
+        if not query.get("field"):
+            legacy_codes = [
+                code for code, spec in ISSUES.items() if spec[0] == query.get("category")
+            ]
+            condition |= Q(diagnostic_detail={}, code__in=legacy_codes)
+        errors = errors.filter(condition)
+    diagnostics = row.diagnostics or empty_diagnostics("LEGACY")
     return dict(
         job=job_result(row, user_display_names([row.actor_id])),
         schema_attempts=row.schema_attempts,
+        diagnostics=diagnostics,
         error_count=errors.count(),
         errors=[
             dict(
+                **(
+                    e.diagnostic_detail
+                    or dict(
+                        location_kind="UNKNOWN",
+                        source_row=None,
+                        source_record_id="",
+                        issues=[issue(e.code, e.raw_fields, historical=True)],
+                    )
+                ),
                 id=e.pk,
                 row_index=e.row_index,
                 source_record_key=e.source_record_key,

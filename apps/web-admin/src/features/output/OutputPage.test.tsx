@@ -425,3 +425,24 @@ it("deduplicates runtime health warnings and clears them when the server stops a
   fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
   await waitFor(() => expect(screen.queryByText("产出同步运行异常")).not.toBeInTheDocument());
 });
+
+it("opens the exact failed task from authorized runtime source details", async () => {
+  const navigate = vi.fn();
+  mocks.workspace.mockResolvedValue({
+    count: 1, items: [row],
+    runtime_health: {
+      checked_at: "2026-11-05T03:11:00Z",
+      issues: [{ code: "repeated_source_failure", count: 1 }],
+      source_failure_count: 1,
+      source_failures: [{
+        job_id: 337, project_id: 254, project_code: "C0015", project_name: "测试项目",
+        error_code: "project_name_not_found", error_message: "未找到项目名称与当前项目一致的记录",
+      }],
+    },
+  });
+  render(<AppProviders><OutputPage capabilities={capabilities} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByText("查看受影响项目（1）"));
+  expect(screen.getByText("未找到项目名称与当前项目一致的记录")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看失败任务 #337" }));
+  expect(navigate).toHaveBeenCalledWith("/outputs/jobs/337");
+});
