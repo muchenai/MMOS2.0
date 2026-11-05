@@ -93,8 +93,22 @@ Inventory is read-only for business records but writes its own audit/ledger. Det
 - [x] Run isolated tests, tool tests and independent review; root owns cloud execution.
 
 ## Task 4: Integration, real destination verification and rollout
-- [ ] Freeze APIs, regenerate contracts/client, run required static/type/build/check/drift and focused cross-task regression; final whole-branch review.
-- [ ] Reuse current private credentials file, fixed selected bucket/region/prefix, and no global policy mutations. Probe upload/readback/delete only a unique synthetic object under the selected prefix; do not read other prefixes. Record only safe result metadata.
-- [ ] Integrate reviewed source with current main preserving other chats' changes, freeze local commit for immutable image. No remote push. Before live migration re-evaluate pending Django migrations and full fleet settings, including recent IAM tenant configuration, notification monitor and other legitimate runtime changes.
-- [ ] Apply schema and register proven local locations with TOS writes still off. Generate actual migration inventory; copy/verify every item; publish locations; configure all consumers consistently for future TOS writes. Ensure migrations, code and containers refer to the same version. Do not delete local originals or mutate source Feishu links.
-- [ ] Verify real file readback for registered items, quarantined inventory completeness, authorized preview/download response behavior, backend output parser via stored locator, new file upload destination and failure handling, cost-import evidence without creating unwanted real cost data, and both local/LAN readiness. Report exact results and any limitation.
+- [x] Freeze APIs, regenerate contracts/client, run required static/type/build/check/drift and focused cross-task regression; final whole-branch review.
+- [x] Reuse current private credentials file, fixed selected bucket/region/prefix, and no global policy mutations. Probe upload/readback/delete only a unique synthetic object under the selected prefix; do not read other prefixes. Record only safe result metadata.
+- [x] Integrate reviewed source with current main preserving other chats' changes, freeze local commit for immutable image. No remote push. Before live migration re-evaluate pending Django migrations and full fleet settings, including recent IAM tenant configuration, notification monitor and other legitimate runtime changes.
+- [x] Apply schema and register proven local locations with TOS writes still off. Generate actual migration inventory; copy/verify every item; publish locations; configure all consumers consistently for future TOS writes. Ensure migrations, code and containers refer to the same version. Do not delete local originals or mutate source Feishu links.
+- [x] Verify real file readback for registered items, quarantined inventory completeness, authorized preview/download response behavior, backend output parser via stored locator, new file upload destination and failure handling, cost-import evidence without creating unwanted real cost data, and both local/LAN readiness. Report exact results and any limitation.
+
+### 2026-11-05 本地与局域网交付结果
+
+- 业务代码冻结于 `300ab9ba14b1add96f7820891eee90962d58b108`，已合入本地 main；未推送远端。Worker/Beat/提醒观察进程使用同版不可变镜像，本地与局域网 Web 使用 main。
+- 已执行 integration 0037、0038 及 payroll 0010。迁移前数据库备份与 Beat 状态备份保存在私有运行目录。
+- 实际迁移322个文件、55,261,659字节：252个已登记业务文件保持原ID与关联，70个未登记文件进入私有隔离归档。全部完成复制及完整SHA256/大小校验，随后再次逐项核对322份本地原件及322份远端内容。未删除本地原件。
+- 一个约20MB文件发生网络超时，单项重试后完成；最终失败、待处理和未解析LEGACY均为0，登记文件LOCAL依赖为0。迁移审计使用用户指定的现有管理员，没有授予新权限。
+- 默认存储已统一切换到TOS，配置版本 `mmos-tos-20261105-1`。Web、Worker、Beat目的地指纹一致；新增未发布文件清理计划已启用，原15个计划保留。
+- 实际授权下载、产出表解析及新文件上传/读回通过；本地4185、局域网4175页面与后端8092/8085健康检查通过，两条现有任务队列往返通过。
+- 成本原件/提交内容、越权拒绝及故障恢复使用隔离数据库验证，没有为验证创建真实成本数据。最终本地集成回归329项通过；后续两个局部修复分别通过62项和32项相关回归，静态检查、类型检查、相关Vitest、构建和5项成本导入浏览器测试通过。没有声称完整远端CI通过。
+- 真实提供方联调修复：TOS缺失对象的HEAD可能返回无错误码的404；须先验证同一桶可访问，再认定对象不存在，其他权限/网络/桶错误继续抛出。
+- 本机旧Windows PowerShell启动环境存在JSON配置解析差异；私有服务启动器转交已验证的PowerShell 7运行。未修改机器级执行策略。
+
+操作清单、原始校验报告、部署配置和回退材料保留在私有运行目录；凭据不进入仓库。后续回退须保留显式TOS位置读取能力，不能单独关闭TOS配置或切回不认识位置字段的旧代码。
