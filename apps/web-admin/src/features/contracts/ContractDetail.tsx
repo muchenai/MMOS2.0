@@ -1,9 +1,10 @@
 import { useCallback } from 'react';
-import { Drawer } from 'antd';
+import { Button, Drawer } from 'antd';
 import { ApiError, type Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { contractsApi } from './api';
+import { ContractAttachments } from './ContractAttachments';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 
 type Field = keyof Schema['ContractValues'];
@@ -35,12 +36,12 @@ function display(value: unknown, link = false): React.ReactNode {
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   if (Array.isArray(value)) return value.length ? value.map((item, index) => <div key={index}>{display(item, link)}</div>) : '未提供';
   if (typeof value === 'object') {
-    if ('token' in value) return 'name' in value && typeof value.name === 'string' ? value.name : '附件';
     if ('url' in value && typeof value.url === 'string') {
       const href = safeLink(value.url);
       return href ? <a href={href} target="_blank" rel="noreferrer">{'text' in value && typeof value.text === 'string' ? value.text : '打开链接'}</a> : '链接不可用';
     }
     if ('id' in value) return 'name' in value && typeof value.name === 'string' ? value.name : String(value.id);
+    if ('name' in value || 'mime' in value || 'size' in value) return `${'name' in value && typeof value.name === 'string' && value.name ? value.name : '附件'}（待归档）`;
   }
   return '链接不可用';
 }
@@ -58,9 +59,15 @@ export function ContractDetail({ id, onClose, onDenied }: { id: number; onClose:
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <div className="contract-detail">
       {data.missing_from_scan && <p>最近一次完整扫描未读取到此记录；保留上次成功数据。</p>}
       <p>上次成功读取（北京时间）：{data.last_success_at ? formatDateTime(data.last_success_at) : '未提供'}</p>
-      <p>{data.source_entry_url && safeLink(data.source_entry_url) ? <a href={data.source_entry_url} target="_blank" rel="noreferrer">进入来源查看附件</a> : '来源入口不可用，请联系来源管理员。'}</p>
+      <p>{data.source_entry_url && safeLink(data.source_entry_url) ? <a href={data.source_entry_url} target="_blank" rel="noreferrer">查看飞书来源</a> : '来源入口不可用，请联系来源管理员。'}</p>
+      {!!data.attachments?.length && <Button size="small" onClick={state.reload}>刷新附件状态</Button>}
       {groups.map(group => <section key={group.title}><h3>{group.title}</h3><dl>
-        {group.fields.map(field => <div key={field}><dt>{field}</dt><dd>{data.field_status[field].status === 'source_unavailable' ? '源字段未提供' : (['创建时间', '最后更新时间'].includes(field) && typeof data.values[field] === 'string' ? formatDateTime(data.values[field]) : display(data.values[field], ['申请编号', '双签合同附件', '合同附件（超链接）'].includes(field)))}</dd></div>)}
+        {group.fields.map(field => {
+          const attachments = data.attachments?.filter(attachment => attachment.field === field) ?? [];
+          const hasCurrentAttachments = attachments.some(attachment => attachment.current);
+          const value = data.field_status[field].status === 'source_unavailable' ? '源字段未提供' : (['创建时间', '最后更新时间'].includes(field) && typeof data.values[field] === 'string' ? formatDateTime(data.values[field]) : display(data.values[field], ['申请编号', '双签合同附件', '合同附件（超链接）'].includes(field)));
+          return <div key={field}><dt>{field}</dt><dd>{!hasCurrentAttachments && value}{attachments.length > 0 && <ContractAttachments contractId={id} attachments={attachments} reload={state.reload} onDenied={error => { onDenied(error); onClose(); }} />}</dd></div>;
+        })}
       </dl></section>)}
     </div>}
   </Drawer>;

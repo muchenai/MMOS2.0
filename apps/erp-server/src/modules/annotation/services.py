@@ -1806,3 +1806,9 @@ def cancel_attendance_month_change(*args, **kwargs):
     from .use_cases.attendance_month_changes import cancel_attendance_month_change as execute
 
     return execute(*args, **kwargs)
+
+
+def authorize_contract_attachment(*args, **kwargs):
+    from .use_cases.contracts import authorize_contract_attachment as execute
+
+    return execute(*args, **kwargs)

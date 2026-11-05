@@ -152,6 +152,42 @@ class ContractClient:
             fields.extend(page)
         return validate_metadata(mapping, fields)
 
+    @sensitive_variables()
+    def download_attachment(self, token, field_id, record_id, *, max_bytes):
+        token, field_id, record_id = map(_identifier, (token, field_id, record_id))
+        if type(max_bytes) is not int or not 0 < max_bytes <= 100 * 1024 * 1024:
+            raise ContractClientError("contract_attachment_limit")
+        self._authenticate()
+        extra = {
+            "bitablePerm": {"tableId": self.table, "attachments": {field_id: {record_id: [token]}}}
+        }
+        try:
+            with (
+                httpx.Client(
+                    timeout=60, follow_redirects=False, transport=self.transport
+                ) as client,
+                client.stream(
+                    "GET",
+                    f"{_ROOT}drive/v1/medias/{token}/download",
+                    params={"extra": json.dumps(extra)},
+                    headers={"Authorization": f"Bearer {self._token}"},
+                ) as response,
+            ):
+                if response.status_code in {401, 403}:
+                    raise ContractClientError("contract_attachment_permission")
+                if response.status_code != 200:
+                    raise ContractClientError("contract_attachment_source_unavailable")
+                body = bytearray()
+                for chunk in response.iter_bytes(chunk_size=65536):
+                    if len(body) + len(chunk) > max_bytes:
+                        raise ContractClientError("contract_attachment_limit")
+                    body.extend(chunk)
+                if not body:
+                    raise ContractClientError("contract_attachment_empty")
+                return bytes(body)
+        except httpx.HTTPError:
+            raise ContractClientError("contract_attachment_source_unavailable") from None
+
     def records(self, mapping, schema):
         mapping = validate_contract_mapping(mapping)
         names = [schema[fid]["name"] for fid in mapping.values()]

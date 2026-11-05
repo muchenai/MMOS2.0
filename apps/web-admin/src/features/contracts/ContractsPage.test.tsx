@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { legacyCapabilities } from '../../test/fixtures';
@@ -64,20 +64,29 @@ it('requires an explicit weekday and time before enabling a configured source', 
 
 it('renders all canonical detail slots, distinguishes missing from null and blocks unsafe links', async () => {
   const fields = ['合同编号','申请编号','合同名称','合同类型','合同扫描件','双签合同附件','合同附件（超链接）','申请事由','工位数','合同状态','签订日期','合同开始日期','合同到期日期','甲方名称','乙方名称','甲方银行账户信息','乙方银行账户信息（含账号、开户行、名称）','单价','数量（面积/台数等）','合同总金额','标的物（项目/用途/地点）','合同主要条款（付款周期/单价/计价方式/付款周期及方式等）','负责人','创建人','创建时间','最后更新时间','合同期','AI提取结果','合同扫描件附件','人工已复核','智能文档处理错误','智能文档处理文件ID','智能文档处理状态','合同月数','月均费用','预算科目','本月费用','采购发生月份','采购发生金额','是否物资采购'];
-  const missing = ['合同扫描件附件','合同月数','月均费用','预算科目','本月费用'];
-  const values: Record<string, string | null> = Object.fromEntries(fields.map(field => [field, null]));
+  const missing = ['合同月数','月均费用','预算科目','本月费用'];
+  const values: Record<string, unknown> = Object.fromEntries(fields.map(field => [field, null]));
   values['合同总金额'] = '0'; values['合同附件（超链接）'] = 'javascript:alert(1)';
+  values['合同扫描件'] = [{ name: '扫描合同.pdf', size: 1024, mime: 'application/pdf' }];
+  values['合同扫描件附件'] = [{ name: '待同步.pdf' }];
+  values['双签合同附件'] = { text: '签署来源', url: 'https://example.com/signed' };
+  const attachments = [{ id: 7, field: '合同扫描件', name: '扫描合同.pdf', size: 1024, content_type: 'application/pdf', status: 'READY', current: true, error_code: '', error_message: '', can_retry: false, download_url: '/api/v1/annotation-projects/contracts/1/attachments/7', preview_url: '/api/v1/annotation-projects/contracts/1/attachments/7?preview=true' }];
   const field_status = Object.fromEntries(fields.map(field => [field, { status: missing.includes(field) ? 'source_unavailable' : 'mapped', source_field_id: null }]));
   const row = { id: 1, name: '合成合同', number: 'C1', company_id: 1, owner: null, amount: '0', missing_from_scan: false, last_success_at: '2026-11-03T00:15:00Z' };
-  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [row], count: 1, offset: 0, limit: 20 } : { ...row, values, field_status, source_entry_url: null }, response: new Response() }));
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [row], count: 1, offset: 0, limit: 20 } : { ...row, values, field_status, attachments, source_entry_url: null }, response: new Response() }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '合成合同' }));
   expect(await screen.findByText('智能文档处理文件ID')).toBeInTheDocument();
   for (const field of fields) expect(screen.getAllByText(field).length).toBeGreaterThan(0);
-  expect(screen.getAllByText('源字段未提供')).toHaveLength(5);
+  expect(screen.getAllByText('源字段未提供')).toHaveLength(4);
   expect(screen.getByText('上次成功读取（北京时间）：2026-11-03 08:15')).toBeInTheDocument();
   expect(screen.getByText('链接不可用')).toBeInTheDocument();
   expect(screen.getByText('来源入口不可用，请联系来源管理员。')).toBeInTheDocument();
+  const scanField = screen.getByText('合同扫描件').closest('div')!;
+  expect(within(scanField).getByRole('link', { name: '查看 扫描合同.pdf' })).toBeInTheDocument();
+  expect(screen.getAllByText('扫描合同.pdf')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: '签署来源' })).toHaveAttribute('href', 'https://example.com/signed');
+  expect(screen.getByText('待同步.pdf（待归档）')).toBeInTheDocument();
 });
 
 it('reports a manual request as queued without claiming completion', async () => {

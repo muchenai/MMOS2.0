@@ -8,6 +8,7 @@ from .approval_execution import (
     ApprovalExecutionPolicy,
 )
 from .approval_mapping import ApprovalTargetMapping
+from .contract_attachments import ContractAttachment
 from .contract_sync import (
     ContractSource,
     ContractSyncDiagnostic,
@@ -97,3 +98,5 @@ __all__ += [
     "ProjectIncentiveAttachment",
     "ProjectIncentiveBackfill",
 ]
+
+__all__ += ["ContractAttachment"]

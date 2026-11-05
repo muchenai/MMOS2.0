@@ -689,6 +689,19 @@ BUSINESS_ACTIONS.add("position_cost_import.applied")
 BUSINESS_FIELDS["contract_source"] = {"mapping_version", "generation", "sync_enabled", "job_id"}
 BUSINESS_ACTIONS.add("contract_source.configured")
 BUSINESS_ACTIONS.add("contract_sync.requested")
+BUSINESS_FIELDS["contract_attachment"] = {"contract_id", "size"}
+BUSINESS_FIELDS["contract_source"].update(
+    {"contracts", "attachments", "ready", "failed", "last_id", "limit", "after_id"}
+)
+BUSINESS_ACTIONS.update(
+    {
+        "contract.attachment_previewed",
+        "contract.attachment_downloaded",
+        "contract.attachment_retried",
+        "contract.attachments_backfill_requested",
+        "contract.attachments_backfilled",
+    }
+)
 BUSINESS_FIELDS["position_cost_mapping"] = {"mapped_count", "anomaly_count", "digest"}
 BUSINESS_ACTIONS.add("position_cost_mapping.applied")
 BUSINESS_FIELDS["position_cost_change"] = {

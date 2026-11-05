@@ -113,8 +113,10 @@ def test_pending_signing_does_not_block_complete_links_from_starting():
     assert project.signing.state == "PENDING"
 
 
-def test_manager_cannot_submit_links_for_project_pm():
+@pytest.mark.parametrize("status", ["WAITING_START", "STAGE_DELIVERED"])
+def test_manager_cannot_submit_links_for_project_pm(status):
     _, manager, project = waiting_project()
+    Project.objects.filter(pk=project.pk).update(status=status)
     with pytest.raises(PermissionDenied):
         submit(manager, project, "MANAGEMENT")
     project.refresh_from_db()
@@ -122,7 +124,7 @@ def test_manager_cannot_submit_links_for_project_pm():
 
 
 def test_ended_project_is_not_reopened_by_saved_links():
-    from modules.annotation.services import evaluate_project_startup
+    from modules.annotation.services import evaluate_project_startup, project_startup
 
     user, _, project = waiting_project()
     submit(user, project, "MANAGEMENT")
@@ -130,6 +132,10 @@ def test_ended_project_is_not_reopened_by_saved_links():
     evaluate_project_startup(project.pk)
     project.refresh_from_db()
     assert project.status == "CLOSED"
+    assert not project_startup(user, project.pk)["can_submit_management"]
+    with pytest.raises(HttpError) as error:
+        submit(user, project, "MANAGEMENT", key="closed-document")
+    assert error.value.status_code == 409
 
 
 def test_link_survives_startup_failure_and_replay_repairs_it():
@@ -315,8 +321,9 @@ def test_replayed_command_does_not_reset_failed_background_budget():
     assert services.recover_project_flow_events() == 0
 
 
-@pytest.mark.parametrize("status", ["OPERATING", "PAUSED"])
-def test_management_document_can_be_updated_after_start(status):
+@pytest.mark.parametrize("status", ["OPERATING", "PAUSED", "STAGE_DELIVERED"])
+@pytest.mark.parametrize("entry", ["link", "documents"])
+def test_management_document_can_be_updated_after_start(status, entry):
     from modules.annotation import services
 
     user, _, project = waiting_project()
@@ -325,12 +332,22 @@ def test_management_document_can_be_updated_after_start(status):
     Project.objects.filter(pk=project.pk).update(status=status)
     project.refresh_from_db()
     first_started = project.first_started_at
-    result = services.submit_project_startup_link(
+    assert services.project_startup(user, project.pk)["can_submit_management"]
+    save = (
+        services.submit_project_startup_link
+        if entry == "link"
+        else services.submit_project_startup_documents
+    )
+    fields = (
+        {"kind": "MANAGEMENT", "url": "https://example.com/updated"}
+        if entry == "link"
+        else {"management_url": "https://example.com/updated"}
+    )
+    result = save(
         user,
         project.pk,
         {
-            "kind": "MANAGEMENT",
-            "url": "https://example.com/updated",
+            **fields,
             "version": project.version,
             "idempotency_key": "update-document",
         },

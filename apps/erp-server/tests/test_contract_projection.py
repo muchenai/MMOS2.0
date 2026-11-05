@@ -375,8 +375,11 @@ def test_detail_redacts_url_query_and_fragment_in_all_url_shapes(source, setting
         values["合同附件（超链接）"]["url"],
         values["双签合同附件"][0],
         values["双签合同附件"][1]["url"],
-        values["合同扫描件"][0]["url"],
     ]
+    # Native attachment URLs can embed provider tokens in their path; only the
+    # application's authorized archive endpoint is exposed for these files.
+    assert "url" not in values["合同扫描件"][0]
+    assert "token" not in values["合同扫描件"][0]
     for result in urls:
         assert urlsplit(result).path == "/contract"
         assert urlsplit(result).query == ""

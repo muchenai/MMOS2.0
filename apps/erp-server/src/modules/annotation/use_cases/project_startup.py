@@ -31,15 +31,14 @@ def _can_submit(actor, project, *, recovery=False, authorization=None):
     person_id = authorization.person_id if authorization else active_person_id(actor)
     permitted = authorization.has_permission if authorization else project_has_permission
     permission = "annotation.edit_project_basics" if granular else "annotation.change_project"
+    # Stage acceptance does not stop execution or maintenance of its documents.
+    states = {"WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED"}
+    if recovery:
+        states |= {"WAITING_QUOTE", "QUOTING"}
     return (
         actor.is_active
         and project.flow_revision >= 1
-        and project.status
-        in (
-            {"WAITING_START", "WAITING_QUOTE", "QUOTING", "OPERATING", "PAUSED"}
-            if recovery
-            else {"WAITING_START", "OPERATING", "PAUSED"}
-        )
+        and project.status in states
         and project.pm_id is not None
         and person_id == project.pm_id
         and permitted(actor, permission, owner_person_id=project.pm_id)

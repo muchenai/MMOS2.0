@@ -7,3 +7,11 @@
 @media (max-width: 600px) { .contract-detail dl > div { grid-template-columns: 1fr; gap: 4px; } .contract-detail dd { margin-bottom: 8px; } }
 
 .contract-source-list li { overflow-wrap: anywhere; margin-bottom: 12px; }
+.contract-attachments { list-style: none; margin: 0; padding: 0; }
+.contract-attachment + .contract-attachment { margin-top: 12px; }
+.contract-attachment-heading, .contract-attachment-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.contract-attachment-heading { font-weight: 500; }
+.contract-attachment-actions { margin-top: 4px; }
+.contract-attachment-error { margin: 4px 0 0; }
+.contract-attachment-history { margin-top: 8px; }
+.contract-attachment-history summary { cursor: pointer; padding: 4px 0; }
