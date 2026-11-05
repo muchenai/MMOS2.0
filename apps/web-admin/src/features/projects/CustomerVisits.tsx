@@ -2,12 +2,17 @@ import { useCallback, useRef, useState } from "react";
 import {
   Alert,
   Button,
+  Card,
+  Empty,
   Descriptions,
   Form,
   Input,
   Modal,
+  Pagination,
   Space,
   Table,
+  Timeline,
+  Typography,
 } from "antd";
 import { DateInput } from "@mmos/ui";
 import type { Schema } from "./api";
@@ -17,12 +22,14 @@ import { ResourceState } from "./ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
+import "./customer-visits.css";
+
 type Visit = Schema["CustomerVisitOut"];
 const visitFields = [
   { name: "content", label: "拜访内容", required: true },
-  { name: "next_visit_ddl", label: "下次拜访 DDL", required: false },
+  { name: "next_visit_ddl", label: "下次拜访计划", required: false },
   { name: "open_issues", label: "待闭环问题", required: false },
-  { name: "remarks", label: "备注", required: false },
+  { name: "remarks", label: "拜访备注", required: false },
 ] as const;
 function VisitSummary({ value }: { value: Record<string, unknown> }) {
   return (
@@ -51,9 +58,11 @@ function VisitSummary({ value }: { value: Record<string, unknown> }) {
 export function CustomerVisits({
   contactId,
   canManage,
+  onChanged,
 }: {
   contactId: number;
   canManage: boolean;
+  onChanged?: () => void;
 }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Visit | "new">();
@@ -82,54 +91,59 @@ export function CustomerVisits({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Space>
-        {summary.data ? (
-          <span>最近拜访日期 {summary.data.last_visit_date ?? "暂无拜访"}</span>
-        ) : (
-          <ResourceState error={summary.error} reload={summary.reload} />
-        )}
-        {canManage && (
-          <Button type="primary" onClick={() => setEditing("new")}>
-            新增拜访
-          </Button>
-        )}
-      </Space>
-      <Table<Visit>
-        rowKey="id"
-        dataSource={state.data.items}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total: state.data.count,
-          showSizeChanger: false,
-          onChange: setPage,
-        }}
-        expandable={{
-          expandedRowRender: (row) => <VisitSummary value={row} />,
-        }}
-        columns={[
-          { title: "实际拜访日期", dataIndex: "visit_date" },
-          {
-            title: "拜访内容",
-            dataIndex: "content",
-            render: (value: string) => (
-              <span style={{ whiteSpace: "pre-wrap" }}>{value}</span>
-            ),
-          },
-          { title: "操作人", dataIndex: "actor_name" },
-          {
-            title: "操作",
-            render: (_, row) => (
-              <Space>
-                {canManage && (
-                  <Button onClick={() => setEditing(row)}>编辑拜访</Button>
-                )}
-                <Button onClick={() => setHistory(row.id)}>修改历史</Button>
-              </Space>
-            ),
-          },
-        ]}
-      />
+      <div className="customer-visits-toolbar">
+        <div>
+          <Typography.Title level={5} style={{ margin: 0 }}>拜访信息</Typography.Title>
+          <Typography.Text type="secondary">每次拜访独立保存，可查看历次沟通内容与更正记录。</Typography.Text>
+        </div>
+        {canManage && <Button type="primary" onClick={() => setEditing("new")}>新增拜访</Button>}
+      </div>
+      {summary.data ? (
+        <div className="customer-visits-summary">
+          <strong>最近拜访日期 {summary.data.last_visit_date ?? "暂无拜访"}</strong>
+          <Typography.Text type="secondary">按实际拜访日期自动更新</Typography.Text>
+        </div>
+      ) : <ResourceState error={summary.error} reload={summary.reload} />}
+      {state.data.items.length ? (
+        <Timeline className="customer-visits-timeline" items={state.data.items.map((row) => ({
+          key: row.id,
+          content: (
+            <Card size="small" className="customer-visit-card">
+              <div className="customer-visits-toolbar">
+                <Typography.Text strong className="customer-visit-date">{row.visit_date}</Typography.Text>
+                <Space wrap size={4}>
+                  {canManage && <Button type="link" onClick={() => setEditing(row)}>更正记录</Button>}
+                  <Button type="link" onClick={() => setHistory(row.id)}>修改历史</Button>
+                </Space>
+              </div>
+              <p className="customer-visit-content">{row.content}</p>
+              <Descriptions
+                size="small"
+                column={1}
+                items={visitFields.filter(({ name }) => name !== "content").map(({ name, label }) => ({
+                  key: name,
+                  label,
+                  children: <span className="customer-visit-text">{row[name] || "未填写"}</span>,
+                }))}
+              />
+              <div className="customer-visit-meta">
+                <span>记录人：{row.actor_name || "—"}</span>
+                <span>更新时间：{formatDateTime(row.updated_at)}</span>
+              </div>
+            </Card>
+          ),
+        }))} />
+      ) : <Empty description="暂无拜访记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+      {state.data.count > 20 && (
+        <Pagination
+          className="customer-visits-pagination"
+          current={page}
+          pageSize={20}
+          total={state.data.count}
+          showSizeChanger={false}
+          onChange={setPage}
+        />
+      )}
       <Modal
         title={editing === "new" ? "新增拜访" : "编辑拜访"}
         open={Boolean(editing)}
@@ -146,6 +160,7 @@ export function CustomerVisits({
               setEditing(undefined);
               state.reload();
               summary.reload();
+              onChanged?.();
             }}
           />
         )}

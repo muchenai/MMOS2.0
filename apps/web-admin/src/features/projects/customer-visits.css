@@ -1,0 +1,62 @@
+.customer-visits-toolbar,
+.customer-visits-summary,
+.customer-visit-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.customer-visits-toolbar {
+  justify-content: space-between;
+}
+
+.customer-visits-summary {
+  padding: 12px 16px;
+  border: 1px solid var(--ant-color-border-secondary, #e5ecfa);
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary, #f7faff);
+}
+
+.customer-visits-timeline {
+  margin-top: 12px;
+}
+
+.customer-visit-card {
+  background: var(--ant-color-fill-quaternary, #f7faff);
+}
+
+.customer-visit-card .customer-visit-date {
+  color: var(--ant-color-primary, #4965ed);
+}
+
+.customer-visit-content,
+.customer-visit-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.customer-visit-content {
+  margin: 16px 0;
+  line-height: 1.7;
+}
+
+.customer-visit-meta {
+  border-top: 1px solid var(--ant-color-border-secondary, #e5ecfa);
+  padding-top: 12px;
+  margin-top: 8px;
+  color: var(--ant-color-text-tertiary, #7b879f);
+  font-size: 12px;
+}
+
+.customer-visits-pagination {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 576px) {
+  .customer-visit-meta {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

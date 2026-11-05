@@ -14438,9 +14438,33 @@
             "title": "Id",
             "type": "integer"
           },
+          "last_visit_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Visit Date"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "project_count": {
+            "default": 0,
+            "title": "Project Count",
+            "type": "integer"
+          },
+          "project_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Roles",
+            "type": "array"
           },
           "version": {
             "title": "Version",

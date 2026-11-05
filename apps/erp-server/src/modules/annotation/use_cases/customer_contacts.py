@@ -151,8 +151,43 @@ def _contacts(actor):
     )
 
 
-def _contact_out(actor, contact, *, capabilities=None):
+def _contact_project_scope(actor, *, capabilities):
+    # This is the same thin customer-domain scope as the customer project tab.
+    if capabilities["can_manage_project_customers_all"]:
+        return Project.objects.filter(is_legacy=False)
+    return _projects(actor)
+
+
+def _contact_summaries(actor, contact_ids, *, capabilities):
+    summaries = {
+        pk: {"project_count": 0, "project_roles": [], "last_visit_date": None} for pk in contact_ids
+    }
+    if not summaries:
+        return summaries
+    projects, roles = {}, {}
+    for contact_id, project_id, role in ProjectCustomerContact.objects.filter(
+        contact_id__in=summaries,
+        project__in=_contact_project_scope(actor, capabilities=capabilities),
+    ).values_list("contact_id", "project_id", "role"):
+        projects.setdefault(contact_id, set()).add(project_id)
+        roles.setdefault(contact_id, set()).add(role)
+    for pk, summary in summaries.items():
+        summary["project_count"] = len(projects.get(pk, ()))
+        summary["project_roles"] = [role for role in ROLES if role in roles.get(pk, ())]
+    if capabilities["can_view_visits"]:
+        for row in (
+            CustomerContactVisit.objects.filter(contact_id__in=summaries)
+            .values("contact_id")
+            .annotate(last_visit_date=Max("visit_date"))
+        ):
+            summaries[row["contact_id"]]["last_visit_date"] = row["last_visit_date"]
+    return summaries
+
+
+def _contact_out(actor, contact, *, capabilities=None, summary=None):
     capabilities = capabilities or customer_contact_capabilities(actor)
+    if summary is None:
+        summary = _contact_summaries(actor, [contact.pk], capabilities=capabilities)[contact.pk]
     return {
         "id": contact.pk,
         "customer_id": contact.customer_id,
@@ -161,6 +196,7 @@ def _contact_out(actor, contact, *, capabilities=None):
         "version": contact.version,
         "can_edit": capabilities["can_manage"],
         "can_view_visits": capabilities["can_view_visits"],
+        **summary,
     }
 
 
@@ -173,12 +209,14 @@ def customer_contacts(actor, *, customer_id=None, search="", offset=0, limit=20)
     if search.strip():
         rows = rows.filter(name__icontains=search.strip())
     capabilities = customer_contact_capabilities(actor)
+    page = list(rows.order_by("pk")[offset : offset + limit])
+    summaries = _contact_summaries(actor, [row.pk for row in page], capabilities=capabilities)
     _audit(actor, "read", after={"operation": "contacts"})
     return {
         "count": rows.count(),
         "items": [
-            _contact_out(actor, row, capabilities=capabilities)
-            for row in rows.order_by("pk")[offset : offset + limit]
+            _contact_out(actor, row, capabilities=capabilities, summary=summaries[row.pk])
+            for row in page
         ],
     }
 
@@ -280,7 +318,12 @@ def update_customer_contact(actor, contact_id, data):
 def customer_contact_projects(actor, contact_id, *, offset=0, limit=20):
     _page(offset, limit)
     contact = get_object_or_404(_contacts(actor), pk=contact_id)
-    rows = _projects(actor).filter(customer_contacts__contact=contact).distinct().order_by("pk")
+    rows = (
+        _contact_project_scope(actor, capabilities=customer_contact_capabilities(actor))
+        .filter(customer_contacts__contact=contact)
+        .distinct()
+        .order_by("pk")
+    )
     items = []
     for project in rows[offset : offset + limit]:
         items.append(

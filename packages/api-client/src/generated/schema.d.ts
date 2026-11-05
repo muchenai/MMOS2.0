@@ -11470,8 +11470,17 @@ export interface components {
             customer_name: string;
             /** Id */
             id: number;
+            /** Last Visit Date */
+            last_visit_date?: string | null;
             /** Name */
             name: string;
+            /**
+             * Project Count
+             * @default 0
+             */
+            project_count: number;
+            /** Project Roles */
+            project_roles?: string[];
             /** Version */
             version: number;
         };

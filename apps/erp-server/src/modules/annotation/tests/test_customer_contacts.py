@@ -6,7 +6,9 @@ from uuid import uuid4
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.db import connection
 from django.http import Http404
+from django.test.utils import CaptureQueriesContext
 from ninja.errors import HttpError
 from tests.granular_helpers import (
     activate_granular_permissions,
@@ -74,6 +76,53 @@ def visit(f, contact_id, day, *, key=None):
     )
 
 
+def test_contact_summaries_follow_visible_projects_and_visit_permission(contacts, settings):
+    f = contacts
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "self")
+    contact = add_contact(f)
+    empty = add_contact(f, "未关联")
+    _, other_pm = create_ready_actor(settings, suffix="contact-other")
+    other_project = models.Project.objects.create(
+        project_code="CP2",
+        project_name="不可见项目",
+        customer=f.customer,
+        is_legacy=False,
+        pm=other_pm,
+        requirement=models.ProjectRequirement.objects.create(customer=f.customer, is_legacy=False),
+    )
+    for project, role in [
+        (f.project, "customer_poc"),
+        (f.project, "customer_pm"),
+        (other_project, "customer_poc"),
+        (other_project, "resource_bp"),
+    ]:
+        models.ProjectCustomerContact.objects.create(
+            project=project, contact_id=contact["id"], role=role
+        )
+    visit(f, contact["id"], "2026-10-20")
+    visit(f, contact["id"], "2026-10-05")
+    rows = {row["id"]: row for row in domain.customer_contacts(f.actor)["items"]}
+    assert rows[contact["id"]]["project_count"] == 2
+    assert rows[contact["id"]]["project_roles"] == list(domain.ROLES)
+    assert rows[contact["id"]]["last_visit_date"] == date(2026, 10, 20)
+    assert rows[empty["id"]]["project_count"] == 0
+    assert rows[empty["id"]]["project_roles"] == []
+    assert rows[empty["id"]]["last_visit_date"] is None
+    own = domain.customer_contacts(f.pm)["items"][0]
+    assert own["project_count"] == 1
+    assert own["project_roles"] == ["customer_poc", "customer_pm"]
+    assert own["last_visit_date"] is None
+    assert own["can_view_visits"] is False
+    assert domain.customer_contact_detail(f.pm, contact["id"]) == own
+
+    # Dedicated customer-domain authority can see thin project relationships,
+    # without receiving project financial access or visit authority.
+    grant_operation(f.person, "annotation.manage_project_customers")
+    assert domain.customer_contacts(f.pm)["items"][0]["project_count"] == 2
+    assert domain.customer_contact_projects(f.pm, contact["id"])["count"] == 2
+
+
 def test_trimmed_names_unique_within_customer_and_idempotency(contacts):
     f = contacts
     first = add_contact(f, "  同名  ", key="one")
@@ -87,6 +136,26 @@ def test_trimmed_names_unique_within_customer_and_idempotency(contacts):
     with pytest.raises(HttpError):
         add_contact(f, "  ")
     assert models.CustomerContact.objects.count() == 2
+
+
+def test_contact_summary_queries_do_not_grow_per_contact(contacts):
+    f = contacts
+    rows = models.CustomerContact.objects.bulk_create(
+        [models.CustomerContact(customer=f.customer, name=f"汇总联系人{i}") for i in range(20)]
+    )
+    models.ProjectCustomerContact.objects.bulk_create(
+        [
+            models.ProjectCustomerContact(project=f.project, contact=row, role="customer_pm")
+            for row in rows
+        ]
+    )
+    with CaptureQueriesContext(connection) as queries:
+        result = domain.customer_contacts(f.actor, limit=20)
+    assert len(result["items"]) == 20
+    assert all(row["project_count"] == 1 for row in result["items"])
+    for model in (models.ProjectCustomerContact, models.CustomerContactVisit):
+        reads = [query for query in queries if f'FROM "{model._meta.db_table}"' in query["sql"]]
+        assert len(reads) == 1
 
 
 def test_visit_max_date_tracks_corrections_not_created_order(contacts):

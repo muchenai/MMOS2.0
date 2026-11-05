@@ -31,6 +31,9 @@ class CustomerContactOut(Schema):
     version: int
     can_edit: bool
     can_view_visits: bool
+    project_count: int = 0
+    project_roles: list[str] = Field(default_factory=list)
+    last_visit_date: date | None = None
 
 
 class CustomerContactPage(Schema):

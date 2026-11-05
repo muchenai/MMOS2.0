@@ -116,3 +116,62 @@ test("customer management deletes only unused customers after confirmation", asy
     expect((await admin.request.get(`${base}customers?search=${encodeURIComponent(marker)}`)).status()).toBe(200);
   } finally { await admin.close(); await pmo.close(); await pm.close(); }
 });
+
+test("contact visit cards show full details and refresh the latest visit after saving", async ({ browser }, testInfo) => {
+  test.setTimeout(120_000);
+  const admin = await session(browser, "permission_admin");
+  try {
+    const created = await write(admin, "customers", { customer_name: "合成拜访客户", customer_full_name: "合成拜访客户有限公司", taxpayer_id: "SYNTHETIC-VISITS" });
+    expect(created.status()).toBe(200);
+    const customer = await created.json();
+    const contactResponse = await write(admin, "customer-contacts", { customer_id: customer.customer_id, name: "合成客户联系人", idempotency_key: `contact-${Date.now()}` });
+    expect(contactResponse.status()).toBe(200);
+    const contact = await contactResponse.json();
+    const initial = await write(admin, `customer-contacts/${contact.id}/visits`, {
+      visit_date: "2026-10-23", content: "沟通交付安排", next_visit_ddl: "下周三前", open_issues: "待补充验收材料", remarks: "首次沟通记录", idempotency_key: `visit-${Date.now()}`,
+    });
+    expect(initial.status()).toBe(200);
+    const page = await admin.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/finance/customers/${customer.customer_id}`);
+    await page.getByRole("tab", { name: "客户联系人", exact: true }).click();
+    await expect(page.getByRole("columnheader", { name: "承担的项目角色" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "2026-10-23", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "详情", exact: true }).click();
+    await page.getByRole("tab", { name: "拜访记录", exact: true }).click();
+    const card = page.locator(".customer-visit-card");
+    await expect(card.getByText("下周三前", { exact: true })).toBeVisible();
+    await expect(card.getByText("待补充验收材料", { exact: true })).toBeVisible();
+    await expect(card.getByText("首次沟通记录", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "新增拜访", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "新增拜访", exact: true });
+    await editor.getByLabel("实际拜访日期", { exact: true }).fill("2026-10-30");
+    await editor.getByLabel("拜访内容", { exact: true }).fill("回顾本周交付，记录质量关注点。\n后续持续跟进。");
+    await editor.getByLabel("下次拜访计划", { exact: true }).fill("11月上旬再沟通");
+    await editor.getByRole("button", { name: "保存拜访", exact: true }).click();
+    await expect(editor).not.toBeVisible();
+    await expect(page.getByText("最近拜访日期 2026-10-30", { exact: true })).toBeVisible();
+    await expect(card).toHaveCount(2);
+    await expect(card.first().getByText("2026-10-30", { exact: true })).toBeVisible();
+    await card.first().getByRole("button", { name: "更正记录", exact: true }).click();
+    const correction = page.getByRole("dialog", { name: "编辑拜访", exact: true });
+    await correction.getByLabel("拜访备注", { exact: true }).fill("补充沟通结论");
+    await correction.getByRole("button", { name: "保存拜访", exact: true }).click();
+    await expect(correction).not.toBeVisible();
+    await expect(card.first().getByText("补充沟通结论", { exact: true })).toBeVisible();
+    await card.first().getByRole("button", { name: "修改历史", exact: true }).click();
+    const history = page.getByRole("dialog", { name: "拜访修改历史", exact: true });
+    await expect(history.getByText("补充沟通结论", { exact: true })).toBeVisible();
+    await history.getByRole("button", { name: "关闭", exact: true }).click();
+    await page.screenshot({ path: testInfo.outputPath("customer-visits-desktop.png"), fullPage: true, animations: "disabled" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("customer-visits-mobile.png"), fullPage: true, animations: "disabled" });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole("dialog", { name: "合成客户联系人", exact: true }).getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(page.getByRole("cell", { name: "2026-10-30", exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally { await admin.close(); }
+});

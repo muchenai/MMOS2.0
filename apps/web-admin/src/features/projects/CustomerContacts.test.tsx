@@ -22,6 +22,9 @@ const contact: Schema["CustomerContactOut"] = {
   version: 2,
   can_edit: false,
   can_view_visits: false,
+  project_count: 2,
+  project_roles: ["customer_poc", "customer_pm"],
+  last_visit_date: null,
 };
 const capabilities: Schema["CustomerContactCapabilities"] = {
   can_view_all: true,
@@ -102,6 +105,7 @@ it("does not request visit data or show editing controls to contact readers", as
   ).not.toBeInTheDocument();
   expect(customerContactsApi.visits).not.toHaveBeenCalled();
   expect(customerContactsApi.visitSummary).not.toHaveBeenCalled();
+  expect(screen.queryByText("最近拜访日期", { exact: true })).not.toBeInTheDocument();
 });
 it("loads protected visit summary and records only after the authorized tab is opened", async () => {
   vi.mocked(customerContactsApi.capabilities).mockResolvedValue({
@@ -127,9 +131,46 @@ it("loads protected visit summary and records only after the authorized tab is o
   await waitFor(() => expect(screen.getByText("确认交付范围")).toBeVisible());
   expect(screen.getByText("最近拜访日期 2026-11-02")).toBeVisible();
   expect(screen.getByRole("button", { name: "新增拜访" })).toBeVisible();
+  expect(screen.getByText("下周三前")).toBeVisible();
+  expect(screen.getByText("补充验收材料")).toBeVisible();
+  expect(screen.getByText("客户提供附件")).toBeVisible();
+  expect(screen.getByRole("button", { name: "更正记录" })).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /删除|停用/ }),
   ).not.toBeInTheDocument();
+});
+it("shows project counts and role tags without per-contact project requests", async () => {
+  render(<AppProviders><CustomerContacts customerId={7} customerName="客户甲" /></AppProviders>);
+  expect(await screen.findByRole("columnheader", { name: "承担的项目角色" })).toBeVisible();
+  expect(screen.getByText("客户POC")).toBeVisible();
+  expect(screen.getByText("客户PM")).toBeVisible();
+  expect(screen.getByRole("button", { name: "详情" })).toBeVisible();
+  expect(customerContactsApi.projects).not.toHaveBeenCalled();
+});
+it("keeps the visit tab open while refreshing the contact list after a save", async () => {
+  vi.mocked(customerContactsApi.capabilities).mockResolvedValue({
+    ...capabilities, can_view_visits: true, can_manage_visits: true,
+  });
+  vi.mocked(customerContactsApi.list).mockResolvedValue({
+    count: 1, items: [{ ...contact, can_view_visits: true }],
+  });
+  const save = vi.spyOn(customerContactsApi, "updateVisit").mockResolvedValue(visit);
+  render(
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CustomerContacts customerId={7} customerName="客户甲" />
+      </ConfigProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "张联系人" }));
+  fireEvent.click(screen.getByRole("tab", { name: "拜访记录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更正记录" }));
+  fireEvent.change(screen.getByLabelText("拜访内容"), { target: { value: "补充交付范围" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存拜访" }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  await waitFor(() => expect(customerContactsApi.list).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("tab", { name: "拜访记录" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(screen.getByText("补充验收材料")).toBeVisible());
 });
 it("hides an open protected detail immediately when capabilities are revoked", async () => {
   vi.mocked(customerContactsApi.capabilities).mockResolvedValue({
