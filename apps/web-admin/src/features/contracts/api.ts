@@ -33,6 +33,10 @@ export const contractsApi = {
     read(contractReader.GET('/api/v1/annotation-projects/contracts/{contract_id}', {
       params: { path: { contract_id } }, signal,
     }), signal),
+  retryAttachment: (contract_id: number, attachment_id: number, signal: AbortSignal) =>
+    read(contractReader.POST('/api/v1/annotation-projects/contracts/{contract_id}/attachments/{attachment_id}/retry', {
+      params: { path: { contract_id, attachment_id } }, signal,
+    }), signal),
   companies: (signal: AbortSignal) =>
     read(contractReader.GET('/api/v1/integrations/contract-sources/companies', { signal }), signal),
   sources: (signal: AbortSignal, offset: number) =>

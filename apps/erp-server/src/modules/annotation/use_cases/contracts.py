@@ -107,6 +107,9 @@ def apply_contract_source_row(source_id, source_record_id, generation, values, f
     if row and row.generation == generation:
         if row.snapshot != snapshot or row.field_status != field_status:
             raise ValueError("contract_generation_conflict")
+        from modules.integration.services import prepare_contract_attachments
+
+        prepare_contract_attachments(row.pk)
         return row
     now = timezone.now()
     if row is None:
@@ -131,6 +134,9 @@ def apply_contract_source_row(source_id, source_record_id, generation, values, f
     row.last_seen_at = row.last_success_at = now
     row.missing_from_scan = False
     row.save()
+    from modules.integration.services import prepare_contract_attachments
+
+    prepare_contract_attachments(row.pk)
     return row
 
 
@@ -182,6 +188,16 @@ def _result(row, *, detail=False):
             "合同扫描件附件",
         ):
             values[key] = _safe_value(values[key])
+        for key in ("合同扫描件", "合同扫描件附件"):
+            if values[key] is not None:
+                values[key] = [
+                    {
+                        name: value
+                        for name, value in item.items()
+                        if name in {"name", "mime", "size"}
+                    }
+                    for item in values[key]
+                ]
         verified = (row.source.base_id, row.source.table_id, row.source.view_id) == (
             "GaUpbLz8hafuY5s71boc2u3XnZg",
             "tblqjsAQLyMg0oaC",
@@ -230,7 +246,26 @@ def get_contract(actor, contract_id):
     row = _rows(actor).filter(pk=contract_id).first()
     if row is None:
         raise PermissionDenied
-    return _result(row, detail=True)
+    from modules.integration.services import contract_attachment_metadata
+
+    result = _result(row, detail=True)
+    result["attachments"] = contract_attachment_metadata(actor, contract_id)
+    return result
+
+
+def authorize_contract_attachment(actor, contract_id):
+    row = _rows(actor).select_related("source").filter(pk=contract_id).first()
+    if row is None:
+        raise PermissionDenied
+    return {
+        "source_id": row.source_id,
+        "source_record_id": row.source_record_id,
+        "company_id": row.company_id,
+        "source_identity": {
+            key: getattr(row.source, key)
+            for key in ("tenant_key", "app_id", "base_id", "table_id", "view_id", "company_id")
+        },
+    }
 
 
 @transaction.atomic

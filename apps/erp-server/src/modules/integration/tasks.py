@@ -204,3 +204,13 @@ def recover_project_incentive_jobs_task():
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
 def preview_project_incentive_backfill_task(preview_id):
     return services.process_project_incentive_backfill_preview(preview_id)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def archive_contract_attachment_task(attachment_id):
+    return services.archive_contract_attachment(attachment_id)
+
+
+@shared_task(max_retries=0)
+def recover_contract_attachments_task():
+    return services.recover_contract_attachments()

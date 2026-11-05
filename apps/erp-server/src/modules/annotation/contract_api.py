@@ -26,11 +26,24 @@ class ContractLink(Schema):
 
 
 class ContractAttachment(Schema):
-    token: str
     name: str | None = None
     mime: str | None = None
     size: int | None = None
-    url: str | None = None
+
+
+class ContractArchivedAttachment(Schema):
+    id: int
+    field: str
+    name: str
+    size: int | None
+    content_type: str
+    status: Literal["PENDING", "RUNNING", "READY", "FAILED"]
+    error_code: str
+    error_message: str
+    current: bool
+    download_url: str | None
+    preview_url: str | None
+    can_retry: bool
 
 
 class ContractFieldStatus(Schema):
@@ -90,6 +103,7 @@ class ContractDetail(ContractRow):
     values: ContractValues
     field_status: ContractStatuses
     source_entry_url: str | None
+    attachments: list[ContractArchivedAttachment]
 
 
 class ContractPage(Schema):
@@ -117,3 +131,22 @@ def contracts(request, query: Query[ContractQuery]):
 @router.get("contracts/{contract_id}", response={200: ContractDetail, **ERRORS})
 def contract_detail(request, contract_id: PositiveId):
     return services.get_contract(request.auth, contract_id)
+
+
+@router.get("contracts/{contract_id}/attachments/{attachment_id}", response=ERRORS)
+def contract_attachment_file(
+    request, contract_id: PositiveId, attachment_id: PositiveId, preview: bool = False
+):
+    from modules.integration.services import download_contract_attachment
+
+    return download_contract_attachment(request.auth, contract_id, attachment_id, preview=preview)
+
+
+@router.post(
+    "contracts/{contract_id}/attachments/{attachment_id}/retry",
+    response={200: ContractArchivedAttachment, **ERRORS},
+)
+def contract_attachment_retry(request, contract_id: PositiveId, attachment_id: PositiveId):
+    from modules.integration.services import retry_contract_attachment
+
+    return retry_contract_attachment(request.auth, contract_id, attachment_id)

@@ -915,3 +915,56 @@ __all__ += [
     "run_file_migration",
     "file_migration_status",
 ]
+
+
+def prepare_contract_attachments(*args, **kwargs):
+    from .use_cases.contract_attachments import prepare_contract_attachments as execute
+
+    return execute(*args, **kwargs)
+
+
+def archive_contract_attachment(*args, **kwargs):
+    from .use_cases.contract_attachments import archive_contract_attachment as execute
+
+    return execute(*args, **kwargs)
+
+
+def contract_attachment_metadata(*args, **kwargs):
+    from .use_cases.contract_attachments import contract_attachment_metadata as execute
+
+    return execute(*args, **kwargs)
+
+
+def download_contract_attachment(*args, **kwargs):
+    from .use_cases.contract_attachments import download_contract_attachment as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_contract_attachment(*args, **kwargs):
+    from .use_cases.contract_attachments import retry_contract_attachment as execute
+
+    return execute(*args, **kwargs)
+
+
+def backfill_contract_attachments(*args, **kwargs):
+    from .use_cases.contract_attachments import backfill_contract_attachments as execute
+
+    return execute(*args, **kwargs)
+
+
+def recover_contract_attachments(*args, **kwargs):
+    from .use_cases.contract_attachments import recover_contract_attachments as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "prepare_contract_attachments",
+    "archive_contract_attachment",
+    "contract_attachment_metadata",
+    "download_contract_attachment",
+    "retry_contract_attachment",
+    "backfill_contract_attachments",
+    "recover_contract_attachments",
+]
