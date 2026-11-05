@@ -108,10 +108,10 @@ export const outputApi = {
         { params: { path: { project_id }, query }, signal },
       ),
     ),
-  job: (job_id: number, offset: number, signal: AbortSignal, refreshOnDenied = true) =>
+  job: (job_id: number, offset: number, signal: AbortSignal, refreshOnDenied = true, category = "", field = "") =>
     result(
       erpApi.GET("/api/v1/annotation-projects/output-jobs/{job_id}", {
-        params: { path: { job_id }, query: { offset, limit: 20 } },
+        params: { path: { job_id }, query: { offset, limit: 20, ...(category ? { category } : {}), ...(field ? { field } : {}) } },
         signal,
       }),
       refreshOnDenied,

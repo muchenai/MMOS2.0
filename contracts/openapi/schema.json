@@ -21659,6 +21659,160 @@
         "title": "OutputConfigurationOut",
         "type": "object"
       },
+      "OutputDiagnosticCount": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "count"
+        ],
+        "title": "OutputDiagnosticCount",
+        "type": "object"
+      },
+      "OutputDiagnosticIssue": {
+        "properties": {
+          "advice": {
+            "title": "Advice",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "source_value": {
+            "title": "Source Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "category",
+          "field",
+          "source_value",
+          "expected",
+          "advice"
+        ],
+        "title": "OutputDiagnosticIssue",
+        "type": "object"
+      },
+      "OutputDiagnostics": {
+        "properties": {
+          "accepted_row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Row Count"
+          },
+          "candidate_row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Row Count"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/OutputDiagnosticCount"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "evidence_status": {
+            "enum": [
+              "CAPTURED",
+              "LEGACY",
+              "NOT_READ"
+            ],
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "failed_row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Row Count"
+          },
+          "issue_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Count"
+          },
+          "skip_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/OutputSkipCount"
+            },
+            "title": "Skip Reasons",
+            "type": "array"
+          },
+          "skipped_row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Row Count"
+          },
+          "source_row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Row Count"
+          }
+        },
+        "required": [
+          "evidence_status"
+        ],
+        "title": "OutputDiagnostics",
+        "type": "object"
+      },
       "OutputErrorOut": {
         "properties": {
           "code": {
@@ -21668,6 +21822,23 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/OutputDiagnosticIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "location_kind": {
+            "default": "UNKNOWN",
+            "enum": [
+              "SHEET_ROW",
+              "BASE_RECORD",
+              "UNKNOWN"
+            ],
+            "title": "Location Kind",
+            "type": "string"
           },
           "missing_columns": {
             "items": {
@@ -21685,9 +21856,25 @@
             "title": "Row Index",
             "type": "integer"
           },
+          "source_record_id": {
+            "default": "",
+            "title": "Source Record Id",
+            "type": "string"
+          },
           "source_record_key": {
             "title": "Source Record Key",
             "type": "string"
+          },
+          "source_row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Row"
           }
         },
         "required": [
@@ -21911,6 +22098,9 @@
       },
       "OutputJobDetail": {
         "properties": {
+          "diagnostics": {
+            "$ref": "#/components/schemas/OutputDiagnostics"
+          },
           "error_count": {
             "title": "Error Count",
             "type": "integer"
@@ -21934,6 +22124,7 @@
           }
         },
         "required": [
+          "diagnostics",
           "job",
           "error_count",
           "errors"
@@ -22005,6 +22196,11 @@
           "error_count": {
             "title": "Error Count",
             "type": "integer"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
+            "type": "string"
           },
           "finished_at": {
             "anyOf": [
@@ -22940,6 +23136,18 @@
             },
             "title": "Issues",
             "type": "array"
+          },
+          "source_failure_count": {
+            "default": 0,
+            "title": "Source Failure Count",
+            "type": "integer"
+          },
+          "source_failures": {
+            "items": {
+              "$ref": "#/components/schemas/OutputRuntimeSourceFailure"
+            },
+            "title": "Source Failures",
+            "type": "array"
           }
         },
         "required": [
@@ -22965,6 +23173,44 @@
           "count"
         ],
         "title": "OutputRuntimeIssue",
+        "type": "object"
+      },
+      "OutputRuntimeSourceFailure": {
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "title": "Error Message",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "project_id",
+          "project_code",
+          "project_name",
+          "error_code",
+          "error_message"
+        ],
+        "title": "OutputRuntimeSourceFailure",
         "type": "object"
       },
       "OutputSchemaAttempt": {
@@ -23066,6 +23312,24 @@
           "error_code"
         ],
         "title": "OutputSchemaAttempt",
+        "type": "object"
+      },
+      "OutputSkipCount": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "OutputSkipCount",
         "type": "object"
       },
       "OutputSourceOption": {
@@ -54570,6 +54834,26 @@
               "default": 20,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Field",
+              "type": "string"
             }
           }
         ],

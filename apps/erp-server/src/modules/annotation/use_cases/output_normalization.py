@@ -285,6 +285,23 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
     return fields, canonical
 
 
+def numeric_value(value):
+    """Keep optional blanks and the existing decimal bounds consistent."""
+    if value is None or value == "":
+        return None
+    try:
+        number = Decimal(str(value))
+        if (
+            not number.is_finite()
+            or abs(number) >= Decimal("1e18")
+            or number.as_tuple().exponent < -6
+        ):
+            raise InvalidOperation
+        return number
+    except (InvalidOperation, ValueError):
+        raise RowError("invalid_number") from None
+
+
 def normalize(project, row, *, source_kind, old=None, identity=None, registry=None):
     fields, canonical = (
         identity
@@ -315,19 +332,7 @@ def normalize(project, row, *, source_kind, old=None, identity=None, registry=No
         elif column == "子项目标识":
             normalized[column] = fields["subproject_identifier"]
         elif column in NUMBERS or column == "质检通过量":
-            if value is None or value == "":
-                number = None
-            else:
-                try:
-                    number = Decimal(str(value))
-                    if (
-                        not number.is_finite()
-                        or abs(number) >= Decimal("1e18")
-                        or number.as_tuple().exponent < -6
-                    ):
-                        raise InvalidOperation
-                except (InvalidOperation, ValueError):
-                    raise RowError("invalid_number") from None
+            number = numeric_value(value)
             if column in NUMBERS:
                 fields[NUMBERS[column]] = number
             normalized[column] = format(number.normalize(), "f") if number is not None else None

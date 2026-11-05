@@ -5,7 +5,7 @@ export const outputJobFixture: Schema['OutputJobOut'] = {
   trigger: 'MANUAL', status: 'PARTIAL', date_from: '2026-09-30', date_to: '2026-10-14',
   source_version: 1, logical_source_id: 'current', processed_count: 2, error_count: 1, updated_count: 1, deleted_count: 0,
   waiting_reason: '', next_retry_at: null, max_attempts: 4, retry_exhausted: false,
-  error_code: '', deletion_status: 'PENDING_VERIFICATION', attempt: 1, version: 4,
+  error_message: '', error_code: '', deletion_status: 'PENDING_VERIFICATION', attempt: 1, version: 4,
   requested_at: '2026-10-14T10:00:00+08:00', started_at: '2026-10-14T10:00:01+08:00', finished_at: '2026-10-14T10:00:02+08:00',
   authority_mode: 'RECENT', dispatch_status: 'SENT', dispatch_attempt: 1, notification_status: 'SENT',
 };

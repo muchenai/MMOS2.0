@@ -14,6 +14,12 @@ const errors: Record<string, string> = {
 };
 
 const rowErrors: Record<string, string> = {
+  invalid_text: '字段值无法识别为文本',
+  text_too_long: '字段文本超过允许长度',
+  project_mismatch: '项目标识与当前项目不一致',
+  subproject_mismatch: '子项目标识不属于当前项目',
+  unknown_hierarchy: '无法识别记录层级',
+  missing_record_key: '来源记录缺少多维表格记录 ID',
   person_type_unknown: '人员类型或外部人员类型未登记，请核对源表填写值或联系管理员配置人员类型。',
   person_type_disabled: '人员类型已停用，请核对源表填写值或联系管理员确认可用类型。',
   external_identity_reconciliation_required: '已拆分人员的源表明细发生变化，无法自动确定归属；旧产出已保留，请联系外部人员管理员核对后再同步。',
@@ -53,7 +59,7 @@ const runtimeIssues: Record<string, string> = {
   worker_unavailable: "同步执行服务不可用，请检查服务运行状态",
   queue_backlog: "同步队列积压，请检查任务消费能力",
   stalled_jobs: "同步任务长时间未推进，请检查执行服务",
-  repeated_source_failure: "来源连续同步失败，请检查来源授权与配置",
+  repeated_source_failure: "当前来源连续同步失败，请查看失败任务的具体原因",
   project_app_not_configured: "项目飞书应用未配置，请补齐应用配置",
 };
 export function outputRuntimeIssues(health?: Schema["OutputRuntimeHealth"] | null): string[] {

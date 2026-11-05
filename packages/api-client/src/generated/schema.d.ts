@@ -13626,12 +13626,66 @@ export interface components {
             /** View Id */
             view_id: string;
         };
+        /** OutputDiagnosticCount */
+        OutputDiagnosticCount: {
+            /** Category */
+            category: string;
+            /** Count */
+            count: number;
+        };
+        /** OutputDiagnosticIssue */
+        OutputDiagnosticIssue: {
+            /** Advice */
+            advice: string;
+            /** Category */
+            category: string;
+            /** Code */
+            code: string;
+            /** Expected */
+            expected: string;
+            /** Field */
+            field: string;
+            /** Source Value */
+            source_value: string;
+        };
+        /** OutputDiagnostics */
+        OutputDiagnostics: {
+            /** Accepted Row Count */
+            accepted_row_count?: number | null;
+            /** Candidate Row Count */
+            candidate_row_count?: number | null;
+            /** Categories */
+            categories?: components["schemas"]["OutputDiagnosticCount"][];
+            /**
+             * Evidence Status
+             * @enum {string}
+             */
+            evidence_status: "CAPTURED" | "LEGACY" | "NOT_READ";
+            /** Failed Row Count */
+            failed_row_count?: number | null;
+            /** Issue Count */
+            issue_count?: number | null;
+            /** Skip Reasons */
+            skip_reasons?: components["schemas"]["OutputSkipCount"][];
+            /** Skipped Row Count */
+            skipped_row_count?: number | null;
+            /** Source Row Count */
+            source_row_count?: number | null;
+        };
         /** OutputErrorOut */
         OutputErrorOut: {
             /** Code */
             code: string;
             /** Id */
             id: number;
+            /** Issues */
+            issues?: components["schemas"]["OutputDiagnosticIssue"][];
+            /**
+             * Location Kind
+             * @default UNKNOWN
+             * @enum {string}
+             */
+            location_kind: "SHEET_ROW" | "BASE_RECORD" | "UNKNOWN";
             /** Missing Columns */
             missing_columns: string[];
             /** Raw Fields */
@@ -13640,8 +13694,15 @@ export interface components {
             };
             /** Row Index */
             row_index: number;
+            /**
+             * Source Record Id
+             * @default
+             */
+            source_record_id: string;
             /** Source Record Key */
             source_record_key: string;
+            /** Source Row */
+            source_row?: number | null;
         };
         /** OutputFactOut */
         OutputFactOut: {
@@ -13732,6 +13793,7 @@ export interface components {
         };
         /** OutputJobDetail */
         OutputJobDetail: {
+            diagnostics: components["schemas"]["OutputDiagnostics"];
             /** Error Count */
             error_count: number;
             /** Errors */
@@ -13775,6 +13837,11 @@ export interface components {
             error_code: string;
             /** Error Count */
             error_count: number;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /** Finished At */
             finished_at: string | null;
             /** Id */
@@ -14153,6 +14220,13 @@ export interface components {
             checked_at: string;
             /** Issues */
             issues: components["schemas"]["OutputRuntimeIssue"][];
+            /**
+             * Source Failure Count
+             * @default 0
+             */
+            source_failure_count: number;
+            /** Source Failures */
+            source_failures?: components["schemas"]["OutputRuntimeSourceFailure"][];
         };
         /** OutputRuntimeIssue */
         OutputRuntimeIssue: {
@@ -14160,6 +14234,21 @@ export interface components {
             code: string;
             /** Count */
             count: number;
+        };
+        /** OutputRuntimeSourceFailure */
+        OutputRuntimeSourceFailure: {
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+            /** Job Id */
+            job_id: number;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
         };
         /** OutputSchemaAttempt */
         OutputSchemaAttempt: {
@@ -14198,6 +14287,13 @@ export interface components {
              * @enum {string}
              */
             status: "READING" | "VALIDATED" | "FAILED";
+        };
+        /** OutputSkipCount */
+        OutputSkipCount: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
         };
         /** OutputSourceOption */
         OutputSourceOption: {
@@ -29249,6 +29345,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                category?: string;
+                field?: string;
             };
             header?: never;
             path: {
