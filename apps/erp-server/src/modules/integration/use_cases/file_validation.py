@@ -30,7 +30,7 @@ TYPES = {
 }
 
 
-def _office(data, extension):
+def _office(data, extension, *, allow_external_relationships=False):
     main = "word/document.xml" if extension == ".docx" else "xl/workbook.xml"
     expected = (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
@@ -69,10 +69,14 @@ def _office(data, extension):
                 if b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
                     raise ValueError("Unsafe XML")
                 root = ElementTree.fromstring(content)
-                if name.endswith(".rels") and any(
-                    node.attrib.get("TargetMode") == "External"
-                    and not node.attrib.get("Type", "").endswith("/hyperlink")
-                    for node in root
+                if (
+                    not allow_external_relationships
+                    and name.endswith(".rels")
+                    and any(
+                        node.attrib.get("TargetMode") == "External"
+                        and not node.attrib.get("Type", "").endswith("/hyperlink")
+                        for node in root
+                    )
                 ):
                     raise ValueError("External document relationship")
         types = ElementTree.fromstring(archive.read("[Content_Types].xml"))
