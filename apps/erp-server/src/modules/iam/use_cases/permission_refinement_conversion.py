@@ -81,6 +81,20 @@ def _permission_code(permission):
     return f"{permission.content_type.app_label}.{permission.codename}"
 
 
+def _exact_amount_union(target, previous, current):
+    """All already contains self; every other source condition must be identical."""
+    return (
+        target in REFINEMENT_MAPPINGS["annotation.view_operating_reports"]
+        and previous["binding_id"] is not None
+        and previous["effect"] == current["effect"] == "allow"
+        and {previous["scope"], current["scope"]} == {"self", "all"}
+        and not previous["department_ids"]
+        and not previous["person_ids"]
+        and {key: value for key, value in previous.items() if key != "scope"}
+        == {key: value for key, value in current.items() if key != "scope"}
+    )
+
+
 def _snapshot():
     edges = {source: tuple(targets) for source, targets in REFINEMENT_MAPPINGS.items()}
     sources = set(edges) | set(QUOTE_SOURCES)
@@ -237,6 +251,16 @@ def _build(actor):
             if row.binding_id:
                 slot = (row.binding_id, target)
                 if slot in binding_slots and binding_slots[slot] != key:
+                    previous_key = binding_slots[slot]
+                    previous = planned[previous_key]
+                    if _exact_amount_union(target, previous["values"], values):
+                        previous["source_ids"].append(row.pk)
+                        if values["scope"] == "all":
+                            del planned[previous_key]
+                            previous["values"] = values
+                            planned[key] = previous
+                            binding_slots[slot] = key
+                        continue
                     blockers.append(
                         {
                             "kind": "source_collision",

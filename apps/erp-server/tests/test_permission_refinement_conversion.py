@@ -196,12 +196,65 @@ def test_nonidentical_quote_role_or_sources_block_intersection(context):
     assert any(b["kind"] == "quotation_intersection" for b in preview["blockers"])
 
 
-def test_two_sources_same_target_preserve_union_or_block_binding_collision(context):
+@pytest.mark.parametrize("scopes", [("self", "all"), ("all", "self")])
+def test_same_binding_amount_sources_merge_exact_self_all_union(context, scopes):
+    actor, person, role, binding = context
+    codes = ("annotation.view_operating_reports", "annotation.view_operating_finance")
+    originals = []
+    for code, value in zip(codes, scopes, strict=True):
+        role.permissions.add(permission(code))
+        originals.append(scope(person, code, binding=binding, scope=value))
+    denied = scope(person, codes[0], scope="self", effect="deny")
+    preview = conversion.preview_permission_refinements(actor)
+    assert preview["can_apply"], preview["blockers"]
+    source = next(
+        item
+        for item in preview["sources"]
+        if item["permission_code"] == "annotation.view_operating_value" and item["binding_id"]
+    )
+    assert source["scope"] == "all"
+    assert set(source["source_ids"]) == {row.pk for row in originals}
+    result = conversion.apply_permission_refinements(actor, preview["fingerprint"])
+    assert result["copied_sources"] == 6
+    for code in conversion.REFINEMENT_MAPPINGS[codes[0]]:
+        assert (
+            PermissionScope.objects.get(binding=binding, permission=permission(code)).scope == "all"
+        )
+        assert (
+            PermissionScope.objects.get(
+                person=person, permission=permission(code), effect="deny"
+            ).scope
+            == denied.scope
+        )
+    assert list(
+        PermissionScope.objects.filter(pk__in=[row.pk for row in originals])
+        .order_by("pk")
+        .values_list("scope", flat=True)
+    ) == list(scopes)
+
+
+@pytest.mark.parametrize(
+    "difference",
+    ["valid_from", "valid_until", "is_active", "is_legacy_source", "departments", "reason"],
+)
+def test_nonidentical_binding_amount_conditions_still_block_conversion(context, difference):
     actor, person, role, binding = context
     codes = ("annotation.view_operating_reports", "annotation.view_operating_finance")
     for code in codes:
         role.permissions.add(permission(code))
-        scope(person, code, binding=binding, scope="self" if code == codes[0] else "all")
+        original = scope(person, code, binding=binding, scope="self" if code == codes[0] else "all")
+    if difference == "departments":
+        original.departments.add(person.organization)
+    else:
+        value = {
+            "valid_from": timezone.now() + timedelta(days=1),
+            "valid_until": timezone.now() + timedelta(days=5),
+            "is_active": False,
+            "is_legacy_source": True,
+            "reason": "different source",
+        }[difference]
+        setattr(original, difference, value)
+        original.save(update_fields=[difference])
     preview = conversion.preview_permission_refinements(actor)
     assert any(b["kind"] == "source_collision" for b in preview["blockers"])
 
