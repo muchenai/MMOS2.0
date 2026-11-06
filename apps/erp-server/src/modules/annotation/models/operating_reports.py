@@ -55,6 +55,10 @@ class OperatingWeeklyReport(models.Model):
             ("manage_operating_sources", "维护经营计算来源与公司日历"),
             ("view_cash_journal", "查看财务日记账"),
             ("manage_cash_journal", "维护财务日记账"),
+            ("create_cash_entry", "登记财务日记账"),
+            ("allocate_cash_entry", "分配财务日记账关联"),
+            ("manage_operating_external_rates", "维护外部人员费率"),
+            ("manage_operating_month_days", "维护项目包月计费天数"),
         ]
 
     def __str__(self):

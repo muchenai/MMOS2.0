@@ -17,6 +17,8 @@ from .access import (
     require_project,
     visible_operating_projects,
 )
+from .amount_access import amount_permissions
+from .amount_projection import report_projection
 from .week_scope import project_week_scope, project_week_scopes
 
 VALUE_KEYS = ("automatic_quantity", "output_value", "total_cost", "profit", "profit_margin")
@@ -112,7 +114,7 @@ def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
     )
     details = computed.get("details", {})
     events = attach_user_names(report.events.all()) if include_audit else []
-    return {
+    result = {
         "id": report.pk,
         "project_id": project.pk,
         "project_name": project.project_name,
@@ -172,6 +174,8 @@ def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
         else [],
     }
 
+    return report_projection(result, amount_permissions(actor, project, auth=auth))
+
 
 def financial_summary(actor, project_id):
     """Authorized report readers receive existing project aggregates, never ledger details."""
@@ -179,6 +183,24 @@ def financial_summary(actor, project_id):
     from ..delivery import _invoice_status, _receipt_status, annotated_progress
 
     project = require_project(actor, project_id)
+    if not amount_permissions(actor, project)["value"]:
+        return {
+            "available": False,
+            "reason": "无产值金额查看权限",
+            "basis": "PROJECT_CUMULATIVE",
+            **{
+                key: None
+                for key in (
+                    "accepted_amount",
+                    "invoiced_amount",
+                    "received_amount",
+                    "outstanding_amount",
+                    "unallocated_amount",
+                    "invoice_status",
+                    "receipt_status",
+                )
+            },
+        }
     totals = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
     invoice_status = _invoice_status(totals.settlement_declared, totals.settlement_invoiced)
     if project.commercial_workflow_version == 2:
@@ -311,6 +333,7 @@ def projects(actor, *, search="", offset=0, limit=200):
                 "pm_id": row.pm_id,
                 "pm_name": row.pm.name if row.pm else "",
                 "can_submit": can_edit(auth, row),
+                "amount_permissions": amount_permissions(actor, row, auth=auth),
             }
             for row in rows.order_by("project_code", "pk")[offset : offset + limit]
         ],

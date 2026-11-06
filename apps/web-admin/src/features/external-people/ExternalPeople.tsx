@@ -43,10 +43,14 @@ function DetailContent({ person, navigate, manageEnabled, reload, deny }: { pers
   const [command, setCommand] = useState<Command>();
   const [factIds, setFactIds] = useState<number[]>([]);
   const canManage = manageEnabled && person.can_manage;
+  const canVerify = canManage && person.can_verify;
+  const canMerge = canManage && person.can_merge;
+  const canSplit = canManage && person.can_split;
+  const commandAllowed = command === "verify" ? canVerify : command === "link" ? canMerge : canSplit;
   const id = person.id;
   return <Flex vertical gap={20}>
     <DetailPageHeader title={person.display_name} back={{ label: "返回外部人员库", onClick: () => navigate("/external-people") }}
-      actions={canManage && <Space wrap><Button onClick={() => setCommand("verify")}>核实身份</Button><Button onClick={() => setCommand("link")}>关联档案</Button><Button disabled={!factIds.length} onClick={() => setCommand("split")}>拆分同名人员</Button></Space>} />
+      actions={canManage && <Space wrap>{canVerify && <Button onClick={() => setCommand("verify")}>核实身份</Button>}{canMerge && <Button onClick={() => setCommand("link")}>关联档案</Button>}{canSplit && <Button disabled={!factIds.length} onClick={() => setCommand("split")}>拆分同名人员</Button>}</Space>} />
     <Alert type="info" showIcon title="同源同名仅表示来源身份；不同来源默认独立。核实和拆分需人工核对，后续同名记录仍需确认。" />
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "code", label: "人员编号", children: person.subject_code },
@@ -61,8 +65,8 @@ function DetailContent({ person, navigate, manageEnabled, reload, deny }: { pers
         { title: "项目", dataIndex: "project_name" }, { title: "来源", dataIndex: "source_name" }, { title: "来源标识", dataIndex: "logical_source_id" },
       ]} />
     </section>
-    <FactHistory key={`${id}:${person.version}`} id={id} canManage={canManage} factIds={factIds} onSelect={setFactIds} onDenied={deny} />
-    {command && canManage && <ExternalPersonCommand key={`${id}:${command}`} command={command} person={person} factIds={factIds} onClose={() => setCommand(undefined)} onDenied={deny} onChanged={next => { setCommand(undefined); setFactIds([]); if (next.id !== id) navigate(`/external-people/${next.id}`); else reload(); }} />}
+    <FactHistory key={`${id}:${person.version}`} id={id} canManage={Boolean(canSplit)} factIds={factIds} onSelect={setFactIds} onDenied={deny} />
+    {command && commandAllowed && <ExternalPersonCommand key={`${id}:${command}`} command={command} person={person} factIds={factIds} onClose={() => setCommand(undefined)} onDenied={deny} onChanged={next => { setCommand(undefined); setFactIds([]); if (next.id !== id) navigate(`/external-people/${next.id}`); else reload(); }} />}
   </Flex>;
 }
 

@@ -24,6 +24,7 @@ class Organization(models.Model):
         db_table = "organization"
         permissions = [
             ("manage_structure", "维护组织和职位结构"),
+            ("manage_operating_calendar", "维护公司工作日历"),
             ("view_companies", "查看公司"),
             ("create_company", "初始化公司"),
             ("edit_company", "编辑公司资料"),

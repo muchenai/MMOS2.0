@@ -5,6 +5,8 @@ from typing import Literal
 from ninja import Schema
 from pydantic import Field
 
+from .operating_amount_schemas import OperatingAmountPermissions
+
 
 class ExternalRateInput(Schema):
     person_type: str
@@ -53,9 +55,15 @@ class OperatingPersonTypeOption(Schema):
 
 
 class OperatingSourcesOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     project_code: str
     project_name: str
+    pricing_method: str | None = None
     can_manage: bool
+    can_manage_external_rates: bool = False
+    can_manage_month_days: bool = False
     approved_quote: OperatingApprovedQuote | None
     person_types: list[str]
     person_type_options: list[OperatingPersonTypeOption] = Field(default_factory=list)

@@ -29,7 +29,7 @@ from ..models import (
     ProjectOutputFact,
     ProjectOutputParticipation,
 )
-from .access import project_for_actor, visible_projects
+from .access import project_for_actor, scoped_rows, visible_projects
 from .external_output_identity import (
     create_external_subject,
     merge_external_output_participation,
@@ -51,11 +51,24 @@ def _actor(actor):
     return fresh
 
 
-def _manage(actor):
+def _manage(actor, operation):
     scope = (
         business_permission_scope if business_permissions_enabled() else project_permission_scope
     )
-    return scope(actor, MANAGE) == "all"
+    return (
+        scope(actor, "annotation." + operation if business_permissions_enabled() else MANAGE)
+        == "all"
+    )
+
+
+def _view_projects(actor):
+    rows = visible_projects(actor)
+    if not business_permissions_enabled():
+        return rows
+    code = "annotation.view_external_people"
+    if business_permission_scope(actor, code) == "none":
+        raise PermissionDenied
+    return scoped_rows(actor, rows, code, "pm_id")
 
 
 def _page(offset, limit):
@@ -119,7 +132,20 @@ def _summary(actor, subject, visible):
         ],
         first_work_date=min(first) if first else None,
         last_work_date=max(last) if last else None,
-        can_manage=_manage(actor)
+        **{
+            key: _manage(actor, operation)
+            and all_projects <= {p.pk for p in projects}
+            and not ProjectMember.objects.filter(external_subject=subject).exists()
+            for key, operation in (
+                ("can_verify", "verify_external_person"),
+                ("can_merge", "merge_external_people"),
+                ("can_split", "split_external_person"),
+            )
+        },
+        can_manage=any(
+            _manage(actor, code)
+            for code in ("verify_external_person", "merge_external_people", "split_external_person")
+        )
         and all_projects <= {p.pk for p in projects}
         and not ProjectMember.objects.filter(external_subject=subject).exists(),
     )
@@ -128,7 +154,7 @@ def _summary(actor, subject, visible):
 def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
     actor = _actor(actor)
     _page(offset, limit)
-    visible = visible_projects(actor)
+    visible = _view_projects(actor)
     if project_id is not None:
         project_for_actor(actor, project_id)
         visible = visible.filter(pk=project_id)
@@ -140,14 +166,14 @@ def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
     return dict(
         count=subjects.count(),
         items=[
-            _summary(actor, row, visible_projects(actor))
+            _summary(actor, row, _view_projects(actor))
             for row in subjects.order_by("subject_code", "pk")[offset : offset + limit]
         ],
     )
 
 
 def _detail_subject(actor, subject_id):
-    visible = visible_projects(actor)
+    visible = _view_projects(actor)
     subject = get_object_or_404(_visible_subjects(visible), pk=subject_id)
     return subject, visible
 
@@ -205,7 +231,7 @@ def external_person_detail(actor, subject_id):
     return result
 
 
-def _locked_subjects(actor, subject_ids):
+def _locked_subjects(actor, subject_ids, operation):
     """Sync takes project then subject locks. Never acquire a new project after subjects."""
     lock_structure_mutation()
     project_ids = _subject_projects(subject_ids)
@@ -218,9 +244,9 @@ def _locked_subjects(actor, subject_ids):
     if _subject_projects(subject_ids) != project_ids:
         raise HttpError(409, "人员关联已更新，请刷新后重试")
     actor = _actor(actor)
-    if not _manage(actor):
+    if not _manage(actor, operation):
         raise PermissionDenied
-    visible = set(visible_projects(actor).filter(pk__in=project_ids).values_list("pk", flat=True))
+    visible = set(_view_projects(actor).filter(pk__in=project_ids).values_list("pk", flat=True))
     if not project_ids or project_ids != visible:
         raise PermissionDenied
     if any(not _subject_projects([pk]) for pk in subject_ids):
@@ -258,7 +284,7 @@ def _audit(actor, action, subject, *, before, after, reason):
 
 @transaction.atomic
 def verify_external_person(actor, subject_id, data):
-    actor, subjects, _ = _locked_subjects(actor, [subject_id])
+    actor, subjects, _ = _locked_subjects(actor, [subject_id], "verify_external_person")
     subject = subjects[subject_id]
     reason = _validate(data, subject)
     before = dict(version=subject.version, identity_status=subject.identity_status)
@@ -300,7 +326,9 @@ def link_external_person(actor, subject_id, data):
     target_id = data.get("target_subject_id")
     if not isinstance(target_id, int) or target_id < 1 or subject_id == target_id:
         raise HttpError(422, "请选择不同的目标人员")
-    actor, subjects, project_ids = _locked_subjects(actor, [subject_id, target_id])
+    actor, subjects, project_ids = _locked_subjects(
+        actor, [subject_id, target_id], "merge_external_people"
+    )
     source, target = subjects[subject_id], subjects[target_id]
     reason = _validate(data, source)
     if data.get("target_version") != target.version:
@@ -335,7 +363,7 @@ def link_external_person(actor, subject_id, data):
 
 @transaction.atomic
 def split_external_person(actor, subject_id, data):
-    actor, subjects, _ = _locked_subjects(actor, [subject_id])
+    actor, subjects, _ = _locked_subjects(actor, [subject_id], "split_external_person")
     source = subjects[subject_id]
     reason = _validate(data, source)
     raw_name = data.get("display_name", "")

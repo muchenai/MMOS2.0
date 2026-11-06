@@ -17,6 +17,16 @@ export function hasBusinessAccess(capabilities: Capabilities, code: string): boo
   if (capabilities.permissions_mode !== "LEGACY") return canOperate(capabilities, code);
   if (capabilities.operations?.[code] !== undefined) return canOperate(capabilities, code);
   switch (code) {
+    case "annotation.view_external_people": return capabilities.can_view_projects;
+    case "annotation.verify_external_person":
+    case "annotation.merge_external_people":
+    case "annotation.split_external_person": return capabilities.operations?.["annotation.manage_external_people"] === true;
+    case "organization.manage_operating_calendar": return capabilities.operations?.["annotation.manage_operating_sources"] === true;
+    case "annotation.view_customers":
+    case "annotation.create_customer":
+    case "annotation.edit_customer":
+    case "annotation.set_customer_status":
+    case "annotation.delete_customer": return capabilities.manage_customers;
     case "annotation.view_available_requirements": return capabilities.can_view_projects;
     case "annotation.view_all_requirements":
     case "annotation.create_requirement": return capabilities.manage_all_projects;

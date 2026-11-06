@@ -37,6 +37,10 @@ def costs(settings):
     company = Organization.objects.create(
         organization_code="COST", organization_name="成本公司", organization_type="COMPANY"
     )
+    person.company = company
+    person.save(update_fields=["company"])
+    person.position.company = company
+    person.position.save(update_fields=["company"])
     start = date(2026, 10, 16)
     project = Project.objects.create(
         project_code="COST",
@@ -71,6 +75,7 @@ def costs(settings):
         trial_result_revision=revision,
     )
     PositionCostVersion.objects.create(
+        position=person.position,
         position_name=person.position.position_name,
         effective_month=date(2026, 9, 1),
         daily_cost=Decimal("200"),
@@ -254,6 +259,7 @@ def test_scoped_reader_cannot_see_person_costs_or_other_project(costs, settings)
     actor.save()
     grant_operation(person, "annotation.view_project", "self")
     grant_operation(person, "annotation.view_operating_reports", "self")
+    grant_operation(person, "annotation.view_operating_cost", "self")
     result = query(costs)
     assert not result["can_view_details"]
     assert result["rows"] == []
@@ -267,12 +273,14 @@ def test_scoped_reader_cannot_see_person_costs_or_other_project(costs, settings)
 
 def test_new_cost_version_uses_business_month_and_explicit_missing_is_not_old_price(costs):
     PositionCostVersion.objects.create(
+        position=costs[1].position,
         position_name=costs[1].position.position_name,
         effective_month=date(2026, 11, 1),
         daily_cost=Decimal("800"),
     )
     assert query(costs)["components"]["internal_cost"]["value"] == "200"
     PositionCostVersion.objects.create(
+        position=costs[1].position,
         position_name=costs[1].position.position_name,
         effective_month=date(2026, 10, 1),
         daily_cost=None,

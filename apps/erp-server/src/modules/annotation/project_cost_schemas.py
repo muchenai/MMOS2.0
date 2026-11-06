@@ -2,9 +2,13 @@ from datetime import date, datetime
 from typing import Literal
 
 from ninja import Schema
+from pydantic import Field
+
+from .operating_amount_schemas import OperatingAmountPermissions
 
 
 class ProjectCostMetric(Schema):
+    permitted: bool = True
     value: str | None
     complete: bool
     issues: list[str]
@@ -44,6 +48,9 @@ class ProjectCostLine(Schema):
 
 
 class ProjectCostProfitOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     project_id: int
     scope: Literal["all", "custom"]
     date_from: date | None

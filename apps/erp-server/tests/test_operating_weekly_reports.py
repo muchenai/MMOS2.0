@@ -287,11 +287,16 @@ def test_pending_detail_keeps_cached_value_price_and_calculation_snapshot(setup,
     assert detail["output_value"] == "100"
     assert detail["lookups"]["unit_price"] == "10"
     assert detail["computed_at"] == computed_at
-    assert detail["calculation_detail"] == cached_detail
+    visible_detail = {
+        **cached_detail,
+        "amount_permissions": {"value": True, "cost": True, "profit": True},
+        "metrics": [{**row, "permitted": True} for row in cached_detail["metrics"]],
+    }
+    assert detail["calculation_detail"] == visible_detail
     assert detail["calculated_version"] == 1
     assert detail["input_version"] == 2
     assert reads == []
-    assert services.operating_report_page(pm)["items"][0]["calculation_detail"] == cached_detail
+    assert services.operating_report_page(pm)["items"][0]["calculation_detail"] == visible_detail
 
 
 def test_granular_permissions_require_explicit_scope_and_actual_ownership(setup):

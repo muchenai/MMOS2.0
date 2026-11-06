@@ -14,6 +14,8 @@ from .access import (
     require_project,
     visible_operating_projects,
 )
+from .amount_access import amount_permissions
+from .amount_projection import report_projection
 from .dashboard import _period_reports, _ReportReads
 from .periods import DateRange
 from .recalculation import issue_message
@@ -44,7 +46,7 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
     )
     details = result.get("details", {})
     reconciliation_only = scope.reconciliation_required and not scope.required
-    return {
+    data = {
         "id": None,
         "project_id": project.pk,
         "project_name": project.project_name,
@@ -104,6 +106,8 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
         "lookups": details.get("lookups", {}),
         "calculation_detail": None if reconciliation_only else result.get("calculation_detail"),
     }
+
+    return report_projection(data, amount_permissions(actor, project, auth=auth))
 
 
 def operating_week_preview(actor, project_id, week_start):

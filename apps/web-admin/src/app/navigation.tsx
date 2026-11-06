@@ -59,7 +59,7 @@ export function buildNavigation({
 
   if (Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
   if (canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) });
-  if (capabilities.manage_customers) {
+  if (can("annotation.view_customers") || can("annotation.create_customer")) {
     financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
   } else if (canViewCustomerSummary(capabilities)) {
     projectItems.push({ key: "/finance/customers", label: "客户台账" });
@@ -67,7 +67,7 @@ export function buildNavigation({
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
   }
-  if (can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
+  if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
   if (can("organization.view_departments") || can("organization.view_positions")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });

@@ -22,12 +22,18 @@ def _require_manager(actor):
         or not get_user_model().objects.filter(pk=actor.pk, is_active=True).exists()
     ):
         raise PermissionDenied
+    granular = business_permissions_enabled()
+    code = (
+        "organization.manage_operating_calendar"
+        if granular
+        else "annotation.manage_operating_sources"
+    )
     summary = project_authorization_summary(
         actor,
-        granular=business_permissions_enabled(),
-        permission_codes=("annotation.manage_operating_sources",),
+        granular=granular,
+        permission_codes=(code,),
     )
-    allowed = summary["scopes"].get("annotation.manage_operating_sources") == "all"
+    allowed = summary["scopes"].get(code) == "all"
     if not allowed:
         raise PermissionDenied
 

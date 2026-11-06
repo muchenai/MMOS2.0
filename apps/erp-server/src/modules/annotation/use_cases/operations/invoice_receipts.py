@@ -25,7 +25,7 @@ ZERO = Decimal("0.00")
 @transaction.atomic
 def register_invoice_receipt(actor, invoice_id, data):
     lock_structure_mutation()
-    actor = _authorize(actor, write=True, lock=True)
+    actor = _authorize(actor, write=True, lock=True, operation="create")
     data = validated(InvoiceReceiptRegister, data)
     if not data["payer"].strip() or not data["summary"].strip():
         raise HttpError(422, "付款人和摘要不能为空")

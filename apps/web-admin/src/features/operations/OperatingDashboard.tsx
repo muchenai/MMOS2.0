@@ -1,3 +1,4 @@
+import { amountAllowed, marginAllowed, metricPermitted } from './amountVisibility';
 import { operatingAmount } from './amountDisplay';
 import { reportLink } from './reportLink';
 import { operatingIssueLabel } from './issueLabels';
@@ -18,9 +19,10 @@ import { OperatingDataStatus } from './OperatingDataStatus';
 const labels = { value: '产值', cost: '成本', profit: '利润' };
 const money = operatingAmount;
 const metricKeys = ['value', 'cost', 'profit'] as const;
-const displayedAmount = (metric: Schema['OperatingMetric']) => metric.complete ? metric.value : metric.subtotal ?? null;
+const displayedAmount = (metric: Schema['OperatingMetric']) => !metricPermitted(metric) ? null : metric.complete ? metric.value : metric.subtotal ?? null;
 const missingLabel = (metric: Schema['OperatingMetric']) => `${metric.missing_project_count ?? 0} 个项目待核对`;
 function MetricAmount({ metric }: { metric: Schema['OperatingMetric'] }) {
+  if (!metricPermitted(metric)) return <>无权限</>;
   return <>{money(displayedAmount(metric))}{!metric.complete && <Tooltip trigger={['hover', 'focus', 'click']} title={`${displayedAmount(metric) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(metric)}。`}><span tabIndex={0} className="operating-quick-incomplete">{displayedAmount(metric) == null ? '待核对' : '可计算小计'} <InfoCircleOutlined aria-hidden /></span></Tooltip>}</>;
 }
 const colors = ['#3563E9', '#8299B3', '#249B77', '#D34F5B'];
@@ -61,10 +63,10 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
       <OperatingDataStatus summary={data.summary} onExplain={category => setExplanation({ category })} />
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods?.metrics[key];
-        return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">合计{labels[key]}（元）</Typography.Text><div className="operating-amount">{money(displayedAmount(total))}</div>
-          {!total.complete && <div className="operating-kpi-status"><ContextHint label={displayedAmount(total) == null ? '待核对' : '可计算小计'} title={`${labels[key]}待核对`} accessibleLabel={`${labels[key]}待核对`} tone="warning" icon={<ExclamationCircleOutlined />} description={`${displayedAmount(total) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(total)}。`} action={{ label: '查看原因', onClick: () => setExplanation({ category: 'incomplete', metric: key }) }} /></div>}
-          <div><Button type="link" disabled={!data.periods} onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods?.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : !data.periods ? '正在读取' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
-          {data.periods?.periods.through_yesterday && <Typography.Text type="secondary">环比截至昨日{data.periods.periods.current_range?.end ? `（${data.periods.periods.current_range.end}）` : ''}</Typography.Text>}
+        return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">合计{labels[key]}（元）</Typography.Text><div className="operating-amount">{metricPermitted(total) ? money(displayedAmount(total)) : '无权限'}</div>
+          {metricPermitted(total) && !total.complete && <div className="operating-kpi-status"><ContextHint label={displayedAmount(total) == null ? '待核对' : '可计算小计'} title={`${labels[key]}待核对`} accessibleLabel={`${labels[key]}待核对`} tone="warning" icon={<ExclamationCircleOutlined />} description={`${displayedAmount(total) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(total)}。`} action={{ label: '查看原因', onClick: () => setExplanation({ category: 'incomplete', metric: key }) }} /></div>}
+          <div><Button type="link" disabled={!data.periods || !metricPermitted(total)} onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods?.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : !data.periods ? '正在读取' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
+          {metricPermitted(total) && data.periods?.periods.through_yesterday && <Typography.Text type="secondary">环比截至昨日{data.periods.periods.current_range?.end ? `（${data.periods.periods.current_range.end}）` : ''}</Typography.Text>}
         </Card>;
       })}</div>
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
@@ -82,7 +84,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
         })}</Space>
         <Typography.Paragraph>本期：{data.periods.periods.current_range?.start ?? '—'} 至 {data.periods.periods.current_range?.end ?? '—'}</Typography.Paragraph>
         <Typography.Paragraph>上期：{data.periods.periods.previous_range?.start ?? '—'} 至 {data.periods.periods.previous_range?.end ?? '—'}</Typography.Paragraph>
-        <Table pagination={false} rowKey="key" scroll={{ x: 550 }} dataSource={metricKeys.map(key => ({ key, label: labels[key], current: data.periods?.current?.[key].value, previous: data.periods?.previous?.[key].value, comparison: data.periods?.metrics[key] }))} columns={[{ title: '指标', dataIndex: 'label' }, { title: '本期金额', dataIndex: 'current', render: money }, { title: '上期金额', dataIndex: 'previous', render: money }, { title: '变化金额', render: (_, row) => money(row.comparison?.display_difference) }, { title: '结果', render: (_, row) => row.comparison?.label ?? '—' }]} />
+        <Table pagination={false} rowKey="key" scroll={{ x: 550 }} dataSource={metricKeys.map(key => ({ key, label: labels[key], current: data.periods?.current?.[key].value, previous: data.periods?.previous?.[key].value, comparison: data.periods?.metrics[key] }))} columns={[{ title: '指标', dataIndex: 'label' }, { title: '本期金额', dataIndex: 'current', render: (value, row) => row.comparison?.status === 'forbidden' ? '无权限' : money(value) }, { title: '上期金额', dataIndex: 'previous', render: (value, row) => row.comparison?.status === 'forbidden' ? '无权限' : money(value) }, { title: '变化金额', render: (_, row) => row.comparison?.status === 'forbidden' ? '无权限' : money(row.comparison?.display_difference) }, { title: '结果', render: (_, row) => row.comparison?.label ?? '—' }]} />
         {metricKeys.map(key => <Typography.Paragraph key={key}>{labels[key]}：{data.periods?.metrics[key]?.reasons.map(operatingIssueLabel).join('；') || '无额外说明'}</Typography.Paragraph>)}
         <Space wrap>{data.periods.periods.current_range && <Button onClick={() => { setDrill(false); navigate(reportLink(query, data.periods!.periods.current_range!)); }}>查看本期周报</Button>}{data.periods.periods.previous_range && <Button onClick={() => { setDrill(false); navigate(reportLink(query, data.periods!.periods.previous_range!)); }}>查看上期周报</Button>}</Space>
       </Drawer>}
@@ -99,15 +101,16 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
 
 function TrendPanel({ projects, selected, onSelected, grain, onGrain, data }: { projects: ChartProject[]; selected?: number[]; onSelected: (ids: number[]) => void; grain: string; onGrain: (value: string) => void; data?: Schema['OperatingTrendOut'] }) {
   const [editing, setEditing] = useState(false);
+  const visibleKeys = metricKeys.filter(key => amountAllowed(data, key));
   const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText', formatter: params => {
     const items = Array.isArray(params) ? params : [params];
     const point = data?.points[items[0]?.dataIndex];
-    return [items[0]?.name ?? '', ...metricKeys.map(k => point ? `${labels[k]}：${money(displayedAmount(point.metrics[k]))}${point.metrics[k].complete ? '' : `（可计算部分，${missingLabel(point.metrics[k])}）`}` : '')].join('\n');
-  } }, legend: { top: 0, data: ['产值', '成本', '利润'] }, grid: { left: 65, right: 20, top: 45, bottom: 45 }, xAxis: { type: 'category', data: data?.points.map(p => p.start) ?? [] }, yAxis: { type: 'value', name: '元' }, series: metricKeys.map((k, i) => ({ type: 'line', name: labels[k], connectNulls: false, itemStyle: { color: colors[i] }, data: data?.points.map(p => displayedAmount(p.metrics[k]) == null ? null : Number(displayedAmount(p.metrics[k]))) ?? [] })) };
+    return [items[0]?.name ?? '', ...visibleKeys.map(k => point ? `${labels[k]}：${money(displayedAmount(point.metrics[k]))}${point.metrics[k].complete ? '' : `（可计算部分，${missingLabel(point.metrics[k])}）`}` : '')].join('\n');
+  } }, legend: { top: 0, data: visibleKeys.map(key => labels[key]) }, grid: { left: 65, right: 20, top: 45, bottom: 45 }, xAxis: { type: 'category', data: data?.points.map(p => p.start) ?? [] }, yAxis: { type: 'value', name: '元' }, series: visibleKeys.map((k, i) => ({ type: 'line', name: labels[k], connectNulls: false, itemStyle: { color: colors[i] }, data: data?.points.map(p => displayedAmount(p.metrics[k]) == null ? null : Number(displayedAmount(p.metrics[k]))) ?? [] })) };
   return <Card className="operating-panel operating-trend-panel" title="经营趋势" size="small" extra={<Space wrap><Segmented aria-label="趋势粒度" value={grain} onChange={onGrain} options={[{ label: '日', value: 'day' }, { label: '周', value: 'week' }, { label: '月', value: 'month' }]} /><Button onClick={() => setEditing(true)}>配置趋势项目</Button></Space>}>
     <Typography.Text className="operating-panel-note" type="secondary">独立项目范围：{selected === undefined ? '权限内全部项目' : `${selected.length} 个项目`}；仅与顶部共用日期。</Typography.Text>
-    {data?.points.some(point => !point.complete) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分日期的数据不完整，图中数值仅包含可计算部分；空值表示暂无可计算结果。</Typography.Paragraph>}
-    {selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、成本与利润趋势" option={option} />}
+    {data?.points.some(point => visibleKeys.some(key => metricPermitted(point.metrics[key]) && !point.metrics[key].complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分日期的数据不完整，图中数值仅包含可计算部分；空值表示暂无可计算结果。</Typography.Paragraph>}
+    {!visibleKeys.length ? <Empty description="无经营金额查看权限" /> : selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、成本与利润趋势" option={option} />}
     {editing && <ChartProjectPicker title="经营趋势项目" projects={projects} selected={selected ?? projects.map(p => p.id)} onClose={() => setEditing(false)} onApply={ids => { onSelected(ids); setEditing(false); }} />}
   </Card>;
 }
@@ -120,8 +123,9 @@ function ComparisonPanel({ query, period, projects, margin = false, navigate, se
   const { mode, selected } = selection;
   const [editing, setEditing] = useState(false);
   const title = margin ? '项目利润率对比' : '项目金额对比';
+  if (state.data?.ranking_permitted === false || margin && !marginAllowed(state.data)) return <Card className="operating-panel operating-comparison-panel" title={title} size="small"><Empty description={margin ? '无利润率排名查看权限' : '无利润排名查看权限'} /></Card>;
   const openProject = (id: number) => { if (period) navigate(reportLink(query, period, id)); };
-  const rows = state.data?.items ?? [];
+  const rows = (state.data?.items ?? []).filter(row => !margin || marginAllowed(row) && metricPermitted(row.metrics.margin));
   const number = (value: string | null) => value == null ? null : Number(value);
   const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText' }, legend: { top: 0, data: margin ? ['正利润率', '负利润率', '零利润率'] : ['产值', '成本', '正利润', '负利润'] }, grid: { left: 65, right: 20, top: 45, bottom: 65 }, xAxis: { type: 'category', data: rows.map(r => r.project_name), axisLabel: { width: 90, overflow: 'truncate' } }, yAxis: { type: 'value', name: margin ? '%' : '元' }, series: margin ? [
     { name: '正利润率', type: 'bar', stack: 'margin', itemStyle: { color: colors[2] }, data: rows.map(r => r.margin != null && Number(r.margin) > 0 ? Number(r.margin) * 100 : null) },
@@ -136,9 +140,9 @@ function ComparisonPanel({ query, period, projects, margin = false, navigate, se
   const candidates = projects.filter(p => (!query.pm_id || p.pm_id === query.pm_id) && (query.project_ids == null || query.project_ids.split(',').includes(String(p.id))));
   return <Card className="operating-panel operating-comparison-panel" title={title} size="small" extra={<Button onClick={() => setEditing(true)}>配置项目</Button>}>
     <Segmented aria-label={`${title}模式`} value={mode} onChange={v => { if (v === 'custom') setEditing(true); else onSelection({ ...selection, mode: v }); }} options={[{ label: '5正5负', value: 'default' }, { label: '仅正值', value: 'positive' }, { label: '仅负值', value: 'negative' }, { label: '自选', value: 'custom' }]} />
-    {rows.some(row => (margin ? [row.metrics.margin] : metricKeys.map(key => row.metrics[key])).some(metric => !metric.complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分项目数据不完整，已显示金额仅为可计算部分，请进入周报核对。</Typography.Paragraph>}
+    {rows.some(row => (margin ? [row.metrics.margin] : metricKeys.map(key => row.metrics[key])).some(metric => metricPermitted(metric) && !metric.complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分项目数据不完整，已显示金额仅为可计算部分，请进入周报核对。</Typography.Paragraph>}
     {!rows.length ? <Empty description={state.loading ? '正在读取' : '没有符合条件的项目'} /> : <><OperatingChart title={title} option={option} onSelect={(_, index) => { if (rows[index]) openProject(rows[index].project_id); }} />
-      <Table<Schema['OperatingComparisonItem']> size="small" rowKey="project_id" pagination={false} scroll={{ x: 400 }} dataSource={rows} columns={[{ title: '项目', dataIndex: 'project_name', render: (name, row) => <Button type="link" disabled={!period} onClick={() => openProject(row.project_id)}>{name}</Button> }, ...(margin ? [{ title: '利润率', render: (_: unknown, row: Schema['OperatingComparisonItem']) => row.margin == null ? '—（无有效比例）' : `${(Number(row.margin) * 100).toFixed(2)}%` }] : metricKeys.map(k => ({ title: labels[k], render: (_: unknown, row: Schema['OperatingComparisonItem']) => <MetricAmount metric={row.metrics[k]} /> })))]} /></>}
+      <Table<Schema['OperatingComparisonItem']> size="small" rowKey="project_id" pagination={false} scroll={{ x: 400 }} dataSource={rows} columns={[{ title: '项目', dataIndex: 'project_name', render: (name, row) => <Button type="link" disabled={!period} onClick={() => openProject(row.project_id)}>{name}</Button> }, ...(margin ? [{ title: '利润率', render: (_: unknown, row: Schema['OperatingComparisonItem']) => !metricPermitted(row.metrics.margin) ? '无权限' : row.margin == null ? '—（无有效比例）' : `${(Number(row.margin) * 100).toFixed(2)}%` }] : metricKeys.map(k => ({ title: labels[k], render: (_: unknown, row: Schema['OperatingComparisonItem']) => <MetricAmount metric={row.metrics[k]} /> })))]} /></>}
     {editing && <ChartProjectPicker title={title} projects={candidates} selected={mode === 'custom' ? selected : rows.map(r => r.project_id)} limit={10} onClose={() => setEditing(false)} onApply={ids => { onSelection({ mode: 'custom', selected: ids }); setEditing(false); }} />}
   </Card>;
 }

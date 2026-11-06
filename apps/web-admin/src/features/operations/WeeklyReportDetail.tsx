@@ -1,3 +1,4 @@
+import { amountAllowed } from './amountVisibility';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Collapse, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
 import { DetailPageHeader } from '@mmos/ui';
@@ -88,7 +89,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'mentor', label: '带教PM', children: report.lookups.mentor_pm_name ?? '未指定' },
       { key: 'auto', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
       { key: 'checked', label: '人工核定计费量', children: <WeeklyCheckedQuantity report={report} /> },
-      { key: 'price', label: '报价单价（元）', children: display(report.lookups.unit_price) },
+      { key: 'price', label: '报价单价（元）', children: amountAllowed(report, 'value') ? display(report.lookups.unit_price) : '无权限' },
       ...metricItems('operating'),
     ]} /><WeeklyBillingBasis report={report} pending={report.calculated_version !== report.input_version} /><WeeklyCostBreakdown report={report} /></section>
 
@@ -96,8 +97,8 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
         </div>
         <aside className="weekly-report-aside" aria-label="本周说明与计划">
     <section className="weekly-report-section"><h3>周补充</h3><Descriptions size="small" column={1} items={[
-      { key: 'subsidy', label: '项目补贴（元）', children: formatWeeklyNumber(report.subsidy) },
-      { key: 'extra', label: '额外成本（元）', children: formatWeeklyNumber(report.extra_cost) },
+      { key: 'subsidy', label: '项目补贴（元）', children: amountAllowed(report, 'cost') ? formatWeeklyNumber(report.subsidy) : '无权限' },
+      { key: 'extra', label: '额外成本（元）', children: amountAllowed(report, 'cost') ? formatWeeklyNumber(report.extra_cost) : '无权限' },
       { key: 'deviation', label: '关键偏差', children: report.deviation }, { key: 'measures', label: '应对措施', children: report.measures },
       { key: 'plan', label: '下周计划完成量', children: display(report.plan_quantity) }, { key: 'staffing', label: '下周上人计划', children: display(report.staffing_plan) },
       { key: 'remarks', label: '补充备注', children: display(report.remarks) },

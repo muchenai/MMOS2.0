@@ -7943,6 +7943,27 @@
             "title": "Code",
             "type": "string"
           },
+          "conditions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "dependency_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependency Names",
+            "type": "array"
+          },
           "deprecated": {
             "title": "Deprecated",
             "type": "boolean"
@@ -7961,6 +7982,11 @@
           },
           "object": {
             "title": "Object",
+            "type": "string"
+          },
+          "scope_description": {
+            "default": "",
+            "title": "Scope Description",
             "type": "string"
           },
           "supported_scopes": {
@@ -14774,10 +14800,17 @@
             "type": "string"
           },
           "customer_name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
           },
           "invoice_project_name": {
             "maxLength": 200,
@@ -14809,13 +14842,19 @@
             "title": "Requires Quotation Signing"
           },
           "status": {
-            "default": "ACTIVE",
-            "enum": [
-              "ACTIVE",
-              "INACTIVE"
+            "anyOf": [
+              {
+                "enum": [
+                  "ACTIVE",
+                  "INACTIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Status",
-            "type": "string"
+            "title": "Status"
           },
           "tax_classification_code": {
             "maxLength": 64,
@@ -14834,7 +14873,6 @@
           }
         },
         "required": [
-          "customer_name",
           "version"
         ],
         "title": "CustomerInput",
@@ -16506,6 +16544,21 @@
             "title": "Can Manage",
             "type": "boolean"
           },
+          "can_merge": {
+            "default": false,
+            "title": "Can Merge",
+            "type": "boolean"
+          },
+          "can_split": {
+            "default": false,
+            "title": "Can Split",
+            "type": "boolean"
+          },
+          "can_verify": {
+            "default": false,
+            "title": "Can Verify",
+            "type": "boolean"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -16693,6 +16746,21 @@
         "properties": {
           "can_manage": {
             "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_merge": {
+            "default": false,
+            "title": "Can Merge",
+            "type": "boolean"
+          },
+          "can_split": {
+            "default": false,
+            "title": "Can Split",
+            "type": "boolean"
+          },
+          "can_verify": {
+            "default": false,
+            "title": "Can Verify",
             "type": "boolean"
           },
           "display_name": {
@@ -20014,6 +20082,7 @@
           },
           "status": {
             "enum": [
+              "forbidden",
               "available",
               "missing",
               "incomplete",
@@ -20032,6 +20101,27 @@
           "label"
         ],
         "title": "OperatingAmountComparison",
+        "type": "object"
+      },
+      "OperatingAmountPermissions": {
+        "properties": {
+          "cost": {
+            "default": false,
+            "title": "Cost",
+            "type": "boolean"
+          },
+          "profit": {
+            "default": false,
+            "title": "Profit",
+            "type": "boolean"
+          },
+          "value": {
+            "default": false,
+            "title": "Value",
+            "type": "boolean"
+          }
+        },
+        "title": "OperatingAmountPermissions",
         "type": "object"
       },
       "OperatingApprovedQuote": {
@@ -20119,6 +20209,13 @@
       },
       "OperatingCalculationDetail": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "cost_only": {
             "default": false,
             "title": "Cost Only",
@@ -20310,6 +20407,11 @@
           "missing_count": {
             "title": "Missing Count",
             "type": "integer"
+          },
+          "permitted": {
+            "default": true,
+            "title": "Permitted",
+            "type": "boolean"
           },
           "subtotal": {
             "anyOf": [
@@ -20670,12 +20772,37 @@
       },
       "OperatingCapabilities": {
         "properties": {
+          "can_allocate_cash": {
+            "default": false,
+            "title": "Can Allocate Cash",
+            "type": "boolean"
+          },
           "can_comment": {
             "title": "Can Comment",
             "type": "boolean"
           },
+          "can_create_cash": {
+            "default": false,
+            "title": "Can Create Cash",
+            "type": "boolean"
+          },
+          "can_manage_calendar": {
+            "default": false,
+            "title": "Can Manage Calendar",
+            "type": "boolean"
+          },
           "can_manage_cash": {
             "title": "Can Manage Cash",
+            "type": "boolean"
+          },
+          "can_manage_external_rates": {
+            "default": false,
+            "title": "Can Manage External Rates",
+            "type": "boolean"
+          },
+          "can_manage_month_days": {
+            "default": false,
+            "title": "Can Manage Month Days",
             "type": "boolean"
           },
           "can_manage_sources": {
@@ -20761,6 +20888,13 @@
       },
       "OperatingComparisonItem": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "cost": {
             "anyOf": [
               {
@@ -20831,6 +20965,13 @@
       },
       "OperatingComparisonOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OperatingComparisonItem"
@@ -20848,6 +20989,11 @@
             },
             "title": "Project Ids",
             "type": "array"
+          },
+          "ranking_permitted": {
+            "default": true,
+            "title": "Ranking Permitted",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20992,6 +21138,11 @@
             "title": "Label",
             "type": "string"
           },
+          "permitted": {
+            "default": true,
+            "title": "Permitted",
+            "type": "boolean"
+          },
           "section": {
             "enum": [
               "operating",
@@ -21036,6 +21187,13 @@
             },
             "title": "Affected Metrics",
             "type": "array"
+          },
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
           },
           "calculation_state": {
             "title": "Calculation State",
@@ -21211,6 +21369,13 @@
       },
       "OperatingExplanationsOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "checked_at": {
             "format": "date-time",
             "title": "Checked At",
@@ -21530,6 +21695,11 @@
             "title": "Missing Project Count",
             "type": "integer"
           },
+          "permitted": {
+            "default": true,
+            "title": "Permitted",
+            "type": "boolean"
+          },
           "subtotal": {
             "anyOf": [
               {
@@ -21564,6 +21734,13 @@
       },
       "OperatingPeriodComparisonOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "current": {
             "anyOf": [
               {
@@ -21706,6 +21883,13 @@
       },
       "OperatingProject": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "can_submit": {
             "title": "Can Submit",
             "type": "boolean"
@@ -21785,7 +21969,6 @@
             "type": "string"
           },
           "extra_cost": {
-            "default": "0",
             "maxLength": 256,
             "title": "Extra Cost",
             "type": "string"
@@ -21829,7 +22012,6 @@
             "type": "string"
           },
           "subsidy": {
-            "default": "0",
             "maxLength": 256,
             "title": "Subsidy",
             "type": "string"
@@ -21858,6 +22040,13 @@
       },
       "OperatingReportOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "audit": {
             "items": {
               "$ref": "#/components/schemas/OperatingAuditEvent"
@@ -21935,8 +22124,15 @@
             "type": "string"
           },
           "extra_cost": {
-            "title": "Extra Cost",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Cost"
           },
           "financial_summary": {
             "anyOf": [
@@ -22104,8 +22300,15 @@
             "type": "string"
           },
           "subsidy": {
-            "title": "Subsidy",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy"
           },
           "total_cost": {
             "anyOf": [
@@ -22421,6 +22624,13 @@
       },
       "OperatingSourcesOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "approved_quote": {
             "anyOf": [
               {
@@ -22433,6 +22643,16 @@
           },
           "can_manage": {
             "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_manage_external_rates": {
+            "default": false,
+            "title": "Can Manage External Rates",
+            "type": "boolean"
+          },
+          "can_manage_month_days": {
+            "default": false,
+            "title": "Can Manage Month Days",
             "type": "boolean"
           },
           "logical_source_id": {
@@ -22473,6 +22693,17 @@
             },
             "title": "Present Columns",
             "type": "array"
+          },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
           },
           "pricing_methods": {
             "items": {
@@ -22534,6 +22765,13 @@
       },
       "OperatingSummaryOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "computed_at": {
             "anyOf": [
               {
@@ -22645,6 +22883,13 @@
       },
       "OperatingTrendOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "points": {
             "items": {
               "$ref": "#/components/schemas/OperatingTrendPoint"
@@ -22734,6 +22979,13 @@
       },
       "OperatingUnsubmittedOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "automatic_quantity": {
             "anyOf": [
               {
@@ -30254,6 +30506,11 @@
             "title": "Issues",
             "type": "array"
           },
+          "permitted": {
+            "default": true,
+            "title": "Permitted",
+            "type": "boolean"
+          },
           "value": {
             "anyOf": [
               {
@@ -30277,6 +30534,13 @@
       },
       "ProjectCostProfitOut": {
         "properties": {
+          "amount_permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OperatingAmountPermissions"
+              }
+            ]
+          },
           "can_view_details": {
             "title": "Can View Details",
             "type": "boolean"

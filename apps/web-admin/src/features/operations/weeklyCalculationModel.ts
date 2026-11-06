@@ -1,10 +1,11 @@
+import type { AmountPermissions } from './amountVisibility';
 import type { Schema } from '../projects/api';
 import type { WeeklyReport } from './reportApi';
 
 export type CalculationMetric = Schema['OperatingCalculationMetric'];
 export type CalculationRow = Schema['OperatingCalculationRow'];
 export type CalculationDetail = Schema['OperatingCalculationDetail'];
-export type CalculatedReport = Pick<WeeklyReport, 'automatic_quantity' | 'output_value' | 'total_cost' | 'profit' | 'profit_margin' | 'calculation_detail'>;
+export type CalculatedReport = Pick<WeeklyReport, 'automatic_quantity' | 'output_value' | 'total_cost' | 'profit' | 'profit_margin' | 'calculation_detail'> & { amount_permissions?: AmountPermissions };
 export const calculationDetail = (report: CalculatedReport) => report.calculation_detail;
 
 export function formatWeeklyNumber(value: string | null | undefined, kind: 'money' | 'quantity' | 'percent' = 'money') {

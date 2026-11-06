@@ -48,7 +48,7 @@ def _income_rows(actor):
 
 
 def cash_targets(actor, *, direction, search="", offset=0, limit=50):
-    actor = _authorize(actor, write=True)
+    actor = _authorize(actor, write=True, operation="allocate")
     if direction == "expense":
         from modules.integration.services import list_finance_payment_targets
 

@@ -1,0 +1,26 @@
+from modules.iam.authorization_schemas import AuthorizationScopeInput
+from modules.iam.permission_catalog import catalog_items
+
+
+def test_every_editable_catalogue_scope_is_accepted_by_configuration_contract():
+    for item in catalog_items():
+        if item["deprecated"] or item["integration_status"] != "integrated":
+            continue
+        for scope in item["supported_scopes"]:
+            AuthorizationScopeInput.model_validate(
+                {
+                    "permission_code": item["code"],
+                    "scope": scope,
+                    "department_ids": [1] if scope == "departments" else [],
+                    "person_ids": [1] if scope == "people" else [],
+                }
+            )
+
+
+def test_catalogue_explains_company_boundary_and_business_dependencies():
+    items = {row["code"]: row for row in catalog_items()}
+    assert "所属公司" in items["annotation.view_contracts"]["scope_description"]
+    assert "annotation.view_customers" in items["annotation.edit_customer"]["dependencies"]
+    assert "annotation.allocate_cash_entry" in items["annotation.create_cash_entry"]["dependencies"]
+    assert any("数学" in text for text in items["annotation.view_operating_cost"]["conditions"])
+    assert all(item["scope_description"] for item in items.values())

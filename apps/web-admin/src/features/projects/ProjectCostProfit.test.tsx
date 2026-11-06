@@ -113,3 +113,14 @@ it('includes the separate trial fee in the displayed final line amount without s
   expect(within(row).getByText('29.00')).toBeVisible();
   expect(within(row).queryByText('34.00')).not.toBeInTheDocument();
 });
+
+it('renders restricted cost and profit as permissions, not unknown or zero monetary data', async () => {
+  const hidden={value:null,complete:false,issues:[],confirmed:false,permitted:false};
+  get.mockResolvedValue(ok({...data,amount_permissions:{value:true,cost:false,profit:false},totals:{...data.totals,cost:hidden,profit:hidden,margin:hidden},components:{},can_view_details:false,rows:[],row_count:0}));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()}/>);
+  expect(await screen.findByText('1,000.00')).toBeVisible();
+  expect(screen.getAllByText('无权限')).toHaveLength(3);
+  expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
+  expect(screen.queryByText('含未确认数据')).not.toBeInTheDocument();
+  expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+});

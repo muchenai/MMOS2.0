@@ -56,6 +56,10 @@ class AuthorizationDeleteSave(AuthorizationDelete):
 
 
 class AuthorizationCatalogItem(Schema):
+    dependencies: list[str] = Field(default_factory=list)
+    dependency_names: list[str] = Field(default_factory=list)
+    scope_description: str = ""
+    conditions: list[str] = Field(default_factory=list)
     code: str
     name: str
     module: str

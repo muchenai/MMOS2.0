@@ -75,7 +75,7 @@ def _date_and_total(data, *, amount):
 @transaction.atomic
 def cash_create_entry(actor, data, *, source_kind="MANUAL"):
     lock_structure_mutation()
-    actor = _authorize(actor, write=True, lock=True)
+    actor = _authorize(actor, write=True, lock=True, operation="create")
     data = _validate(CashEntryCreate, data)
     digest = command_hash({"operation": "create", **data})
     targets = resolve_links(actor, data["allocations"], income=data["income"] > ZERO)
@@ -108,7 +108,7 @@ def cash_create_entry(actor, data, *, source_kind="MANUAL"):
 @transaction.atomic
 def cash_append_allocations(actor, entry_id, data):
     lock_structure_mutation()
-    actor = _authorize(actor, write=True, lock=True)
+    actor = _authorize(actor, write=True, lock=True, operation="allocate")
     data = _validate(CashAllocationAppend, data)
     entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
     if entry.source_kind == "LEGACY":
@@ -137,10 +137,10 @@ def cash_append_allocations(actor, entry_id, data):
 
 
 def cash_update_entry(actor, entry_id, data):
-    _authorize(actor, write=True)
+    _authorize(actor, write=True, operation="create")
     raise HttpError(409, "本期不开放日记账整行更改，请使用已确认的业务更正入口")
 
 
 def cash_void_entry(actor, entry_id, data):
-    _authorize(actor, write=True)
+    _authorize(actor, write=True, operation="create")
     raise HttpError(409, "本期不开放日记账独立作废，请使用已确认的业务更正入口")

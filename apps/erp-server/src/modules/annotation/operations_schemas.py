@@ -9,6 +9,8 @@ from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
+from .operating_amount_schemas import OperatingAmountPermissions
+
 
 def decimal_text(value):
     if not isinstance(value, str):
@@ -46,8 +48,8 @@ Version = Annotated[int, Field(strict=True, ge=1)]
 
 class WeeklyFields(StrictSchema):
     checked_quantity: CheckedText = ""
-    subsidy: ChargeText = "0"
-    extra_cost: ChargeText = "0"
+    subsidy: ChargeText = Field(default_factory=lambda: "0")
+    extra_cost: ChargeText = Field(default_factory=lambda: "0")
     deviation: NonEmpty
     measures: NonEmpty
     plan_quantity: DecimalText | None = None
@@ -93,6 +95,11 @@ class OperatingCapabilities(Schema):
     can_manage_sources: bool
     can_view_cash: bool
     can_manage_cash: bool
+    can_create_cash: bool = False
+    can_allocate_cash: bool = False
+    can_manage_external_rates: bool = False
+    can_manage_month_days: bool = False
+    can_manage_calendar: bool = False
     can_supervise: bool
     scope: Literal["none", "self", "all", "all_except_self"]
     current_week_start: date
@@ -100,6 +107,9 @@ class OperatingCapabilities(Schema):
 
 
 class OperatingProject(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     id: int
     name: str
     code: str
@@ -126,6 +136,7 @@ class OperatingCalculationIssue(OperatingIssue):
 
 
 class OperatingCalculationMetric(Schema):
+    permitted: bool = True
     key: str
     label: str
     unit: str
@@ -186,6 +197,9 @@ class OperatingPositionAttendance(Schema):
 
 
 class OperatingCalculationDetail(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     trial_only: bool = False
     cost_only: bool = False
     status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
@@ -212,6 +226,7 @@ class OperatingAuditEvent(Schema):
 
 
 class OperatingDetailMetric(Schema):
+    permitted: bool = True
     key: str
     label: str
     section: Literal["operating", "staffing"]
@@ -245,6 +260,9 @@ class OperatingFinancialSummary(Schema):
 
 
 class OperatingReportOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     id: int
     inclusion_reasons: list[str] = []
     scope_issues: list[OperatingIssue] = []
@@ -260,8 +278,8 @@ class OperatingReportOut(Schema):
     version: int
     comment_version: int
     checked_quantity: str
-    subsidy: str
-    extra_cost: str
+    subsidy: str | None
+    extra_cost: str | None
     deviation: str
     measures: str
     plan_quantity: str | None

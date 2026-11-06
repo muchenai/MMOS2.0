@@ -9365,6 +9365,12 @@ export interface components {
             action: string;
             /** Code */
             code: string;
+            /** Conditions */
+            conditions?: string[];
+            /** Dependencies */
+            dependencies?: string[];
+            /** Dependency Names */
+            dependency_names?: string[];
             /** Deprecated */
             deprecated: boolean;
             /** Integration Status */
@@ -9375,6 +9381,11 @@ export interface components {
             name: string;
             /** Object */
             object: string;
+            /**
+             * Scope Description
+             * @default
+             */
+            scope_description: string;
             /** Supported Scopes */
             supported_scopes: string[];
         };
@@ -11671,19 +11682,15 @@ export interface components {
             /** Customer Full Name */
             customer_full_name?: string;
             /** Customer Name */
-            customer_name: string;
+            customer_name?: string | null;
             /** Invoice Project Name */
             invoice_project_name?: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
             /** Requires Quotation Signing */
             requires_quotation_signing?: boolean | null;
-            /**
-             * Status
-             * @default ACTIVE
-             * @enum {string}
-             */
-            status: "ACTIVE" | "INACTIVE";
+            /** Status */
+            status?: ("ACTIVE" | "INACTIVE") | null;
             /** Tax Classification Code */
             tax_classification_code?: string;
             /** Taxpayer Id */
@@ -12366,6 +12373,21 @@ export interface components {
         ExternalPersonDetail: {
             /** Can Manage */
             can_manage: boolean;
+            /**
+             * Can Merge
+             * @default false
+             */
+            can_merge: boolean;
+            /**
+             * Can Split
+             * @default false
+             */
+            can_split: boolean;
+            /**
+             * Can Verify
+             * @default false
+             */
+            can_verify: boolean;
             /** Display Name */
             display_name: string;
             /** Fact Count */
@@ -12431,6 +12453,21 @@ export interface components {
         ExternalPersonOut: {
             /** Can Manage */
             can_manage: boolean;
+            /**
+             * Can Merge
+             * @default false
+             */
+            can_merge: boolean;
+            /**
+             * Can Split
+             * @default false
+             */
+            can_split: boolean;
+            /**
+             * Can Verify
+             * @default false
+             */
+            can_verify: boolean;
             /** Display Name */
             display_name: string;
             /** First Work Date */
@@ -13629,7 +13666,25 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "available" | "missing" | "incomplete" | "calculating" | "failed" | "not_calculable" | "waiting" | "not_applicable";
+            status: "forbidden" | "available" | "missing" | "incomplete" | "calculating" | "failed" | "not_calculable" | "waiting" | "not_applicable";
+        };
+        /** OperatingAmountPermissions */
+        OperatingAmountPermissions: {
+            /**
+             * Cost
+             * @default false
+             */
+            cost: boolean;
+            /**
+             * Profit
+             * @default false
+             */
+            profit: boolean;
+            /**
+             * Value
+             * @default false
+             */
+            value: boolean;
         };
         /** OperatingApprovedQuote */
         OperatingApprovedQuote: {
@@ -13664,6 +13719,7 @@ export interface components {
         };
         /** OperatingCalculationDetail */
         OperatingCalculationDetail: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /**
              * Cost Only
              * @default false
@@ -13730,6 +13786,11 @@ export interface components {
             label: string;
             /** Missing Count */
             missing_count: number;
+            /**
+             * Permitted
+             * @default true
+             */
+            permitted: boolean;
             /** Subtotal */
             subtotal: string | null;
             /** Unit */
@@ -13810,10 +13871,35 @@ export interface components {
         };
         /** OperatingCapabilities */
         OperatingCapabilities: {
+            /**
+             * Can Allocate Cash
+             * @default false
+             */
+            can_allocate_cash: boolean;
             /** Can Comment */
             can_comment: boolean;
+            /**
+             * Can Create Cash
+             * @default false
+             */
+            can_create_cash: boolean;
+            /**
+             * Can Manage Calendar
+             * @default false
+             */
+            can_manage_calendar: boolean;
             /** Can Manage Cash */
             can_manage_cash: boolean;
+            /**
+             * Can Manage External Rates
+             * @default false
+             */
+            can_manage_external_rates: boolean;
+            /**
+             * Can Manage Month Days
+             * @default false
+             */
+            can_manage_month_days: boolean;
             /** Can Manage Sources */
             can_manage_sources: boolean;
             /** Can Submit */
@@ -13851,6 +13937,7 @@ export interface components {
         };
         /** OperatingComparisonItem */
         OperatingComparisonItem: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Cost */
             cost: string | null;
             /** Margin */
@@ -13867,12 +13954,18 @@ export interface components {
         };
         /** OperatingComparisonOut */
         OperatingComparisonOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Items */
             items: components["schemas"]["OperatingComparisonItem"][];
             /** Mode */
             mode: string;
             /** Project Ids */
             project_ids: number[];
+            /**
+             * Ranking Permitted
+             * @default true
+             */
+            ranking_permitted: boolean;
         };
         /** OperatingComparisonPeriods */
         OperatingComparisonPeriods: {
@@ -13929,6 +14022,11 @@ export interface components {
             /** Label */
             label: string;
             /**
+             * Permitted
+             * @default true
+             */
+            permitted: boolean;
+            /**
              * Section
              * @enum {string}
              */
@@ -13942,6 +14040,7 @@ export interface components {
         OperatingExplanationItem: {
             /** Affected Metrics */
             affected_metrics: string[];
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Calculation State */
             calculation_state: string;
             /** Can Create */
@@ -14000,6 +14099,7 @@ export interface components {
         };
         /** OperatingExplanationsOut */
         OperatingExplanationsOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /**
              * Checked At
              * Format: date-time
@@ -14096,6 +14196,11 @@ export interface components {
              * @default 0
              */
             missing_project_count: number;
+            /**
+             * Permitted
+             * @default true
+             */
+            permitted: boolean;
             /** Subtotal */
             subtotal?: string | null;
             /** Value */
@@ -14103,6 +14208,7 @@ export interface components {
         };
         /** OperatingPeriodComparisonOut */
         OperatingPeriodComparisonOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             current: components["schemas"]["OperatingTotals"] | null;
             /**
              * Excluded Source Project Count
@@ -14146,6 +14252,7 @@ export interface components {
         };
         /** OperatingProject */
         OperatingProject: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Can Submit */
             can_submit: boolean;
             /** Code */
@@ -14175,11 +14282,8 @@ export interface components {
             checked_quantity: string;
             /** Deviation */
             deviation: string;
-            /**
-             * Extra Cost
-             * @default 0
-             */
-            extra_cost: string;
+            /** Extra Cost */
+            extra_cost?: string;
             /** Idempotency Key */
             idempotency_key: string;
             /** Measures */
@@ -14198,16 +14302,14 @@ export interface components {
              * @default
              */
             staffing_plan: string;
-            /**
-             * Subsidy
-             * @default 0
-             */
-            subsidy: string;
+            /** Subsidy */
+            subsidy?: string;
             /** Week Start */
             week_start?: string | null;
         };
         /** OperatingReportOut */
         OperatingReportOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Audit */
             audit: components["schemas"]["OperatingAuditEvent"][];
             /** Automatic Quantity */
@@ -14234,7 +14336,7 @@ export interface components {
             /** Deviation */
             deviation: string;
             /** Extra Cost */
-            extra_cost: string;
+            extra_cost: string | null;
             financial_summary: components["schemas"]["OperatingFinancialSummary"] | null;
             /**
              * First Submitted At
@@ -14291,7 +14393,7 @@ export interface components {
             /** Staffing Plan */
             staffing_plan: string;
             /** Subsidy */
-            subsidy: string;
+            subsidy: string | null;
             /** Total Cost */
             total_cost: string | null;
             /**
@@ -14383,9 +14485,20 @@ export interface components {
         };
         /** OperatingSourcesOut */
         OperatingSourcesOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             approved_quote: components["schemas"]["OperatingApprovedQuote"] | null;
             /** Can Manage */
             can_manage: boolean;
+            /**
+             * Can Manage External Rates
+             * @default false
+             */
+            can_manage_external_rates: boolean;
+            /**
+             * Can Manage Month Days
+             * @default false
+             */
+            can_manage_month_days: boolean;
             /** Logical Source Id */
             logical_source_id: string | null;
             /** Monthly Days */
@@ -14396,6 +14509,8 @@ export interface components {
             person_types: string[];
             /** Present Columns */
             present_columns: string[];
+            /** Pricing Method */
+            pricing_method?: string | null;
             /** Pricing Methods */
             pricing_methods: string[];
             /** Project Code */
@@ -14411,6 +14526,7 @@ export interface components {
         };
         /** OperatingSummaryOut */
         OperatingSummaryOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Computed At */
             computed_at: string | null;
             /**
@@ -14460,6 +14576,7 @@ export interface components {
         };
         /** OperatingTrendOut */
         OperatingTrendOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Points */
             points: components["schemas"]["OperatingTrendPoint"][];
             /** Project Ids */
@@ -14489,6 +14606,7 @@ export interface components {
         };
         /** OperatingUnsubmittedOut */
         OperatingUnsubmittedOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Automatic Quantity */
             automatic_quantity: string | null;
             /** Baseline Version */
@@ -17090,11 +17208,17 @@ export interface components {
             confirmed: boolean;
             /** Issues */
             issues: string[];
+            /**
+             * Permitted
+             * @default true
+             */
+            permitted: boolean;
             /** Value */
             value: string | null;
         };
         /** ProjectCostProfitOut */
         ProjectCostProfitOut: {
+            amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
             /** Can View Details */
             can_view_details: boolean;
             /** Components */

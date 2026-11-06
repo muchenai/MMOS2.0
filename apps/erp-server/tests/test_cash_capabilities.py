@@ -41,6 +41,12 @@ def test_general_cash_capabilities_match_real_permission(
     activate_granular_permissions()
     BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
     actor, person = create_ready_actor(settings, suffix="cash-capability")
+    if mode == "GRANULAR":
+        codes = tuple(c for c in codes if c != MANAGE) + (
+            ("annotation.create_cash_entry", "annotation.allocate_cash_entry")
+            if MANAGE in codes
+            else ()
+        )
     for code in codes:
         grant_operation(person, code, scope)
     client.force_login(actor)

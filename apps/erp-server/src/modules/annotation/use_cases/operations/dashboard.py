@@ -14,7 +14,14 @@ from ninja.errors import HttpError
 
 from modules.annotation.models import OperatingWeeklyReport
 
-from .access import visible_operating_projects
+from .access import authorization, visible_operating_projects
+from .amount_access import aggregate_amount_permissions, amount_permissions
+from .amount_projection import (
+    comparison_projection,
+    periods_projection,
+    summary_projection,
+    trend_projection,
+)
 from .comparisons import compare_amounts
 from .periods import DateRange, PeriodKind, resolve_operating_periods
 from .sources import amount_text, calculate_report
@@ -134,8 +141,8 @@ def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
     return result
 
 
-def _projects(actor, project_ids=None, pm_id=None):
-    query = visible_operating_projects(actor)
+def _projects(actor, project_ids=None, pm_id=None, *, auth=None):
+    query = visible_operating_projects(actor, auth=auth)
     if project_ids == "":
         return []
     if project_ids is not None:
@@ -408,10 +415,14 @@ def summary(
     actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
 ):
     period = _period(kind, selected_date, custom_end)
-    projects = _projects(actor, project_ids, pm_id)
+    auth = authorization(actor)
+    projects = _projects(actor, project_ids, pm_id, auth=auth)
     windows = {key: _period(key).query_range for key in ("day", "week", "month")}
     report_reads = _ReportReads(projects, [period.query_range, *windows.values()])
-    return _summary(projects, period, windows, report_reads)
+    return summary_projection(
+        _summary(projects, period, windows, report_reads),
+        aggregate_amount_permissions(actor, projects, auth=auth),
+    )
 
 
 def _summary(projects, period, windows, report_reads):
@@ -460,8 +471,12 @@ def trend(
     granularity="day",
 ):
     period = _period(kind, selected_date, custom_end)
-    projects = _projects(actor, project_ids, pm_id)
-    return _trend(projects, period, granularity)
+    auth = authorization(actor)
+    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    return trend_projection(
+        _trend(projects, period, granularity),
+        aggregate_amount_permissions(actor, projects, auth=auth),
+    )
 
 
 def _trend(projects, period, granularity, report_reads=None):
@@ -510,15 +525,43 @@ def comparison(
     selected_project_ids=None,
 ):
     period = _period(kind, selected_date, custom_end)
-    projects = _projects(actor, project_ids, pm_id)
+    auth = authorization(actor)
+    projects = _projects(actor, project_ids, pm_id, auth=auth)
     if mode == "custom" and selected_project_ids is not None:
-        chosen = _projects(actor, selected_project_ids)
+        chosen = _projects(actor, selected_project_ids, auth=auth)
         if not {p.pk for p in chosen} <= {p.pk for p in projects}:
             raise HttpError(422, "自选项目必须在本图顶部授权范围内")
         projects = chosen
     if mode == "custom" and len(projects) > 10:
         raise HttpError(422, "每张对比图最多选择10个项目")
-    return _comparison(projects, period, mode)
+    return _authorized_comparison(actor, projects, period, mode, auth=auth)
+
+
+def _authorized_comparison(
+    actor, projects, period, mode, report_reads=None, *, auth=None, for_margin=False
+):
+    auth = auth or authorization(actor)
+    permissions = aggregate_amount_permissions(actor, projects, auth=auth)
+    ranking_allowed = (
+        (permissions["profit"] and permissions["value"])
+        if for_margin
+        else (mode == "custom" or permissions["profit"])
+    )
+    data = (
+        _comparison(projects, period, mode, report_reads)
+        if ranking_allowed
+        else {
+            "items": [],
+            "mode": mode,
+            "project_ids": [],
+        }
+    )
+    return comparison_projection(
+        data,
+        {p.pk: amount_permissions(actor, p, auth=auth) for p in projects},
+        permissions,
+        ranking_permitted=ranking_allowed,
+    )
 
 
 def _comparison(projects, period, mode, report_reads=None):
@@ -544,8 +587,12 @@ def comparison_periods(
     actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
 ):
     periods = _period(kind, selected_date, custom_end)
-    projects = _projects(actor, project_ids, pm_id)
-    return _comparison_periods(projects, periods)
+    auth = authorization(actor)
+    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    return periods_projection(
+        _comparison_periods(projects, periods),
+        aggregate_amount_permissions(actor, projects, auth=auth),
+    )
 
 
 def _comparison_periods(projects, periods, report_reads=None):
@@ -672,7 +719,8 @@ def dashboard_read(
     windows = {key: _period(key, today=today).query_range for key in ("day", "week", "month")}
     if granularity not in {"day", "week", "month"}:
         raise HttpError(422, "不支持的趋势粒度")
-    authorized = _projects(actor)
+    auth = authorization(actor)
+    authorized = _projects(actor, auth=auth)
     projects = _select_projects(authorized, project_ids, pm_id)
     trend_projects = _select_projects(authorized, trend_project_ids)
     amount_projects = _comparison_projects(authorized, projects, mode, selected_project_ids)
@@ -685,16 +733,32 @@ def dashboard_read(
     selected_ids = {project.pk for project in projects + trend_projects}
     source_projects = [project for project in authorized if project.pk in selected_ids]
     reads = _ReportReads(source_projects, ranges)
-    comparison_result = _comparison(amount_projects, period, mode, reads)
+    comparison_result = _authorized_comparison(
+        actor, amount_projects, period, mode, reads, auth=auth
+    )
     margin_result = (
         comparison_result
-        if margin_mode == mode and margin_projects == amount_projects
-        else _comparison(margin_projects, period, margin_mode, reads)
+        if margin_mode == mode
+        and margin_projects == amount_projects
+        and comparison_result["amount_permissions"]["value"]
+        and comparison_result["amount_permissions"]["profit"]
+        else _authorized_comparison(
+            actor, margin_projects, period, margin_mode, reads, auth=auth, for_margin=True
+        )
     )
     return {
-        "summary": _summary(projects, period, windows, reads),
-        "trend": _trend(trend_projects, period, granularity, reads),
+        "summary": summary_projection(
+            _summary(projects, period, windows, reads),
+            aggregate_amount_permissions(actor, projects, auth=auth),
+        ),
+        "trend": trend_projection(
+            _trend(trend_projects, period, granularity, reads),
+            aggregate_amount_permissions(actor, trend_projects, auth=auth),
+        ),
         "comparison": comparison_result,
         "margin_comparison": margin_result,
-        "periods": _comparison_periods(projects, period, reads),
+        "periods": periods_projection(
+            _comparison_periods(projects, period, reads),
+            aggregate_amount_permissions(actor, projects, auth=auth),
+        ),
     }

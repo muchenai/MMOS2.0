@@ -13,10 +13,20 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const base: State = { revision: 1, notice: "拟生效", catalog: [], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
+
+it("shows assignment conditions instead of mislabelling them as department scopes or denial", () => {
+  render(<AppProviders><OperationTable data={base} rows={[{
+    permission_code: "annotation.view_application", effective_scope: "restricted",
+    allows: [{ scope: "assigned", source: "审批角色", department_ids: [], person_ids: [], valid_until: null }], denies: [],
+  }]} /></AppProviders>);
+  expect(screen.getByText("按审批分配与归属条件判定")).toBeVisible();
+  expect(screen.queryByText("无（拒绝）")).not.toBeInTheDocument();
+  expect(screen.queryByText("限定部门 / 人员范围")).not.toBeInTheDocument();
+});
 const catalog: State["catalog"] = [
-  { code: "annotation.view_project", name: "查看本人项目", module: "annotation", object: "project", action: "view", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
-  { code: "annotation.change_project", name: "编辑本人项目", module: "annotation", object: "project", action: "legacy_change", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
-  { code: "hr.manage_people", name: "维护人员", module: "hr", object: "person", action: "manage", deprecated: false, supported_scopes: ["all"], integration_status: "pending" },
+  { code: "annotation.view_project", name: "查看本人项目", module: "annotation", object: "project", action: "view", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
+  { code: "annotation.change_project", name: "编辑本人项目", module: "annotation", object: "project", action: "legacy_change", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
+  { code: "hr.manage_people", name: "维护人员", module: "hr", object: "person", action: "manage", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["all"], integration_status: "pending" },
 ];
 beforeEach(() => {
   vi.clearAllMocks();
@@ -80,8 +90,8 @@ it("preserves disabled historical items while editing a mixed live role", async 
   get.mockResolvedValue(ok({ ...base,
     roles: [{ id: 3, name: "混合角色", description: "说明", is_active: true, permission_codes: ["annotation.manage_all_projects", "annotation.view_project"], version: 1 }],
     catalog: [
-      { code: "annotation.manage_all_projects", name: "旧全量管理", module: "annotation", object: "project", action: "manage", integration_status: "historical", deprecated: true, supported_scopes: ["all"] },
-      { code: "annotation.view_project", name: "查看项目", module: "annotation", object: "project", action: "view", integration_status: "integrated", deprecated: false, supported_scopes: ["self", "all"] },
+      { code: "annotation.manage_all_projects", name: "旧全量管理", module: "annotation", object: "project", action: "manage", integration_status: "historical", deprecated: true, scope_description: "按业务归属限定范围", supported_scopes: ["all"] },
+      { code: "annotation.view_project", name: "查看项目", module: "annotation", object: "project", action: "view", integration_status: "integrated", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"] },
     ],
   }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
@@ -99,7 +109,7 @@ it("preserves disabled historical items while editing a mixed live role", async 
   for (const [, options] of post.mock.calls) expect(options.body).toMatchObject({ name: "维护后的角色", permission_codes: ["annotation.manage_all_projects", "annotation.view_project"] });
 });
 it("does not copy historical permissions into a new role", async () => {
-  get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "含旧项角色", description: "", is_active: true, permission_codes: ["annotation.manage_all_projects"], version: 1 }], catalog: [{ code: "annotation.manage_all_projects", name: "旧全量管理", module: "annotation", object: "project", action: "manage", integration_status: "historical", deprecated: true, supported_scopes: ["all"] }] }));
+  get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "含旧项角色", description: "", is_active: true, permission_codes: ["annotation.manage_all_projects"], version: 1 }], catalog: [{ code: "annotation.manage_all_projects", name: "旧全量管理", module: "annotation", object: "project", action: "manage", integration_status: "historical", deprecated: true, scope_description: "按业务归属限定范围", supported_scopes: ["all"] }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: /^复\s*制$/ }));
   fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "复制角色" } });
@@ -187,7 +197,7 @@ it("keeps person grants and denies in separate read-only groups", async () => {
 });
 it("does not send output flags in preview or save for a live authorization record", async () => {
   const people = [{ id: 1, name: "员工", status: "ACTIVE", employee_no: "E1", department_id: null, parent_id: null }];
-  get.mockImplementation(async (path: string) => ok(path.endsWith("/people-options") ? people : { ...base, exceptions: [record], catalog: [{ code: "annotation.view_project", name: "查看项目", module: "annotation", object: "project", action: "view", integration_status: "integrated", deprecated: false, supported_scopes: ["self", "all"] }], people }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/people-options") ? people : { ...base, exceptions: [record], catalog: [{ code: "annotation.view_project", name: "查看项目", module: "annotation", object: "project", action: "view", integration_status: "integrated", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"] }], people }));
   render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "授权管理" }));
   fireEvent.click(screen.getByRole("button", { name: /展开授权明细/ }));
@@ -256,17 +266,18 @@ it("groups role permissions and limits bulk selection to searched results withou
   fireEvent.click(within(dialog).getByRole("button", { name: "下一步：配置权限" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "添加权限" }));
   const picker = within(screen.getByRole("dialog", { name: "添加角色权限" }));
-  fireEvent.click(picker.getByRole("checkbox", { name: "维护人员" }));
+  expect(picker.getByRole("checkbox", { name: "维护人员" })).toBeDisabled();
+  fireEvent.click(picker.getByRole("checkbox", { name: "编辑本人项目" }));
   fireEvent.change(picker.getByRole("searchbox", { name: "搜索权限" }), { target: { value: "查看本人项目" } });
   fireEvent.click(picker.getByRole("checkbox", { name: "选择当前筛选结果" }));
   fireEvent.change(picker.getByRole("searchbox", { name: "搜索权限" }), { target: { value: "" } });
-  expect(picker.getByRole("checkbox", { name: "维护人员" })).toBeChecked();
+  expect(picker.getByRole("checkbox", { name: "维护人员" })).not.toBeChecked();
   expect(picker.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
-  expect(picker.getByRole("checkbox", { name: "编辑本人项目" })).not.toBeChecked();
+  expect(picker.getByRole("checkbox", { name: "编辑本人项目" })).toBeChecked();
   fireEvent.click(picker.getByRole("button", { name: "加入待保存配置" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(within(dialog).getByRole("button", { name: "确认保存配置" })).toBeEnabled());
-  expect(post.mock.calls.at(-1)?.[1].body.permission_codes).toEqual(["hr.manage_people", "annotation.view_project"]);
+  expect(post.mock.calls.at(-1)?.[1].body.permission_codes).toEqual(["annotation.change_project", "annotation.view_project"]);
   fireEvent.click(within(dialog).getAllByRole("button", { name: "移除" })[0]);
   expect(within(dialog).getByRole("button", { name: "确认保存配置" })).toBeDisabled();
 }, 30000);
@@ -277,7 +288,7 @@ it("shows actual integration states and permission descriptions in a read-only c
   fireEvent.click(await screen.findByRole("tab", { name: "权限目录" }));
   expect(screen.getByText("人事管理")).toBeInTheDocument();
   expect(screen.getAllByText("已接入")).toHaveLength(2);
-  expect(screen.getByText("拟生效配置")).toBeInTheDocument();
+  expect(screen.getByText("待接入 · 不可新增授权")).toBeInTheDocument();
   expect(screen.getByText(/不包含改派 PM 或作废项目/)).toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 });
@@ -297,24 +308,25 @@ it("bulk-selects role bindings without expanding existing scopes or adding permi
   ]);
 }, 30000);
 
-it("keeps person exceptions single-operation across categories", async () => {
+it("does not replace a selected person exception with an unavailable permission", async () => {
   get.mockResolvedValue(ok([]));
   render(<AppProviders><PermissionEditor initial={{ kind: "exception", name: "", description: "", target_type: "person", include_descendants: false, is_active: true, reason: "临时职责", person_id: 7, effect: "allow", scopes: [] }} data={{ ...base, catalog } as State} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "查看本人项目" }));
+  expect(screen.getByRole("radio", { name: "维护人员" })).toBeDisabled();
   fireEvent.click(screen.getByRole("radio", { name: "维护人员" }));
-  expect(screen.getByRole("radio", { name: "查看本人项目" })).not.toBeChecked();
+  expect(screen.getByRole("radio", { name: "查看本人项目" })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   expect(post.mock.calls.at(-1)?.[1].body.scopes).toEqual([
-    { permission_code: "hr.manage_people", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
   ]);
 }, 30000);
 
 it("groups settlement operations by object and searches only the finance actions", async () => {
   get.mockResolvedValue(ok({ ...base, catalog: [
-    { code: "annotation.view_settlement_invoice", name: "查看发票台账", module: "annotation", object: "settlement_invoice", action: "view", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
-    { code: "annotation.return_acceptance", name: "内部审核退回", module: "annotation", object: "acceptance", action: "return", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
+    { code: "annotation.view_settlement_invoice", name: "查看发票台账", module: "annotation", object: "settlement_invoice", action: "view", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
+    { code: "annotation.return_acceptance", name: "内部审核退回", module: "annotation", object: "acceptance", action: "return", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
   ] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="LEGACY" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
@@ -334,8 +346,8 @@ it("preserves the exact three historical finance set in a mixed role", async () 
   const names = ["历史财务查看", "历史发票维护", "历史回款登记"];
   const codes = [old[0], old[2], "annotation.create_settlement_receipt"];
   get.mockResolvedValue(ok({ ...base, catalog: [
-    ...old.map((code, index) => ({ code, name: names[index], module: "annotation", object: "settlement", action: "legacy", deprecated: true, supported_scopes: ["self", "all"], integration_status: "historical" })),
-    { code: codes[2], name: "登记回款", module: "annotation", object: "settlement_receipt", action: "create", deprecated: false, supported_scopes: ["self", "all"], integration_status: "integrated" },
+    ...old.map((code, index) => ({ code, name: names[index], module: "annotation", object: "settlement", action: "legacy", deprecated: true, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "historical" })),
+    { code: codes[2], name: "登记回款", module: "annotation", object: "settlement_receipt", action: "create", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
   ], roles: [{ id: 2, name: "混合财务", description: "", is_active: true, version: 1, permission_codes: codes }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));

@@ -7,7 +7,7 @@ import { CashJournalEditor } from "./CashJournalEditor";
 import { CashRecords } from "./CashRecords";
 import "./cash.css";
 
-export function CashJournalPage({ canManage, navigate }: { canManage: boolean; navigate: (path: string) => void }) {
+export function CashJournalPage({ canCreate = false, canAllocate = false, navigate }: { canCreate?: boolean; canAllocate?: boolean; navigate: (path: string) => void }) {
   const [query, setQuery] = useState(initialCashQuery);
   const [create, setCreate] = useState<"income" | "expense">();
   const listQuery = useMemo(() => ({ date_from: query.date_from, date_to: query.date_to, payer: query.payer }), [query]);
@@ -18,13 +18,13 @@ export function CashJournalPage({ canManage, navigate }: { canManage: boolean; n
     <section className="erp-table-region cash-journal-records" aria-label="日记账列表">
       <div className="cash-journal-toolbar" role="toolbar" aria-label="日记账操作">
         <Typography.Title level={5}>收支记录</Typography.Title>
-        {canManage && <Space wrap>
+        {canCreate && <Space wrap>
           <Button type="primary" onClick={() => setCreate("income")}>登记收入</Button>
           <Button type="primary" onClick={() => setCreate("expense")}>登记支出</Button>
         </Space>}
       </div>
-      <CashRecords query={listQuery} canManage={canManage} />
+      <CashRecords query={listQuery} canManage={canAllocate} />
     </section>
-    {create && <CashJournalEditor key={create} open direction={create} canManage={canManage} onClose={() => setCreate(undefined)} onSaved={() => window.dispatchEvent(new Event("cash-journal:changed"))} onDenied={() => setCreate(undefined)} />}
+    {create && <CashJournalEditor key={create} open direction={create} canManage={canCreate} onClose={() => setCreate(undefined)} onSaved={() => window.dispatchEvent(new Event("cash-journal:changed"))} onDenied={() => setCreate(undefined)} />}
   </section>;
 }

@@ -1,0 +1,184 @@
+"""Explicit response redaction. Stored results and formula operands are never mutated."""
+
+from copy import deepcopy
+
+from .amount_access import permits_metric
+
+
+def metric_projection(metric, allowed):
+    result = {**metric, "permitted": allowed}
+    if not allowed:
+        result.update(value=None, complete=False, issues=[])
+        for key in ("subtotal", "exact"):
+            if key in result:
+                result[key] = None
+        for key in ("known_count", "missing_count", "missing_project_count"):
+            if key in result:
+                result[key] = 0
+        if "confirmed" in result:
+            result["confirmed"] = False
+    return result
+
+
+def totals_projection(totals, permissions):
+    return {
+        key: metric_projection(value, permits_metric(permissions, key))
+        for key, value in totals.items()
+    }
+
+
+def report_projection(data, permissions):
+    # Internal caches and exact operands are not part of any public report contract.
+    internal = {
+        "details",
+        "daily",
+        "cost_detail",
+        "exact",
+        "input_fingerprint",
+        "source_snapshot",
+        "value_exact",
+        "cost_exact",
+        "profit_exact",
+    }
+    result = deepcopy({key: value for key, value in data.items() if key not in internal})
+    result["amount_permissions"] = permissions
+    for key in ("output_value", "total_cost", "profit", "profit_margin", "subsidy", "extra_cost"):
+        if key in result and not permits_metric(permissions, key):
+            result[key] = None
+    result["metrics"] = [
+        metric_projection(row, permits_metric(permissions, row["key"]))
+        for row in result.get("metrics", [])
+    ]
+    if not permissions["value"]:
+        result.get("lookups", {})["unit_price"] = None
+        if result.get("financial_summary"):
+            financial = result["financial_summary"]
+            financial.update(available=False, reason="无产值金额查看权限")
+            for key in (
+                "accepted_amount",
+                "invoiced_amount",
+                "received_amount",
+                "outstanding_amount",
+                "unallocated_amount",
+            ):
+                financial[key] = None
+    detail = result.get("calculation_detail")
+    if detail:
+        detail["amount_permissions"] = permissions
+        detail["metrics"] = [
+            metric_projection(row, permits_metric(permissions, row["key"]))
+            for row in detail["metrics"]
+        ]
+        if not all(permissions.values()):
+            detail["source_url"] = ""
+        for row in detail["rows"]:
+            for key in (
+                "value",
+                "unit_price",
+                "cost",
+                "hourly_cost",
+                "external_rate",
+                "cost_unit_price",
+                "external_trial_fee",
+                "additional_trial_cost",
+                "cost_quantity",
+                "external_cost_quantity",
+            ):
+                if not permits_metric(permissions, key):
+                    row[key] = None
+    return result
+
+
+def summary_projection(data, permissions):
+    return {
+        **data,
+        "amount_permissions": permissions,
+        "totals": totals_projection(data["totals"], permissions),
+        "quick": {
+            key: totals_projection(totals, permissions) for key, totals in data["quick"].items()
+        },
+    }
+
+
+def trend_projection(data, permissions):
+    points = []
+    for point in data["points"]:
+        metrics = totals_projection(point["metrics"], permissions)
+        points.append(
+            {
+                **point,
+                "metrics": metrics,
+                **{key: metrics[key]["value"] for key in ("value", "cost", "profit")},
+            }
+        )
+    return {**data, "amount_permissions": permissions, "points": points}
+
+
+def comparison_projection(
+    data, permissions_by_project, aggregate_permissions, *, ranking_permitted=True
+):
+    items = []
+    if ranking_permitted:
+        for row in data["items"]:
+            permissions = permissions_by_project[row["project_id"]]
+            metrics = totals_projection(row["metrics"], permissions)
+            items.append(
+                {
+                    **row,
+                    "amount_permissions": permissions,
+                    "metrics": metrics,
+                    **{key: metrics[key]["value"] for key in ("value", "cost", "profit", "margin")},
+                }
+            )
+    return {
+        **data,
+        "amount_permissions": aggregate_permissions,
+        "ranking_permitted": ranking_permitted,
+        "items": items,
+        "project_ids": [row["project_id"] for row in items],
+    }
+
+
+def periods_projection(data, permissions):
+    metrics = {}
+    for key, metric in data["metrics"].items():
+        metrics[key] = (
+            metric
+            if permits_metric(permissions, key)
+            else {
+                "status": "forbidden",
+                "label": "无权限",
+                "change": None,
+                "direction": None,
+                "color": "neutral",
+                "raw_difference": None,
+                "display_difference": None,
+                "percent": None,
+                "includes_unconfirmed": False,
+                "reasons": [],
+            }
+        )
+    return {
+        **data,
+        "amount_permissions": permissions,
+        "metrics": metrics,
+        **{
+            key: totals_projection(data[key], permissions) if data[key] is not None else None
+            for key in ("current", "previous")
+        },
+    }
+
+
+def project_cost_projection(data, permissions):
+    return {
+        **data,
+        "amount_permissions": permissions,
+        "totals": totals_projection(data["totals"], permissions),
+        "components": {
+            key: metric_projection(row, permissions["cost"])
+            for key, row in data["components"].items()
+        },
+        "rows": data["rows"] if permissions["cost"] else [],
+        "row_count": data["row_count"] if permissions["cost"] else 0,
+        "can_view_details": data["can_view_details"] and permissions["cost"],
+    }

@@ -564,3 +564,53 @@ it('shows additional trial fees already included in line cost and distinguishes 
   expect(within(within(cost).getByText('未配费率人员').closest('tr')!).getByText('未配置，待核对')).toBeVisible();
   expect(within(within(cost).getByText('旧结果人员').closest('tr')!).getByText('未记录，待重算')).toBeVisible();
 });
+
+it('omits hidden cost inputs instead of overwriting them during report edits', async () => {
+  const masked = { ...report, amount_permissions: { value: true, cost: false, profit: false }, subsidy: null, extra_cost: null };
+  mocks.update.mockResolvedValue(masked);
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} report={masked} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  expect(screen.queryByLabelText('项目补贴（元）')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('额外成本（元）')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '只修改业务说明' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.update).toHaveBeenCalled());
+  const body = mocks.update.mock.calls[0][1];
+  expect(body).toMatchObject({ deviation: '只修改业务说明' });
+  expect(body).not.toHaveProperty('subsidy');
+  expect(body).not.toHaveProperty('extra_cost');
+});
+
+it('omits unpermitted cost inputs when creating directly from a project selection', async () => {
+  mocks.create.mockResolvedValue(report);
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} amountPermissions={{value:true,cost:false,profit:false}} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  expect(screen.queryByLabelText('项目补贴（元）')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '保持' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalled());
+  expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('subsidy');
+  expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('extra_cost');
+});
+
+it('shows permission denial instead of missing-cost warnings or retained monetary values', async () => {
+  const denied = { value: false, cost: false, profit: false };
+  mocks.detail.mockResolvedValue({ ...report, amount_permissions: denied, output_value:'98765', total_cost:'87654', profit:'11111', profit_margin:'.11', subsidy:null, extra_cost:null, issues:[], calculation_detail:{...partialCalculation, amount_permissions:denied, issues:[]} });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect((await screen.findAllByText('无权限')).length).toBeGreaterThanOrEqual(4);
+  expect(screen.queryByText('98,765.00')).not.toBeInTheDocument();
+  expect(screen.queryByText('87,654.00')).not.toBeInTheDocument();
+  expect(screen.getByText('部分金额无权限')).toBeVisible();
+  expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', {name:'计算明细'}));
+  expect(await screen.findByText('无产值查看权限')).toBeVisible();
+  expect(within(screen.getByRole('tabpanel', {name:'计算明细'})).getByText('无成本查看权限')).toBeVisible();
+});
+
+it('keeps standalone profit visible but hides margin without value permission', async () => {
+  mocks.detail.mockResolvedValue({ ...report, amount_permissions: {value:false,cost:false,profit:true}, profit:'123', profit_margin:'.4', issues:[] });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('123.00')).toBeVisible();
+  const metrics = within(screen.getByLabelText('本周经营指标'));
+  expect(screen.queryByText('40.00%')).not.toBeInTheDocument();
+  expect(metrics.getAllByText('无权限')).toHaveLength(3);
+});

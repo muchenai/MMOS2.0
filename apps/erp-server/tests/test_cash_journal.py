@@ -125,7 +125,8 @@ def test_granular_cash_write_requires_separate_cash_and_receivable_permissions(s
     assert services.cash_entries(actor)["total"] == 0
     with pytest.raises(PermissionDenied):
         services.cash_create_entry(actor, payload(debts[0]))
-    grant_operation(person, "annotation.manage_cash_journal", "all")
+    grant_operation(person, "annotation.create_cash_entry", "all")
+    grant_operation(person, "annotation.allocate_cash_entry", "all")
     with pytest.raises(PermissionDenied):
         services.cash_create_entry(actor, payload(debts[0]))
     for code in [
@@ -142,3 +143,38 @@ def test_granular_cash_write_requires_separate_cash_and_receivable_permissions(s
     User.objects.filter(pk=actor.pk).update(is_active=False)
     with pytest.raises(PermissionDenied):
         services.cash_create_entry(actor, payload(debts[0]))
+
+
+def test_allocation_only_actor_appends_without_creating_new_cash(settings, finance, debts):
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="cash-allocate-only")
+    for code in (
+        "view_cash_journal",
+        "allocate_cash_entry",
+        "view_project",
+        "view_settlement_invoice",
+        "view_settlement_receivable",
+        "view_settlement_receipt",
+        "create_settlement_receipt",
+        "allocate_settlement_receipt",
+    ):
+        grant_operation(person, "annotation." + code)
+    created = services.cash_create_entry(finance, payload(debts[0]))
+    with pytest.raises(PermissionDenied):
+        services.cash_create_entry(actor, payload(debts[0], idempotency_key="forbidden-new"))
+    appended = services.cash_append_allocations(
+        actor,
+        created["id"],
+        {
+            "version": created["version"],
+            "idempotency_key": "allocate-only",
+            "allocations": [{"receivable_id": debts[1].pk, "amount": "1000.00"}],
+        },
+    )
+    assert appended["income"] == "10000.00"
+    assert appended["allocated_amount"] == "7000.00"
+    assert appended["unallocated_amount"] == "3000.00"
+    assert CashJournalEntry.objects.count() == 1
+    assert appended["history"][-1]["actor_id"] == actor.pk

@@ -2,9 +2,13 @@ from datetime import date, datetime
 from typing import Literal
 
 from ninja import Schema
+from pydantic import Field
+
+from .operating_amount_schemas import OperatingAmountPermissions
 
 
 class OperatingMetric(Schema):
+    permitted: bool = True
     value: str | None
     complete: bool
     issues: list[str]
@@ -26,6 +30,9 @@ class OperatingDateRange(Schema):
 
 
 class OperatingSummaryOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     period: OperatingDateRange
     totals: OperatingTotals
     quick: dict[str, OperatingTotals]
@@ -74,6 +81,9 @@ class OperatingExplanationReason(Schema):
 
 
 class OperatingExplanationItem(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     project_id: int
     project_code: str
     project_name: str
@@ -90,6 +100,9 @@ class OperatingExplanationItem(Schema):
 
 
 class OperatingExplanationsOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     period: OperatingDateRange
     total: int
     offset: int
@@ -102,11 +115,17 @@ class OperatingExplanationsOut(Schema):
 
 
 class OperatingTrendOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     points: list[OperatingTrendPoint]
     project_ids: list[int]
 
 
 class OperatingComparisonItem(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     project_id: int
     project_name: str
     value: str | None
@@ -117,6 +136,10 @@ class OperatingComparisonItem(Schema):
 
 
 class OperatingComparisonOut(Schema):
+    ranking_permitted: bool = True
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     items: list[OperatingComparisonItem]
     mode: str
     project_ids: list[int]
@@ -134,6 +157,7 @@ class OperatingComparisonPeriods(Schema):
 
 class OperatingAmountComparison(Schema):
     status: Literal[
+        "forbidden",
         "available",
         "missing",
         "incomplete",
@@ -155,6 +179,9 @@ class OperatingAmountComparison(Schema):
 
 
 class OperatingPeriodComparisonOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     excluded_source_project_count: int = 0
     periods: OperatingComparisonPeriods
     current: OperatingTotals | None

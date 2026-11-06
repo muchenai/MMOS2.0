@@ -31,7 +31,13 @@ class Customer(models.Model):
                 customer_name_key("customer_name"), name="customer_name_normalized_uq"
             )
         ]
-        permissions = [("manage_customers", "维护项目客户与编号前缀")]
+        permissions = [
+            ("manage_customers", "维护项目客户与编号前缀"),
+            ("view_customers", "查看完整客户资料"),
+            ("create_customer", "新增客户"),
+            ("edit_customer", "编辑客户资料"),
+            ("set_customer_status", "启停客户"),
+        ]
 
     def __str__(self):
         return f"Customer:{self.pk}"

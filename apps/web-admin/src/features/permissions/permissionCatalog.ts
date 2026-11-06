@@ -5,6 +5,9 @@ export const permissionCategories = [
   { key: "projects", name: "项目管理" },
   { key: "acceptances", name: "分期验收" },
   { key: "customers", name: "客户管理" },
+  { key: "operations", name: "经营与日记账" },
+  { key: "contracts", name: "合同管理" },
+  { key: "payroll", name: "职位成本" },
   { key: "finance", name: "开票与回款" },
   { key: "financeApprovals", name: "财务审批" },
   { key: "hr", name: "人事管理" },
@@ -66,8 +69,13 @@ export function permissionInfo(permission: CatalogPermission) {
     category: "acceptances" as const,
     description: permission.action === "view_history" ? "独立查看验收修订历史；还需项目及验收查看。" : permission.action === "create" ? "新建执行中项目的验收批次；需项目查看，无验收查看时仅返回本次新建结果。" : permission.action === "view" ? "查看可见项目范围内的验收批次；修订历史另需独立授权。" : "此动作独立授权；还需项目及验收查看，并满足批次状态、版本与材料等业务条件。",
   };
+  const objectCategory: Record<string, Category> = {
+    customer: "customers", external_people: "hr", operating_report: "operations",
+    operating_source: "operations", operating_amount: "operations", cash_journal: "operations",
+    contract: "contracts", contract_source: "contracts", contract_sync: "contracts", position_cost: "payroll",
+  };
   return descriptions[permission.code] ?? {
-    category: moduleCategory[permission.module] ?? "other",
+    category: objectCategory[permission.object] ?? moduleCategory[permission.module] ?? "other",
     description: "已由后端注册；可用范围与接入状态以下方目录信息为准。",
   };
 }

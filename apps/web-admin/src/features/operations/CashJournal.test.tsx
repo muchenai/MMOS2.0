@@ -113,7 +113,7 @@ it("keeps legacy cash read only while its historical source is unverified", asyn
 
 it("returns through the shared icon button beside the journal heading", () => {
   const navigate = vi.fn();
-  render(<AppProviders><CashJournalPage canManage navigate={navigate} /></AppProviders>);
+  render(<AppProviders><CashJournalPage canCreate canAllocate navigate={navigate} /></AppProviders>);
   const back = screen.getByRole("button", { name: "返回工作台" });
   expect(back).toHaveTextContent("");
   expect(back.closest("header")).toContainElement(screen.getByRole("heading", { name: "日记账" }));
@@ -122,13 +122,13 @@ it("returns through the shared icon button beside the journal heading", () => {
 });
 
 it("places equally styled income and expense actions above the journal rows and hides both without maintenance rights", async () => {
-  const view = render(<AppProviders><CashJournalPage canManage navigate={vi.fn()} /></AppProviders>);
+  const view = render(<AppProviders><CashJournalPage canCreate canAllocate navigate={vi.fn()} /></AppProviders>);
   const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
   expect(within(toolbar).getByRole("button", { name: "登记收入" })).toHaveClass("ant-btn-primary");
   expect(within(toolbar).getByRole("button", { name: "登记支出" })).toHaveClass("ant-btn-primary");
   const table = await screen.findByRole("table");
   expect(toolbar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-  view.rerender(<AppProviders><CashJournalPage canManage={false} navigate={vi.fn()} /></AppProviders>);
+  view.rerender(<AppProviders><CashJournalPage canCreate={false} canAllocate={false} navigate={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
 });
@@ -137,7 +137,7 @@ it.each([
   { action: "登记收入", amount: "本次实际收入（CNY）", counterparty: "付款人", otherAmount: "本次实际支出（CNY）" },
   { action: "登记支出", amount: "本次实际支出（CNY）", counterparty: "收款人", otherAmount: "本次实际收入（CNY）" },
 ])("opens $action in a centered form and cancellation neither saves nor retains draft values", async ({ action, amount, counterparty, otherAmount }) => {
-  render(<AppProviders><CashJournalPage canManage navigate={vi.fn()} /></AppProviders>);
+  render(<AppProviders><CashJournalPage canCreate canAllocate navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(within(screen.getByRole("toolbar", { name: "日记账操作" })).getByRole("button", { name: action }));
   const dialog = await screen.findByRole("dialog", { name: action });
   expect(dialog.closest(".ant-modal-wrap")).toHaveClass("ant-modal-centered");
@@ -177,4 +177,10 @@ it("blocks a deferred valid form submission after maintenance permission is revo
     expect(post).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "保存追加关联" })).not.toBeInTheDocument();
   } finally { release(); validator.mockRestore(); }
+});
+
+it("allows allocation-only users to inspect entries without offering cash creation", async () => {
+  render(<AppProviders><CashJournalPage canCreate={false} canAllocate navigate={vi.fn()} /></AppProviders>);
+  expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
 });

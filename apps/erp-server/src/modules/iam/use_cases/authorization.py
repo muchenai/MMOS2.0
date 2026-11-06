@@ -539,7 +539,12 @@ def explanation(person, now, context=None):
         # Historical and unconverted permissions keep their separate explanation.
         business = business_explanation(person, now, context)
         operations = {key: item for key, item in operations.items() if key not in BUSINESS_CATALOG}
-        operations.update({item["permission_code"]: item for item in business["operations"]})
+        operations.update({item["permission_code"]: dict(item) for item in business["operations"]})
+        from .application_authorization import APPLICATION_OPERATIONS, application_scope_summary
+
+        for key in APPLICATION_OPERATIONS:
+            if key in operations:
+                operations[key]["effective_scope"] = application_scope_summary(operations[key])
     return dict(
         person_id=person.pk,
         name=person.name,
@@ -559,6 +564,9 @@ def authorization_explain(actor, person_id):
 
 def validate_change(data):
     data = validated(AuthorizationChange, data)
+    from .pending_permissions import validate_pending_change
+
+    validate_pending_change(data, code=code, scope_data=scope_data)
     validate_expansion(data, validate_scopes)
     from ..permission_catalog import PERMISSION_CATALOG
     from .business_authorization import business_permissions_enabled
@@ -737,12 +745,28 @@ def mutate(data):
             setattr(obj, field, data[field])
         obj.full_clean()
         obj.save()
-        obj.scopes.all().delete()
+        from .pending_permissions import pending
+
+        # Keep unavailable historical rows verbatim, including their own dates,
+        # effects and disabled flags. Editing active operations must not revive them.
+        preserved = [
+            s.pk
+            for s in obj.scopes.select_related("permission__content_type")
+            if pending(code(s.permission))
+        ]
+        obj.scopes.exclude(pk__in=preserved).delete()
         for s in data["scopes"]:
-            put_scope(s, binding=obj)
+            if not pending(s["permission_code"]):
+                put_scope(s, binding=obj)
         return obj.pk, before, binding_data(obj)
     obj = get_object_or_404(PermissionScope, pk=object_id, binding=None) if object_id else None
     before = exception_data(obj) if obj else {}
+    from .pending_permissions import pending
+
+    if obj and pending(code(obj.permission)):
+        obj.reason, obj.is_active = data["reason"], data["is_active"]
+        obj.save(update_fields=["reason", "is_active"])
+        return obj.pk, before, exception_data(obj)
     if obj:
         obj.delete()
     obj = put_scope(

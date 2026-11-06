@@ -14,6 +14,7 @@ import { PermissionCatalog } from "./PermissionGroups";
 import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
 import { RoleWorkspace } from "./RoleWorkspace";
+import { permissionIsReadOnly } from "./permissionAvailability";
 
 function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
@@ -34,7 +35,7 @@ export function OperationTable({ rows, data }: { rows: Operation[]; data: State 
   </div>) : "无";
   return <Table size="small" rowKey="permission_code" pagination={false} scroll={{ x: 750 }} dataSource={rows} columns={[
     { title: "操作", dataIndex: "permission_code", render: (code: string) => data.catalog.find((row) => row.code === code)?.name ?? code },
-    { title: "最终范围", render: (_, row) => <EnumTag domain="permissionScope" value={row.effective_scope} /> },
+    { title: "最终范围", render: (_, row) => row.effective_scope === "restricted" && [...row.allows, ...row.denies].some(source => source.scope === "assigned") ? <span>按审批分配与归属条件判定</span> : <EnumTag domain="permissionScope" value={row.effective_scope} /> },
     { title: "授予范围与来源", render: (_, row) => source(row.allows) },
     { title: "明确禁止范围与来源", render: (_, row) => source(row.denies) },
     { title: "配置计算规则", render: (_, row) => row.denies.length ? "授予范围并集扣除禁止范围" : row.allows.length ? "授予范围并集" : "默认拒绝" },
@@ -69,7 +70,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean; pe
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
-  const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => !data?.catalog.find((item) => item.code === code)?.deprecated) : row.permission_codes });
+  const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
   return <EntityListPage title="权限管理">
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[

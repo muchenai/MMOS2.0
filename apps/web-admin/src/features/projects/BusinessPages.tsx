@@ -66,10 +66,10 @@ function BusinessRoute({
   userId,
 }: BusinessPagesProps) {
   const can = (code: string) => hasBusinessAccess(capabilities, code);
-  if (can("annotation.view_project")) {
+  if (can("annotation.view_project") && can("annotation.view_external_people")) {
     if (path === "/external-people") return <ExternalPeoplePage navigate={navigate} />;
     const externalPerson = /^\/external-people\/(\d+)$/.exec(path);
-    if (externalPerson) return <ExternalPersonDetail key={path} id={Number(externalPerson[1])} navigate={navigate} manageEnabled={capabilities.operations?.["annotation.manage_external_people"] === true} />;
+    if (externalPerson) return <ExternalPersonDetail key={path} id={Number(externalPerson[1])} navigate={navigate} manageEnabled={["verify_external_person", "merge_external_people", "split_external_person"].some(code => can("annotation." + code))} />;
   }
   if (path === "/projects/historical-import") return <HistoricalProjectImport navigate={navigate} />;
   if (path === "/people" && can("hr.view_people"))
@@ -93,11 +93,11 @@ function BusinessRoute({
   }
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/directory-sync" && (can('integration.view_sync') || can('integration.configure_hr_approvals'))) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
-  if ((path === "/finance/customers" || path === "/customers") && capabilities.manage_customers)
-    return <MasterDataPage key="customers" kind="customers" navigate={navigate} />;
+  if ((path === "/finance/customers" || path === "/customers") && (can("annotation.view_customers") || can("annotation.create_customer")))
+    return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
   if ((path === "/customers" || path === "/finance/customers") && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
-  if (customer && capabilities.manage_customers) return <CustomerDetail key={path} id={Number(customer[1])} navigate={navigate} />;
+  if (customer && can("annotation.view_customers")) return <CustomerDetail key={path} id={Number(customer[1])} capabilities={capabilities} navigate={navigate} />;
   const section = requirementSection(path);
   if (section && canViewRequirements(capabilities)
     && (section.status !== "OFFLINE" || can("annotation.view_all_requirements"))

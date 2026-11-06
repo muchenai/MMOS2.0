@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Checkbox, Descriptions, Form, Input, InputNumber, Select, Space, Tabs } from "antd";
+import { Alert, Button, Checkbox, Descriptions, Form, Input, InputNumber, Popconfirm, Select, Space, Tabs } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
-import { api, type Schema } from "./api";
+import { api, type Capabilities, type Schema } from "./api";
+import { hasBusinessAccess } from "./permissions";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { CodeValue } from "../../shared/presentation/DataValue";
@@ -14,18 +15,23 @@ import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 
 type Customer = Schema["CustomerOut"];
 
-export function CustomerDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
+export function CustomerDetail({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.customer(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const onBack = () => navigate(financeReturnTo("/finance/customers"));
   if (!state.data) return <ObjectDetailPage title="客户详情" back={{ label: "返回客户台账", onClick: onBack }}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>;
-  return <LoadedCustomer key={id} customer={state.data} onBack={onBack} reload={state.reload} deny={state.deny} />;
+  return <LoadedCustomer key={id} customer={state.data} capabilities={capabilities} onBack={onBack} reload={state.reload} deny={state.deny} />;
 }
 
-function LoadedCustomer({ customer, onBack, reload, deny }: { customer: Customer; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
+function LoadedCustomer({ customer, capabilities, onBack, reload, deny }: { customer: Customer; capabilities: Capabilities; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
   const [editing, setEditing] = useState(false);
+  const canEdit = hasBusinessAccess(capabilities, "annotation.edit_customer");
+  const canSetStatus = hasBusinessAccess(capabilities, "annotation.set_customer_status");
+  if (editing && !canEdit) setEditing(false);
   const retry = useMutation(deny);
-  return <ObjectDetailPage title={customer.customer_name} description="维护客户基础资料与结算信息。" back={{ label: "返回客户台账", onClick: onBack }} actions={<Space wrap>
-    {!editing && <Button type="primary" onClick={() => setEditing(true)}>编辑客户信息</Button>}
+  const statusMutation = useMutation(deny);
+  return <ObjectDetailPage title={customer.customer_name} description="客户基础资料与结算信息。" back={{ label: "返回客户台账", onClick: onBack }} actions={<Space wrap>
+    {!editing && canEdit && <Button type="primary" onClick={() => setEditing(true)}>编辑客户信息</Button>}
+    {!canEdit && canSetStatus && customer.status === "ACTIVE" && <Popconfirm title="确认停用此客户？" okText="确认停用" onConfirm={() => void statusMutation.run(() => api.updateCustomer(customer.customer_id, { status: "INACTIVE", version: customer.version }), reload)}><Button loading={statusMutation.pending}>停用客户</Button></Popconfirm>}
   </Space>}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "code", label: "客户编码", children: <CodeValue value={customer.customer_code} /> },
@@ -33,10 +39,11 @@ function LoadedCustomer({ customer, onBack, reload, deny }: { customer: Customer
       { key: "status", label: "状态", children: <EnumTag domain="customer" value={customer.status} /> },
       { key: "created", label: "创建时间", children: formatDateTime(customer.created_at) },
     ]} />
-    {customer.sync_status && customer.sync_status !== "COMPLETE" && <Alert type={customer.sync_status === "FAILED" ? "warning" : "info"} showIcon title={customer.sync_status === "FAILED" ? "客户资料已保存，部分财务资料同步失败" : "客户资料同步处理中"} description={customer.sync_error || "后续财务资料将在同步完成后更新。"} action={<Button loading={retry.pending} onClick={() => void retry.run(() => customerContactsApi.retryFinanceSync(customer.customer_id), reload)}>重试财务同步</Button>} />}
+    {customer.sync_status && customer.sync_status !== "COMPLETE" && <Alert type={customer.sync_status === "FAILED" ? "warning" : "info"} showIcon title={customer.sync_status === "FAILED" ? "客户资料已保存，部分财务资料同步失败" : "客户资料同步处理中"} description={customer.sync_error || "后续财务资料将在同步完成后更新。"} action={canEdit && <Button loading={retry.pending} onClick={() => void retry.run(() => customerContactsApi.retryFinanceSync(customer.customer_id), reload)}>重试财务同步</Button>} />}
     {retry.error && <Alert type="error" title={retry.error.message} />}
+    {statusMutation.error && <Alert type="error" title={statusMutation.error.message} />}
     <Tabs destroyOnHidden items={[{ key: "details", label: "客户信息", children: <>
-    {editing ? <CustomerEditor customer={customer} deny={deny} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />
+    {editing && canEdit ? <CustomerEditor customer={customer} canSetStatus={canSetStatus} deny={deny} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />
       : <Descriptions title="客户信息" bordered column={{ xs: 1, sm: 2 }} items={[
         { key: "name", label: "客户名称", children: customer.customer_name },
         { key: "full", label: "客户全称", children: customer.customer_full_name || "未填写" },
@@ -50,16 +57,16 @@ function LoadedCustomer({ customer, onBack, reload, deny }: { customer: Customer
   </ObjectDetailPage>;
 }
 
-function CustomerEditor({ customer, deny, onSaved, onCancel }: { customer: Customer; deny: (error: Error) => void; onSaved: () => void; onCancel: () => void }) {
+function CustomerEditor({ customer, canSetStatus, deny, onSaved, onCancel }: { customer: Customer; canSetStatus: boolean; deny: (error: Error) => void; onSaved: () => void; onCancel: () => void }) {
   const mutation = useMutation(deny);
   return <Form layout="vertical" disabled={mutation.pending} initialValues={customer} style={{ maxWidth: 760, marginTop: 24 }} onFinish={(values: Schema["CustomerInput"]) => void mutation.run(() => api.updateCustomer(customer.customer_id, {
-    customer_name: values.customer_name.trim(),
+    customer_name: values.customer_name?.trim(),
     customer_full_name: values.customer_full_name?.trim() ?? "",
     taxpayer_id: values.taxpayer_id?.trim() ?? "",
     invoice_project_name: values.invoice_project_name?.trim() ?? "",
     tax_classification_code: values.tax_classification_code?.trim() ?? "",
     payment_terms_days: values.payment_terms_days ?? null,
-    status: values.status,
+    ...(canSetStatus ? { status: values.status } : {}),
     requires_quotation_signing: values.requires_quotation_signing,
     version: customer.version,
   }), onSaved)}>
@@ -69,7 +76,7 @@ function CustomerEditor({ customer, deny, onSaved, onCancel }: { customer: Custo
     <Form.Item name="invoice_project_name" label="项目名称（开票）" extra="用于开票项目名称；留空时开票业务显示待补充。" rules={[{ max: 200 }]}><Input maxLength={200} placeholder="选填" /></Form.Item>
     <Form.Item name="tax_classification_code" label="产品和服务编码" extra="商品和服务税收编码，按文本保存。" rules={[{ max: 64 }]}><Input maxLength={64} placeholder="选填" /></Form.Item>
     <Form.Item name="payment_terms_days" label="账期（天）" extra="留空表示未设置；填写 0 表示 0 天账期。" rules={[{ validator: (_, value: unknown) => value == null || typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2147483647 ? Promise.resolve() : Promise.reject(new Error("账期请输入非负整数（天）")) }]}><InputNumber min={0} max={2147483647} style={{ width: "100%" }} placeholder="例如 30" /></Form.Item>
-    <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select options={customer.status === "INACTIVE" ? [{ value: "INACTIVE", label: "停用" }] : [{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>
+    {canSetStatus && <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select options={customer.status === "INACTIVE" ? [{ value: "INACTIVE", label: "停用" }] : [{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>}
     <Form.Item name="requires_quotation_signing" valuePropName="checked"><Checkbox>是否需要签单</Checkbox></Form.Item>
     {mutation.error && <Alert type="error" title={mutation.error.message} showIcon />}
     <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存客户信息</Button><Button onClick={onCancel}>取消编辑</Button></Space>

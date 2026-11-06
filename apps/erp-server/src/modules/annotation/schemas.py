@@ -65,8 +65,8 @@ class CustomerFinancialFields(StrictSchema):
 
 
 class CustomerInput(CustomerFinancialFields):
-    customer_name: NonEmpty = Field(max_length=200)
-    status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+    customer_name: NonEmpty | None = Field(default=None, max_length=200)
+    status: Literal["ACTIVE", "INACTIVE"] | None = None
     requires_quotation_signing: bool | None = None
     # Optimistic lock: a stale value means someone else saved first.
     version: int = Field(strict=True, ge=1)

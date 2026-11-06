@@ -1,3 +1,4 @@
+import { amountAllowed, marginAllowed, metricPermitted } from '../operations/amountVisibility';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Button, DatePicker, Empty, Segmented, Space, Table, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
@@ -33,6 +34,7 @@ function percent(value: string | null | undefined) {
 }
 
 function Quality({ metric }: { metric?: Metric }) {
+  if (!metricPermitted(metric)) return null;
   return <Space size={4} wrap>{!metric?.complete && <Tag color="warning">{metric?.issues.includes('zero:value') ? '产值为0，无法计算' : '数据不完整'}</Tag>}{metric && !metric.confirmed && <Tag>含未确认数据</Tag>}</Space>;
 }
 
@@ -72,14 +74,17 @@ function CostResults({ projectId, query, navigate, onPage }: Props & { query: Pa
   return <>
     <div className="project-cost-context"><Typography.Text>{data.scope === 'all' ? '项目全部期间' : '当前查询期间'}：{data.date_from && data.date_to ? `${data.date_from} 至 ${data.date_to}` : '暂无可统计期间'}</Typography.Text><Typography.Text type="secondary">本次查询：{formatDateTime(data.computed_at)}</Typography.Text></div>
     <Typography.Paragraph type="secondary">经营测算，不等同于实际发薪或财务入账。仅统计本项目；按当前公司职位及业务月份的岗位成本版本计算。周核对产值、补贴和额外成本沿用公司工作日分摊。</Typography.Paragraph>
-    <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => <div key={key} className="project-cost-total"><Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text><strong>{key === 'margin' ? percent(data.totals[key]?.value) : operatingAmount(data.totals[key]?.value)}</strong><Quality metric={data.totals[key]} /></div>)}</div>
+    <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {
+      const permitted = metricPermitted(data.totals[key]) && (key !== 'margin' || marginAllowed(data));
+      return <div key={key} className="project-cost-total"><Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text><strong>{!permitted ? '无权限' : key === 'margin' ? percent(data.totals[key]?.value) : operatingAmount(data.totals[key]?.value)}</strong>{permitted && <Quality metric={data.totals[key]} />}</div>;
+    })}</div>
     {data.issues.length > 0 && <Alert type="warning" showIcon title={`${new Set(data.issues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(data.issues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}
-    <section aria-label="成本构成"><h3>成本构成</h3><Table bordered size="small" rowKey="key" pagination={false} dataSource={entries} scroll={{ x: 620 }} columns={[
+    <section aria-label="成本构成"><h3>成本构成</h3>{!amountAllowed(data, 'cost') ? <Typography.Text type="secondary">无成本查看权限</Typography.Text> : <Table bordered size="small" rowKey="key" pagination={false} dataSource={entries} scroll={{ x: 620 }} columns={[
       { title: '成本项目', dataIndex: 'label', width: 150 },
-      { title: '金额（元）', key: 'amount', width: 145, align: 'right', render: (_, row) => operatingAmount(row.metric?.value) },
+      { title: '金额（元）', key: 'amount', width: 145, align: 'right', render: (_, row) => metricPermitted(row.metric) ? operatingAmount(row.metric?.value) : '无权限' },
       { title: '数据状态', key: 'quality', width: 150, render: (_, row) => row.metric?.complete && row.metric.confirmed ? '已核对' : <Quality metric={row.metric} /> },
       { title: '计算口径', dataIndex: 'basis' },
-    ]} /></section>
+    ]} />}</section>
     {data.can_view_details ? <section aria-label="人员成本明细"><h3>人员成本明细</h3><Typography.Paragraph type="secondary">成本金额已包含该行附加试标费用，不重复计入合计。</Typography.Paragraph><Table<Schema['ProjectCostLine']> bordered size="small" rowKey="id" dataSource={data.rows} scroll={{ x: 1250 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无当前版本的人员成本明细" /> }} pagination={{ current: Math.floor(data.offset / data.limit) + 1, pageSize: data.limit, total: data.row_count, showSizeChanger: false, onChange: page => onPage((page - 1) * data.limit) }} columns={[
       { title: '日期', dataIndex: 'work_date', width: 110 },
       { title: '员工编号', dataIndex: 'employee_no', width: 120, render: value => value || '未关联' },
@@ -95,7 +100,7 @@ function CostResults({ projectId, query, navigate, onPage }: Props & { query: Pa
       { title: '成本金额（元）', dataIndex: 'amount', width: 130, align: 'right', render: operatingAmount },
       { title: '来源', key: 'source', width: 150, render: (_, row) => <span>产出记录 #{row.id}<br /><Typography.Text type="secondary">来源版本 {row.source_version}</Typography.Text></span> },
       { title: '核对情况', dataIndex: 'issues', width: 180, render: (issues: string[]) => issues.length ? issues.map(operatingIssueLabel).join('；') : '无缺项' },
-    ]} /></section> : <Typography.Text type="secondary">当前仅展示授权的项目经营汇总，人员成本明细需成本管理权限。</Typography.Text>}
+    ]} /></section> : <Typography.Text type="secondary">{!amountAllowed(data, 'cost') ? '无人员成本明细查看权限。' : '当前仅展示授权的项目经营汇总，人员成本明细需成本管理权限。'}</Typography.Text>}
     <Space wrap>{reportsPath && <Button onClick={() => navigate(longPeriod ? `${reportsPath}&reportStatus=CONFIRMED` : reportsPath)}>{longPeriod ? '查看已提交周报' : '查看经营周报'}</Button>}{longPeriod && <Typography.Text type="secondary">跨年范围查看全部已提交周报；未提交周请按月核对。</Typography.Text>}<Typography.Text type="secondary">产出来源、岗位标准、周报修改后沿用原重算流程，无需重复填写。</Typography.Text></Space>
   </>;
 }

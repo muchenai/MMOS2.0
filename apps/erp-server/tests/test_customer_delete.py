@@ -28,7 +28,8 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
     user, person = actor
     if granular:
         activate_granular_permissions()
-        grant_operation(person, "annotation.manage_customers")
+        for operation in ("view_customers", "create_customer", "delete_customer"):
+            grant_operation(person, f"annotation.{operation}")
     customer = services.save_customer(
         user,
         {

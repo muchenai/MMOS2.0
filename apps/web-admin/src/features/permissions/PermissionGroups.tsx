@@ -1,3 +1,4 @@
+import { permissionIsReadOnly } from "./permissionAvailability";
 import { useState, type ReactNode } from "react";
 import { Checkbox, Collapse, Empty, Input, Space, Table, Tag, Typography } from "antd";
 import { integrationLabel, permissionCategories, permissionInfo, type CatalogPermission } from "./permissionCatalog";
@@ -6,12 +7,15 @@ import { scopeLabels } from "./api";
 export function PermissionDescription({ permission }: { permission: CatalogPermission }) {
   return <div style={{ maxWidth: 440 }}>
     <Typography.Paragraph type="secondary" style={{ margin: "4px 0", fontSize: 12 }}>{permissionInfo(permission).description}</Typography.Paragraph>
+    {permission.scope_description && <Typography.Paragraph type="secondary" style={{ margin: "4px 0", fontSize: 12 }}>{permission.scope_description}</Typography.Paragraph>}
+    {!!permission.dependency_names?.length && <Typography.Paragraph type="secondary" style={{ margin: "4px 0", fontSize: 12 }}>前置权限：{permission.dependency_names.join("、")}</Typography.Paragraph>}
+    {permission.conditions?.map(condition => <div key={condition} style={{ fontSize: 12 }}>{condition}</div>)}
     <Typography.Text type="secondary" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{permission.code}</Typography.Text>
   </div>;
 }
 
 export function PermissionStatus({ permission }: { permission: CatalogPermission }) {
-  return <Tag color={permission.deprecated ? "default" : permission.integration_status === "integrated" ? "green" : "orange"}>{permission.deprecated ? "历史权限 · 只读" : integrationLabel(permission.integration_status)}</Tag>;
+  return <Tag color={permission.deprecated ? "default" : permission.integration_status === "integrated" ? "green" : "orange"}>{permission.deprecated ? "历史权限 · 只读" : permission.integration_status === "pending" ? "待接入 · 不可新增授权" : integrationLabel(permission.integration_status)}</Tag>;
 }
 
 export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, children }: {
@@ -33,7 +37,7 @@ export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, ch
       {term ? `；匹配 ${groups.reduce((count, group) => count + group.rows.length, 0)} 项，分类选择仅作用于筛选结果` : ""}
     </Typography.Text>
     {groups.length ? <Collapse defaultActiveKey={permissionCategories.map((item) => item.key)} items={groups.map((group) => {
-      const selectable = group.rows.filter((item) => !item.deprecated);
+      const selectable = group.rows.filter((item) => !permissionIsReadOnly(item));
       const selected = selectable.filter((item) => selectedCodes?.includes(item.code)).length;
       return {
         key: group.key,

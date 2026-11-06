@@ -13,7 +13,7 @@ function deferred<T>() {
   const promise = new Promise<T>(done => { resolve = done; });
   return { promise, resolve };
 }
-const metric = (value: string): Schema['OperatingMetric'] => ({ value, complete: true, confirmed: true, issues: [], missing_project_count: 0, subtotal: value });
+const metric = (value: string): Schema['OperatingMetric'] => ({ permitted: true, value, complete: true, confirmed: true, issues: [], missing_project_count: 0, subtotal: value });
 const totals: Schema['OperatingTotals'] = { value: metric('12345'), cost: metric('2345'), profit: metric('10000'), margin: metric('0.81') };
 const period = { start: '2026-10-23', end: '2026-10-29' };
 const summary: Schema['OperatingSummaryOut'] = { source_issue_project_count: 0, totals, period, project_count: 3, quick: { day: totals, week: totals, month: totals }, computed_at: null, issues: [], incomplete_project_count: 0, unconfirmed_project_count: 0, unconfirmed_week_count: 0 };
@@ -31,7 +31,7 @@ const denied = (status: number) => ({ response: new Response(null, { status }), 
 function comparisonResult(mode = 'default', selected?: string, scope?: string): Schema['OperatingComparisonOut'] {
   const ids = (selected ?? scope)?.split(',').filter(Boolean).map(Number) ?? [1];
   const items = projects.filter(p => ids.includes(p.id)).map(p => ({ project_id: p.id, project_name: p.name, value: '12345', cost: '2345', profit: '10000', margin: '0.81', metrics: totals }));
-  return { items, project_ids: ids, mode };
+  return { items, project_ids: ids, mode, ranking_permitted: true };
 }
 function respond(path: string, options: Options) {
   if (!path.endsWith('/dashboard/read')) throw new Error(`Unexpected request ${path}`);
@@ -306,4 +306,29 @@ it.each([
   expect(screen.getByText(`参与汇总的最早计算时间（北京时间）：${expected}`)).toBeVisible();
   expect(screen.getAllByText('环比截至昨日（2026-11-03）')).toHaveLength(3);
   expect(screen.queryByText('截至昨日', { exact: true })).not.toBeInTheDocument();
+});
+
+it('distinguishes denied metrics and ranking from missing results without showing zero', async () => {
+  const hidden = { ...totals.value, permitted:false, complete:false, value:null, subtotal:null };
+  const hiddenTotals = { value:hidden,cost:hidden,profit:hidden,margin:hidden };
+  const amount_permissions = {value:false,cost:false,profit:false};
+  get.mockResolvedValue(ok({ summary:{...summary,amount_permissions,totals:hiddenTotals,quick:{day:hiddenTotals,week:hiddenTotals,month:hiddenTotals}}, periods:null,trend:{amount_permissions,points:[],project_ids:[]},comparison:{amount_permissions,ranking_permitted:false,items:[],project_ids:[],mode:'default'},margin_comparison:{amount_permissions,ranking_permitted:false,items:[],project_ids:[],mode:'default'} }));
+  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()}/>);
+  expect((await screen.findAllByText('无权限')).length).toBeGreaterThanOrEqual(3);
+  expect(screen.getByText('无利润排名查看权限')).toBeVisible();
+  expect(screen.getByText('无利润率排名查看权限')).toBeVisible();
+  expect(screen.getByText('无经营金额查看权限')).toBeVisible();
+  expect(screen.queryByText('可计算小计')).not.toBeInTheDocument();
+  expect(screen.queryByText('0.00')).not.toBeInTheDocument();
+});
+
+it('hides margin ranking for profit-only permission without hiding profit ranking', async () => {
+  get.mockImplementation(async (path: string, options: Options) => {
+    const response = respond(path, options);
+    return ok({...response.data as Schema['OperatingDashboardOut'], margin_comparison:{...comparisonResult(),amount_permissions:{value:false,cost:false,profit:true},ranking_permitted:false}});
+  });
+  render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()}/>);
+  expect(await screen.findByText('无利润率排名查看权限')).toBeVisible();
+  expect(panel('项目金额对比').getByText('10,000.00')).toBeVisible();
+  expect(panel('项目利润率对比').queryByText('81.00%')).not.toBeInTheDocument();
 });

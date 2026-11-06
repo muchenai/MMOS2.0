@@ -178,7 +178,7 @@ def cash_drilldown(records, *, direction="all", category=None, **filters):
     return result
 
 
-def _authorize(actor, *, write=False, lock=False):
+def _authorize(actor, *, write=False, lock=False, operation=None):
     from django.contrib.auth import get_user_model
     from django.core.exceptions import PermissionDenied
 
@@ -190,7 +190,7 @@ def _authorize(actor, *, write=False, lock=False):
     current = rows.first()
     if current is None:
         raise PermissionDenied
-    require_cash_permission(current, write=write)
+    require_cash_permission(current, write=write, operation=operation)
     return current
 
 

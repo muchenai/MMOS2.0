@@ -83,6 +83,9 @@ def test_list_filters_before_count_and_detail_excludes_secrets(registry):
         "first_work_date",
         "last_work_date",
         "can_manage",
+        "can_verify",
+        "can_merge",
+        "can_split",
         "sources",
         "facts",
         "fact_count",
@@ -194,7 +197,8 @@ def test_partial_visibility_never_exposes_or_manages_hidden_projects(registry):
     manager(f)
     activate_granular_permissions()
     grant_operation(f.person, "annotation.view_project", "self")
-    grant_operation(f.person, "annotation.manage_external_people", "all")
+    grant_operation(f.person, "annotation.view_external_people", "self")
+    grant_operation(f.person, "annotation.verify_external_person", "all")
     subject = models.ExternalWorkSubject.objects.get()
     hidden = new_project(f)
     models.ExternalSourceIdentity.objects.create(
@@ -628,3 +632,109 @@ def test_verify_http_contract_permission_validation_success_and_conflict(registr
     assert result.status_code == 200
     assert result.json()["identity_status"] == "VERIFIED"
     assert client.post(path, data=payload, content_type="application/json").status_code == 409
+
+
+@pytest.mark.parametrize("operation", ["verify", "merge", "split"])
+def test_granular_registry_actions_are_independent(registry, operation):
+    from modules.annotation.use_cases.external_output_identity import create_external_subject
+
+    f = registry
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "self")
+    grant_operation(f.person, "annotation.view_external_people", "self")
+    code = {
+        "verify": "verify_external_person",
+        "merge": "merge_external_people",
+        "split": "split_external_person",
+    }[operation]
+    grant_operation(f.person, "annotation." + code)
+    subject = models.ExternalWorkSubject.objects.get()
+    target = create_external_subject("目标外包人员")
+    models.ExternalSourceIdentity.objects.create(
+        project=f.project,
+        logical_source_id="other-source",
+        source_name="目标外包人员",
+        source_identity_key="other",
+        external_subject=target,
+    )
+    fact = models.ProjectOutputFact.objects.first()
+    detail = services.external_person_detail(f.actor, subject.pk)
+    assert {key: detail["can_" + key] for key in ("verify", "merge", "split")} == {
+        key: key == operation for key in ("verify", "merge", "split")
+    }
+    commands = {
+        "verify": (services.verify_external_person, dict(version=subject.version, reason="核实")),
+        "merge": (
+            services.link_external_person,
+            dict(
+                version=subject.version,
+                reason="核实",
+                target_subject_id=target.pk,
+                target_version=target.version,
+            ),
+        ),
+        "split": (
+            services.split_external_person,
+            dict(
+                version=subject.version,
+                reason="核实",
+                display_name="拆分外包人员",
+                fact_ids=[fact.pk],
+            ),
+        ),
+    }
+    for key, (command, body) in commands.items():
+        if key != operation:
+            with pytest.raises(PermissionDenied):
+                command(f.actor, subject.pk, body)
+    subject.refresh_from_db()
+    assert subject.version == 1
+    command, body = commands[operation]
+    result = command(f.actor, subject.pk, body)
+    assert result["id"] == subject.pk if operation == "verify" else result["id"] != subject.pk
+
+
+def test_explicit_external_read_denial_blocks_list_detail_facts_and_commands(registry):
+    f = registry
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "all")
+    grant_operation(f.person, "annotation.view_external_people", "all")
+    grant_operation(f.person, "annotation.view_external_people", "all", effect="deny")
+    for code in ("verify_external_person", "merge_external_people", "split_external_person"):
+        grant_operation(f.person, "annotation." + code)
+    subject = models.ExternalWorkSubject.objects.get()
+    before = BusinessOperation.objects.count()
+    for command, args in (
+        (services.external_people, ()),
+        (services.external_person_detail, (subject.pk,)),
+        (services.external_person_facts, (subject.pk,)),
+        (services.verify_external_person, (subject.pk, dict(version=1, reason="不应生效"))),
+    ):
+        with pytest.raises(PermissionDenied):
+            command(f.actor, *args)
+    subject.refresh_from_db()
+    assert subject.version == 1 and subject.identity_status == "UNVERIFIED"
+    assert BusinessOperation.objects.count() == before
+
+
+def test_project_read_alone_no_longer_grants_granular_registry_read(registry):
+    f = registry
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "all")
+    with pytest.raises(PermissionDenied):
+        services.external_people(f.actor)
+    grant_operation(f.person, "annotation.view_external_people", "self")
+    assert services.external_people(f.actor)["count"] == 1
+
+
+def test_external_read_self_denial_filters_before_count_and_hides_direct_ids(registry):
+    f = registry
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "all")
+    grant_operation(f.person, "annotation.view_external_people", "all")
+    grant_operation(f.person, "annotation.view_external_people", "self", effect="deny")
+    subject = models.ExternalWorkSubject.objects.get()
+    assert services.external_people(f.actor)["count"] == 0
+    for command in (services.external_person_detail, services.external_person_facts):
+        with pytest.raises(Http404):
+            command(f.actor, subject.pk)

@@ -40,7 +40,13 @@ class ExternalWorkSubject(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        permissions = [("manage_external_people", "维护外部产出人员")]
+        permissions = [
+            ("manage_external_people", "维护外部产出人员"),
+            ("view_external_people", "查看外部人员档案"),
+            ("verify_external_person", "核实外部人员身份"),
+            ("merge_external_people", "合并外部人员档案"),
+            ("split_external_person", "拆分外部人员档案"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["supplier", "external_ref"],

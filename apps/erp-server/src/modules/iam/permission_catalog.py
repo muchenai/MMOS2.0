@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass, replace
 
+from .permission_guidance import permission_guidance
+from .permission_refinements import REFINED_DEFINITIONS, REFINED_DEPENDENCIES
+
 
 @dataclass(frozen=True)
 class PermissionDefinition:
@@ -471,6 +474,8 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code in REFINED_DEPENDENCIES:
+        return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
         return ("annotation.view_project",)
     if permission_code == "annotation.view_project_incentive_sensitive_attachments":
@@ -601,7 +606,7 @@ for _code, _name, _action in (
         _name,
         "output_fact" if _action == "view" else "output_sync",
         _action,
-        ("self", "all", "all_except_self"),
+        ("self", "all"),
         "integrated",
     )
     SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
@@ -612,7 +617,7 @@ for _code, _name, _action in (
     ("review_monthly_attendance", "审核逾期项目月度出勤", "review"),
 ):
     BUSINESS_CATALOG[f"annotation.{_code}"] = PermissionDefinition(
-        _name, "monthly_attendance", _action, ("self", "all", "all_except_self"), "integrated"
+        _name, "monthly_attendance", _action, ("self", "all"), "integrated"
     )
     SETTLEMENT_READ_DEPENDENCIES[f"annotation.{_code}"] = ()
 
@@ -702,6 +707,13 @@ for _key, _name, _action in (
     )
 
 
+BUSINESS_CATALOG.update(
+    {
+        code: PermissionDefinition(name, obj, action, scopes, "integrated")
+        for code, name, obj, action, scopes in REFINED_DEFINITIONS
+    }
+)
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",
@@ -760,6 +772,16 @@ PERMISSION_CATALOG = {
     **BUSINESS_CATALOG,
 }
 
+# Retain source records for explicit conversion/audit, but do not offer these
+# coarse operations for new granular configuration.
+for _retired in (
+    "annotation.manage_customers",
+    "annotation.manage_operating_sources",
+    "annotation.manage_cash_journal",
+    "annotation.manage_external_people",
+):
+    PERMISSION_CATALOG[_retired] = replace(PERMISSION_CATALOG[_retired], deprecated=True)
+
 CATALOG = {
     key: (item.name, list(item.supported_scopes)) for key, item in PERMISSION_CATALOG.items()
 }
@@ -776,6 +798,9 @@ def catalog_items():
             deprecated=item.deprecated,
             supported_scopes=list(item.supported_scopes),
             integration_status=item.integration_status,
+            **permission_guidance(
+                key, item, PERMISSION_CATALOG, business_permission_dependencies(key)
+            ),
         )
         for key, item in PERMISSION_CATALOG.items()
     ]

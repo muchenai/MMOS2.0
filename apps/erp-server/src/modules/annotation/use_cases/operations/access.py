@@ -21,6 +21,10 @@ OPERATING_CODES = (
     "manage_operating_sources",
     "view_cash_journal",
     "manage_cash_journal",
+    "create_cash_entry",
+    "allocate_cash_entry",
+    "manage_operating_external_rates",
+    "manage_operating_month_days",
 )
 
 
@@ -142,31 +146,69 @@ def require_project(actor, project_id, write=False, *, auth=None, lock=False):
     return project
 
 
-def require_source_permission(actor):
-    if _scope(authorization(actor), "manage_operating_sources") != "all":
-        raise PermissionDenied
-
-
-def require_source_project(actor, project_id, write=False):
-    if write:
-        require_source_permission(actor)
-    return require_project(actor, project_id)
-
-
-def cash_operation_capabilities(scopes):
-    """Cash entry points require their explicit all-scope read and write grants."""
-    view = scopes.get("annotation.view_cash_journal") == "all"
+def source_operation_capabilities(auth):
+    legacy = not auth["granular"] and _scope(auth, "manage_operating_sources") == "all"
     return {
-        "annotation.view_cash_journal": view,
-        "annotation.manage_cash_journal": view
-        and scopes.get("annotation.manage_cash_journal") == "all",
+        "can_manage_external_rates": legacy
+        or (auth["granular"] and _scope(auth, "manage_operating_external_rates") == "all"),
+        "can_manage_month_days": legacy
+        or (auth["granular"] and _scope(auth, "manage_operating_month_days") == "all"),
+        "can_manage_calendar": legacy
+        or (
+            auth["granular"]
+            and auth["scopes"].get("organization.manage_operating_calendar") == "all"
+        ),
     }
 
 
-def require_cash_permission(actor, write=False):
-    operations = cash_operation_capabilities(authorization(actor)["scopes"])
-    code = "annotation.manage_cash_journal" if write else "annotation.view_cash_journal"
-    if not operations[code]:
+def require_source_permission(actor, operation=None):
+    capabilities = source_operation_capabilities(authorization(actor))
+    key = {
+        "rates": "can_manage_external_rates",
+        "month_days": "can_manage_month_days",
+        "calendar": "can_manage_calendar",
+    }.get(operation)
+    allowed = capabilities.get(key, False) if operation else any(capabilities.values())
+    if not allowed:
+        raise PermissionDenied
+
+
+def require_source_project(actor, project_id, write=False, *, operation=None):
+    if write:
+        # Write callers must name their operation; aggregate entry visibility is not authority.
+        if operation not in {"rates", "month_days"}:
+            raise PermissionDenied
+        require_source_permission(actor, operation)
+    return require_project(actor, project_id)
+
+
+def cash_operation_capabilities(scopes, *, granular=True):
+    """Initial linked cash creation requires both independent write capabilities."""
+    view = scopes.get("annotation.view_cash_journal") == "all"
+    legacy = not granular and scopes.get("annotation.manage_cash_journal") == "all"
+    create = view and (legacy or granular and scopes.get("annotation.create_cash_entry") == "all")
+    allocate = view and (
+        legacy or granular and scopes.get("annotation.allocate_cash_entry") == "all"
+    )
+    return {
+        "annotation.view_cash_journal": view,
+        "annotation.create_cash_entry": create and allocate,
+        "annotation.allocate_cash_entry": allocate,
+        # Aggregate navigation only; never authorize a mutation using this flag.
+        "annotation.manage_cash_journal": allocate,
+    }
+
+
+def require_cash_permission(actor, write=False, *, operation=None):
+    auth = authorization(actor)
+    operations = cash_operation_capabilities(auth["scopes"], granular=auth["granular"])
+    code = {
+        "create": "annotation.create_cash_entry",
+        "allocate": "annotation.allocate_cash_entry",
+    }.get(operation)
+    if not write:
+        code = "annotation.view_cash_journal"
+    if not code or not operations[code]:
         raise PermissionDenied
 
 
@@ -205,14 +247,18 @@ def capabilities(actor, *, auth=None):
         & _permission_parts(auth, ("comment_operating_reports",), ("manage_all_projects",))
     )
     start, end = current_week()
-    cash_operations = cash_operation_capabilities(auth["scopes"])
+    cash_operations = cash_operation_capabilities(auth["scopes"], granular=auth["granular"])
+    source_operations = source_operation_capabilities(auth)
     return {
+        **source_operations,
+        "can_create_cash": cash_operations["annotation.create_cash_entry"],
+        "can_allocate_cash": cash_operations["annotation.allocate_cash_entry"],
         "can_view": scope != "none",
         "can_submit": scope != "none" and submit,
         "can_comment": scope != "none" and comment,
         "can_supervise": _can_supervise(auth),
         "is_finance": _scope(auth, "view_operating_finance") == "all",
-        "can_manage_sources": _scope(auth, "manage_operating_sources") == "all",
+        "can_manage_sources": any(source_operations.values()),
         "can_view_cash": cash_operations["annotation.view_cash_journal"],
         "can_manage_cash": cash_operations["annotation.manage_cash_journal"],
         "scope": scope,

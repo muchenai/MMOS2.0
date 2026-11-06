@@ -23,6 +23,9 @@ class ExternalPersonOut(Schema):
     first_work_date: date | None = None
     last_work_date: date | None = None
     can_manage: bool
+    can_verify: bool = False
+    can_merge: bool = False
+    can_split: bool = False
 
 
 class ExternalPeoplePage(Schema):

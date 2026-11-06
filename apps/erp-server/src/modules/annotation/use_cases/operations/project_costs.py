@@ -19,6 +19,8 @@ from ...models import (
 from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
 from .access import require_project
+from .amount_access import amount_permissions
+from .amount_projection import project_cost_projection
 from .cost_detail import COMPONENTS
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
 from .periods import DateRange
@@ -244,7 +246,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             + [issue for item in components.values() for issue in item["issues"]]
         )
     )
-    return {
+    data = {
         "project_id": project.pk,
         "scope": "all" if date_from is None else "custom",
         "date_from": period.start if period else None,
@@ -265,3 +267,5 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "issues": [_issue(code, contexts.get(code, ())) for code in issues],
         "computed_at": timezone.now(),
     }
+
+    return project_cost_projection(data, amount_permissions(actor, project))

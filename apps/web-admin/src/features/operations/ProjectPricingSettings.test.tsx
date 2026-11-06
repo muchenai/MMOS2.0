@@ -8,7 +8,7 @@ import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const data = { can_manage: true, approved_quote: { id: 4, pricing_method: "包月", unit_price: "3000.000000" }, person_types: ["兼职"], pricing_methods: ["包时", "计件"], work_stages: ["TRIAL", "PRODUCTION"], logical_source_id: "source", source_version: 1, present_columns: [], rates: [{ id: 2, project_id: 3, person_type: "兼职", work_stage: "PRODUCTION", pricing_method: "计件", effective_from: "2026-10-01", unit_rate: "1.25", version: 3 }], monthly_days: [] };
+const data = { can_manage: true, can_manage_external_rates: true, can_manage_month_days: true, approved_quote: { id: 4, pricing_method: "包月", unit_price: "3000.000000" }, person_types: ["兼职"], pricing_methods: ["包时", "计件"], work_stages: ["TRIAL", "PRODUCTION"], logical_source_id: "source", source_version: 1, present_columns: [], rates: [{ id: 2, project_id: 3, person_type: "兼职", work_stage: "PRODUCTION", pricing_method: "计件", effective_from: "2026-10-01", unit_rate: "1.25", version: 3 }], monthly_days: [] };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(data)); post.mockResolvedValue(ok(data.rates[0])); });
 
 it('displays current names and preserves immutable billing keys including disabled historical rates', async () => {
@@ -39,7 +39,7 @@ it("loads the current project without another project selector and shows approve
 });
 
 it("keeps scoped readers read-only and hides irrelevant monthly controls", async () => {
-  get.mockResolvedValue(ok({ ...data, can_manage: false, approved_quote: { ...data.approved_quote, pricing_method: "计件" } }));
+  get.mockResolvedValue(ok({ ...data, can_manage: false, can_manage_external_rates: false, can_manage_month_days: false, approved_quote: { ...data.approved_quote, pricing_method: "计件" } }));
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   await screen.findByText("1.25");
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
@@ -71,7 +71,7 @@ it("closes editors on project change and permission revocation", async () => {
   view.rerender(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={4} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(await screen.findByRole("button", { name: "修改费率" }));
-  get.mockResolvedValue(ok({ ...data, can_manage: false }));
+  get.mockResolvedValue(ok({ ...data, can_manage: false, can_manage_external_rates: false, can_manage_month_days: false }));
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(await screen.findByText("1.25")).toBeInTheDocument();
@@ -155,4 +155,24 @@ it("does not present retained trial rate conflicts as a current cost blocker", a
   render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
   expect(await screen.findAllByText("不参与当前试标计算")).toHaveLength(2);
   expect(screen.queryByText(/冲突期间的成本无法确定/)).not.toBeInTheDocument();
+});
+
+it.each([
+  [true, false, true, false],
+  [false, true, false, true],
+])("keeps rate=%s and month-day=%s editing independent", async (rates, days, rateButton, dayButton) => {
+  get.mockResolvedValue(ok({ ...data, can_manage_external_rates: rates, can_manage_month_days: days }));
+  render(<AppProviders><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText("1.25");
+  expect(Boolean(screen.queryByRole("button", { name: "新增费率" }))).toBe(rateButton);
+  expect(Boolean(screen.queryByRole("button", { name: "新增月份天数" }))).toBe(dayButton);
+});
+
+it('keeps month-day configuration available without revealing the customer quote amount', async () => {
+  get.mockResolvedValue(ok({...data,pricing_method:'包月',approved_quote:null,can_manage_external_rates:false,can_manage_month_days:true,amount_permissions:{value:false,cost:false,profit:false},rates:[]}));
+  render(<AppProviders><ProjectPricingSettings projectId={3} navigate={vi.fn()}/></AppProviders>);
+  expect(await screen.findByText('无产值及报价金额查看权限')).toBeVisible();
+  expect(screen.getByRole('button',{name:'新增月份天数'})).toBeVisible();
+  expect(screen.queryByRole('button',{name:'新增费率'})).not.toBeInTheDocument();
+  expect(screen.queryByText('暂无有效的已通过报价')).not.toBeInTheDocument();
 });

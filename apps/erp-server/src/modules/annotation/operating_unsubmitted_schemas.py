@@ -2,7 +2,9 @@ from datetime import date, datetime
 from typing import Literal
 
 from ninja import Schema
+from pydantic import Field
 
+from .operating_amount_schemas import OperatingAmountPermissions
 from .operations_schemas import (
     OperatingCalculationDetail,
     OperatingDetailMetric,
@@ -12,6 +14,9 @@ from .operations_schemas import (
 
 
 class OperatingUnsubmittedOut(Schema):
+    amount_permissions: OperatingAmountPermissions = Field(
+        default_factory=OperatingAmountPermissions
+    )
     id: None = None
     project_id: int
     project_name: str

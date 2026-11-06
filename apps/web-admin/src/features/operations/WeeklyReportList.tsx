@@ -1,3 +1,4 @@
+import { amountAllowed } from './amountVisibility';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Checkbox, Dropdown, Input, Segmented, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { ResourceState } from '../projects/ResourceState';
@@ -102,8 +103,8 @@ function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCoun
       { title: '利润（元）', key: 'profit', width: 170, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },
       { title: '利润率', key: 'profit_margin', width: 150, align: 'right', render: (_, row) => <WeeklyAmount report={row} metricKey="margin" /> },
       { title: '关键偏差', key: 'deviation', dataIndex: 'deviation', width: 180, ellipsis: true, render: value => <Tooltip title={value}>{value}</Tooltip> },
-      { title: '项目补贴（元）', key: 'subsidy', dataIndex: 'subsidy', width: 180, ellipsis: true, render: value => value ?? '—' },
-      { title: '额外成本（元）', key: 'extra_cost', dataIndex: 'extra_cost', width: 180, ellipsis: true, render: value => value ?? '—' },
+      { title: '项目补贴（元）', key: 'subsidy', dataIndex: 'subsidy', width: 180, ellipsis: true, render: (value, row) => amountAllowed(row, 'cost') ? value ?? '—' : '无权限' },
+      { title: '额外成本（元）', key: 'extra_cost', dataIndex: 'extra_cost', width: 180, ellipsis: true, render: (value, row) => amountAllowed(row, 'cost') ? value ?? '—' : '无权限' },
       { title: '应对措施', key: 'measures', dataIndex: 'measures', width: 180, ellipsis: true, render: value => value ?? '—' },
       { title: '下周计划完成量', key: 'plan_quantity', dataIndex: 'plan_quantity', width: 180, ellipsis: true, render: value => value ?? '—' },
       { title: '下周上人计划', key: 'staffing_plan', dataIndex: 'staffing_plan', width: 180, ellipsis: true, render: value => value ?? '—' },

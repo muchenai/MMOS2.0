@@ -322,7 +322,21 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "annotation.bypass_quotation_review",
         ):
             operations[code] = scopes.get(code, "none") != "none"
-        operations.update(cash_operation_capabilities(scopes))
+        for code in (
+            "view_customers",
+            "create_customer",
+            "edit_customer",
+            "set_customer_status",
+            "delete_customer",
+        ):
+            operations["annotation." + code] = operations["annotation.manage_customers"]
+        operations["annotation.view_external_people"] = view
+        for code in ("verify_external_person", "merge_external_people", "split_external_person"):
+            operations["annotation." + code] = operations["annotation.manage_external_people"]
+        operations["organization.manage_operating_calendar"] = (
+            scopes.get("annotation.manage_operating_sources") == "all"
+        )
+        operations.update(cash_operation_capabilities(scopes, granular=False))
         return operations
     authorization = authorization or project_authorization_summary(actor, granular=True)
     scopes = authorization["scopes"]
@@ -363,6 +377,36 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations[code] = bool(allowed)
     for code in ("annotation.approve_application", "annotation.return_application"):
         operations[code] &= authorization["reviewer_eligible"]
+    # Assignment scopes cannot be flattened into owner-only scopes. This only
+    # enables an entry; application_operation rechecks the concrete pending task.
+    from modules.iam.services import application_entry_allowed
+
+    application_context = authorization.get(
+        "application_context", {"person_id": None, "operations": {}}
+    )
+    for code in (
+        "annotation.view_application",
+        "annotation.approve_application",
+        "annotation.return_application",
+    ):
+        rows = application_context["operations"]
+        conditional = any(
+            s["scope"] == "assigned"
+            for key in ("annotation.view_application", code)
+            for effect in ("allows", "denies")
+            for s in rows.get(key, {}).get(effect, [])
+        )
+        if conditional:
+            assigned_grant = any(
+                s["scope"] == "assigned"
+                for key in ("annotation.view_application", code)
+                for s in rows.get(key, {}).get("allows", [])
+            )
+            operations[code] = application_entry_allowed(application_context, code) and (
+                code == "annotation.view_application"
+                or authorization["reviewer_eligible"]
+                or assigned_grant
+            )
     operations["annotation.direct_create_project"] &= bool(authorization["direct_eligibility"])
     person_id = person_id if person_id is not None else active_person_id(actor)
 
@@ -382,7 +426,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         and scopes["annotation.view_application"] in {"self", "all"}
         and scopes["annotation.edit_application"] in {"self", "all"}
     )
-    operations.update(cash_operation_capabilities(scopes))
+    operations.update(cash_operation_capabilities(scopes, granular=True))
     return operations
 
 

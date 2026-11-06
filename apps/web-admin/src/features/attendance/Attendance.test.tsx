@@ -521,7 +521,7 @@ it("excludes attendance wage read/submit/review from project permission group", 
       name: "出勤",
       deprecated: false,
       integration_status: "integrated",
-      supported_scopes: ["self", "all"],
+      scope_description: "按归属 PM 与出勤责任限定", supported_scopes: ["self", "all"],
     } satisfies CatalogPermission;
     expect(permissionInfo(permission).category).toBe("hr");
   }

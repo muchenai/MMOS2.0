@@ -3,7 +3,6 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from ninja.errors import HttpError
 
@@ -40,10 +39,10 @@ def validate_month_days(month, days):
         raise HttpError(422, "月份必须为月首，客户要求天数必须大于0")
 
 
-def _project(actor, project_id, write=False):
+def _project(actor, project_id, write=False, *, operation=None):
     from .access import require_source_project
 
-    return require_source_project(actor, project_id, write=write)
+    return require_source_project(actor, project_id, write=write, operation=operation)
 
 
 def _save(model, *, actor, project, lookup, values, version, kind):
@@ -85,7 +84,7 @@ def save_external_rate(
     work_stage="PRODUCTION",
     version=None,
 ):
-    project = _project(actor, project_id, True)
+    project = _project(actor, project_id, True, operation="rates")
     # Serialize absent-key creation as well as updates.
     type(project).objects.select_for_update().get(pk=project.pk)
     if pricing_method not in tuple(PricingMethod):
@@ -121,7 +120,7 @@ def save_external_rate(
 
 @transaction.atomic
 def save_month_days(actor, project_id, *, month, required_days, version=None):
-    project = _project(actor, project_id, True)
+    project = _project(actor, project_id, True, operation="month_days")
     type(project).objects.select_for_update().get(pk=project.pk)
     days = source_amount(required_days)
     validate_month_days(month, days)
@@ -137,28 +136,35 @@ def save_month_days(actor, project_id, *, month, required_days, version=None):
 
 
 def list_operating_sources(actor, project_id):
-    from .access import require_source_permission
+    from .access import authorization, source_operation_capabilities
     from .sources import _quote
 
     project = _project(actor, project_id)
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
     quote, _ = _quote(project)
-    try:
-        require_source_permission(actor)
-        can_manage = True
-    except PermissionDenied:
-        can_manage = False
+    auth = authorization(actor)
+    capabilities = source_operation_capabilities(auth)
+    from .amount_access import amount_permissions
+
+    amounts = amount_permissions(actor, project, auth=auth)
+    # Configuration operators retain the data they are explicitly allowed to maintain.
+    amounts["cost"] = amounts["cost"] or capabilities["can_manage_external_rates"]
     options = billing_type_options()
     return {
-        "can_manage": can_manage,
+        "amount_permissions": amounts,
+        "can_manage": capabilities["can_manage_external_rates"]
+        or capabilities["can_manage_month_days"],
+        "can_manage_external_rates": capabilities["can_manage_external_rates"],
+        "can_manage_month_days": capabilities["can_manage_month_days"],
         "project_code": project.project_code,
         "project_name": project.project_name,
+        "pricing_method": quote.pricing_method if quote else None,
         "approved_quote": {
             "id": quote.pk,
             "pricing_method": quote.pricing_method,
             "unit_price": quote.unit_price,
         }
-        if quote
+        if quote and amounts["value"]
         else None,
         "person_types": [item["value"] for item in options],
         "person_type_options": options,
@@ -168,7 +174,9 @@ def list_operating_sources(actor, project_id):
             OperatingExternalRate.objects.filter(project=project).order_by(
                 "person_type", "work_stage", "-effective_from", "pricing_method"
             )
-        ),
+        )
+        if amounts["cost"]
+        else [],
         "monthly_days": list(
             OperatingCustomerMonthDays.objects.filter(project=project).order_by("-month")
         ),
@@ -181,16 +189,26 @@ def list_operating_sources(actor, project_id):
 def operating_source_options(actor):
     from modules.organization.services import operating_calendar_companies
 
-    from .access import require_source_permission, visible_operating_projects
+    from .access import (
+        authorization,
+        require_source_permission,
+        source_operation_capabilities,
+        visible_operating_projects,
+    )
 
     require_source_permission(actor)
+    capabilities = source_operation_capabilities(authorization(actor))
     options = billing_type_options()
     return {
         "projects": [
             {"id": row.pk, "label": row.project_name}
             for row in visible_operating_projects(actor).order_by("project_id")
-        ],
-        "companies": operating_calendar_companies(actor),
+        ]
+        if capabilities["can_manage_external_rates"] or capabilities["can_manage_month_days"]
+        else [],
+        "companies": operating_calendar_companies(actor)
+        if capabilities["can_manage_calendar"]
+        else [],
         "person_types": [item["value"] for item in options],
         "person_type_options": options,
         "pricing_methods": list(EXTERNAL_COST_METHODS),

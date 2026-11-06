@@ -41,8 +41,8 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
   const go = (url: string) => { navigate(url); window.dispatchEvent(new PopStateEvent('popstate')); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const caps = state.data;
-  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage canManage={caps.can_manage_cash} navigate={go} /> : <PageState state="forbidden" />;
-  if (path === '/workbench/sources') return caps.can_manage_sources ? <Suspense fallback={<PageState state="loading" />}><OperatingSourcesPage canManage={caps.can_manage_sources} navigate={go} /></Suspense> : <PageState state="forbidden" />;
+  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> : <PageState state="forbidden" />;
+  if (path === '/workbench/sources') return caps.can_manage_sources ? <Suspense fallback={<PageState state="loading" />}><OperatingSourcesPage canManageCalendar={caps.can_manage_calendar === true} navigate={go} /></Suspense> : <PageState state="forbidden" />;
   const match = /^\/workbench\/reports\/(\d+)$/.exec(path);
   if (match) return caps.can_view ? <WeeklyReportDetail id={Number(match[1])} navigate={go} /> : <PageState state="forbidden" />;
   const preview = /^\/workbench\/projects\/(\d+)\/weeks\/(\d{4}-\d{2}-\d{2})$/.exec(path);
@@ -50,7 +50,7 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
   if (!caps.can_view && !caps.can_view_cash) return <PageState state="forbidden" />;
   return <section className="operations-workbench">
     <div className="operating-heading"><Typography.Title level={2}>工作台</Typography.Title></div>
-    {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} /> : <Tabs className="operating-primary-tabs" items={[{ key: 'cash', label: '财务概览', children: <CashOverview canManage={caps.can_manage_cash} navigate={go} /> }]} />}
+    {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} /> : <Tabs className="operating-primary-tabs" items={[{ key: 'cash', label: '财务概览', children: <CashOverview canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> }]} />}
   </section>;
 }
 
@@ -110,10 +110,10 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
   </>;
   return <div className="operating-business">
     <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
-      ...(caps.can_view_cash ? [{ key: 'cash', label: '财务概览', children: <CashOverview canManage={caps.can_manage_cash} navigate={navigate} /> }] : []),
+      ...(caps.can_view_cash ? [{ key: 'cash', label: '财务概览', children: <CashOverview canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={navigate} /> }] : []),
       { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
     ]} />
-    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
+    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
   </div>;
 }

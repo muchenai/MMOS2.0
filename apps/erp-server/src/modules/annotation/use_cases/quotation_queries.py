@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404
 from modules.iam.services import (
     active_person_id,
     business_permissions_enabled,
+    company_assignment_qualification,
     project_has_permission,
     project_permission_scope,
 )
@@ -66,6 +67,21 @@ def rev7_quote_manager(actor, *, authorization=None):
 
     if authorization is not None and "rev7_quote_manager" in authorization:
         return authorization["rev7_quote_manager"]
+    if business_permissions_enabled():
+        if authorization is not None:
+            person_id = authorization.get("person_id")
+            return bool(
+                person_id
+                and company_assignment_qualification(person_id) == "VALID"
+                and authorization["scopes"].get("annotation.perform_project_quotation") == "all"
+            )
+        # Quoting is a separately delegated responsibility, never inferred from
+        # the ability to initiate a project or assign its PM.
+        return bool(
+            active_person_id(actor)
+            and company_assignment_qualification(active_person_id(actor)) == "VALID"
+            and project_has_permission(actor, "annotation.perform_project_quotation")
+        )
     return pmo_initiation_allowed(actor)
 
 
@@ -356,12 +372,12 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
 def quotation_authorization(actor):
     from modules.approval.services import quotation_policy_projection
 
-    from .pmo_initiation import pmo_initiation_allowed
-
     authorization = ProjectReadAuthorization(actor)
     scopes = authorization.scopes
     return {
-        "rev7_quote_manager": pmo_initiation_allowed(actor, authorization=authorization),
+        "rev7_quote_manager": rev7_quote_manager(
+            actor, authorization={"person_id": authorization.person_id, "scopes": scopes}
+        ),
         "person_id": authorization.person_id,
         "quotation_policies": quotation_policy_projection(
             actor,

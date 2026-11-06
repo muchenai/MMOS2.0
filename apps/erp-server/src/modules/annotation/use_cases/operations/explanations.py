@@ -11,6 +11,7 @@ from ...models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJo
 from ..output_access import output_authorization, output_project_allowed
 from ..output_person_types import source_field_value
 from .access import authorization, can_edit, current_week
+from .amount_access import aggregate_amount_permissions, amount_permissions, permits_metric
 from .dashboard import KEYS, _entry, _period, _period_reports, _projects, confirmation_counts
 from .recalculation import issue_message
 
@@ -110,7 +111,11 @@ def explanations(
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围不合法")
     period = _period(kind, selected_date, custom_end).query_range
-    projects = _projects(actor, project_ids, pm_id)
+    auth = authorization(actor)
+    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    amount_scope = {p.pk: amount_permissions(actor, p, auth=auth) for p in projects}
+    if metric and any(not permits_metric(perms, metric) for perms in amount_scope.values()):
+        raise HttpError(403, "无该指标的完整范围查看权限")
     by_id = {project.pk: project for project in projects}
     reports = _period_reports(projects, period)
     pairs = [(report, _entry(report, period)) for report in reports]
@@ -121,7 +126,11 @@ def explanations(
         incomplete = not source_only and (
             not entry[metric + "_complete"]
             if metric
-            else any(not entry[key + "_complete"] for key in KEYS)
+            else any(
+                not entry[key + "_complete"]
+                and permits_metric(amount_scope[report.project_id], key)
+                for key in KEYS
+            )
         )
         matches = (
             source_only
@@ -135,13 +144,17 @@ def explanations(
         if matches:
             selected.append((report, entry))
     selected.sort(key=lambda pair: (pair[0].project_id, pair[0].week_start))
-    auth, output_auth = authorization(actor), output_authorization(actor)
+    output_auth = output_authorization(actor)
     items = []
     error_cache = {}
     for report, entry in selected[offset : offset + limit]:
         project = by_id[report.project_id]
         can_output = output_project_allowed(actor, project, authorization=output_auth)
         item = explain_report(report, entry)
+        item["amount_permissions"] = amount_scope[project.pk]
+        item["affected_metrics"] = [
+            key for key in item["affected_metrics"] if permits_metric(amount_scope[project.pk], key)
+        ]
         ids = {pk for reason in item["reasons"] for pk in reason["source_ids"][:20]}
         records = (
             {
@@ -210,6 +223,7 @@ def explanations(
         )
         items.append(item)
     return {
+        "amount_permissions": aggregate_amount_permissions(actor, projects, auth=auth),
         "period": asdict(period),
         "total": len(selected),
         "offset": offset,

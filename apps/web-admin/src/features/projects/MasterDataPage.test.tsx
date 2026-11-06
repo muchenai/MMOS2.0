@@ -12,7 +12,7 @@ beforeEach(() => { window.history.replaceState(null, "", "/"); remove.mockReset(
 it("opens customer details from the name and keyboard while keeping management actions separate", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", status: "ACTIVE" }] }, response: new Response() });
   const navigate = vi.fn();
-  render(<AppProviders><MasterDataPage kind="customers" navigate={navigate} /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} navigate={navigate} /></AppProviders>);
   const link = await screen.findByRole("link", { name: "详情客户" });
   expect(link).toHaveAttribute("href", "/finance/customers/7");
   fireEvent.click(link);
@@ -29,7 +29,7 @@ it("shows finance customer billing fields and distinguishes empty terms from zer
     { customer_id: 7, customer_code: "KH7", customer_name: "客户甲", customer_full_name: "客户甲有限公司", taxpayer_id: "税号甲", invoice_project_name: "开票项目甲", tax_classification_code: "00123", payment_terms_days: 0, status: "ACTIVE" },
     { customer_id: 8, customer_code: "KH8", customer_name: "客户乙", customer_full_name: "", taxpayer_id: "", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, status: "INACTIVE" },
   ] }, response: new Response() });
-  render(<AppProviders><MasterDataPage kind="customers" /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
   const first = (await screen.findByText("客户甲")).closest("tr")!;
   expect(within(first).getByText("客户甲有限公司")).toBeInTheDocument();
   expect(within(first).getByText("税号甲")).toBeInTheDocument();
@@ -137,7 +137,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   });
   render(
     <AppProviders>
-      <MasterDataPage kind="customers" />
+      <MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} />
     </AppProviders>,
   );
 
@@ -194,7 +194,7 @@ it("manages a customer with disabled identifiers and updates only editable field
   });
   render(
     <AppProviders>
-      <MasterDataPage kind="customers" />
+      <MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} />
     </AppProviders>,
   );
 
@@ -261,7 +261,7 @@ it.each([
     );
     render(
       <AppProviders>
-        <MasterDataPage kind={kind} capabilities={{ ...legacyCapabilities, manage_people: true }} />
+        <MasterDataPage kind={kind} capabilities={{ ...legacyCapabilities, manage_people: true, manage_customers: true }} />
       </AppProviders>,
     );
     fireEvent.click(
@@ -306,7 +306,7 @@ it('shows independently verified probation and conversion date in the people mas
 const customer = { customer_id: 1, customer_code: "KH000001", customer_name: "待删除客户", project_prefix: "C0001", status: "ACTIVE" };
 async function openCustomerDelete() {
   get.mockResolvedValue({ data: { count: 1, items: [customer] }, response: new Response() });
-  render(<AppProviders><MasterDataPage kind="customers" /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "管理客户" }));
   fireEvent.click(screen.getByRole("button", { name: "删除客户" }));
   return screen.getByText("确认删除客户").closest<HTMLElement>('[role="dialog"]')!;
@@ -355,7 +355,7 @@ it("returns to the previous page after deleting its last customer", async () => 
     items: options.params.query.offset === 20 ? (deleted ? [] : [customer]) : [{ ...customer, customer_id: 2, customer_name: "前页客户" }],
   }, response: new Response() }));
   remove.mockImplementation(async () => { deleted = true; return { data: { customer_id: 1, deleted: true }, response: new Response() }; });
-  render(<AppProviders><MasterDataPage kind="customers" /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
   await screen.findByText("前页客户");
   fireEvent.click(screen.getByTitle("2"));
   await screen.findByText("待删除客户");
@@ -374,7 +374,7 @@ it("restores customer list filters and carries them through row navigation", asy
   window.history.replaceState(null, "", source);
   get.mockResolvedValue({ data: { count: 41, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "详情客户有限公司", status: "ACTIVE" }] }, response: new Response() });
   const navigate = vi.fn();
-  render(<AppProviders><MasterDataPage kind="customers" navigate={navigate} /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} navigate={navigate} /></AppProviders>);
   await screen.findByRole("link", { name: "详情客户" });
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "详情", offset: 20, limit: 20 } } }));
   expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("详情");

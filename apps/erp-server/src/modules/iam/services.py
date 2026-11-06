@@ -425,10 +425,15 @@ def disable_access(*, user_id, actor):
 
 from .use_cases.application_authorization import (  # noqa: E402, F401
     application_authorization,
+    application_entry_allowed,
     application_has_permission,
     application_scope_allows,
     application_scope_filter,
     routing_identity_ready,
+)
+from .use_cases.permission_refinement_conversion import (  # noqa: E402, F401
+    apply_permission_refinements,
+    preview_permission_refinements,
 )
 from .use_cases.quotation_bypass_conversion import (  # noqa: E402, F401
     apply_quotation_bypass_conversion,

@@ -45,6 +45,7 @@ from .access import (
     search_projects,
     visible_projects,
 )
+from .customer_access import customer_allowed, require_customer_operation
 from .customer_finance_sync import customer_sync_result, schedule_customer_finance_sync
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import (
@@ -81,12 +82,11 @@ def _audited_customer_write(function):
 
 
 def require_customer_admin(actor):
-    if not actor.is_active or not project_has_permission(actor, "annotation.manage_customers"):
-        raise PermissionDenied
+    require_customer_operation(actor, "edit_customer", require_view=True)
 
 
 def customers(actor, *, search="", offset=0, limit=50):
-    require_customer_admin(actor)
+    require_customer_operation(actor, "view_customers")
     rows = Customer.objects.filter(
         Q(customer_code__icontains=search)
         | Q(customer_name__icontains=search)
@@ -122,7 +122,7 @@ def customer_summary(actor, *, search="", offset=0, limit=50):
             "manage_project_customers",
         )
     )
-    if not (project_has_permission(actor, "annotation.manage_customers") or customer_domain):
+    if not (customer_allowed(actor, "view_customers") or customer_domain):
         projects = visible_projects(actor, authorization=authorization)
         rows = rows.filter(pk__in=projects.values("customer_id"))
     rows = rows.filter(
@@ -145,7 +145,7 @@ def customer_summary(actor, *, search="", offset=0, limit=50):
 
 
 def customer_detail(actor, customer_id):
-    require_customer_admin(actor)
+    require_customer_operation(actor, "view_customers")
     return customer_sync_result(get_object_or_404(Customer, pk=customer_id))
 
 
@@ -153,9 +153,24 @@ def customer_detail(actor, customer_id):
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
     lock_structure_mutation()
-    require_customer_admin(actor)
     supplied_fields = set(data)
+    if customer_id is None:
+        require_customer_operation(actor, "create_customer")
+        if data.get("status", "ACTIVE") != "ACTIVE":
+            require_customer_operation(actor, "set_customer_status")
+    else:
+        require_customer_operation(actor, "view_customers")
+        if "status" in supplied_fields:
+            require_customer_operation(actor, "set_customer_status", require_view=True)
+        if supplied_fields - {"status", "version"}:
+            require_customer_operation(actor, "edit_customer", require_view=True)
+        if not supplied_fields - {"version"}:
+            raise HttpError(422, "请提供需要修改的客户字段")
     data = validated(CustomerInput if customer_id is not None else CustomerCreate, data)
+    if "customer_name" in supplied_fields and data["customer_name"] is None:
+        raise HttpError(422, "客户名称不能为空")
+    if "status" in supplied_fields and data["status"] is None:
+        raise HttpError(422, "客户状态不能为空")
     from ..models.customer_finance_sync import CustomerMutation
 
     request_key = data.pop("idempotency_key", None)
@@ -175,10 +190,19 @@ def save_customer(actor, data, *, customer_id=None):
                 object_id=existing.pk,
                 after={},
             )
+            if not customer_allowed(actor, "view_customers"):
+                # A create-only retry is a receipt for this request, not a way to
+                # read later financial edits made by another customer maintainer.
+                for field, value in data.items():
+                    setattr(existing, field, value)
+                existing.version = 1
+                existing.sync_status, existing.sync_error = "COMPLETE", ""
+                return existing
             return customer_sync_result(existing)
     if customer_id is not None:
         # Older clients only maintain the name/status. Omission must not erase financial data.
         for field in (
+            "customer_name",
             "status",
             "customer_full_name",
             "taxpayer_id",
@@ -212,12 +236,15 @@ def save_customer(actor, data, *, customer_id=None):
         return customer_sync_result(row)
     if row is not None and row.version != data["version"]:
         raise HttpError(409, "客户资料已被其他操作更新，请重新读取后再保存")
-    for field, label in (("customer_full_name", "客户全名"), ("taxpayer_id", "纳税人识别号")):
-        value = data.get(field, getattr(row, field, ""))
-        if not value or not value.strip():
-            raise HttpError(422, f"{label}不能为空，请先补全客户资料")
+    if customer_id is None or supplied_fields - {"status", "version"}:
+        for field, label in (("customer_full_name", "客户全名"), ("taxpayer_id", "纳税人识别号")):
+            value = data.get(field, getattr(row, field, ""))
+            if not value or not value.strip():
+                raise HttpError(422, f"{label}不能为空，请先补全客户资料")
     names = Customer.objects.alias(name_key=customer_name_key("customer_name")).filter(
-        name_key=customer_name_key(Value(data["customer_name"]))
+        name_key=customer_name_key(
+            Value(data.get("customer_name", row.customer_name if row else ""))
+        )
     )
     if row:
         names = names.exclude(pk=row.pk)
@@ -373,7 +400,7 @@ def sync_pending_billing_customer(customer):
 @transaction.atomic
 def delete_customer(actor, customer_id):
     lock_structure_mutation()
-    require_customer_admin(actor)
+    require_customer_operation(actor, "delete_customer", require_view=True)
     from modules.audit.models import BusinessOperation
 
     from ..models.customer_finance_sync import CustomerFinanceSync

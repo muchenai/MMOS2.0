@@ -1,3 +1,4 @@
+import { amountAllowed } from './amountVisibility';
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Select, Table } from "antd";
 import { DateInput, DetailPageHeader } from "@mmos/ui";
@@ -37,8 +38,9 @@ function PricingLoader(props: Props) {
 function PricingContents({ projectId, navigate, canViewQuote, allowManage = true, data, saved, onSaved, onDenied }: Props & { data: OperatingSources; saved: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
   const [rate, setRate] = useState<ExternalRate | "new">();
   const [month, setMonth] = useState<MonthDays | "new">();
-  const editable = allowManage && data.can_manage;
-  const monthly = data.approved_quote?.pricing_method === "包月";
+  const canManageRates = allowManage && data.can_manage_external_rates === true;
+  const canManageDays = allowManage && data.can_manage_month_days === true;
+  const monthly = (data.pricing_method ?? data.approved_quote?.pricing_method) === "包月";
   const typeOptions = data.person_type_options ?? data.person_types.map(value => ({ value, label: value, enabled: true }));
   const personTypeLabel = (value: string) => { const option = typeOptions.find(item => item.value === value); return option ? `${option.label}${option.enabled ? '' : '（已停用）'}` : value; };
   const conflicts = conflictingRates(data.rates.filter(row => row.work_stage !== "TRIAL"), personTypeLabel);
@@ -46,36 +48,36 @@ function PricingContents({ projectId, navigate, canViewQuote, allowManage = true
     {saved && <Alert type="success" showIcon title="已保存，相关经营结果已进入重算队列" />}
     <section aria-label="客户计价">
       <header><h3>客户计价</h3>{canViewQuote && data.approved_quote && <Button onClick={() => navigate(`/quotations/${projectId}`)}>查看报价</Button>}</header>
-      {data.approved_quote ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
+      {!amountAllowed(data, 'value') ? <p className="project-pricing-note">无产值及报价金额查看权限</p> : data.approved_quote ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
         { key: "method", label: "计价方式", children: data.approved_quote.pricing_method },
         { key: "price", label: "客户单价（元）", children: data.approved_quote.unit_price ?? "未填写" },
       ]} /> : <Alert type="info" title="暂无有效的已通过报价" description="可在报价前维护外包成本费率；收入和成本的计算状态请查看经营结果。" />}
       <p className="project-pricing-note">客户报价用于产值；外包与兼职按各自成本结算方式计算，不跟随客户计价方式。</p>
     </section>
     <section aria-label="外包与兼职费率">
-      <header><h3>外包与兼职费率</h3>{editable && <Button onClick={() => setRate("new")}>新增费率</Button>}</header>
+      <header><h3>外包与兼职费率</h3>{canManageRates && <Button onClick={() => setRate("new")}>新增费率</Button>}</header>
       <p className="project-pricing-note">生产记录按人员类型和工作日期使用当日已生效的最新生产费率：包时按出勤工时、计件按产出量计算，另加独立试标成本，与客户报价方式无关。试标记录直接取来源表试标成本金额；保留的试标费率不参与当前试标计算。</p>
       {conflicts.length > 0 && <Alert type="warning" showIcon title="同一人员类型、工作阶段和生效日期存在多种成本方式" description={<><p>{conflicts.join("；")}</p><p>冲突期间的成本无法确定。可新增更晚生效日期的费率，明确后续成本方式；历史冲突需单独核对。</p></>} />}
       {data.rates.some((row) => ["包天", "包月"].includes(row.pricing_method)) && <p className="project-pricing-note">历史包天、包月费率仍按单价 × 小时数计算，单价单位为元/小时，不作天数或月度换算。</p>}
-      <Table<ExternalRate> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 760 }} dataSource={data.rates} columns={[
+      {!amountAllowed(data, 'cost') ? <p className="project-pricing-note">无成本费率查看权限</p> : <Table<ExternalRate> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 760 }} dataSource={data.rates} columns={[
         { title: "人员类型", dataIndex: "person_type", render: personTypeLabel },
         { title: "工作阶段", dataIndex: "work_stage", render: (value: string) => <>{stageLabels[value] ?? value}{value === "TRIAL" && <div className="project-pricing-note">不参与当前试标计算</div>}</> },
         { title: "成本结算方式", dataIndex: "pricing_method", render: costMethodLabel },
         { title: "生效日期", dataIndex: "effective_from" }, { title: "成本单价", dataIndex: "unit_rate", align: "right", render: (value: string, row) => <span>{value}<span className="project-pricing-note"> {row.pricing_method === "计件" ? "元/件" : "元/小时"}</span></span> },
-        ...(editable ? [{ title: "操作", render: (_: unknown, row: ExternalRate) => <Button type="link" onClick={() => setRate(row)}>修改费率</Button> }] : []),
-      ]} />
+        ...(canManageRates ? [{ title: "操作", render: (_: unknown, row: ExternalRate) => <Button type="link" onClick={() => setRate(row)}>修改费率</Button> }] : []),
+      ]} />}
     </section>
     {(monthly || data.monthly_days.length > 0) && <section aria-label="客户包月要求天数">
-      <header><h3>客户包月要求天数</h3>{editable && monthly && <Button onClick={() => setMonth("new")}>新增月份天数</Button>}</header>
+      <header><h3>客户包月要求天数</h3>{canManageDays && monthly && <Button onClick={() => setMonth("new")}>新增月份天数</Button>}</header>
       {!monthly && <p className="project-pricing-note">当前不是包月计价，以下为保留的历史月份记录。</p>}
       <Table<MonthDays> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 360 }} dataSource={data.monthly_days} columns={[
         { title: "月份", dataIndex: "month", render: (value: string) => value.slice(0, 7) },
         { title: "客户要求天数", dataIndex: "required_days", align: "right" },
-        ...(editable ? [{ title: "操作", render: (_: unknown, row: MonthDays) => <Button type="link" onClick={() => setMonth(row)}>修改天数</Button> }] : []),
+        ...(canManageDays ? [{ title: "操作", render: (_: unknown, row: MonthDays) => <Button type="link" onClick={() => setMonth(row)}>修改天数</Button> }] : []),
       ]} />
     </section>}
-    {editable && rate !== undefined && <RateEditor projectId={projectId} row={rate === "new" ? undefined : rate} options={data} onClose={() => setRate(undefined)} onSaved={onSaved} onDenied={onDenied} />}
-    {editable && month !== undefined && <MonthEditor projectId={projectId} row={month === "new" ? undefined : month} onClose={() => setMonth(undefined)} onSaved={onSaved} onDenied={onDenied} />}
+    {canManageRates && rate !== undefined && <RateEditor projectId={projectId} row={rate === "new" ? undefined : rate} options={data} onClose={() => setRate(undefined)} onSaved={onSaved} onDenied={onDenied} />}
+    {canManageDays && month !== undefined && <MonthEditor projectId={projectId} row={month === "new" ? undefined : month} onClose={() => setMonth(undefined)} onSaved={onSaved} onDenied={onDenied} />}
   </section>;
 }
 

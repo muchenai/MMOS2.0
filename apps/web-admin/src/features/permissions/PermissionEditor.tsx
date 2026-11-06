@@ -1,3 +1,4 @@
+import { permissionIsReadOnly } from "./permissionAvailability";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
 import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Steps, Switch, Table, TreeSelect, Typography } from "antd";
@@ -48,7 +49,7 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
     update({ scopes: patch ? [...rest, { permission_code: code, scope: "self", department_ids: [], person_ids: [], ...current, ...patch }] : rest });
   };
   const selectGroup = (codes: string[], checked: boolean) => {
-    codes = codes.filter((code) => permissions.some((item) => item.code === code && !item.deprecated));
+    codes = codes.filter((code) => permissions.some((item) => item.code === code && !permissionIsReadOnly(item)));
     if (draft.kind === "role") {
       update({ permission_codes: checked ? [...new Set([...(draft.permission_codes ?? []), ...codes])] : draft.permission_codes?.filter((code) => !codes.includes(code)) });
     } else if (draft.kind === "binding") {
@@ -78,7 +79,7 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
             { title: "已选权限", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> },
             { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
             { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
-            { title: "操作", render: (_, row) => <Button type="link" disabled={row.deprecated} onClick={() => update({ permission_codes: draft.permission_codes?.filter(code => code !== row.code) })}>移除</Button> },
+            { title: "操作", render: (_, row) => <Button type="link" disabled={permissionIsReadOnly(row)} onClick={() => update({ permission_codes: draft.permission_codes?.filter(code => code !== row.code) })}>移除</Button> },
           ]} />
           {!!draft.id && <RolePermissionSync draft={draft} data={data} added={added} update={update} />}</>}
         </> : <>
@@ -94,9 +95,9 @@ export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: 
           <Alert type="info" title="本部门指接收授权人员的当前有效主任职部门；不支持的数据范围不能启用。" />
           {draft.kind === "exception" && <Typography.Paragraph type="secondary">人员例外一次选择一项权限；日常批量授权请通过角色分配。</Typography.Paragraph>}
           <PermissionGroups permissions={permissions} selectedCodes={draft.scopes?.map((item) => item.permission_code) ?? []} onSelectGroup={draft.kind === "binding" ? selectGroup : undefined}>{(rows) => <Table rowKey="code" pagination={false} size="small" scroll={{ x: 850 }} dataSource={rows} columns={[
-            { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={row.deprecated} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox disabled={row.deprecated} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
-            { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={row.deprecated || !value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
-            { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={row.deprecated} style={{ minWidth: 200 }} multiple treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !row.deprecated ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: person_ids as number[] })} /> : "无需指定"; } },
+            { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
+            { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={permissionIsReadOnly(row) || !value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
+            { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={permissionIsReadOnly(row)} style={{ minWidth: 200 }} multiple treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !permissionIsReadOnly(row) ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: person_ids as number[] })} /> : "无需指定"; } },
           ]} />}</PermissionGroups>
           <Space wrap><Form.Item label="生效时间"><DatePicker aria-label="生效时间" showTime value={draft.valid_from ? dayjs(draft.valid_from) : null} placeholder="立即" onChange={(value) => update({ valid_from: value?.toISOString() ?? null })} /></Form.Item><Form.Item label="失效时间"><DatePicker aria-label="失效时间" showTime value={draft.valid_until ? dayjs(draft.valid_until) : null} placeholder="长期" onChange={(value) => update({ valid_until: value?.toISOString() ?? null })} /></Form.Item></Space>
         </>}

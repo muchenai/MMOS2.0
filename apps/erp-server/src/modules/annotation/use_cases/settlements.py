@@ -189,7 +189,14 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names
         "confirmed_at": row.confirmed_at,
         "can_record_receipt": row.status == "ISSUED"
         and authorization.scopes.get("annotation.view_cash_journal") == "all"
-        and authorization.scopes.get("annotation.manage_cash_journal") == "all"
+        and (
+            all(
+                authorization.scopes.get(code) == "all"
+                for code in ("annotation.create_cash_entry", "annotation.allocate_cash_entry")
+            )
+            if authorization.granular
+            else authorization.scopes.get("annotation.manage_cash_journal") == "all"
+        )
         and bool(lines)
         and all(
             operation_allowed(actor, line.batch.project, code, authorization=authorization)
@@ -656,7 +663,7 @@ def _settlement_create_invoice(actor, data, *, prepared):
 def settlement_create_receipt(actor, data):
     from .operations.cash_queries import _authorize
 
-    _authorize(actor, write=True)
+    _authorize(actor, write=True, operation="create")
     raise HttpError(409, "请从发票台账登记累计回款，或从日记账登记实际收入并关联发票")
 
 
@@ -664,7 +671,7 @@ def settlement_create_receipt(actor, data):
 def settlement_allocate_receipt(actor, receipt_id, data):
     from .operations.cash_queries import _authorize
 
-    _authorize(actor, write=True)
+    _authorize(actor, write=True, operation="allocate")
     raise HttpError(409, "请在来源日记账详情追加业务关联；历史独立收款须先核对来源")
 
 
@@ -727,7 +734,7 @@ def settlement_reverse_invoice(actor, invoice_id, data):
 def settlement_reverse_receipt(actor, receipt_id, data):
     from .operations.cash_queries import _authorize
 
-    _authorize(actor, write=True)
+    _authorize(actor, write=True, operation="create")
     raise HttpError(409, "本期不开放独立冲销回款；回款更正须由统一资金入口处理")
 
 
@@ -735,7 +742,7 @@ def settlement_reverse_receipt(actor, receipt_id, data):
 def settlement_reverse_allocation(actor, allocation_id, data):
     from .operations.cash_queries import _authorize
 
-    _authorize(actor, write=True)
+    _authorize(actor, write=True, operation="allocate")
     raise HttpError(409, "本期不开放移除已保存回款关联；请使用后续统一回款更正流程")
 
 

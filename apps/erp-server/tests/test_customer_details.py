@@ -17,7 +17,14 @@ def client(settings, request):
     user, person = create_ready_actor(settings)
     if request.param:
         activate_granular_permissions()
-        grant_operation(person, "annotation.manage_customers")
+        for operation in (
+            "view_customers",
+            "create_customer",
+            "edit_customer",
+            "set_customer_status",
+            "delete_customer",
+        ):
+            grant_operation(person, f"annotation.{operation}")
     else:
         user.user_permissions.add(Permission.objects.get(codename="manage_customers"))
     client = Client()

@@ -11,7 +11,7 @@ import "./cash.css";
 
 const exclusionLabels: Record<string, string> = { opening: "期初", zero: "零收支", invalid_date: "日期无效", invalid_amount: "金额无效", negative_amount: "负金额", both_directions: "同时有收入与支出", voided: "已作废" };
 
-export function CashOverview({ canManage, navigate }: { canManage: boolean; navigate: (path: string) => void }) {
+export function CashOverview({ canManage, canAllocate = false, navigate }: { canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void }) {
   const [query, setQuery] = useState(initialCashQuery);
   const [drill, setDrill] = useState<{ title: string; query: CashEntriesQuery }>();
   const key = JSON.stringify(query);
@@ -36,10 +36,10 @@ export function CashOverview({ canManage, navigate }: { canManage: boolean; navi
       {data.exclusions.length > 0 && <Alert showIcon type="warning" title={`有 ${data.exclusions.length} 笔记录未计入实际收支`} description={<Space wrap>{Object.entries(data.exclusions.reduce<Record<string, number>>((totals, row) => ({ ...totals, [row.reason]: (totals[row.reason] ?? 0) + 1 }), {})).map(([reason, count]) => <span key={reason}>{exclusionLabels[reason] ?? reason}：{count}笔</span>)}<Button type="link" onClick={() => navigate("/workbench/cash")}>查看原始日记账</Button></Space>} />}
       <Card size="small" title="实际收支趋势"><OperatingChart title="实际收支趋势" option={trend} onSelect={(period) => openDrill(`${period} 收支明细`, { direction: "net", ...cashPeriodDates(period, query) })} /></Card>
       <div className="cash-charts"><Card size="small" title="支出业务构成"><OperatingChart title="支出业务构成" option={composition} onSelect={(category) => openDrill(`${category}明细`, { category, direction: "expense" })} /></Card><Card size="small" title="付款人收入排行"><OperatingChart title="付款人收入排行" option={payers} onSelect={(_label, index) => { const payer = data.payers[index]; if (payer) openDrill(`${payer.label}收入明细`, { payer: payer.payer, direction: "income" }); }} /></Card></div>
-      <Card title="现金收支明细" size="small"><CashRecords query={listQuery} canManage={canManage} onChanged={state.reload} /></Card>
+      <Card title="现金收支明细" size="small"><CashRecords query={listQuery} canManage={canAllocate} onChanged={state.reload} /></Card>
     </>}
     <Drawer title={<span id="cash-drill-title">{drill?.title}</span>} aria-labelledby="cash-drill-title" open={Boolean(drill)} onClose={() => setDrill(undefined)} size={1100} destroyOnHidden>
-      {drill && <><Typography.Paragraph type="secondary">{drill.query.date_from || "最早登记"} 至 {drill.query.date_to || "最新登记"} · {drill.query.payer ?? "全部收付款人"}</Typography.Paragraph>{drill.query.category && <Alert type="info" title="所选分类分配金额不等于整笔流水金额；此处保留命中的原始记录。" style={{ marginBottom: 16 }} />}<CashRecords query={drill.query} canManage={canManage} onChanged={state.reload} /></>}
+      {drill && <><Typography.Paragraph type="secondary">{drill.query.date_from || "最早登记"} 至 {drill.query.date_to || "最新登记"} · {drill.query.payer ?? "全部收付款人"}</Typography.Paragraph>{drill.query.category && <Alert type="info" title="所选分类分配金额不等于整笔流水金额；此处保留命中的原始记录。" style={{ marginBottom: 16 }} />}<CashRecords query={drill.query} canManage={canAllocate} onChanged={state.reload} /></>}
     </Drawer>
   </section>;
 }

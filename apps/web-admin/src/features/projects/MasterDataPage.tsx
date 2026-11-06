@@ -66,6 +66,7 @@ function MasterForm({
   onCancel,
   category,
   canSetStatus,
+  canDelete,
 }: {
   kind: "people" | "customers";
   row: Row | null;
@@ -75,6 +76,7 @@ function MasterForm({
   onCancel: () => void;
   category: "data" | "status";
   canSetStatus: boolean;
+  canDelete: boolean;
 }) {
   const mutation = useMutation(onDenied);
   const createAttempt = useRef<{ content: string; key: string } | null>(null);
@@ -96,18 +98,19 @@ function MasterForm({
             if (createAttempt.current?.content !== content) createAttempt.current = { content, key: createIdempotencyKey() };
             return api.createCustomer({
               idempotency_key: createAttempt.current.key,
-              customer_name: values.customer_name,
+              customer_name: values.customer_name ?? "",
               customer_full_name: values.customer_full_name ?? "",
               taxpayer_id: values.taxpayer_id ?? "",
-              status: values.status,
+              status: canSetStatus ? values.status : "ACTIVE",
               requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
           }
+          if (category === "status") return api.updateCustomer(row.id, { status: values.status, version: row.version! });
           return api.updateCustomer(row.id, {
             customer_name: values.customer_name,
             customer_full_name: values.customer_full_name,
             taxpayer_id: values.taxpayer_id,
-            status: row.status === "INACTIVE" ? "INACTIVE" : values.status,
+            ...(canSetStatus ? { status: row.status === "INACTIVE" ? "INACTIVE" : values.status } : {}),
             requires_quotation_signing: values.requires_quotation_signing ?? false,
             version: row.version!,
           });
@@ -136,11 +139,11 @@ function MasterForm({
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
-      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => field.name !== "status" || row?.status !== "INACTIVE")} />
-      {!people && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求，PMO 可在立项后填写签单资料；不影响报价和启动，也不改变已有项目。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
+      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
+      {!people && category !== "status" && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求，PMO 可在立项后填写签单资料；不影响报价和启动，也不改变已有项目。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
-        {!people && row && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
+        {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
         <Button type="primary" htmlType="submit" disabled={mutation.pending || confirmDelete} loading={mutation.pending}>
           {people ? "保存人员" : "保存客户"}
         </Button>
@@ -153,7 +156,7 @@ function MasterForm({
   return (
     <>
     <Modal
-      title={row ? (people ? category === "status" ? "启停人员" : "编辑人员" : "管理客户") : (people ? "新建人员" : "新建客户")}
+      title={row ? (people ? category === "status" ? "启停人员" : "编辑人员" : category === "status" ? "启停客户" : "管理客户") : (people ? "新建人员" : "新建客户")}
       open
       footer={null}
       destroyOnHidden
@@ -193,6 +196,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
   const [identityMode, setIdentityMode] = useState(() => new URLSearchParams(window.location.search).get('identity_links') === '1');
   const [linkFilters, setLinkFilters] = useState<Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>>({ login_state: '', hr_state: '' });
   const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
+  const canReadCustomers = hasBusinessAccess(capabilities, "annotation.view_customers");
   const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}`;
   const loader = useCallback(
     async (signal: AbortSignal) => {
@@ -223,7 +227,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           })),
         };
       }
-      const data = await api.customers(query, signal);
+      const data = canReadCustomers ? await api.customers(query, signal) : { count: 0, items: [] };
       return {
         basis,
         count: data.count,
@@ -249,7 +253,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
         })),
       };
     },
-    [kind, search, page, scopedMode, linkFilters, basis],
+    [kind, search, page, scopedMode, linkFilters, basis, canReadCustomers],
   );
   const state = usePersonLinkResource<{ basis: string; count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
   const deny = state.deny;
@@ -337,8 +341,11 @@ function LoadedMasterDataPage({
   const [preview, setPreview] = useState(false);
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
-  const editorAllowed = kind === "customers" || edit === undefined || can(edit === null
-    ? "create_person" : category === "status" ? "set_person_status" : "edit_person");
+  const customerCan = (code: string) => hasBusinessAccess(capabilities, `annotation.${code}`);
+  const customerRead = customerCan("view_customers");
+  const editorAllowed = edit === undefined || (kind === "customers"
+    ? customerCan(edit === null ? "create_customer" : category === "status" ? "set_customer_status" : "edit_customer") && (edit === null || customerRead)
+    : can(edit === null ? "create_person" : category === "status" ? "set_person_status" : "edit_person"));
   if (edit !== undefined && !editorAllowed) setEdit(undefined);
   const canHistory = can("view_assignment_history");
   const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
@@ -346,7 +353,7 @@ function LoadedMasterDataPage({
     <EntityListPage
       title={kind === "people" ? "人员主库" : "客户管理"}
       actions={<Space>
-        {(kind === "customers" || can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
+        {(kind === "customers" ? customerCan("create_customer") : can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
           新建{title}
         </Button>}
         {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书同步中心</Button>}
@@ -361,7 +368,8 @@ function LoadedMasterDataPage({
           kind={kind}
           row={edit}
           category={category}
-          canSetStatus={can("set_person_status")}
+          canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
+          canDelete={kind === "customers" && category !== "status" && customerCan("delete_customer")}
           onSaved={() => {
             setEdit(undefined);
             state.reload();
@@ -378,6 +386,7 @@ function LoadedMasterDataPage({
           onCancel={() => setEdit(undefined)}
         />
       )}
+      {kind === "customers" && !customerRead ? <Alert type="info" title="可新增客户，当前未授权查看客户列表。" /> : <>
       <FilterPanel>
         <Input.Search
           aria-label={`搜索${title}`}
@@ -437,7 +446,9 @@ function LoadedMasterDataPage({
           {
             title: "操作",
             render: (_, row) => (
-              <Space>{(kind === "customers" || can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
+              <Space>{(kind === "customers" ? customerCan("edit_customer") : can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
+                {kind === "customers" && !customerCan("edit_customer") && customerCan("set_customer_status") && row.status === "ACTIVE" && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停客户</Button>}
+                {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
                 {kind === "people" && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
                 {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
               </Space>
@@ -445,6 +456,13 @@ function LoadedMasterDataPage({
           },
         ]}
       />
+      </>}
     </EntityListPage>
   );
+}
+
+function CustomerDeleteButton({ row, onDeleted, deny }: { row: Row; onDeleted: () => void; deny: (error: Error) => void }) {
+  const [open, setOpen] = useState(false);
+  const mutation = useMutation(deny);
+  return <><Button danger onClick={() => setOpen(true)}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
 }

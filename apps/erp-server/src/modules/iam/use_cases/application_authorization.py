@@ -9,6 +9,50 @@ APPLICATION_OPERATIONS = frozenset(
 )
 
 
+def _matches_scope(scope, *, own, assigned):
+    return scope == "all" or scope == "self" and own or scope == "assigned" and assigned
+
+
+def _row_allows(row, *, own, assigned):
+    return any(
+        _matches_scope(s["scope"], own=own, assigned=assigned) for s in row.get("allows", [])
+    ) and not any(
+        _matches_scope(s["scope"], own=own, assigned=assigned) for s in row.get("denies", [])
+    )
+
+
+def application_scope_summary(row):
+    """Human-readable summary only; never use a conditional label for object access."""
+    cells = {
+        (own, assigned)
+        for own in (False, True)
+        for assigned in (False, True)
+        if _row_allows(row, own=own, assigned=assigned)
+    }
+    if not cells:
+        return "none"
+    if len(cells) == 4:
+        return "all"
+    if cells == {(True, False), (True, True)}:
+        return "self"
+    if cells == {(False, False), (False, True)}:
+        return "all_except_self"
+    return "restricted"
+
+
+def application_entry_allowed(context, code):
+    """Potential entry visibility; actual tasks must still prove their assignment."""
+    if code not in APPLICATION_OPERATIONS:
+        return False
+    operations = context["operations"]
+    return any(
+        _row_allows(operations.get("annotation.view_application", {}), own=own, assigned=assigned)
+        and _row_allows(operations.get(code, {}), own=own, assigned=assigned)
+        for own in ((False, True) if context["person_id"] is not None else (False,))
+        for assigned in (False, True)
+    )
+
+
 def application_authorization(actor):
     user, person, _, _, context, now = runtime_context(actor)
     if not user or not business_permissions_enabled():
@@ -36,12 +80,7 @@ def application_scope_allows(context, code, *, owner_person_id, assigned=False):
     row = context["operations"].get(code, {})
     own = context["person_id"] is not None and context["person_id"] == owner_person_id
 
-    def matches(scope):
-        return scope == "all" or scope == "self" and own or scope == "assigned" and assigned
-
-    return any(matches(s["scope"]) for s in row.get("allows", [])) and not any(
-        matches(s["scope"]) for s in row.get("denies", [])
-    )
+    return _row_allows(row, own=own, assigned=assigned)
 
 
 def application_has_permission(actor, code, *, owner_person_id, assigned=False):

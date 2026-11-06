@@ -1,3 +1,4 @@
+import { amountAllowed, marginAllowed, metricPermitted } from './amountVisibility';
 import { useEffect, useState } from 'react';
 import { Button, Descriptions, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { outputApi } from '../output/api';
@@ -8,18 +9,21 @@ import { calculationDetail, formatWeeklyNumber, type CalculatedReport, type Calc
 
 const scalarKeys = { automatic_quantity: 'automatic_quantity', value: 'output_value', cost: 'total_cost', profit: 'profit', margin: 'profit_margin' } as const;
 export function WeeklyAmount({ report, metricKey }: { report: CalculatedReport; metricKey: keyof typeof scalarKeys | 'internal_cost' | 'external_cost' }) {
+  if (metricKey === 'margin' ? !marginAllowed(report) : metricKey !== 'automatic_quantity' && !amountAllowed(report, metricKey === 'value' ? 'value' : metricKey === 'profit' ? 'profit' : 'cost')) return <span className="weekly-note">无权限</span>;
   const metric = calculationDetail(report)?.metrics.find(item => item.key === metricKey);
   const fallback = metricKey === 'internal_cost' || metricKey === 'external_cost' ? null : report[scalarKeys[metricKey]];
   return <MetricAmount metric={metric} fallback={fallback} kind={metricKey === 'automatic_quantity' ? 'quantity' : metricKey === 'margin' ? 'percent' : 'money'} allowSubtotal={metricKey !== 'profit' && metricKey !== 'margin'} />;
 }
 
 export function WeeklyMetricAmount({ report, metric }: { report: CalculatedReport; metric: WeeklyReport['metrics'][number] }) {
+  if (!metricPermitted(metric) || ['margin', 'profit_margin'].includes(metric.key) && !marginAllowed(report)) return <span className="weekly-note">无权限</span>;
   const detailMetric = calculationDetail(report)?.metrics.find(item => item.key === metric.key);
   const kind = metric.unit === '元' ? 'money' : metric.unit === '%' ? 'percent' : 'quantity';
   return <span title={detailMetric ? undefined : metric.issues.join('；')}><MetricAmount metric={detailMetric} fallback={metric.value} kind={kind} />{metric.unit && metric.unit !== '%' && <span className="weekly-note"> {metric.unit}</span>}{!detailMetric && !metric.complete && <span className="weekly-note"> · 待补齐</span>}</span>;
 }
 
 function MetricAmount({ metric, fallback, kind = 'money', allowSubtotal = true }: { metric?: CalculationMetric; fallback?: string | null; kind?: 'money' | 'quantity' | 'percent'; allowSubtotal?: boolean }) {
+  if (!metricPermitted(metric)) return <span className="weekly-note">无权限</span>;
   const value = metric ? !allowSubtotal && !metric.complete ? null : metric.value ?? (allowSubtotal ? metric.subtotal : null) : fallback;
   const partial = metric && !metric.complete;
   const formatted = formatWeeklyNumber(value, kind);
@@ -29,6 +33,9 @@ function MetricAmount({ metric, fallback, kind = 'money', allowSubtotal = true }
 
 export function WeeklyQuality({ report, issues }: { report: CalculatedReport; issues: { message: string }[] }) {
   const detail = calculationDetail(report);
+  if ((['value', 'cost', 'profit'] as const).some(kind => !amountAllowed(report, kind))) {
+    return <Tooltip title="部分金额未获授权；请按可见指标核对，受限金额不作为数据缺失。"><Tag>部分金额无权限</Tag></Tooltip>;
+  }
   const status = detail?.status;
   const messages = detail ? detail.issues.map(issue => `${issue.message}（${issue.count}项）`) : issues.map(issue => issue.message);
   return <Tooltip title={messages.join('；') || undefined}><Tag color={status === 'COMPLETE' ? 'success' : 'warning'}>{status === 'COMPLETE' ? '数据完整' : status === 'PARTIAL' ? '数据不完整' : status === 'UNAVAILABLE' ? '数据不可用' : issues.length ? '数据待核对' : '待核验'}</Tag></Tooltip>;
@@ -75,16 +82,19 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
     issueColumn,
   ];
   return <>
-    <section className="weekly-report-section"><h3>产值明细</h3><p className="weekly-note">{revenueNote}</p>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</section>
+    <section className="weekly-report-section"><h3>产值明细</h3>{!amountAllowed(detail, 'value') ? <p className="weekly-note">无产值查看权限</p> : <><p className="weekly-note">{revenueNote}</p>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</>}</section>
     <section className="weekly-report-section"><h3>成本明细</h3>
+      {!amountAllowed(detail, 'cost') ? <p className="weekly-note">无成本查看权限</p> : <>
       <p className="weekly-note">内部人员按出勤工时计算岗位成本；外部试标直接取来源表金额，外部生产按独立费率使用出勤工时或产出量。行成本已包含该行附加试标费用，不重复计入合计。</p>
       {(!externalRows.length || otherRows.length > 0) && <>{externalRows.length > 0 && <h4>内部及待核对人员成本</h4>}{table([...common, { title: '职位', dataIndex: 'position_name', width: 130, render: value => value ?? '—' }, { title: '成本结算方式', key: 'cost_method', width: 160, render: (_, row) => <CostMethod row={row} /> }, { title: '来源字段', key: 'cost_source', width: 110, render: (_, row) => <CostQuantitySource row={row} /> }, { title: '成本计费量', key: 'cost_quantity', width: 130, align: 'right', render: (_, row) => <CostQuantity row={row} /> }, { title: '成本生效月份', dataIndex: 'cost_effective_month', width: 130, render: (value: string | null | undefined) => value ?? '—' }, { title: '成本单价', key: 'cost_unit_price', width: 150, align: 'right', render: (_, row) => <CostUnitPrice row={row} /> }, numberColumn('附加试标费用（已含）', 'additional_trial_cost'), numberColumn('行成本（元）', 'cost'), issueColumn], otherRows)}</>}
       {externalRows.length > 0 && <><h4>外部人员成本</h4><p className="weekly-note">试标记录直接取来源表试标成本金额，不依赖费率或计费数量。生产记录按独立费率计算：包时按出勤小时、计件按产出量，再加独立试标成本，与客户报价无关。历史包天、包月费率仍按小时计算。</p>{table(externalColumns, externalRows, 1630)}</>}
+      </>}
     </section>
   </>;
 }
 
 export function WeeklyCostBreakdown({ report }: { report: CalculatedReport }) {
+  if (!amountAllowed(report, 'cost')) return <p className="weekly-note">无成本查看权限</p>;
   const metrics = calculationDetail(report)?.metrics.filter(metric => ['internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key)) ?? [];
   return metrics.length ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={metrics.map(metric => ({ key: metric.key, label: `${metric.label}（${metric.unit}）`, children: <MetricAmount metric={metric} /> }))} /> : null;
 }
