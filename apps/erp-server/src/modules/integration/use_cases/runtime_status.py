@@ -153,6 +153,15 @@ def system_runtime_status(actor):
             ),
         ]
     )
+    jobs = runtime_job_summary(user)
+    if getattr(settings, "MMOS_LOCAL_SIMULATION_STATUS", False) is True:
+        from .runtime_simulation import simulation_components
+
+        prefix = getattr(settings, "MMOS_LOCAL_SIMULATION_QUEUE_PREFIX", "")
+        components = components[:3] + simulation_components(cache.get, now, prefix)
+        config_version = components[3]["config_version"]
+        components[0]["config_version"] = config_version
+        jobs = [dict(job, label=job["label"] + "（备份记录，模拟任务不消费）") for job in jobs]
     consistency, reasons = _consistency(components)
     return dict(
         checked_at=now,
@@ -161,5 +170,5 @@ def system_runtime_status(actor):
         components=components,
         consistency=consistency,
         consistency_reasons=reasons,
-        jobs=runtime_job_summary(user),
+        jobs=jobs,
     )

@@ -133,7 +133,7 @@ export function SystemStatusPage({ capabilities }: { capabilities: Capabilities 
                         </Tag>
                       </td>
                       <td>{reasonLabel(component.reason_code)}</td>
-                      <td>{componentSources[component.key] ?? "服务端观测"}</td>
+                      <td>{component.reason_code?.startsWith("local_simulation_") ? "本地模拟心跳与任务结果" : componentSources[component.key] ?? "服务端观测"}</td>
                       <td>{formatDateTime(component.observed_at)}</td>
                     </tr>
                   ))}

@@ -62,6 +62,32 @@ def test_anonymous_denied(client):
     assert client.get(URL).status_code == 401
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_simulation_is_explicit_optin_and_preserves_envelope(client, runtime, settings, enabled):
+    from tests.test_runtime_simulation import PREFIX, observations
+
+    actor, _ = runtime
+    User.objects.filter(pk=actor.pk).update(is_superuser=True)
+    settings.MMOS_LOCAL_SIMULATION_STATUS = enabled
+    settings.MMOS_LOCAL_SIMULATION_QUEUE_PREFIX = PREFIX
+    for key, value in observations(timezone.now()).items():
+        cache.set(key, value, timeout=120)
+    login(client, actor)
+    response = client.get(URL)
+    assert response.status_code == 200
+    rows = {row["key"]: row for row in response.json()["components"]}
+    assert rows["hr_tasks"]["state"] == ("ready" if enabled else "not_integrated")
+    assert ("本地模拟" in rows["hr_tasks"]["label"]) is enabled
+    assert ("备份记录" in response.json()["jobs"][0]["label"]) is enabled
+
+
+def test_simulation_flag_never_grants_runtime_permission(client, runtime, settings):
+    actor, _ = runtime
+    settings.MMOS_LOCAL_SIMULATION_STATUS = True
+    login(client, actor)
+    assert client.get(URL).status_code == 403
+
+
 @pytest.mark.parametrize("audit", [False, True])
 def test_ordinary_and_audit_permission_denied(client, runtime, audit):
     actor, _ = runtime

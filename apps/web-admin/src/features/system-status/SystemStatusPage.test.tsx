@@ -21,6 +21,16 @@ const data: Schema["SystemRuntimeStatus"] = {
 };
 const capabilities = { ...legacyCapabilities, operations: { "iam.view_system_status": true } };
 function page(caps: Capabilities = capabilities) { return render(<SystemStatusPage capabilities={caps} />); }
+it("identifies synthetic readiness without claiming business execution or granting business links", async () => {
+  load.mockResolvedValue({ ...data, components: [{ ...data.components[2], label: "HR 任务（本地模拟）", state: "ready", reason_code: "local_simulation_ready" }], jobs: [{ ...data.jobs[0], label: "产出同步（备份记录，模拟任务不消费）" }] });
+  page();
+  const row = (await screen.findByText("HR 任务（本地模拟）")).closest("tr")!;
+  expect(within(row).getByText("就绪")).toBeVisible();
+  expect(within(row).getByText("本地模拟心跳与任务结果")).toBeVisible();
+  expect(within(row).getByText("合成任务已执行，不消费真实业务任务")).toBeVisible();
+  expect(screen.getByText("产出同步（备份记录，模拟任务不消费）")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "查看产出收集" })).not.toBeInTheDocument();
+});
 beforeEach(() => {
   load.mockReset(); load.mockResolvedValue(data);
   vi.stubGlobal("__MMOS_BUILD__", { revision, builtAt: "2026-11-06T05:00:00Z" });

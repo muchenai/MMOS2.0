@@ -2,6 +2,9 @@ import type { Schema } from "../projects/api";
 
 export const stateLabels = { ready: "就绪", unavailable: "不可用", unknown: "未知", not_integrated: "未接入" };
 export const reasonLabels: Record<string, string> = {
+  local_simulation_ready: "合成任务已执行，不消费真实业务任务",
+  local_simulation_not_ready: "模拟进程或合成任务尚未就绪",
+  local_simulation_observation_failed: "本地模拟信号读取失败",
   heartbeat_missing: "未收到心跳", heartbeat_malformed: "心跳格式异常", heartbeat_future: "心跳时间超前",
   heartbeat_expired: "心跳已过期", heartbeat_not_ready: "心跳未就绪", worker_queue_missing: "未订阅项目队列",
   runtime_metadata_missing: "缺少版本或配置标识", database_unavailable: "数据库不可用", cache_unavailable: "缓存不可用",
