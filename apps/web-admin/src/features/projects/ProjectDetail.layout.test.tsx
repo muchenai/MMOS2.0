@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
@@ -42,7 +43,7 @@ it.each([403, 404, 401])("handles narrower project scope without widening detail
   get.mockImplementation(async (path: string) => path.includes("/operating-sources/") ? { data: { project_name: "经营范围项目", project_code: "P42", can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] }, response: new Response() } : { error: { detail: "拒绝" }, response: new Response(null, { status }) });
   render(<ProjectDetail id={42} section="pricing" manageAll={false} navigate={vi.fn()} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_operating_reports": true } }} />);
   if (status === 401) {
-    await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+    await screen.findByText("登录已失效，请重新登录。完成登录后再打开此页面。");
     expect(get.mock.calls.some(([path]) => path.includes("/operating-sources/"))).toBe(false);
   } else {
     await screen.findByRole("heading", { name: "经营范围项目 · 项目计费参数" });
@@ -362,4 +363,18 @@ it("opens document maintenance from project metrics without losing the project c
   fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
   expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/manage");
+});
+
+it("returns project overview to its committed quotation origin", async () => {
+  const navigate = vi.fn();
+  const view = render(<PilotNavigationProvider path="/quotations"><div>Quotation list</div></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "返回报价列表" }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations");
+});
+it("uses the project list for a direct project overview entry", async () => {
+  const navigate = vi.fn();
+  render(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目列表" }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects");
 });

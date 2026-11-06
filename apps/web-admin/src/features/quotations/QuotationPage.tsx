@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
+import { useCallback } from "react";
 import { Button, Input, Table } from "antd";
 import { CommercialWorkbench, PageState, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
@@ -16,7 +17,7 @@ import { QuotationAdjustmentPage } from "./QuotationAdjustmentPanel";
 import "./quotations.css";
 
 export default function QuotationPage({ path, navigate }: { path: string; navigate: (path: string, options?: { replace?: boolean }) => void }) {
-  const [filters, setFilters] = useState({ stage: "ALL" as QuoteStage, search: "", page: 1 });
+  const [filters, setFilters] = usePilotFilters("quotations");
   const amendment = /^\/quotations\/(\d+)\/amend$/.exec(path);
   if (amendment) return <QuotationAmendmentPage key={amendment[1]} projectId={Number(amendment[1])} navigate={navigate} />;
   const review = /^\/quotations\/(\d+)\/amendments\/(\d+)$/.exec(path);
@@ -52,7 +53,7 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
     stats={["待报价", "待审核", "报价结果"].map((label, index) => ({ label, value: state.data ? counts[index] : undefined }))}
     tabs={{ activeKey: stage, onChange: key => { setStage(key as QuoteStage); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "ACTIONABLE", label: "待报价" }, { key: "SUBMITTED", label: "待审核" }, { key: "SUCCEEDED", label: "报价结果" }] }}
     toolbar={<><Input.Search aria-label="搜索报价项目" placeholder="搜索项目编号、名称、客户或 PM" defaultValue={search} allowClear onSearch={value => { setSearch(value.trim()); setPage(1); }} /></>}>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema["QuotationListItem"]> onRow={(row) => clickableRow(() => navigate(destination(row)))} rowKey="project_id" size="small" dataSource={state.data.items} locale={{ emptyText: "暂无报价项目" }} scroll={{ x: 1250 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema["QuotationListItem"]> tableLayout="fixed" onRow={(row) => clickableRow(() => navigate(destination(row)))} rowKey="project_id" size="small" dataSource={state.data.items} locale={{ emptyText: "暂无报价项目" }} scroll={{ x: 1560 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目编号", dataIndex: "project_code", width: 200, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value}</span> },
       { title: "项目名称", width: 260, render: (_, row) => <ProjectNameCell name={row.project_name} subtitle={row.customer_name} icon={<FileTextOutlined />} onClick={() => navigate(destination(row))} /> },
       { title: "客户", dataIndex: "customer_name", width: 160 }, { title: "PM", dataIndex: "pm_name", width: 100 },

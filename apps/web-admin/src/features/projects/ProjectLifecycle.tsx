@@ -1,3 +1,4 @@
+import { reasonTextAreaProps } from "@mmos/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Space } from "antd";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -55,7 +56,7 @@ export function ProjectLifecycle({ projectId, projectVersion, flowRevision = 1, 
           <Alert type="info" title="结项前将核对全部验收、开票、应收余额和未分配回款。" />
           <Form.Item name="archive_url" label="项目归档资料" rules={urlRules}><Input /></Form.Item>
         </>}
-        <Form.Item name="reason" label={command === "PAUSE" ? "暂停原因" : "操作说明"} rules={[{ required: true, whitespace: true, message: command === "PAUSE" ? "请填写暂停原因" : "请填写操作说明" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item>
+        <Form.Item name="reason" label={command === "PAUSE" ? "暂停原因" : "操作说明"} rules={[{ required: true, whitespace: true, message: command === "PAUSE" ? "请填写暂停原因" : "请填写操作说明" }]}><Input.TextArea {...reasonTextAreaProps} rows={3} /></Form.Item>
       </Form>
     </Modal>
   </>;

@@ -1,3 +1,4 @@
+import { reasonTextAreaProps } from "@mmos/ui";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Space } from "antd";
 import { api, type Project, type Schema, type OptionKind, type Query } from "./api";
@@ -132,7 +133,7 @@ export function ProjectAction({
         label={action === "reassign" ? "改派原因" : "作废原因"}
         rules={[{ required: true, whitespace: true, message: "请填写原因" }]}
       >
-        <Input.TextArea showCount rows={3} maxLength={1000} />
+        <Input.TextArea rows={3} {...reasonTextAreaProps} />
       </Form.Item>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space>

@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../shared/navigation/PilotNavigationProvider";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Space } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
@@ -99,6 +100,7 @@ export function AuthenticatedApp({
   };
 
   return (
+    <PilotNavigationProvider key={user.id} path={path}>
     <AppShell
       title={PRODUCT_NAME}
       logoSrc="/brand/mmos-2.0-icon.svg"
@@ -136,5 +138,6 @@ export function AuthenticatedApp({
         />
       </Suspense>
     </AppShell>
+    </PilotNavigationProvider>
   );
 }

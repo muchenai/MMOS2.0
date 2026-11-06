@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import {
   act,
   fireEvent,
@@ -116,11 +117,13 @@ it.each(["function", "object"])("does not enable row navigation without %s outpu
   expect(screen.queryByRole("button", { name: "查看产出" })).not.toBeInTheDocument();
 });
 
-it("shows long project names as plain text with their full name available on hover", async () => {
+it("shows long project names as plain text with accessible full-name expansion", async () => {
   const name = "Eval&Insight-RL task生产项目-包人月-202608028-".repeat(8);
   mocks.workspace.mockResolvedValue({ count: 1, items: [{ ...row, project_name: name }] });
   render(<AppProviders><OutputPage capabilities={capabilities} /></AppProviders>);
-  expect(await screen.findByTitle(name)).toHaveTextContent(name);
+  expect(await screen.findByText(name)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看项目全名" }));
+  expect(await screen.findByRole("region", { name: "项目全名" })).toHaveTextContent(name);
   expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
 });
 
@@ -160,7 +163,7 @@ it("searches, paginates and clears source modal on permission change", async () 
       expect.any(AbortSignal),
     ),
   );
-  fireEvent.click(screen.getByTitle("2"));
+  fireEvent.click(await screen.findByTitle("2"));
   await waitFor(() =>
     expect(mocks.workspace).toHaveBeenLastCalledWith(
       expect.objectContaining({ offset: 20 }),
@@ -445,4 +448,19 @@ it("opens the exact failed task from authorized runtime source details", async (
   expect(screen.getByText("未找到项目名称与当前项目一致的记录")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "查看失败任务 #337" }));
   expect(navigate).toHaveBeenCalledWith("/outputs/jobs/337");
+});
+
+it("restores workspace search and pagination when the list remounts after detail", async () => {
+  mocks.workspace.mockResolvedValue({ count: 45, items: [row] });
+  const page = (path: string) => <AppProviders><PilotNavigationProvider path={path}>{path === "/outputs" ? <OutputPage capabilities={capabilities} /> : <div>Output detail</div>}</PilotNavigationProvider></AppProviders>;
+  const view = render(page("/outputs"));
+  await screen.findByText("语音标注");
+  fireEvent.change(screen.getByPlaceholderText("搜索项目编号、名称或 PM"), { target: { value: "语音" } });
+  fireEvent.keyDown(screen.getByPlaceholderText("搜索项目编号、名称或 PM"), { key: "Enter", code: "Enter", keyCode: 13 });
+  fireEvent.click(await screen.findByTitle("2"));
+  await waitFor(() => expect(mocks.workspace).toHaveBeenLastCalledWith(expect.objectContaining({ search: "语音", offset: 20 }), expect.any(AbortSignal)));
+  view.rerender(page("/outputs/projects/12"));
+  view.rerender(page("/outputs"));
+  expect(screen.getByPlaceholderText("搜索项目编号、名称或 PM")).toHaveValue("语音");
+  await waitFor(() => expect(mocks.workspace).toHaveBeenLastCalledWith(expect.objectContaining({ search: "语音", offset: 20 }), expect.any(AbortSignal)));
 });

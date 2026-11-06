@@ -1,4 +1,5 @@
 export { AppShell } from "./layout/AppShell";
+export { reasonTextAreaProps } from "./forms/reasonTextArea";
 export { DateInput, DatePicker, DateRangePicker } from "./forms/DateInputs";
 export type { NavigationItem } from "./layout/AppShell";
 export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";

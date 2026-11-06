@@ -1,10 +1,10 @@
+import { usePilotFilters, type PilotFilters } from "../../shared/navigation/pilotNavigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   App,
   Button,
   Card,
-  DatePicker,
   Input,
   Modal,
   Select,
@@ -13,7 +13,7 @@ import {
   Tag,
 } from "antd";
 import dayjs from "dayjs";
-import { clickableRow } from "@mmos/ui";
+import { clickableRow, DateRangePicker, ProjectNameCell } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
 import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
 import { OutputSyncForm } from "./OutputSyncForm";
@@ -145,13 +145,16 @@ function Workspace({
   capabilities?: Capabilities;
 }) {
   const { message } = App.useApp();
-  const [search, setSearch] = useState(""),
-    [source, setSource] = useState(""),
-    [syncStatus, setSyncStatus] = useState(""),
-    [projectId, setProjectId] = useState<number>(),
-    [page, setPage] = useState(1);
-  const [dates, setDates] = useState<[string, string]>(),
-    [selected, setSelected] = useState<Item>(),
+  const [filters, setFilters] = usePilotFilters("outputs");
+  const { search, source, syncStatus, projectId, page, dates } = filters;
+  const changeFilter = <K extends keyof PilotFilters["outputs"]>(key: K, value: PilotFilters["outputs"][K]) => setFilters(previous => ({ ...previous, [key]: value }));
+  const setSearch = (value: string) => changeFilter("search", value);
+  const setSource = (value: string) => changeFilter("source", value);
+  const setSyncStatus = (value: string) => changeFilter("syncStatus", value);
+  const setProjectId = (value: number | undefined) => changeFilter("projectId", value);
+  const setPage = (value: number) => changeFilter("page", value);
+  const setDates = (value: [string, string]) => changeFilter("dates", value);
+  const [selected, setSelected] = useState<Item>(),
     [sync, setSync] = useState<SyncDraft>(),
     [picker, setPicker] = useState(false);
   const allowed = (code: string) =>
@@ -269,6 +272,7 @@ function Workspace({
         <Input.Search
           aria-label="产出项目搜索"
           placeholder="搜索项目编号、名称或 PM"
+          defaultValue={search}
           allowClear
           onSearch={(value) => {
             setSearch(value);
@@ -295,8 +299,9 @@ function Workspace({
             change();
           }}
         />
-        <DatePicker.RangePicker
+        <DateRangePicker
           aria-label="产出日期范围"
+          style={{ width: 300, maxWidth: "100%" }}
           value={
             dates
               ? [dayjs(dates[0]), dayjs(dates[1])]
@@ -427,34 +432,34 @@ function Workspace({
               title: "项目名称",
               width: 220,
               render: (_, row) => (
-                <div className="oa-project-name">
-                  <strong title={row.project_name}>{row.project_name}</strong>
-                  <small title={`${row.customer_name || "—"} · PM ${row.pm_name || "—"}`}>
-                    {row.customer_name || "—"} · PM {row.pm_name || "—"}
-                  </small>
-                </div>
+                <ProjectNameCell name={row.project_name} subtitle={`${row.customer_name || "—"} · PM ${row.pm_name || "—"}`} />
               ),
             },
             {
               title: "人员条目",
+              width: 130,
               dataIndex: "person_entry_count",
               render: outputValue,
             },
             {
               title: "产出量",
+              width: 130,
               render: (_, row) => metric(row, "output_quantity"),
             },
             {
               title: "有效产出量",
+              width: 130,
               render: (_, row) => metric(row, "effective_quantity"),
             },
             {
               title: "待确认量",
+              width: 130,
               dataIndex: "pending_quantity",
               render: outputValue,
             },
             {
               title: "绑定状态",
+              width: 130,
               dataIndex: "source_status",
               render: (value) => (
                 <Tag color={value === "CONFIGURED" ? "success" : "default"}>
@@ -470,6 +475,7 @@ function Workspace({
             },
             {
               title: "同步状态",
+              width: 130,
               dataIndex: "sync_status",
               render: (value, row) => <Tag>{row.latest_job && row.latest_job.status === value ? outputJobStatus(row.latest_job) : jobStatuses[value] || "未连接"}</Tag>,
             },

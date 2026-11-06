@@ -1,3 +1,4 @@
+import { useProjectListReturn } from "../../shared/navigation/pilotNavigation";
 import { DetailPageHeader } from "@mmos/ui";
 import { useCallback, useState } from "react";
 import { App, Button, Modal, Space } from "antd";
@@ -35,6 +36,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
 }) {
   const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  const listReturn = useProjectListReturn(id);
   const [category, setCategory] = useState<{ projectId: number; title: string }>();
   const [financeTab, setFinanceTab] = useState<{ projectId: number; key: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
@@ -88,7 +90,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
       <DetailPageHeader title={project.project_name} status={<EnumTag domain="project" value={project.status} />}
-        back={{ label: activeSection === "overview" ? "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? "/projects" : base) }}
+        back={{ label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
         actions={
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}

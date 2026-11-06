@@ -8,6 +8,7 @@ for (const width of [1440, 390]) {
   test(`output project names stay inside their column and rows open details at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 960 });
     const guard = await pearlBlueApi(page);
+    const workspaceReads: URL[] = [];
     const responses: Record<string, unknown> = {
       [`${base}output-workspace`]: {
         today: "2026-10-22", date_from: "2026-10-22", date_to: "2026-10-22", recent_date_from: "2026-10-08", count: 1,
@@ -26,13 +27,15 @@ for (const width of [1440, 390]) {
       [`${base}projects/12/output-summary`]: { project_id: 12, totals: {}, basis: "DETAIL_ONLY", detail_count: 0, summary_count: 0, error_code: "" },
     };
     await page.route(`**${base}**`, route => {
-      const data = responses[new URL(route.request().url()).pathname];
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/output-workspace")) workspaceReads.push(url);
+      const data = responses[url.pathname];
       return route.request().method() === "GET" && data ? route.fulfill({ json: data }) : route.fallback();
     });
     await page.goto("/output-attendance");
     const row = page.getByRole("row").filter({ hasText: "SYNTH-P012" });
-    const name = row.locator(".oa-project-name strong");
-    await expect(name).toHaveAttribute("title", projectName);
+    const name = row.locator(".commercial-project-text strong");
+    await expect(name).toHaveText(projectName);
     await expect(row.getByRole("button", { name: projectName, exact: true })).toHaveCount(0);
     const geometry = await name.evaluate(element => {
       const cell = element.closest("td")!;
@@ -55,10 +58,39 @@ for (const width of [1440, 390]) {
     expect(geometry.ellipsis).toBe("ellipsis");
     expect(geometry.color).toBe(geometry.normalColor);
     expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewport + 1);
-    await page.screenshot({ path: test.info().outputPath(`output-row-${width}.png`), fullPage: true });
+    await row.getByRole("button", { name: "查看项目全名" }).click();
+    const fullName = page.getByRole("region", { name: "项目全名" });
+    await expect(fullName).toContainText(projectName);
+    await expect(page).toHaveURL(/\/output-attendance$/);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await fullName.getByRole("button", { name: /复制/ }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(projectName);
+    await fullName.getByRole("button", { name: "关闭全文" }).click();
+    const search = page.getByRole("searchbox", { name: "产出项目搜索" });
+    await search.fill("合成搜索");
+    await search.press("Enter");
+    await expect(row).toBeVisible();
+    await page.getByRole("combobox", { name: "来源状态筛选" }).click();
+    await page.locator(".ant-select-item-option-content").getByText("未配置", { exact: true }).click();
+    await page.getByRole("combobox", { name: "同步状态筛选" }).click();
+    await page.locator(".ant-select-item-option-content").getByText("已完成", { exact: true }).click();
+    await page.getByRole("textbox", { name: "产出日期范围" }).first().click();
+    if (width < 768) {
+      const calendar = page.locator(".mmos-date-range-popup .ant-picker-panel-container");
+      expect(await calendar.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath("output-calendar-mobile.png"), animations: "disabled" });
+    }
+    await page.getByText("昨天", { exact: true }).click();
+    await expect.poll(() => workspaceReads.at(-1)?.searchParams.get("date_from")).toBe("2026-10-21");
+    await page.screenshot({ path: test.info().outputPath(`output-row-${width}.png`), fullPage: true, animations: "disabled" });
     await row.getByRole("cell", { name: "37", exact: true }).click();
     await expect(page).toHaveURL(/\/outputs\/projects\/12$/);
     await page.getByRole("button", { name: "返回产出收集" }).click();
+    await expect(search).toHaveValue("合成搜索");
+    await expect(page.getByRole("textbox", { name: "产出日期范围" }).first()).toHaveValue("2026-10-21");
+    await expect.poll(() => workspaceReads.at(-1)?.searchParams.get("source_status")).toBe("UNCONFIGURED");
+    expect(workspaceReads.at(-1)?.searchParams.get("sync_status")).toBe("SUCCEEDED");
+    expect(workspaceReads.at(-1)?.searchParams.get("date_from")).toBe("2026-10-21");
     await row.focus();
     await row.press("Enter");
     await expect(page).toHaveURL(/\/outputs\/projects\/12$/);

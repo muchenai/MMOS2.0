@@ -19,6 +19,17 @@
   .mmos-date-range-popup .ant-picker-panels {
     flex-direction: column;
   }
+  .mmos-date-range-popup .ant-picker-panel-layout {
+    flex-direction: column;
+  }
+  .mmos-date-range-popup .ant-picker-presets {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .mmos-date-range-popup .ant-picker-presets ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
   .mmos-calendar-popup .ant-picker-datetime-panel {
     flex-direction: column;
   }

@@ -16,7 +16,7 @@ export function clickableRow(open: () => void): HTMLAttributes<HTMLTableRowEleme
       open();
     },
     onKeyDown: (event) => {
-      if (event.target !== event.currentTarget || event.key !== "Enter" || event.defaultPrevented || event.repeat) return;
+      if (event.target !== event.currentTarget || event.key !== "Enter" || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       open();
     },

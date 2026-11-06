@@ -45,8 +45,12 @@ it("labels target-project search accurately and resets paged receipt context whe
   expect(search).toHaveAttribute("placeholder", "搜索同客户目标项目名称或编号");
   fireEvent.click(screen.getByTitle("2"));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("resolution-context"), expect.objectContaining({ params: { path: { adjustment_id: 4 }, query: { search: "", offset: 20, limit: 20 } } })));
-  fireEvent.change(search, { target: { value: "目标项目" } });
-  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+  // A new receipt context remounts the form and resets the processing method.
+  fireEvent.mouseDown(await screen.findByLabelText("处理方式"));
+  fireEvent.click(screen.getByText("实际退款", { selector: ".ant-select-item-option-content" }));
+  const currentSearch = await screen.findByLabelText("搜索同客户目标项目");
+  fireEvent.change(currentSearch, { target: { value: "目标项目" } });
+  fireEvent.keyDown(currentSearch, { key: "Enter", code: "Enter", keyCode: 13 });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("resolution-context"), expect.objectContaining({ params: { path: { adjustment_id: 4 }, query: { search: "目标项目", offset: 0, limit: 20 } } })));
 });
 it("does not submit a late validated resolution after permission loss unmounts the editor", async () => {

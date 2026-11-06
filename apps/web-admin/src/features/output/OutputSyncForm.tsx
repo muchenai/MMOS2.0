@@ -1,3 +1,4 @@
+import { reasonTextAreaProps } from "@mmos/ui";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input } from "antd";
 import type { Schema } from "../projects/api";
@@ -116,9 +117,9 @@ export function OutputSyncForm({
         />
       )}
       <Form.Item label="同步说明">
-        <Input.TextArea showCount
+        <Input.TextArea
           aria-label="同步说明"
-          maxLength={1000}
+          {...reasonTextAreaProps}
           rows={3}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
