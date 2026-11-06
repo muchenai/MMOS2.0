@@ -75,6 +75,9 @@ export function buildNavigation({
   if ((capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true)) financeItems.push({ key: '/position-costs', label: '岗位成本' });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
 
+  if (capabilities.operations?.["iam.view_system_status"] === true) {
+    systemItems.push({ key: "/system-status", label: "运行状态" });
+  }
   if (canReadAudit) {
     systemItems.push({ key: "/audit", label: "安全审计" });
   }
@@ -128,6 +131,7 @@ const navigationIcons = {
   "/permissions": SafetyOutlined,
   "/account": UserOutlined,
   "/system": SettingOutlined,
+  "/system-status": SyncOutlined,
 };
 
 function withNavigationIcon(item: NavigationItem): NavigationItem {

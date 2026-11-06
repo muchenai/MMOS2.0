@@ -1,3 +1,4 @@
+import { runtimeMetadata } from "./build/runtimeMetadata";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
@@ -7,8 +8,16 @@ const backendProxy = {
   changeOrigin: false,
 };
 
+const buildMetadata = runtimeMetadata({ cwd: process.cwd(), releaseRevision: process.env.MMOS_RELEASE_REVISION });
+
 export default defineConfig({
-  plugins: [react()],
+  define: { __MMOS_BUILD__: JSON.stringify(buildMetadata) },
+  plugins: [react(), {
+    name: "mmos-runtime-version",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "runtime-version.json", source: JSON.stringify(buildMetadata) + "\n" });
+    },
+  }],
   build: {
     rollupOptions: {
       output: {

@@ -66,6 +66,9 @@ class ProjectOutputSyncJob(models.Model):
 
     class Meta:
         db_table = "project_output_sync_job"
+        indexes = [
+            models.Index(fields=["status", "finished_at"], name="out_job_state_finished_idx")
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["project"],

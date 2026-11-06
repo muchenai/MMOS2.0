@@ -195,6 +195,7 @@ MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
     | frozenset(
         {
+            "iam.view_system_status",
             "annotation.view_project_incentive_plans",
             "annotation.view_project_incentive_sensitive_attachments",
             "annotation.link_project_incentive_plans",

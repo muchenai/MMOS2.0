@@ -10,6 +10,8 @@ import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
+const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
+
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
     default: module.SecurityEventsPage,
@@ -76,6 +78,10 @@ export function AppRoutes({
   }
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/settings") return <PersonalSettingsPage />;
+  if (path === "/system-status") {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return capabilities.operations?.["iam.view_system_status"] === true ? <SystemStatusPage key={`runtime:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
   if (path === "/system") return <SystemPage />;
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
   if (/^\/quotations(?:\/|$)/.test(path)) {

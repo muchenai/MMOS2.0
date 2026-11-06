@@ -1812,3 +1812,9 @@ def authorize_contract_attachment(*args, **kwargs):
     from .use_cases.contracts import authorize_contract_attachment as execute
 
     return execute(*args, **kwargs)
+
+
+def runtime_job_summary(actor):
+    from .use_cases.runtime_job_summary import runtime_job_summary as execute
+
+    return execute(actor)

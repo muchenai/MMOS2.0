@@ -39274,6 +39274,227 @@
         "title": "RoutingTaskPage",
         "type": "object"
       },
+      "RuntimeComponent": {
+        "properties": {
+          "config_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Version"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "unavailable",
+              "unknown",
+              "not_integrated"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "state",
+          "revision",
+          "config_version",
+          "observed_at",
+          "reason_code"
+        ],
+        "title": "RuntimeComponent",
+        "type": "object"
+      },
+      "RuntimeIssue": {
+        "properties": {
+          "code": {
+            "enum": [
+              "queue_backlog",
+              "stalled_jobs",
+              "task_observation_unavailable"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "RuntimeIssue",
+        "type": "object"
+      },
+      "RuntimeJobSummary": {
+        "properties": {
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "FAILED/PARTIAL tasks finished within the last 24 hours. Historical, including recovered sources",
+            "title": "Failed"
+          },
+          "issues": {
+            "description": "Current queue backlog and expired leases only. Historical failures are not ongoing incidents",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "key": {
+            "enum": [
+              "output",
+              "attendance"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_failure_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest FAILED/PARTIAL completion within the last 24 hours",
+            "title": "Last Failure At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest SUCCEEDED completion within the last 24 hours",
+            "title": "Last Success At"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "queued": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current QUEUED tasks at observed_at",
+            "title": "Queued"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current RUNNING tasks at observed_at",
+            "title": "Running"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "state",
+          "observed_at",
+          "queued",
+          "running",
+          "failed",
+          "last_success_at",
+          "last_failure_at",
+          "issues"
+        ],
+        "title": "RuntimeJobSummary",
+        "type": "object"
+      },
       "SecondmentRequestInput": {
         "additionalProperties": false,
         "properties": {
@@ -42165,6 +42386,78 @@
           }
         },
         "title": "SyncQuery",
+        "type": "object"
+      },
+      "SystemRuntimeStatus": {
+        "properties": {
+          "backend_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend Revision"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeComponent"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "config_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Version"
+          },
+          "consistency": {
+            "enum": [
+              "match",
+              "mismatch",
+              "unknown"
+            ],
+            "title": "Consistency",
+            "type": "string"
+          },
+          "consistency_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Consistency Reasons",
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeJobSummary"
+            },
+            "title": "Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "backend_revision",
+          "config_version",
+          "components",
+          "consistency",
+          "consistency_reasons",
+          "jobs"
+        ],
+        "title": "SystemRuntimeStatus",
         "type": "object"
       },
       "TodoCount": {
@@ -85649,6 +85942,83 @@
         "tags": [
           "integration",
           "project-incentives"
+        ]
+      }
+    },
+    "/api/v1/integrations/runtime-status": {
+      "get": {
+        "operationId": "system_runtime_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRuntimeStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "System Runtime Status",
+        "tags": [
+          "integration"
         ]
       }
     },

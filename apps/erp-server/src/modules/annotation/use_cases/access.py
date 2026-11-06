@@ -11,6 +11,7 @@ from modules.iam.services import (
     business_permission_dependencies,
     business_permission_scope,
     business_permissions_enabled,
+    can_view_system_status,
     directory_sync_eligible,
     project_authorization_summary,
     project_has_permission,
@@ -504,6 +505,7 @@ def capabilities(actor):
     result["operations"] = operation_capabilities(
         actor, authorization=authorization, person_id=person_id
     )
+    result["operations"]["iam.view_system_status"] = can_view_system_status(actor)
     from .project_signing_management import can_manage_project_signing, signing_scope_owners
 
     signing_auth = ProjectReadAuthorization(

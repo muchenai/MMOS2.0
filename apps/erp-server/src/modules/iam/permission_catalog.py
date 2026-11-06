@@ -57,6 +57,9 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "iam.view_system_status": PermissionDefinition(
+        "查看系统运行状态", "system_status", "view", ("all",), "integrated"
+    ),
     "annotation.view_project_incentive_plans": PermissionDefinition(
         "查看项目专项激励方案", "project_incentive", "view", ("self", "all"), "integrated"
     ),

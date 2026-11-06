@@ -29,7 +29,12 @@ class AttendanceBatch(models.Model):
     lease_expires_at = models.DateTimeField(null=True)
 
     class Meta:
-        indexes = [models.Index(fields=["actor", "created_at"])]
+        indexes = [
+            models.Index(fields=["actor", "created_at"]),
+            models.Index(
+                fields=["read_status", "finished_at"], name="att_batch_state_finished_idx"
+            ),
+        ]
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"

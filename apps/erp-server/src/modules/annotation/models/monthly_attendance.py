@@ -59,7 +59,10 @@ class MonthlyAttendanceSubmission(models.Model):
                 name="attendance_active_project_month_uq",
             )
         ]
-        indexes = [models.Index(fields=["project", "month", "submitted_at"])]
+        indexes = [
+            models.Index(fields=["project", "month", "submitted_at"]),
+            models.Index(fields=["read_status", "finished_at"], name="att_sub_state_finished_idx"),
+        ]
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"

@@ -152,3 +152,7 @@ it("places customer management under finance for current and legacy links", () =
 it("places position costs under finance", () => {
   expect(buildBreadcrumbs("/position-costs", "MMOS", [{ key: "finance-management", label: "财务", children: [{ key: "/position-costs", label: "岗位成本" }] }]).map(item => item.label)).toEqual(["MMOS", "财务", "岗位成本"]);
 });
+
+it("uses the granted runtime status label for its breadcrumb", () => {
+  expect(buildBreadcrumbs("/system-status", "MMOS", [{ key: "/system-status", label: "运行状态" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "运行状态" }]);
+});

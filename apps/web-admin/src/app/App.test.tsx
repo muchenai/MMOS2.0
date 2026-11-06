@@ -203,7 +203,7 @@ describe("App", () => {
   it.each([
     ["/external-people", "外部人员库", "/api/v1/annotation-projects/external-people"],
     ["/external-people/3", "外部张三", "/api/v1/annotation-projects/external-people/{subject_id}"],
-  ])("loads external people route %s with project viewing permission", async (path, title, endpoint) => {
+  ])("loads external people route %s with explicit external people and project viewing permissions", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
     const person = {
       id: 3, subject_code: "EXT0003", display_name: "外部张三", identity_status: "UNVERIFIED",
@@ -214,7 +214,7 @@ describe("App", () => {
       data: requestPath === "/api/v1/iam/session" ? authorized
         : requestPath.endsWith("/capabilities") ? {
           ...pmCapabilities, permissions_mode: "GRANULAR",
-          operations: { "annotation.view_project": true, "annotation.manage_external_people": false },
+          operations: { "annotation.view_project": true, "annotation.view_external_people": true, "annotation.manage_external_people": false },
         }
           : requestPath.endsWith("/{subject_id}") ? person : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
@@ -357,12 +357,12 @@ it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens custom
   await waitFor(() => expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(true));
 });
 
-it("denies the finance customer route without customer permission", async () => {
+it("denies the finance customer route without customer or project-summary permission", async () => {
   window.history.replaceState(null, "", "/finance/customers");
   get.mockImplementation((endpoint: string) => Promise.resolve({
     response: new Response(),
     data: endpoint.endsWith("/session") ? authorized
-      : endpoint.endsWith("/capabilities") ? pmCapabilities : { count: 0, items: [] },
+      : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, can_view_projects: false } : { count: 0, items: [] },
   }));
   renderApp();
   expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();

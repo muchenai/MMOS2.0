@@ -1,0 +1,86 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { legacyCapabilities } from "../../test/fixtures";
+import { ApiError, type Capabilities, type Schema } from "../projects/api";
+import { SystemStatusPage } from "./SystemStatusPage";
+import { AppRoutes } from "../../app/AppRoutes";
+import { Suspense } from "react";
+
+const { load } = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("./api", () => ({ runtimeStatus: load }));
+const revision = "a".repeat(40);
+const data: Schema["SystemRuntimeStatus"] = {
+  checked_at: "2026-11-06T06:00:00Z", backend_revision: revision, config_version: "v1",
+  consistency: "match", consistency_reasons: [],
+  components: [
+    { key: "web", label: "Web", state: "ready", revision, config_version: "v1", observed_at: "2026-11-06T06:00:00Z", reason_code: null },
+    { key: "project_worker", label: "项目 Worker", state: "unknown", revision: null, config_version: null, observed_at: null, reason_code: "heartbeat_missing" },
+    { key: "hr_tasks", label: "HR 任务", state: "not_integrated", revision: null, config_version: null, observed_at: null, reason_code: "signal_not_integrated" },
+  ],
+  jobs: [{ key: "output", label: "产出同步", state: "unknown", observed_at: null, queued: null, running: null, failed: null, last_success_at: null, last_failure_at: null, issues: [] }],
+};
+const capabilities = { ...legacyCapabilities, operations: { "iam.view_system_status": true } };
+function page(caps: Capabilities = capabilities) { return render(<SystemStatusPage capabilities={caps} />); }
+beforeEach(() => {
+  load.mockReset(); load.mockResolvedValue(data);
+  vi.stubGlobal("__MMOS_BUILD__", { revision, builtAt: "2026-11-06T05:00:00Z" });
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+it("denies a direct route without explicit runtime permission even with audit access", () => {
+  render(<Suspense><AppRoutes path="/system-status" user={{ id: 1, display_name: "员工", employee_no: "E1", permissions: [] }} capabilities={{ ...capabilities, operations: {} }} capabilitiesFailed={false} canReadAudit navigate={vi.fn()} /></Suspense>);
+  expect(screen.queryByRole("heading", { name: "运行状态" })).not.toBeInTheDocument();
+  expect(load).not.toHaveBeenCalled();
+});
+it("shows scoped observations and never promotes a missing signal to ready or null counts to zero", async () => {
+  page();
+  expect(await screen.findByRole("heading", { name: "运行状态" })).toBeVisible();
+  await screen.findByText("HR 任务");
+  expect(screen.getByText("未接入")).toBeVisible();
+  const worker = screen.getByText("项目 Worker").closest("tr")!;
+  expect(within(worker).getByText("未知")).toBeVisible();
+  expect(within(worker).getByText("未收到心跳")).toBeVisible();
+  expect(screen.getByText("近24小时失败")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "重启服务" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "查看产出收集" })).not.toBeInTheDocument();
+  expect(within(screen.getByText("产出同步").closest("tr")!).queryByText("0")).not.toBeInTheDocument();
+});
+it("warns when the loaded browser build differs from the backend", async () => {
+  vi.stubGlobal("__MMOS_BUILD__", { revision: "b".repeat(40), builtAt: "2026-11-06T05:00:00Z" });
+  page(); expect(await screen.findByText(/版本不一致，请刷新页面并检查部署/)).toBeVisible();
+});
+it("keeps dirty revisions unverified", async () => {
+  vi.stubGlobal("__MMOS_BUILD__", { revision: revision + "-dirty", builtAt: "2026-11-06T05:00:00Z" });
+  page(); expect(await screen.findByText(/版本未核实/)).toBeVisible();
+});
+it.each([401, 403])("erases previous observations after API %s", async status => {
+  page(); await screen.findByText("HR 任务");
+  load.mockRejectedValueOnce(new ApiError(status, undefined));
+  fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+  await waitFor(() => expect(screen.queryByText("HR 任务")).not.toBeInTheDocument());
+});
+it("retains observations with an explicit stale label on a network error", async () => {
+  page(); await screen.findByText("HR 任务"); load.mockRejectedValueOnce(new TypeError("network"));
+  fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+  expect(await screen.findByText("刷新失败，数据已过期，请重试")).toBeVisible(); expect(screen.getByText("HR 任务")).toBeVisible();
+});
+it("links business sections only with their existing permission", async () => {
+  page({ ...capabilities, permissions_mode: "GRANULAR", operations: { ...capabilities.operations, "annotation.view_project_output": true } });
+  expect(await screen.findByRole("link", { name: "查看产出收集" })).toHaveAttribute("href", "/outputs");
+  expect(screen.queryByRole("link", { name: "查看出勤提报" })).not.toBeInTheDocument();
+});
+it("polls visible documents every 30 seconds without overlapping and aborts on unmount", async () => {
+  vi.useFakeTimers();
+  const view = page(); await act(async () => { await Promise.resolve(); });
+  expect(screen.getByText("HR 任务")).toBeVisible();
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); expect(load).toHaveBeenCalledTimes(1);
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  let finish!: (value: Schema["SystemRuntimeStatus"]) => void;
+  load.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  const signal = load.mock.calls.at(-1)![0] as AbortSignal;
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); expect(load).toHaveBeenCalledTimes(2);
+  view.unmount(); expect(signal.aborted).toBe(true);
+  await act(async () => { finish(data); });
+});

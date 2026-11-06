@@ -6247,6 +6247,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/runtime-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Runtime Status */
+        get: operations["system_runtime_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/calendar-days": {
         parameters: {
             query?: never;
@@ -20440,6 +20457,83 @@ export interface components {
             /** Items */
             items: components["schemas"]["RoutingTaskOut"][];
         };
+        /** RuntimeComponent */
+        RuntimeComponent: {
+            /** Config Version */
+            config_version: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Observed At */
+            observed_at: string | null;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Revision */
+            revision: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "unavailable" | "unknown" | "not_integrated";
+        };
+        /** RuntimeIssue */
+        RuntimeIssue: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "queue_backlog" | "stalled_jobs" | "task_observation_unavailable";
+            /** Count */
+            count: number;
+        };
+        /** RuntimeJobSummary */
+        RuntimeJobSummary: {
+            /**
+             * Failed
+             * @description FAILED/PARTIAL tasks finished within the last 24 hours. Historical, including recovered sources
+             */
+            failed: number | null;
+            /**
+             * Issues
+             * @description Current queue backlog and expired leases only. Historical failures are not ongoing incidents
+             */
+            issues: components["schemas"]["RuntimeIssue"][];
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "output" | "attendance";
+            /** Label */
+            label: string;
+            /**
+             * Last Failure At
+             * @description Latest FAILED/PARTIAL completion within the last 24 hours
+             */
+            last_failure_at: string | null;
+            /**
+             * Last Success At
+             * @description Latest SUCCEEDED completion within the last 24 hours
+             */
+            last_success_at: string | null;
+            /** Observed At */
+            observed_at: string | null;
+            /**
+             * Queued
+             * @description Current QUEUED tasks at observed_at
+             */
+            queued: number | null;
+            /**
+             * Running
+             * @description Current RUNNING tasks at observed_at
+             */
+            running: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "unknown";
+        };
         /** SecondmentRequestInput */
         SecondmentRequestInput: {
             /** Candidate Id */
@@ -21435,6 +21529,29 @@ export interface components {
             q: string;
             /** Status */
             status?: ("PENDING" | "CONFLICT" | "READY" | "SKIPPED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "UNKNOWN_RESULT") | null;
+        };
+        /** SystemRuntimeStatus */
+        SystemRuntimeStatus: {
+            /** Backend Revision */
+            backend_revision: string | null;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Components */
+            components: components["schemas"]["RuntimeComponent"][];
+            /** Config Version */
+            config_version: string | null;
+            /**
+             * Consistency
+             * @enum {string}
+             */
+            consistency: "match" | "mismatch" | "unknown";
+            /** Consistency Reasons */
+            consistency_reasons: string[];
+            /** Jobs */
+            jobs: components["schemas"]["RuntimeJobSummary"][];
         };
         /** TodoCount */
         TodoCount: {
@@ -49756,6 +49873,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectIncentiveBackfillOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    system_runtime_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemRuntimeStatus"];
                 };
             };
             /** @description Unauthorized */

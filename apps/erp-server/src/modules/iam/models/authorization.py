@@ -10,7 +10,10 @@ class RoleProfile(models.Model):
     version = models.PositiveIntegerField(default=1)
 
     class Meta:
-        permissions = [("view_permission_management", "查看权限配置及历史授权")]
+        permissions = [
+            ("view_permission_management", "查看权限配置及历史授权"),
+            ("view_system_status", "查看系统运行状态"),
+        ]
 
     def __str__(self):
         return str(self.group)

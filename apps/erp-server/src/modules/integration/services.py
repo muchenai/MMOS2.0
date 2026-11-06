@@ -980,3 +980,12 @@ __all__ += [
     "backfill_contract_attachments",
     "recover_contract_attachments",
 ]
+
+
+def system_runtime_status(actor):
+    from .use_cases.runtime_status import system_runtime_status as execute
+
+    return execute(actor)
+
+
+__all__ += ["system_runtime_status"]

@@ -47,7 +47,7 @@ it.each(deniedCashOperations)("does not infer journal read access from project, 
 });
 
 it("places scoped external people under HR for project readers without granting full HR access", () => {
-  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }, canReadAudit: false });
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_external_people": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "hr-management")?.children).toContainEqual(expect.objectContaining({ key: "/external-people", label: "外部人员库" }));
   expect(JSON.stringify(items)).not.toContain('"key":"/people"');
   expect(findNavigationLabel(items, "/external-people/3")).toBe("外部人员库");
@@ -244,4 +244,12 @@ it.each(['view', 'configure', 'sync', 'retry', 'history'])('shows contracts for 
   expect(allowed.find(item => item.key === 'finance-management')?.children).toContainEqual(expect.objectContaining({ key: '/contracts' }));
   const denied = buildNavigation({ capabilities: { ...base, contracts: {}, manage_position_costs: true, operations: { 'annotation.view_project': true } }, canReadAudit: false });
   expect(JSON.stringify(denied)).not.toContain('/contracts');
+});
+
+it("shows runtime status only for its explicit operation and never infers it from audit", () => {
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, operations: { "iam.view_system_status": true } }, canReadAudit: false }))).toContain('/system-status');
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, operations: {} }, canReadAudit: true }))).not.toContain('/system-status');
+});
+it("does not show external people with project permission alone", () => {
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }, canReadAudit: false }))).not.toContain('/external-people');
 });

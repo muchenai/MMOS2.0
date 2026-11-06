@@ -5,6 +5,8 @@ from pathlib import Path
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
+from erp_server.runtime_metadata import release_revision
+
 from .project_app import load_project_app_config
 from .tos import load_tos_config
 
@@ -28,6 +30,7 @@ def env_object(name: str) -> dict:
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
+MMOS_RELEASE_REVISION = release_revision(BASE_DIR)
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
 DEBUG = env_bool("DJANGO_DEBUG")
