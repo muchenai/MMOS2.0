@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { DetailPageHeader } from "@mmos/ui";
 import {
   Alert,
   Button,
@@ -275,20 +276,24 @@ export function AttendanceDetail({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Space wrap>
-        <h2>出勤提报详情</h2>
-        <Button onClick={() => navigate("/attendance")}>返回出勤提报</Button>
-        <Button onClick={state.reload}>刷新状态</Button>
-        <Button
-          onClick={() =>
-            navigate(
-              `/attendance/projects/${state.data!.project_id}/month/${state.data!.month}`,
-            )
-          }
-        >
-          项目工作台
-        </Button>
-      </Space>
+      <DetailPageHeader
+        title="出勤提报详情"
+        back={{ label: "返回出勤提报", onClick: () => navigate("/attendance") }}
+        actions={
+          <>
+            <Button onClick={state.reload}>刷新状态</Button>
+            <Button
+              onClick={() =>
+                navigate(
+                  `/attendance/projects/${state.data!.project_id}/month/${state.data!.month}`,
+                )
+              }
+            >
+              项目工作台
+            </Button>
+          </>
+        }
+      />
       <AttendanceSummary submission={state.data} />
       <Alert
         type="info"

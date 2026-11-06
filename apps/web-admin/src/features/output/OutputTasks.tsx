@@ -12,7 +12,8 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import { LeftOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ReloadOutlined } from "@ant-design/icons";
+import { DetailPageHeader } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import "./OutputTasks.css";
 import { diagnosticCategories, diagnosticLocation } from "./diagnostics";
@@ -159,14 +160,13 @@ export function OutputJobDetail({
   const schemaFailed = latestAttempt?.status === "FAILED";
   return (
     <section className="output-job-detail" aria-label="同步任务详情">
-      <header className="output-job-header">
-        <div className="output-job-heading">
-          <Button type="text" icon={<LeftOutlined aria-hidden />} onClick={() => navigate(`/outputs/projects/${job.project_id}`)}>返回项目产出</Button>
-          <div><div className="output-job-title"><h1>同步任务 #{job.id}</h1><JobStatus job={job} /></div>
-            <div className="output-job-project">{job.project_name}</div></div>
-        </div>
-        <Button icon={<ReloadOutlined aria-hidden />} onClick={state.reload}>刷新状态</Button>
-      </header>
+      <DetailPageHeader
+        title={`同步任务 #${job.id}`}
+        back={{ label: "返回项目产出", onClick: () => navigate(`/outputs/projects/${job.project_id}`) }}
+        status={<JobStatus job={job} />}
+        description={job.project_name}
+        actions={<Button icon={<ReloadOutlined aria-hidden />} onClick={state.reload}>刷新状态</Button>}
+      />
       <Descriptions
         className="output-job-meta"
         size="small"

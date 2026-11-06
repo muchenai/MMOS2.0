@@ -26,7 +26,8 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
     <div className="hr-detail-page">
       <ObjectDetailPage
         title="人事异动详情"
-        actions={<Button onClick={() => navigate('/personnel-changes')}>返回异动列表</Button>}
+        back={{ label: '返回异动列表', onClick: () => navigate('/personnel-changes') }}
+        status={row && <EnumTag domain="hrExecution" value={row.status} />}
       >
         {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
           <Descriptions
@@ -49,7 +50,6 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
                   </Button>
                 ),
               },
-              { key: 'status', label: '状态', children: <EnumTag domain="hrExecution" value={row.status} /> },
               { key: 'effective', label: '生效时间', children: formatDateTime(row.effective_at) },
               { key: 'applied', label: '实际执行时间', children: formatDateTime(row.applied_at) },
               { key: 'created', label: '创建时间', children: formatDateTime(row.created_at) },

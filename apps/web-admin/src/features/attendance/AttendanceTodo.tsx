@@ -120,9 +120,7 @@ export function AttendanceTodo({
   if (revoked)
     return <Alert type="warning" title="权限已变化，正在重新检查待办。" />;
   return (
-    <div className="attendance-todo"><ObjectDetailPage title={task.title} description="出勤审核 · 核对提报人员、统计月份与出勤明细" actions={<Space wrap>
-        <Button onClick={() => navigate("/todos")}>返回待办中心</Button>
-        {task.attendance_request?.can_view_submission && (
+    <div className="attendance-todo"><ObjectDetailPage title={task.title} back={{ label: "返回待办中心", onClick: () => navigate("/todos") }} description="出勤审核 · 核对提报人员、统计月份与出勤明细" actions={task.attendance_request?.can_view_submission && (
           <Button
             onClick={() =>
               navigate(`/attendance/submissions/${task.attendance_request?.id}`)
@@ -130,8 +128,7 @@ export function AttendanceTodo({
           >
             查看项目出勤
           </Button>
-        )}
-      </Space>}>
+        )}>
       <Alert
         type="info"
         title="HR 审核只处理固定提报快照，人员、字段与提交时间不可修改。"

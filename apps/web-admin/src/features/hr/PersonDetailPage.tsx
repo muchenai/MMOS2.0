@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, Button, Descriptions, Space, Table, Tabs, Typography } from 'antd';
+import { DetailPageHeader } from '@mmos/ui';
+import { Alert, Descriptions, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -46,15 +46,15 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),
   ];
   return <div className="person-detail">
-    <Button type="text" aria-label="返回人员主库" icon={<ArrowLeftOutlined />} onClick={() => navigate('/people')}>返回人员主库</Button>
+    <DetailPageHeader
+      className="person-detail__header"
+      title={row?.name ?? '人员详情'}
+      back={{ label: '返回人员主库', onClick: () => navigate('/people') }}
+      status={row && <EnumTag domain="employment" value={row.employment_status} />}
+      description={row && <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>}
+      actions={row && (history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}
+    />
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      <header className="person-detail__header">
-        <div>
-          <Space wrap align="center"><Typography.Title level={1}>{row.name}</Typography.Title><EnumTag domain="employment" value={row.employment_status} /></Space>
-          <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>
-        </div>
-        {(history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}
-      </header>
       <section className="person-detail__card" aria-label="人员资料">
         <Descriptions className="person-detail__assignment" column={{ xs: 1, sm: 2, lg: 3 }} items={[
           { key: 'company', label: '公司', children: row.current_company?.name ?? '未确认' },

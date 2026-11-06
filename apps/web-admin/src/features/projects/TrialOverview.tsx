@@ -11,8 +11,7 @@ const material = (url: string) => url && safeLink(url)
 export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
   return <>
     <section className="stage-detail-summary" aria-label="试标概况">
-      <Space wrap><span>试标状态</span><EnumTag domain="trial" value={trial.status} />
-        <span>项目状态</span><EnumTag domain="project" value={trial.project_status} /></Space>
+      <Space wrap><span>项目状态</span><EnumTag domain="project" value={trial.project_status} /></Space>
       <dl className="stage-detail-facts">
         <div><dt>当前结果</dt><dd><EnumTag domain="trialResult" value={trial.result} /></dd></div>
         <div><dt>开始时间</dt><dd><DateTimeValue value={trial.started_at} /></dd></div>

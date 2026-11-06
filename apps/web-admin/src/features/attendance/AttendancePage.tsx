@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Card, Input, Modal, Space, Table, Tabs } from "antd";
-import { PageState } from "@mmos/ui";
+import { DetailPageHeader, PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../projects/api";
 import {
   hasBusinessAccess,
@@ -435,7 +435,7 @@ function AttendanceList({
   const month = chosenMonth || caps.data.selectable_months[0],
     selectedId = projectId || projects.data.items[0]?.project_id;
   return (
-    <Card title="项目出勤">
+    <Card>
       <div className="attendance-toolbar">
         <Input.Search
           aria-label="搜索出勤项目"
@@ -547,7 +547,7 @@ export function LegacyAttendancePage({
     );
   return workbench ? (
     <>
-      <Button onClick={() => navigate("/attendance")}>返回出勤提报</Button>
+      <DetailPageHeader title="项目出勤" back={{ label: "返回出勤提报", onClick: () => navigate("/attendance") }} />
       <AttendanceList
         navigate={navigate}
         initialProjectId={workbench[1] ? Number(workbench[1]) : undefined}
@@ -630,14 +630,14 @@ export default function AttendancePage({
     <>
       {selected === "legacy" && caps.can_read ? (
         <>
-          <Button
-            onClick={() => {
+          <DetailPageHeader
+            headingLevel={2}
+            title="旧版提报记录"
+            back={{ label: "返回月度出勤", onClick: () => {
               setTab("month");
               if (legacyPath) navigate("/attendance");
-            }}
-          >
-            返回月度出勤
-          </Button>
+            } }}
+          />
           <Alert
             type="info"
             title="旧口径提报仅供追溯，保留原有效数据；未完成迁移预检前不切换写入。"

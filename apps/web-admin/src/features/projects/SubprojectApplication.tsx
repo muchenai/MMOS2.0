@@ -145,15 +145,14 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     ...(current?.review_history ?? []).map(row => ({ ...row, action: row.decision === "APPROVED" ? "审核通过" : "已退回", time: row.decided_at, actor: row.reviewer_name })),
     ...(current?.withdrawal_history ?? []).map(row => ({ ...row, action: "已撤回", time: row.at, actor: current?.snapshot.pm_name })),
   ];
-  return <ObjectDetailPage title="子项目立项" description={revision7 ? (pmoEntry ? "指定项目 PM 后确认立项；最终报价可稍后补充" : "提交子项目立项申请，由独立审核人审批，最终报价由 PMO 后续确认") : current ? `申请 #${current.id} · 立项及初始报价` : "由 PMO 选择主项目、指定项目 PM，并填写子项目资料与初始报价"} actions={<Space wrap>
-    <Button onClick={() => navigate("/applications")}>返回立项申请</Button>
+  return <ObjectDetailPage title="子项目立项" back={{ label: "返回立项申请", onClick: () => navigate("/applications") }} status={current && <EnumTag domain="application" value={current.status} />} description={revision7 ? (pmoEntry ? "指定项目 PM 后确认立项；最终报价可稍后补充" : "提交子项目立项申请，由独立审核人审批，最终报价由 PMO 后续确认") : current ? `申请 #${current.id} · 立项及初始报价` : "由 PMO 选择主项目、指定项目 PM，并填写子项目资料与初始报价"} actions={<Space wrap>
     {(editable || current?.can_direct_initiate || current?.can_submit) && <Button type="primary" disabled={mutation.pending || !displayed || Boolean(stale) || parentState.loading} loading={mutation.pending} onClick={() => void submit()}>{actionLabel}</Button>}
     {current?.can_convert_to_direct && <Popconfirm title="转为直接立项？" description="将取消原审核待办，按当前负责 PM、资料与报价直接创建子项目。" okText="确认转换" cancelText="取消" onConfirm={() => { const payload = { version: current.version }; return mutation.run(() => api.directInitiateSubproject(current.id, { ...payload, idempotency_key: keyFor("direct", { id: current.id, ...payload }) }), changed); }}><Button type="primary" loading={mutation.pending}>转为直接立项</Button></Popconfirm>}
     {current?.can_withdraw && <Button danger disabled={mutation.pending} onClick={() => { setReason(""); setWithdrawOpen(true); }}>撤回申请</Button>}
     {current?.todo_id && <Button onClick={() => navigate(`/todos/${current.todo_id}`)}>查看审核待办</Button>}
     {current?.project_id && <Button type="primary" onClick={() => navigate(`/projects/${current.project_id}`)}>查看项目</Button>}
   </Space>}>
-    {current && <Descriptions size="small" items={[{ key: "status", label: "申请状态", children: <EnumTag domain="application" value={current.status} /> }, { key: "type", label: "立项类型", children: "子项目立项" }]} />}
+    {current && <Descriptions size="small" items={[{ key: "type", label: "立项类型", children: "子项目立项" }]} />}
     <QuotationPolicyNotice policy={current?.quotation_policy ?? current?.submission_policy} frozen={Boolean(current?.quotation_policy)} />
     {mutation.error && <Alert type="error" showIcon title={pmoEntry ? "立项操作未完成" : "申请操作未完成"} description={mutation.error.message} />}
     {parentState.error && <Alert type="error" showIcon title={parentState.error.message} action={<Button onClick={parentState.reload}>重试加载主项目</Button>} />}

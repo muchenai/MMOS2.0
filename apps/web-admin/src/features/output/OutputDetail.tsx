@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { DetailPageHeader } from "@mmos/ui";
 import {
   App,
   Alert,
@@ -101,13 +102,13 @@ export function OutputDetail({
     }
   };
   return (
-    <Card
-      className="oa-output-detail"
-      title={`${project.project_code} · ${project.project_name}`}
-      extra={
-        <Space wrap>
-          <Button onClick={() => navigate("/outputs")}>返回产出收集</Button>
-          {project.can_sync && project.source_status === "CONFIGURED" && (
+    <Card className="oa-output-detail">
+      <div className="erp-workspace">
+      <DetailPageHeader
+        title={`${project.project_code} · ${project.project_name}`}
+        back={{ label: "返回产出收集", onClick: () => navigate("/outputs") }}
+        actions={
+          project.can_sync && project.source_status === "CONFIGURED" && (
             <Button
               type="primary"
               disabled={Boolean(active) || invalidRange}
@@ -115,10 +116,9 @@ export function OutputDetail({
             >
               同步产出
             </Button>
-          )}
-        </Space>
-      }
-    >
+          )
+        }
+      />
       {active && (
         <Alert
           type="info"
@@ -281,6 +281,7 @@ export function OutputDetail({
           />
         )}
       </Modal>
+      </div>
     </Card>
   );
 }

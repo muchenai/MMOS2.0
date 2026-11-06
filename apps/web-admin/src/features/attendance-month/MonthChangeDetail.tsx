@@ -1,5 +1,6 @@
 import { useMonthMutation as useMutation } from "./useMonthMutation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DetailPageHeader } from "@mmos/ui";
 import {
   Alert,
   Button,
@@ -23,18 +24,35 @@ import { monthApi } from "./api";
 import { MonthRemovalConfirmation } from "./MonthRemovalConfirmation";
 import { MonthReviewActions } from "./MonthReviewActions";
 import { monthReason, monthStatus, sourceFieldLabels } from "./presentation";
+function MonthChangeStatus({ status }: { status: string }) {
+  return (
+    <Tag
+      color={
+        ["APPLIED", "APPROVED"].includes(status)
+          ? "success"
+          : status === "PENDING_REVIEW"
+            ? "warning"
+            : undefined
+      }
+    >
+      {monthStatus(status)}
+    </Tag>
+  );
+}
 function ChangeContent({
   change,
   writable,
   reload,
   denied,
   onCancelled,
+  showHeading,
 }: {
   change: Schema["AttendanceMonthChangeOut"];
   writable: boolean;
   reload: () => void;
   denied: (error: Error) => void;
   onCancelled: () => void;
+  showHeading: boolean;
 }) {
   const [exclude, setExclude] = useState(false),
     [validation, setValidation] = useState("");
@@ -160,20 +178,12 @@ function ChangeContent({
   const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <div className="attendance-change-heading">
-        <h2>{previewing ? "校验与变更预览" : "出勤提报详情"}</h2>
-        <Tag
-          color={
-            applied
-              ? "success"
-              : change.status === "PENDING_REVIEW"
-                ? "warning"
-                : undefined
-          }
-        >
-          {monthStatus(change.status)}
-        </Tag>
-      </div>
+      {showHeading && (
+        <div className="attendance-change-heading">
+          <h2>{previewing ? "校验与变更预览" : "出勤提报详情"}</h2>
+          <MonthChangeStatus status={change.status} />
+        </div>
+      )}
       {change.kind === "ONLINE" &&
         ["QUEUED", "RUNNING", "PREVIEW", "APPLIED", "PENDING_REVIEW"].includes(
           change.status,
@@ -419,14 +429,16 @@ export function MonthChangeDetail({
       className="attendance-month attendance-change-panel"
       style={{ width: "100%" }}
     >
-      <Space>
-        {showWorkspaceLink && (
-          <Button onClick={() => navigate("/attendance")}>
-            返回 PM 月度表
-          </Button>
-        )}
+      {showWorkspaceLink ? (
+        <DetailPageHeader
+          title={state.data?.status === "PREVIEW" ? "校验与变更预览" : "出勤提报详情"}
+          back={{ label: "返回 PM 月度表", onClick: () => navigate("/attendance") }}
+          status={state.data && <MonthChangeStatus status={state.data.status} />}
+          actions={<Button onClick={state.reload}>刷新变更</Button>}
+        />
+      ) : (
         <Button onClick={state.reload}>刷新变更</Button>
-      </Space>
+      )}
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
@@ -440,6 +452,7 @@ export function MonthChangeDetail({
           }}
           denied={state.deny}
           onCancelled={() => navigate("/attendance")}
+          showHeading={!showWorkspaceLink}
         />
       )}
     </Space>

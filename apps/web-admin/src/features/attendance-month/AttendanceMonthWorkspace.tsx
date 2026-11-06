@@ -11,6 +11,7 @@ import {
   Steps,
 } from "antd";
 import { DownOutlined } from "@ant-design/icons";
+import { DetailPageHeader } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -264,13 +265,14 @@ export function AttendanceMonthWorkspace({
     owners.data?.items.find((item) => item.id === ownerId)?.name || "";
   return (
     <Card className="oa-work-card attendance-month" variant="borderless">
-      <div className="attendance-month-heading">
-        <h2>{active?.key === "month" ? "PM 月度出勤" : active?.label}</h2>
-        <Space wrap>
-          {canOpenMonth && active?.key !== "month" && (
-            <Button onClick={() => setSection("month")}>返回月度出勤</Button>
-          )}
-          {(management.length > 0 || (onLegacy && capabilities.can_read)) && (
+      <DetailPageHeader
+        headingLevel={2}
+        title={active?.key === "month" ? "PM 月度出勤" : active?.label ?? "月度出勤"}
+        back={canOpenMonth && active?.key !== "month"
+          ? { label: "返回月度出勤", onClick: () => setSection("month") }
+          : undefined}
+        actions={
+          (management.length > 0 || (onLegacy && capabilities.can_read)) && (
             <Dropdown
               trigger={["click"]}
               menu={{
@@ -289,9 +291,9 @@ export function AttendanceMonthWorkspace({
                 出勤管理 <DownOutlined aria-hidden="true" />
               </Button>
             </Dropdown>
-          )}
-        </Space>
-      </div>
+          )
+        }
+      />
       {!capabilities.ready && (
         <Alert
           type="warning"

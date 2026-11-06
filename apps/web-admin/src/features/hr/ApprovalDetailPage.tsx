@@ -35,7 +35,7 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
   const row = state.data;
-  return <div className="hr-detail-page"><ObjectDetailPage title="人事审批详情" actions={<Button onClick={() => navigate(row ? approvalSectionForType(row.approval_type)?.path ?? '/hr-approvals' : '/hr-approvals')}>返回审批列表</Button>}>
+  return <div className="hr-detail-page"><ObjectDetailPage title="人事审批详情" back={{ label: '返回审批列表', onClick: () => navigate(row ? approvalSectionForType(row.approval_type)?.path ?? '/hr-approvals' : '/hr-approvals') }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">仅观察，未变更人事资料。</p>}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}

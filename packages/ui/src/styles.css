@@ -271,6 +271,26 @@ body {
 .ant-table-tbody > tr.mmos-clickable-row:hover > td { background: var(--mmos-hover); }
 .ant-table-tbody > tr.mmos-clickable-row:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: -2px; }
 
-.erp-page-heading-with-back { display: flex; align-items: flex-start; gap: 12px; }
-.erp-page-heading-with-back > div { min-width: 0; }
-.erp-detail-back.ant-btn { flex: 0 0 36px; width: 36px; height: 36px; }
+/* Shared detail navigation; list headings keep their existing hierarchy. */
+.erp-detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; min-width: 0; width: 100%; }
+.erp-detail-header-main { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
+.erp-detail-header .erp-detail-back.ant-btn { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; border-radius: 4px; color: var(--mmos-text); }
+.erp-detail-header-identity { min-width: 0; flex: 1; }
+.erp-detail-header-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 36px; min-width: 0; }
+.erp-detail-header .erp-detail-header-title :is(h1, h2) { margin: 0; padding: 0; font-size: 18px; font-weight: 600; line-height: 28px; color: var(--mmos-heading); overflow-wrap: anywhere; min-width: 0; }
+.erp-detail-header .erp-detail-header-title :is(h1, h2)::before { display: none; }
+.erp-detail-header-description { margin-top: 6px; color: var(--mmos-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.erp-detail-header-actions.ant-space { justify-content: flex-end; max-width: 100%; min-width: 0; }
+.erp-detail-header-actions .ant-space { flex-wrap: wrap; max-width: 100%; }
+.erp-detail-header-actions .ant-space-item { min-width: 0; max-width: 100%; }
+.erp-detail-header-actions .ant-btn { min-height: 32px; }
+.erp-detail-back:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .erp-detail-header { flex-wrap: wrap; }
+  .erp-detail-header-actions.ant-space { justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .erp-detail-header { flex-direction: column; align-items: stretch; gap: 12px; }
+  .erp-detail-header .erp-detail-back.ant-btn { flex-basis: 44px; width: 44px; height: 44px; }
+  .erp-detail-header-title { min-height: 44px; }
+}

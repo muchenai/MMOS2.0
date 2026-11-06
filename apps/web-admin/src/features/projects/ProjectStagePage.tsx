@@ -31,11 +31,11 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
     statusStage[entry.to_status] === stageKey || (entry.from_status && statusStage[entry.from_status] === stageKey)) ?? [];
   return <div className="project-stage-page"><ObjectDetailPage
     title={`${project.project_name} · ${stage.label}`}
+    back={{ label: "返回项目主库", onClick: () => navigate("/projects") }}
+    status={<EnumTag domain="project" value={project.status} />}
     description="查看本项目的阶段资料与记录。"
     actions={<Space wrap>
-      <Button onClick={() => navigate("/projects")}>返回项目主库</Button>
       <Button onClick={() => navigate(`/projects/${id}`)}>项目详情</Button>
-
     </Space>}
   >
     <div className="project-stage-navigation">
@@ -44,7 +44,6 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
     </div>
     <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
       { key: "code", label: "项目编号", children: <CodeValue value={project.project_code} /> },
-      { key: "status", label: "项目状态", children: <EnumTag domain="project" value={project.status} /> },
       { key: "customer", label: "客户", children: project.customer_name },
       { key: "pm", label: "PM", children: project.pm_name },
     ]} />

@@ -129,7 +129,7 @@ function BusinessRoute({
       const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
       return <ObjectDetailPage title="合并开票事项" back={{ label: back.startsWith("/todos") ? "返回开票待办" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票事项", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
     }
-    return <Space orientation="vertical" style={{ width: "100%" }}><Button onClick={() => navigate("/acceptances")}>返回列表</Button><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></Space>;
+    return <ObjectDetailPage title="合并验收详情" back={{ label: "返回列表", onClick: () => navigate("/acceptances") }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></ObjectDetailPage>;
   }
   if (can("annotation.view_project")) {
     const billingRecord = /^\/invoices\/requests\/([1-9]\d*)$/.exec(path);
@@ -178,9 +178,7 @@ function BusinessRoute({
     return (
       <ObjectDetailPage
         title="创建项目"
-        actions={
-          <Button onClick={() => navigate("/projects")}>返回项目列表</Button>
-        }
+        back={{ label: "返回项目列表", onClick: () => navigate("/projects") }}
       >
         <ProjectCreate
           onCreated={(project) => navigate(`/projects/${project.project_id}`)}

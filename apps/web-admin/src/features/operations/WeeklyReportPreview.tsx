@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Space, Tag } from 'antd';
+import { DetailPageHeader } from '@mmos/ui';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useWeeklyResource } from './useWeeklyResource';
@@ -28,8 +29,13 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
   }
   return <article className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
-    <div className="weekly-report-toolbar"><Space><Button onClick={back}>返回</Button><h2>{row.project_name}</h2><Tag>{stateLabel}</Tag><Tag>来源预览</Tag>{required && <WeeklyQuality report={row} issues={row.issues} />}</Space><Space><Button onClick={state.reload}>刷新</Button>{required && row.can_create && <Button type="primary" onClick={() => setCreating(true)}>{row.is_backfill ? '补报该周周报' : '填写本周周补充'}</Button>}</Space></div>
-    <p>{row.week_start} 至 {row.week_end} · {row.pm_name || '未指定PM'}</p>
+    <DetailPageHeader
+      title={row.project_name}
+      back={{ label: '返回', onClick: back }}
+      status={<><Tag>{stateLabel}</Tag><Tag>来源预览</Tag>{required && <WeeklyQuality report={row} issues={row.issues} />}</>}
+      description={`${row.week_start} 至 ${row.week_end} · ${row.pm_name || '未指定PM'}`}
+      actions={<Space wrap><Button onClick={state.reload}>刷新</Button>{required && row.can_create && <Button type="primary" onClick={() => setCreating(true)}>{row.is_backfill ? '补报该周周报' : '填写本周周补充'}</Button>}</Space>}
+    />
     <Space wrap>{row.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}</Space>
     {row.scope_issues?.map(issue => <Alert key={issue.code} type="warning" showIcon title={issue.message} />)}
     <Alert type="info" showIcon title={required ? '本项目周尚未提交' : reconciliation ? '请先核对产出来源' : '未纳入本周填报范围'} description={required ? row.can_create ? '以下仅为系统来源预览，保存到页面所示业务周，首次提交时间记录实际保存时间。' : '本页仅为来源预览；当前无提交权限，不会自动提交到其他业务周。' : reconciliation ? '同步状态尚不能确认，没有按零成本处理，也不会催交空周报。' : '本周没有应纳入的产出明细，不需要提交空周报。已有历史周报不会被删除。'} />

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Select, Table } from "antd";
-import { DateInput } from "@mmos/ui";
+import { DateInput, DetailPageHeader } from "@mmos/ui";
 import { Typography } from "antd";
 import type { Schema } from "../projects/api";
 import { useMutation, useResource } from "../projects/useResource";
@@ -30,7 +30,7 @@ function PricingLoader(props: Props) {
   const [saved, setSaved] = useState(false);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <>
-    {props.standalone && <header><Button onClick={() => props.navigate("/")}>返回工作台</Button><Typography.Title level={2}>{state.data.project_name} · 项目计费参数</Typography.Title><Typography.Paragraph type="secondary">{state.data.project_code} · 此入口仅展示经营权限内的参数，不开放其他项目资料。</Typography.Paragraph></header>}
+    {props.standalone && <DetailPageHeader title={`${state.data.project_name} · 项目计费参数`} back={{ label: "返回工作台", onClick: () => props.navigate("/") }} description={`${state.data.project_code} · 此入口仅展示经营权限内的参数，不开放其他项目资料。`} />}
     <PricingContents {...props} data={state.data} saved={saved} onSaved={() => { setSaved(true); state.reload(); }} onDenied={state.deny} />
   </>;
 }

@@ -13,13 +13,13 @@ const project: Project = { ...projectFixture, project_id: 7, project_code: "P-00
 const capabilities: Capabilities = { ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.create_acceptance": true, "annotation.submit_acceptance": true } };
 beforeEach(() => {
   vi.resetAllMocks();
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/personnel") ? [] : project)));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/personnel") ? [] : path.endsWith("/children") ? { items: [], count: 0 } : project)));
   post.mockResolvedValue(ok({ acceptance_id: 9, project_id: 7, status: "DRAFT", version: 1, can_submit: true }));
 });
 const detail = (caps = capabilities) => <AppProviders><ProjectDetail id={7} manageAll={false} navigate={vi.fn()} capabilities={caps} /></AppProviders>;
 
 it.each(["OPERATING", "PAUSED"] as const)("opens the fixed-project V2 acceptance form from the %s detail header", async status => {
-  get.mockResolvedValue(ok({ ...project, status }));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/children") ? { items: [], count: 0 } : { ...project, status })));
   render(detail());
   const trigger = await screen.findByRole("button", { name: "发起验收" });
   expect(trigger.closest(".pd-screen-actions")).not.toBeNull();
@@ -30,7 +30,7 @@ it.each(["OPERATING", "PAUSED"] as const)("opens the fixed-project V2 acceptance
   expect(dialog).toHaveTextContent("李明");
   expect(within(dialog).queryByRole("combobox", { name: "项目" })).not.toBeInTheDocument();
   expect(within(dialog).getByRole("button", { name: "提交验收" })).toBeInTheDocument();
-  expect(get.mock.calls.every(([path]) => path === "/api/v1/annotation-projects/projects/{project_id}")).toBe(true);
+  expect(get.mock.calls.every(([path]) => ["/api/v1/annotation-projects/projects/{project_id}", "/api/v1/annotation-projects/projects/{project_id}/children"].includes(path))).toBe(true);
 });
 
 it.each(["LEGACY", "GRANULAR"] as const)("does not expose acceptance on a project denied by the backend in %s mode", async permissions_mode => {
@@ -57,7 +57,7 @@ it("saves a create-only V2 draft for the current project and refreshes the detai
   await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/acceptances", expect.objectContaining({ body: expect.objectContaining({ project_id: 7, workflow_version: 2, is_final: false }) })));
   await screen.findByText("验收草稿已保存");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path === "/api/v1/annotation-projects/projects/{project_id}")).toHaveLength(2));
 });
 
 it("retains entered data after failure and prevents duplicate pending saves", async () => {

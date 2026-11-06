@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Button, Tabs, type TabsProps } from "antd";
+import { Tabs, type TabsProps } from "antd";
+import { DetailPageHeader } from "./DetailPageHeader";
 import { PageHeader } from "./PageTemplates";
 import { SummaryCards, type SummaryCard } from "../data/SummaryCards";
 
@@ -23,7 +24,7 @@ export function CommercialWorkbench({ title, description, actions, stats, summar
 
 export function CommercialDetail({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return <section className="erp-workspace commercial-page" aria-label={title}>
-    <div className="commercial-detail-header"><Button onClick={onBack}>返回列表</Button><h1>{title}</h1></div>
+    <DetailPageHeader title={title} back={{ label: "返回列表", onClick: onBack }} />
     <div className="commercial-detail-body">{children}</div>
   </section>;
 }

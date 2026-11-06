@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Alert, Button, Descriptions, Space } from "antd";
+import { Alert, Descriptions } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
@@ -27,11 +27,7 @@ export function AttendanceMonthTodo({
     <ObjectDetailPage
       title={task.title}
       description="月度出勤人事审核 · 整个变更一次决定"
-      actions={
-        <Space>
-          <Button onClick={() => navigate("/todos")}>返回待办中心</Button>
-        </Space>
-      }
+      back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
     >
       <Alert
         type="info"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Collapse, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
+import { DetailPageHeader } from '@mmos/ui';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useMutation } from '../projects/useResource';
@@ -49,27 +50,32 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   const pending = report.calculated_version !== report.input_version;
   return <article className="weekly-report-detail weekly-report-workspace">
     <WeeklyRefreshWarning error={state.error} />
-    <header className="weekly-report-header">
-      <div className="weekly-report-toolbar">
-        <div className="weekly-report-title"><h2>{report.project_name}</h2><p className="weekly-note">经营周报</p></div>
-        <Space wrap className="weekly-report-actions">
-          <Button onClick={() => navigate(returnPath())}>返回周报列表</Button>
+    <div className="weekly-report-header">
+      <DetailPageHeader
+        title={report.project_name}
+        back={{ label: '返回周报列表', onClick: () => navigate(returnPath()) }}
+        status={<Space wrap>
+          <span>提交 <Tag>已确认</Tag></span>
+          <span>计算 <Tag color={report.calculation_status === 'FAILED' ? 'error' : undefined}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></span>
+          <span>数据 <WeeklyQuality report={report} issues={report.issues} /></span>
+        </Space>}
+        description={<>
+          <span>经营周报</span>
+          <div className="weekly-report-meta"><span>{report.project_code}</span><span>PM：{report.pm_name || '未指定'}</span><span>业务周：{report.week_start} 至 {report.week_end}</span></div>
+        </>}
+        actions={<Space wrap>
           <Button disabled={commentDirty} onClick={state.reload}>刷新</Button>
           {report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}
-        </Space>
-      </div>
-      <div className="weekly-report-meta"><span>{report.project_code}</span><span>PM：{report.pm_name || '未指定'}</span><span>业务周：{report.week_start} 至 {report.week_end}</span></div>
-      <div className="weekly-report-status">
-        <span>提交 <Tag>已确认</Tag></span>
-        <span>计算 <Tag color={report.calculation_status === 'FAILED' ? 'error' : undefined}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></span>
-        <span>数据 <WeeklyQuality report={report} issues={report.issues} /></span>
+        </Space>}
+      />
+      {(sourceIssues.length > 0 || commentDirty) && <div className="weekly-report-status">
         {sourceIssues.length > 0 && <Button type="link" onClick={() => setTab('sources')}>待核对 {sourceIssues.length} 项</Button>}
         {commentDirty && <span className="weekly-note">批注尚未保存</span>}
-      </div>
+      </div>}
       <dl className="weekly-report-metrics" aria-label="本周经营指标">
         {([['value', '产值（元）'], ['cost', '成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
       </dl>
-    </header>
+    </div>
     {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次计算失败" description="请在来源与核对中检查原因；已展示的历史结果不会冒充本次计算结果。" action={<Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
     {pending && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}
     <Tabs className="weekly-report-tabs" activeKey={tab} onChange={setTab} destroyOnHidden={false} items={[

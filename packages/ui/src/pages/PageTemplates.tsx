@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
-import { Button, Space, Tabs, Tooltip, Typography, type TabsProps } from "antd";
+import { Button, Space, Tabs, Typography, type TabsProps } from "antd";
+
+import { DetailPageHeader } from "./DetailPageHeader";
 
 interface PageProps {
   title: string;
+  status?: ReactNode;
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
-  back?: { label: string; onClick: () => void };
+  back?: { label: string; onClick: () => void; disabled?: boolean };
 }
 
 export function PageHeader({
@@ -14,12 +17,12 @@ export function PageHeader({
   description,
   actions,
   back,
+  status,
 }: Omit<PageProps, "children">) {
+  if (back) return <DetailPageHeader title={title} back={back} status={status} description={description} actions={actions} />;
   return (
     <header className="erp-page-header">
-      <div className={back ? "erp-page-heading-with-back" : undefined}>
-        {back && <Tooltip title={back.label}><Button type="text" className="erp-detail-back" aria-label={back.label} onClick={back.onClick} icon={<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 4-8 8 8 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>} /></Tooltip>}
-        <div>
+      <div>
         <Typography.Title id="page-title" level={1} tabIndex={-1}>
           {title}
         </Typography.Title>
@@ -28,7 +31,6 @@ export function PageHeader({
             {description}
           </Typography.Paragraph>
         )}
-        </div>
       </div>
       {actions && <Space wrap>{actions}</Space>}
     </header>
@@ -80,10 +82,11 @@ export function ObjectDetailPage({
   children,
   tabs,
   back,
+  status,
 }: PageProps & { tabs?: TabsProps }) {
   return (
     <section className="erp-workspace">
-      <PageHeader title={title} description={description} actions={actions} back={back} />
+      <DetailPageHeader title={title} description={description} actions={actions} back={back} status={status} />
       {tabs ? <Tabs {...tabs} /> : children}
     </section>
   );

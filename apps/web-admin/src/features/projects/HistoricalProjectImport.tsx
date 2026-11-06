@@ -98,7 +98,7 @@ export function HistoricalProjectImport({ navigate }: { navigate: (path: string)
   if (!capability.data) return <ResourceState error={capability.error} reload={capability.reload} />;
   if (!capability.data.allowed) return <Alert type="warning" title="当前无权导入历史项目" />;
   const findings = new Map(preview?.rows.map(row => [row.row_key, row]));
-  return <ObjectDetailPage title="历史项目导入" description="保留原项目编号，以进行中状态进入项目主库。先选择客户和 PM，再预检全部候选。" actions={<Button disabled={editingLocked} onClick={() => navigate("/projects")}>返回项目主库</Button>}>
+  return <ObjectDetailPage title="历史项目导入" description="保留原项目编号，以进行中状态进入项目主库。先选择客户和 PM，再预检全部候选。" back={{ label: "返回项目主库", onClick: () => navigate("/projects"), disabled: editingLocked }}>
     <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       <Alert type="info" showIcon title="只上传项目候选 JSON" description="最多 500 条、1 MiB。暂缓原因会保留；每个所选项目都必须明确选择有效 PM。导入不补造立项、试标或报价审批记录。" />
       <Space wrap align="end">

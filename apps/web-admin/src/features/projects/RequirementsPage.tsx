@@ -19,6 +19,7 @@ import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { RequirementOverview } from "./RequirementOverview";
 import { DateTimeValue } from "../../shared/presentation/DataValue";
+import { EnumTag } from "../../shared/presentation/EnumTag";
 import { PmoApplicationPicker } from "./PmoApplicationPicker";
 
 function requirementFieldErrors(error: Error | undefined) {
@@ -287,9 +288,9 @@ export function RequirementCreate({
     <ObjectDetailPage
       title="创建需求"
       description="录入客户需求，明确人员安排与交付目标。带 * 的字段为必填项。"
-      actions={
-        canViewList ? <Button onClick={() => navigate("/requirements")}>返回需求列表</Button> : <Button onClick={() => navigate("/")}>返回工作台</Button>
-      }
+      back={canViewList
+        ? { label: "返回需求列表", onClick: () => navigate("/requirements") }
+        : { label: "返回工作台", onClick: () => navigate("/") }}
     >
       {created ? <Space orientation="vertical"><Alert type="success" title={`需求已创建：${created.name}（${created.requirement_code ?? `#${created.id}`}）`} /><Button onClick={() => setCreated(undefined)}>继续创建需求</Button></Space> : <RequirementForm onSaved={(row) => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} />}
     </ObjectDetailPage>
@@ -340,12 +341,11 @@ export function RequirementDetail({
     <div className="requirement-detail-page">
     <ObjectDetailPage
       title={row.name}
+      back={{ label: "返回需求列表", onClick: () => navigate("/requirements") }}
+      status={<EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} />}
       description={`需求 ID ${row.requirement_code ?? row.id}`}
       actions={
         <Space wrap>
-          <Button onClick={() => navigate("/requirements")}>
-            返回需求列表
-          </Button>
           {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
           {row.can_submit && (
             <Button

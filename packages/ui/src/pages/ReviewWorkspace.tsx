@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
+import { DetailPageHeader } from "./DetailPageHeader";
 import { PageHeader } from "./PageTemplates";
 
 /** Presentation only: callers retain all permission, validation and request logic. */
-export function ReviewWorkspace({ title, description, actions, status, metadata, children, decision, history, stickyDecision = false, decisionLayout = "sidebar", historyExpanded = false, className = "" }: {
+export function ReviewWorkspace({ title, description, actions, status, back, metadata, children, decision, history, stickyDecision = false, decisionLayout = "sidebar", historyExpanded = false, className = "" }: {
   title: string;
   description: string;
-  actions: ReactNode;
+  actions?: ReactNode;
+  back?: { label: string; onClick: () => void; disabled?: boolean };
   status: ReactNode;
   metadata: { key: string; label: string; value: ReactNode }[];
   children: ReactNode;
@@ -17,9 +19,9 @@ export function ReviewWorkspace({ title, description, actions, status, metadata,
   className?: string;
 }) {
   return <section className={`erp-workspace review-workspace${className ? ` ${className}` : ""}`}>
-    <PageHeader title={title} description={description} actions={actions} />
+    {back ? <DetailPageHeader title={title} description={description} actions={actions} back={back} status={status} /> : <PageHeader title={title} description={description} actions={actions} />}
     <div className="review-context">
-      <div className="review-context-status"><span>待办状态</span>{status}</div>
+      {!back && <div className="review-context-status"><span>待办状态</span>{status}</div>}
       <dl className="review-metadata">{metadata.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
     </div>
     <div className={`review-body review-body--${decisionLayout}`}>

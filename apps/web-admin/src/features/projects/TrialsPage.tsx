@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Select, Space, Table } from "antd";
+import { Alert, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { api, type Schema } from "./api";
@@ -163,11 +163,11 @@ export function TrialDetail({
   return (
     <div className="stage-detail-page"><ObjectDetailPage
       title="试标详情"
+      back={{ label: "返回试标列表", onClick: () => navigate("/trials") }}
+      status={<EnumTag domain="trial" value={trial.status} />}
       description={`项目 #${trial.project_id} · 试标 #${trial.trial_id}`}
       actions={
         <Space wrap>
-          <Button onClick={() => navigate("/trials")}>返回试标列表</Button>
-
           <TrialActions trial={trial} onChanged={state.reload} mutation={mutation} />
         </Space>
       }

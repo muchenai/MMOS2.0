@@ -16,7 +16,7 @@ export function OutputBackfillTodo({ task, navigate, reload, deny }: { task: Sch
     if (decision === 'RETURN' && !reason) { form.setFields([{ name: 'reason', errors: ['请填写退回原因'] }]); return; }
     void mutation.run(() => todoApi.review(task.id, job.version, decision, reason), () => { refreshTodos(); reload(); });
   };
-  return <ReviewWorkspace title={task.title} description="产出历史补采审核 · 项目与日期以本次提交为准" actions={<Button onClick={() => navigate('/todos')}>返回待办中心</Button>}
+  return <ReviewWorkspace title={task.title} description="产出历史补采审核 · 项目与日期以本次提交为准" back={{ label: "返回待办中心", onClick: () => navigate('/todos') }}
     status={<EnumTag domain="todo" value={task.status} />} metadata={[{ key: 'initiator', label: '申请人', value: task.initiator_name }, { key: 'created', label: '提交时间', value: formatDateTime(task.created_at) }]}
     stickyDecision decisionLayout={task.can_review ? 'sidebar' : 'summary'} historyExpanded={!task.can_review}
     history={<p className="review-history-empty">{task.handled_at ? `处理时间：${formatDateTime(task.handled_at)}` : '暂无处理记录'}</p>}

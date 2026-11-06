@@ -19,7 +19,6 @@ export function RequirementOverview({ row, readOnly }: { row: Schema["Requiremen
     <section className="requirement-focus" aria-label="需求概况">
       <div className="requirement-focus-heading">
         <Space wrap>
-          <EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} />
           <EnumTag domain="businessType" value={row.business_type} />
           {row.confidentiality_level && <EnumTag domain="security" value={row.confidentiality_level} />}
         </Space>

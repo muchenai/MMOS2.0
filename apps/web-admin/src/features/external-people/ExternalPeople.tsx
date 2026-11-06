@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { DetailPageHeader, EntityListPage, FilterPanel } from "@mmos/ui";
 import { Alert, Button, Descriptions, Flex, Input, Space, Table, Tag, Typography } from "antd";
 import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
@@ -45,10 +45,8 @@ function DetailContent({ person, navigate, manageEnabled, reload, deny }: { pers
   const canManage = manageEnabled && person.can_manage;
   const id = person.id;
   return <Flex vertical gap={20}>
-    <Flex align="center" justify="space-between" wrap gap={12}>
-      <Space><Button onClick={() => navigate("/external-people")}>返回外部人员库</Button><Typography.Title level={3} style={{ margin: 0 }}>{person.display_name}</Typography.Title></Space>
-      {canManage && <Space wrap><Button onClick={() => setCommand("verify")}>核实身份</Button><Button onClick={() => setCommand("link")}>关联档案</Button><Button disabled={!factIds.length} onClick={() => setCommand("split")}>拆分同名人员</Button></Space>}
-    </Flex>
+    <DetailPageHeader title={person.display_name} back={{ label: "返回外部人员库", onClick: () => navigate("/external-people") }}
+      actions={canManage && <Space wrap><Button onClick={() => setCommand("verify")}>核实身份</Button><Button onClick={() => setCommand("link")}>关联档案</Button><Button disabled={!factIds.length} onClick={() => setCommand("split")}>拆分同名人员</Button></Space>} />
     <Alert type="info" showIcon title="同源同名仅表示来源身份；不同来源默认独立。核实和拆分需人工核对，后续同名记录仍需确认。" />
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "code", label: "人员编号", children: person.subject_code },

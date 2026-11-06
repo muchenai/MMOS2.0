@@ -27,3 +27,6 @@ export type { ValueTone } from "./data/ValueTag";
 export { StageProgress, StageProgressLegend } from "./data/StageProgress";
 export type { StageProgressItem, StageTone } from "./data/StageProgress";
 export { CommercialWorkbench, CommercialDetail } from "./pages/CommercialWorkbench";
+
+export { DetailPageHeader } from "./pages/DetailPageHeader";
+export type { DetailPageHeaderProps } from "./pages/DetailPageHeader";

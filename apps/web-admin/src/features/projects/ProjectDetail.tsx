@@ -1,6 +1,7 @@
+import { DetailPageHeader } from "@mmos/ui";
 import { useCallback, useState } from "react";
-import { App, Button, Modal, Space, Tooltip } from "antd";
-import { LeftOutlined, EditOutlined } from "@ant-design/icons";
+import { App, Button, Modal, Space } from "antd";
+import { EditOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, ApiError, type Capabilities, type Schema } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -86,13 +87,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     : project.can_view_history ? <><ProjectHistoryPanel projectId={id} onDenied={state.deny} />{project.flow_revision >= 7 && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}</> : <PageState state="forbidden" />;
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
-      <header className="pd-screen-bar">
-        <div className="pd-screen-main">
-          <Tooltip title={activeSection === "overview" ? "返回项目列表" : "返回项目详情"}>
-            <Button className="pd-back" type="text" aria-label={activeSection === "overview" ? "返回项目列表" : "返回项目详情"} icon={<LeftOutlined aria-hidden />} onClick={() => navigate(activeSection === "overview" ? "/projects" : base)} />
-          </Tooltip>
-          <div className="pd-title-identity"><h1 id="page-title" tabIndex={-1}>{project.project_name}</h1><EnumTag domain="project" value={project.status} /></div>
-        </div>
+      <DetailPageHeader title={project.project_name} status={<EnumTag domain="project" value={project.status} />}
+        back={{ label: activeSection === "overview" ? "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? "/projects" : base) }}
+        actions={
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}
           {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button type={can("annotation.change_quotation") && !canCreateAcceptance ? "primary" : "default"} onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? "提交项目报价" : "查看项目报价"}</Button>}
@@ -106,7 +103,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
             lifecycleActions={["OPERATING", "PAUSED"].includes(project.status) ? lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME") : []}
             navigate={navigate} onMode={setMode} onChanged={refresh} onDenied={state.deny} />
         </Space>
-      </header>
+      } />
       <div className="pd-hero-identity">
         <div className="pd-title-row">
           <dl className="pd-summary-meta">

@@ -87,10 +87,7 @@
 /* Submitted weekly report: summary first, evidence and cumulative finance on demand. */
 .weekly-report-workspace { gap: 16px; color: var(--mmos-text); }
 .weekly-report-header { padding: 20px 24px 0; background: var(--mmos-surface); border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius-control); min-width: 0; }
-.weekly-report-title { min-width: 0; flex: 1 1 340px; }
-.weekly-report-title h2 { line-height: 1.45; color: var(--mmos-heading); }
-.weekly-report-title p { margin: 4px 0 0; }
-.weekly-report-actions { align-self: flex-start; }
+.weekly-report-header > .erp-detail-header { margin-bottom: 16px; }
 .weekly-report-meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; color: var(--mmos-muted); font-size: 13px; overflow-wrap: anywhere; }
 .weekly-report-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 0 16px; font-size: 12px; color: var(--mmos-muted); }
 .weekly-report-status > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -133,8 +130,6 @@
 }
 @media (max-width: 600px) {
   .weekly-report-header { padding: 16px 16px 0; }
-  .weekly-report-title { flex-basis: 100%; }
-  .weekly-report-title h2 { font-size: 20px; }
   .weekly-report-meta { gap: 6px 16px; }
   .weekly-report-status { gap: 10px 14px; }
   .weekly-report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0; padding: 16px 0; }
