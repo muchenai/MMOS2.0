@@ -222,6 +222,7 @@ BUSINESS_FIELDS = {
     "person": {"employee_no", "name", "status"},
     "department": {"organization_name", "parent_id", "status", "company_id", "version"},
     "position": {"position_name", "organization_id", "status", "company_id", "version"},
+    "work_location": {"name", "address", "status", "validity_mode", "valid_from", "valid_until"},
     "assignment": {
         "company_id",
         "organization_id",
@@ -487,6 +488,8 @@ BUSINESS_ACTIONS = {
     "department.reparented",
     "position.created",
     "position.updated",
+    "work_location.created",
+    "work_location.updated",
     "assignment.changed",
     "person_link.created",
     "customer.created",

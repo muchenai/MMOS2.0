@@ -54,6 +54,12 @@ from .use_cases.positions import update_position as update_position
 from .use_cases.structure import list_companies as list_companies
 from .use_cases.structure import save_company as save_company
 from .use_cases.structure import update_company as update_company
+from .use_cases.work_locations import (
+    list_work_locations as list_work_locations,
+)
+from .use_cases.work_locations import (
+    save_work_location as save_work_location,
+)
 
 _STRUCTURE_LOCK_ID = 815174221
 

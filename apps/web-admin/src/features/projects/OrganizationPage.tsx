@@ -1,3 +1,4 @@
+import { WorkLocationsPage } from '../work-locations/WorkLocationsPage';
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tabs, Tree } from "antd";
 import { EntityListPage } from "@mmos/ui";
@@ -68,6 +69,7 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
           { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: positionActions },
         ]} />
       </> }] : []),
+      ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} /> }] : []),
     ]} />}
     {editor && state.data && <OrganizationEditor key={`${editor.kind}-${editor.row ? editor.kind === "department" ? editor.row.organization_id : editor.row.position_id : "new"}-${editor.category}`} editor={editor} selectedDepartment={selectedDepartment}
       canSetStatus={can(editor.kind === "department" ? "set_department_status" : "set_position_status")}

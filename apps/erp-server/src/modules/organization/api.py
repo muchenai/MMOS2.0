@@ -6,6 +6,7 @@ from erp_server.business import ERRORS
 
 from . import services
 from .calendar_api import router as calendar_router
+from .location_api import router as location_router
 from .schemas import (
     CompanyInput,
     CompanyOut,
@@ -86,3 +87,4 @@ def update_position(request, position_id: int, payload: PositionUpdateInput):
 
 
 router.add_router("calendar-days", calendar_router)
+router.add_router("work-locations", location_router)

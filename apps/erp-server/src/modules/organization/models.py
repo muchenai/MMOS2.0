@@ -275,3 +275,74 @@ class CompanyCalendarRefreshRun(models.Model):
 
     def __str__(self):
         return f"CompanyCalendarRefreshRun:{self.pk}"
+
+
+class WorkLocation(models.Model):
+    """MMOS-12：人事维护统一地点；保留稳定编号，不按旧文本自动匹配人员。"""
+
+    class Status(models.TextChoices):
+        IN_USE = "IN_USE", "在用"
+        PREPARING = "PREPARING", "筹备"
+        ABANDONED = "ABANDONED", "弃用"
+
+    class Mode(models.TextChoices):
+        DATE_RANGE = "DATE_RANGE", "时间段"
+        ALWAYS_ENABLED = "ALWAYS_ENABLED", "永久启用"
+        ALWAYS_DISABLED = "ALWAYS_DISABLED", "永久停用"
+
+    code = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=128, unique=True)
+    address = models.CharField(max_length=1000, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    validity_mode = models.CharField(max_length=24, choices=Mode.choices)
+    valid_from = models.DateField(null=True, blank=True)
+    valid_until = models.DateField(null=True, blank=True)
+    # MMOS-12 待接入：只保留来源值，不自动搬迁人员或改写历史。
+    source_code = models.CharField(max_length=128, blank=True)
+    source_changed_location = models.CharField(max_length=1000, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    # 新增请求防重键与地点编号分开：请求重试不创建第二条地点。
+    creation_key = models.UUIDField(unique=True, editable=False)
+    created_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "organization_work_location"
+        default_permissions = ()
+        permissions = [
+            ("view_work_locations", "查看工作地点"),
+            ("create_work_location", "新增工作地点"),
+            ("edit_work_location", "编辑工作地点"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=["IN_USE", "PREPARING", "ABANDONED"]),
+                name="work_location_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    validity_mode__in=["DATE_RANGE", "ALWAYS_ENABLED", "ALWAYS_DISABLED"]
+                ),
+                name="work_location_mode_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        validity_mode="DATE_RANGE",
+                        valid_from__isnull=False,
+                        valid_until__isnull=False,
+                        valid_from__lte=models.F("valid_until"),
+                    )
+                    | models.Q(
+                        validity_mode__in=["ALWAYS_ENABLED", "ALWAYS_DISABLED"],
+                        valid_from__isnull=True,
+                        valid_until__isnull=True,
+                    )
+                ),
+                name="work_location_dates_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name

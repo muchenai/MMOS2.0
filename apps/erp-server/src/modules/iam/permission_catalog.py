@@ -255,6 +255,15 @@ BUSINESS_CATALOG = {
         "set_status",
         ("department", "department_tree", "departments", "all"),
     ),
+    "organization.view_work_locations": PermissionDefinition(
+        "查看工作地点", "work_location", "view", ("all",)
+    ),
+    "organization.create_work_location": PermissionDefinition(
+        "新增工作地点", "work_location", "create", ("all",)
+    ),
+    "organization.edit_work_location": PermissionDefinition(
+        "编辑工作地点", "work_location", "edit", ("all",)
+    ),
     "organization.view_positions": PermissionDefinition("查看职位", "position", "view", ("all",)),
     "organization.create_position": PermissionDefinition(
         "新增职位", "position", "create", ("all",)
@@ -570,6 +579,9 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "organization.create_position",
         "organization.edit_position",
         "organization.set_position_status",
+        "organization.view_work_locations",
+        "organization.create_work_location",
+        "organization.edit_work_location",
     }
 )
 BUSINESS_CATALOG = {
