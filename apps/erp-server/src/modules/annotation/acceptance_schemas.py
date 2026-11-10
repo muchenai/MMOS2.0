@@ -116,6 +116,8 @@ class AcceptanceEventOut(Schema):
 
 
 class AcceptanceOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
     approval_group_id: int | None = None
     flow_revision: int = 1
     recorded_by_name: str = "姓名未维护"
@@ -231,6 +233,9 @@ class AcceptanceGroupAttemptOut(Schema):
 
 
 class AcceptanceGroupOut(Schema):
+    company_current_status: str | None = None
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
     approved_by_id: int | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int

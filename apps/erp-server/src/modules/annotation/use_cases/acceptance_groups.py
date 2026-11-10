@@ -19,12 +19,14 @@ from modules.approval.services import (
 from modules.iam.services import require_finance_workspace
 
 from ..acceptance_schemas import AcceptanceGroupApprove
+from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models import (
     AcceptanceApprovalGroup,
     AcceptanceApprovalMember,
     AcceptanceBatch,
     AcceptanceGroupHandoff,
 )
+from .acceptance_company import require_frozen_company, resolved_company_facts
 from .acceptance_v2 import _actor, _eligible
 from .acceptances import _event, _snapshot
 from .access import project_for_actor, visible_projects
@@ -68,6 +70,10 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
     members = group_members(group, finance=finance)
     authorization = require_group_access(actor, members, finance=finance)
     handoff = group.handoff
+    from .acceptance_company import resolved_company_facts
+
+    company, company_snapshot = resolved_company_facts(group)
+    company_status = company.status if company else None
     can_retry = all(
         operation_allowed(
             actor,
@@ -106,7 +112,7 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
         completed = completed and request is not None and request.status == "COMPLETED"
         output.append(
             {
-                **member.snapshot,
+                **public_company_snapshots(member.snapshot),
                 "batch_id": member.batch_id,
                 "amount": member.amount,
                 "source_event_id": member.source_event_id,
@@ -140,6 +146,9 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
         invoice_facts = group_work_evidence(group)["members"]
     return {
         "id": group.pk,
+        "company_current_status": company_status,
+        "company_id": company.pk if company else None,
+        "company_snapshot": basic_company_display(company_snapshot),
         "customer_id": group.customer_id,
         "customer_name": members[0].snapshot["customer_name"],
         "total_amount": group.total_amount,
@@ -150,7 +159,10 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
         "error_code": handoff.error_code,
         "attempts": handoff.attempts,
         "can_retry": can_retry and handoff.status != "READY",
-        "can_create_invoice": can_invoice and not completed and target > 0,
+        "can_create_invoice": can_invoice
+        and company_status == "ACTIVE"
+        and not completed
+        and target > 0,
         "can_complete_zero": can_invoice and not completed and target == 0,
         "finance_status": finance_status,
         "invoice_facts": invoice_facts,
@@ -164,7 +176,7 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
 def _read_acceptance_group_detail(actor, group_id, *, finance=False):
     actor = _actor(actor)
     group = get_object_or_404(
-        AcceptanceApprovalGroup.objects.select_related("handoff"), pk=group_id
+        AcceptanceApprovalGroup.objects.select_related("handoff", "company"), pk=group_id
     )
     return group_out(actor, group, finance=finance, include_invoice_facts=finance)
 
@@ -191,7 +203,7 @@ def _read_acceptance_groups(
     actor, *, finance=False, project_id=None, search="", offset=0, limit=20
 ):
     actor = _actor(actor)
-    rows = scoped_group_rows(actor, finance=finance).select_related("handoff")
+    rows = scoped_group_rows(actor, finance=finance).select_related("handoff", "company")
     if finance:
         rows = rows.filter(handoff__status="READY")
     if project_id is not None:
@@ -210,7 +222,9 @@ def _read_acceptance_groups(
     }
 
 
-def acceptance_group_candidates(actor, *, customer_id=None, search="", offset=0, limit=50):
+def acceptance_group_candidates(
+    actor, *, customer_id=None, company_id=None, search="", offset=0, limit=50
+):
     from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
     from .acceptances import _result
 
@@ -232,6 +246,10 @@ def acceptance_group_candidates(actor, *, customer_id=None, search="", offset=0,
     ).exclude(submitted_by=actor)
     if customer_id is not None:
         rows = rows.filter(project__customer_id=customer_id)
+    if company_id is not None:
+        from .company_history import attributed_company_filter
+
+        rows = rows.filter(attributed_company_filter(AcceptanceBatch, company_id))
     if search.strip():
         term = search.strip()
         rows = rows.filter(
@@ -282,6 +300,11 @@ def approve_acceptance_group(actor, data, *, task_id=None, single_period=None):
         batches = list(
             AcceptanceBatch.objects.select_for_update().filter(pk__in=ids).order_by("pk")
         )
+        companies = {
+            require_frozen_company(batch, projects[batch.project_id]).pk for batch in batches
+        }
+        if len(companies) != 1:
+            raise HttpError(409, "仅同一公司主体的验收可合并通过")
         tasks = {}
         for item, batch in zip(items, batches, strict=True):
             batch.project = projects[batch.project_id]
@@ -316,6 +339,8 @@ def approve_acceptance_group(actor, data, *, task_id=None, single_period=None):
             raise HttpError(422, "合并金额超出支持范围")
         group = AcceptanceApprovalGroup.objects.create(
             customer_id=next(iter(projects.values())).customer_id,
+            company_id=next(iter(companies)),
+            company_snapshot=resolved_company_facts(batches[0])[1],
             total_amount=total,
             approved_by=actor,
             approved_at=now,
@@ -384,10 +409,6 @@ def approve_acceptance_group(actor, data, *, task_id=None, single_period=None):
                     "最终验收通过，项目结束",
                     {"acceptance_id": batch.pk, "approval_group_id": group.pk},
                 )
-        from .stage_invoice_lifecycle import sync_stage_invoice_status
-
-        for project_id in sorted({batch.project_id for batch in batches}):
-            sync_stage_invoice_status(actor, project_id)
         AcceptanceGroupHandoff.objects.create(group=group)
         from .acceptance_group_handoff import enqueue_group_handoff
 

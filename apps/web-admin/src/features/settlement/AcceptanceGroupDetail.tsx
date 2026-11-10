@@ -15,6 +15,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { safeLink } from "../projects/fieldDefinitions";
 import { GroupInvoiceEditor } from "./GroupInvoiceEditor";
 import { groupApi } from "./groupApi";
+import { companyLabel } from "../projects/customerContactDefinitions";
 import type { Schema } from "../projects/api";
 import { refreshTodos } from "../todos/api";
 import { handoffFailureMessage } from "./handoffMessage";
@@ -36,11 +37,13 @@ export function AcceptanceGroupDetail({ groupId, projectId, finance = false, onD
   const content = <Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={financeItems(group.field_access, { customer: "customer_name", amount: "amount", approved: "approved_at", handoff: "handoff_status", target: "amount", finance: "finance_status" }, [
       { key: "id", label: "合并组", children: group.id }, { key: "customer", label: "客户", children: group.customer_name },
+      { key: "company", label: "公司主体", children: companyLabel(group.company_snapshot) },
       { key: "amount", label: "原审批合计（CNY）", children: group.total_amount }, { key: "approved", label: "审批时间", children: formatDateTime(group.approved_at) },
       { key: "handoff", label: "财务交接", children: handoffLabels[group.handoff_status ?? ""] },
       ...(finance ? [{ key: "target", label: "当前开票合计（CNY）", children: group.current_target_amount }, { key: "finance", label: "开票事项", children: group.finance_status === "COMPLETED" ? "已处理" : group.finance_status === "ADJUSTMENT_PENDING" ? "差额待处理" : "待处理" }] : []),
     ], projectRead)} />
     <Alert showIcon type="info" title="组内原验收、审批金额与依据已固定，不可撤销或重组。财务交接不代表已开票或到账，后续财务处理不会重开已结束的项目。" />
+    {group.company_current_status === "INACTIVE" && <Alert showIcon type="warning" title="公司主体已停用，不能新开票；已有单据继续按原流程处理。" />}
     {finance && group.finance_status === "ADJUSTMENT_PENDING" && <Alert type="warning" showIcon title="已有生效发票与当前开票目标不一致，请按原有差额更正或冲销流程处理。" />}
     {group.error_code && <Alert showIcon type="warning" title={handoffFailureMessage(group.error_code, "验收审批已通过，财务交接暂未完成。补推会复用本组，保留原审批和项目状态。")} />}
     <Table<Member> aria-label="验收合并分项" rowKey="batch_id" dataSource={group.members} pagination={false} scroll={{ x: 1200 }} columns={[

@@ -12,14 +12,14 @@ class ContactInput(Schema):
 
 
 class CustomerContactCreate(ContactInput):
-    customer_id: PositiveId
+    company_id: PositiveId
     name: str
     idempotency_key: Annotated[str, Field(min_length=1, max_length=128)]
 
 
 class CustomerContactUpdate(ContactInput):
     version: Annotated[int, Field(ge=1)]
-    customer_id: PositiveId
+    company_id: PositiveId
     name: str
 
 
@@ -27,6 +27,8 @@ class CustomerContactOut(Schema):
     id: int
     customer_id: int
     customer_name: str
+    company_id: int | None = None
+    company_snapshot: dict | None = None
     name: str
     version: int
     can_edit: bool
@@ -90,6 +92,10 @@ class CustomerVisitUpdate(CustomerVisitFields):
 class CustomerVisitOut(CustomerVisitFields):
     id: int
     contact_id: int
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
+    customer_snapshot: dict = Field(default_factory=dict)
+    current_company_snapshot: dict | None = None
     version: int
     actor_name: str
     created_at: datetime
@@ -129,7 +135,17 @@ class ProjectCustomerUpdate(ProjectCustomerFields):
     version: Annotated[int, Field(ge=0)]
 
 
+class ProjectCompanyUpdate(ContactInput):
+    company_id: PositiveId | None
+    version: Annotated[int, Field(ge=1)]
+    reason: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
 class ProjectCustomerInformation(ProjectCustomerFields):
+    company_id: int | None
+    company_snapshot: dict | None
+    project_version: int
+    can_change_company: bool
     project_id: int
     version: int
     customer_poc: list[CustomerContactOption]
@@ -144,6 +160,7 @@ class ProjectCustomerHistoryPage(Schema):
 
 
 class CustomerProjectOut(ProjectCustomerInformation):
+    can_view_information: bool
     project_code: str
     project_name: str
 

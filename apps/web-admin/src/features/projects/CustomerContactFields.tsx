@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Select, Space } from "antd";
 import { customerContactsApi } from "./customerContactsApi";
 import { useResource } from "./useResource";
+import { CompanySelect } from "./CompanySelect";
 
 import {
   contactNames,
   customerContactRoles,
   customerTypeLabel,
+  companyLabel,
 } from "./customerContactDefinitions";
 
 export function CustomerContactFields({
@@ -26,6 +28,11 @@ export function CustomerContactFields({
 }) {
   const form = Form.useFormInstance();
   const watchedCustomer: unknown = Form.useWatch("customer_id", form);
+  const watchedCompany: unknown = Form.useWatch("company_id", form);
+  const selectedCompany: unknown = watchedCompany === undefined ? form.getFieldValue("company_id") : watchedCompany;
+  const currentCompany = projectId
+    ? typeof snapshot.company_id === "number" ? snapshot.company_id : undefined
+    : typeof selectedCompany === "number" ? selectedCompany : undefined;
   const currentCustomer = projectId
     ? customerId
     : typeof watchedCustomer === "number"
@@ -38,13 +45,24 @@ export function CustomerContactFields({
       previousCustomer.current !== undefined
     ) {
       form.setFieldsValue(
-        Object.fromEntries(customerContactRoles.map(({ name }) => [name, []])),
+        { company_id: null, ...Object.fromEntries(customerContactRoles.map(({ name }) => [name, []])) },
       );
     }
     previousCustomer.current = currentCustomer;
   }, [currentCustomer, form]);
+  const previousCompany = useRef(currentCompany);
+  useEffect(() => {
+    if (previousCompany.current !== currentCompany) {
+      form.setFieldsValue(Object.fromEntries(customerContactRoles.map(({ name }) => [name, []])));
+    }
+    previousCompany.current = currentCompany;
+  }, [currentCompany, form]);
   return (
     <>
+      <Form.Item name={editable && !projectId ? "company_id" : undefined} label="公司主体">
+        {editable && !projectId ? <CompanySelect key={currentCustomer} customerId={currentCustomer} applicationId={applicationId} forApplication disabled={disabled} initialLabel={companyLabel(snapshot.company_snapshot)} />
+          : <Input readOnly value={companyLabel(snapshot.company_snapshot)} />}
+      </Form.Item>
       <Form.Item name={editable ? "customer_type" : undefined} label="客户类型">
         {editable ? (
           <Select
@@ -63,10 +81,11 @@ export function CustomerContactFields({
       </Form.Item>
       {customerContactRoles.map(({ name, role, label }) => (
         <Form.Item key={name} name={editable ? name : undefined} label={label}>
-          {editable && currentCustomer ? (
+          {editable && currentCustomer && currentCompany ? (
             <ContactSelect
-              key={currentCustomer}
+              key={`${currentCustomer}:${currentCompany}`}
               customerId={currentCustomer}
+              companyId={currentCompany}
               applicationId={applicationId}
               projectId={projectId}
               snapshot={snapshot[role]}
@@ -76,7 +95,7 @@ export function CustomerContactFields({
             <Input
               readOnly
               disabled={editable}
-              value={editable ? "请先选择客户" : contactNames(snapshot[role])}
+              value={editable ? "请先选择公司主体" : contactNames(snapshot[role])}
             />
           )}
         </Form.Item>
@@ -88,6 +107,7 @@ export function CustomerContactFields({
 function ContactSelect({
   id,
   customerId,
+  companyId,
   applicationId,
   projectId,
   snapshot,
@@ -97,6 +117,7 @@ function ContactSelect({
 }: {
   id?: string;
   customerId: number;
+  companyId: number;
   applicationId?: number;
   projectId?: number;
   snapshot: unknown;
@@ -113,6 +134,7 @@ function ContactSelect({
         customerContactsApi.options(
           customerId,
           {
+            company_id: companyId,
             application_id: applicationId,
             project_id: projectId,
             search,
@@ -121,7 +143,7 @@ function ContactSelect({
           },
           signal,
         ),
-      [customerId, applicationId, projectId, search, page],
+      [customerId, companyId, applicationId, projectId, search, page],
     ),
     { refreshOnPermissionsChanged: true },
   );

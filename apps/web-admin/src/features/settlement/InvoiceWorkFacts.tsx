@@ -4,6 +4,7 @@ import type { Schema } from "../projects/api";
 import "./invoiceWorkFacts.css";
 import { canReadField, projectFinancialResponse } from "../../shared/finance/fieldAccess";
 import { useProjectFinancialRead } from "../../shared/finance/projectFinancialContext";
+import { companyLabel } from "../projects/customerContactDefinitions";
 type Row = Schema["ProjectWorkItemOut"];
 type Member = NonNullable<Row["members"]>[number];
 
@@ -28,6 +29,8 @@ export function InvoiceWorkFacts({ member: sourceMember }: { member: Member }) {
       <div><Typography.Text strong>{member.project_name}</Typography.Text><div className="invoice-work-context">
         <span>项目编号：{member.project_code}</span><span>客户：{member.customer_name}</span>
         <span>系统验收编号：{member.acceptance_no}</span><span>PM：{member.pm_name || "待补充"}</span>
+        <span>公司主体：{companyLabel(member.company_snapshot)}</span>
+        {member.company_current_status === "INACTIVE" && <Tag color="warning">主体已停用</Tag>}
       </div></div>
       <Tag color={completed ? "green" : "orange"}>开票状态：{completed ? zeroAmount(member.current_target_amount) ? "无需开票" : "已开票" : "待开票"}</Tag>
     </div>

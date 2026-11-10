@@ -147,3 +147,12 @@ def read_attendance_month_change_task(change_id):
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def recover_attendance_month_changes_task():
     return {"recovered": services.recover_attendance_month_changes()}
+
+
+@shared_task(
+    bind=True, max_retries=3, autoretry_for=(OperationalError, InterfaceError), retry_backoff=True
+)
+def company_finance_sync_task(self, sync_id):
+    if not services.process_company_finance_sync(sync_id):
+        raise self.retry(countdown=min(60 * (2**self.request.retries), 300))
+    return {"complete": True}

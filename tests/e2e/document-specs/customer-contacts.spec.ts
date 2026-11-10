@@ -1,11 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { fullFinanceAccess } from "../../../apps/web-admin/src/test/financeFixtures";
 
 for (const width of [1440, 390])
   test(`customer contacts, visits and project roles remain independent (${width})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 950 });
+    const company = { company_id: 12, customer_id: 7, short_name: "主体甲", full_name: "主体甲有限公司", status: "ACTIVE" };
     const customer = {
+      field_access: fullFinanceAccess("customer"),
       customer_id: 7,
       customer_code: "KH7",
       customer_name: "客户甲",
@@ -23,6 +26,7 @@ for (const width of [1440, 390])
       id: 11,
       customer_id: 7,
       customer_name: "客户甲",
+      company_id: 12, company_snapshot: company,
       name: "张联系人",
       version: 1,
       can_edit: true,
@@ -33,6 +37,7 @@ for (const width of [1440, 390])
     let created = false;
     let info = {
       project_id: 5,
+      company_id: 12, company_snapshot: company, project_version: 1, can_change_company: false, can_view_information: true,
       version: 1,
       customer_type: null,
       customer_poc_ids: [],
@@ -46,6 +51,7 @@ for (const width of [1440, 390])
     await page.route("**/api/v1/**", async (route) => {
       const req = route.request();
       const path = new URL(req.url()).pathname;
+      if (path.endsWith("customer-company-options")) return route.fulfill({ json: { count: 1, items: [company] } });
       if (path.endsWith("customer-contacts/capabilities"))
         return route.fulfill({
           json: {
@@ -60,7 +66,7 @@ for (const width of [1440, 390])
         if (req.method() === "POST") {
           const body = req.postDataJSON();
           expect(body).toMatchObject({
-            customer_id: 7,
+            company_id: 12,
             name: "张联系人",
             idempotency_key: expect.any(String),
           });
@@ -134,6 +140,8 @@ for (const width of [1440, 390])
       name: "新增联系人",
       exact: true,
     });
+    await editor.getByLabel("所属公司主体", { exact: true }).click();
+    await page.locator(".ant-select-dropdown:visible").getByText("主体甲 · 主体甲有限公司", { exact: true }).click();
     await editor.getByLabel("姓名", { exact: true }).fill("张联系人");
     await editor
       .getByRole("button", { name: "保存联系人", exact: true })
@@ -157,7 +165,7 @@ for (const width of [1440, 390])
       .getByLabel("拜访内容", { exact: true })
       .fill("确认需求范围");
     await visitEditor
-      .getByLabel("下次拜访 DDL", { exact: true })
+      .getByLabel("下次拜访计划", { exact: true })
       .fill("下周三前");
     await visitEditor
       .getByRole("button", { name: "保存拜访", exact: true })
@@ -200,4 +208,51 @@ for (const width of [1440, 390])
       customer_pm_ids: [],
       resource_bp_ids: [],
     });
+  });
+
+
+for (const width of [1440, 390])
+  test(`company subject creation and responsive detail (${width})`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 950 });
+    const access = fullFinanceAccess("customer");
+    const fieldAccess = { ...access, short_name: access.customer_name, full_name: access.customer_full_name, company_code: access.customer_code };
+    const companies: Record<string, unknown>[] = [];
+    await page.route("**/api/v1/**", async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith("/customers/7")) return route.fulfill({ json: {
+        customer_id: 7, customer_code: "KH7", customer_name: "客户甲", project_prefix: "C7", version: 1,
+        requires_quotation_signing: true, field_access: access,
+      } });
+      if (path.endsWith("/customer-companies")) {
+        if (request.method() === "POST") {
+          const body = request.postDataJSON();
+          expect(body).toMatchObject({ customer_id: 7, short_name: "公司甲", full_name: "公司甲有限公司", taxpayer_id: " test-Tax " });
+          expect(body.idempotency_key).toBeTruthy();
+          const company = { ...body, company_id: 12, company_code: "ZT12", customer_name: "客户甲", version: 1, status: "ACTIVE", created_at: "2026-11-10T00:00:00Z", field_access: fieldAccess, warnings: [], sync_status: "COMPLETE" };
+          companies.push(company);
+          return route.fulfill({ json: company });
+        }
+        return route.fulfill({ json: { count: companies.length, items: companies } });
+      }
+      return route.fulfill({ json: { count: 0, items: [] } });
+    });
+    await page.goto("/src/test/browser/customer-contacts.html");
+    await page.getByRole("tab", { name: "公司主体", exact: true }).click();
+    await page.getByRole("button", { name: "新增公司主体", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "新增公司主体", exact: true });
+    await editor.getByLabel("主体简称", { exact: true }).fill("公司甲");
+    await editor.getByLabel("公司全称", { exact: true }).fill("公司甲有限公司");
+    await editor.getByLabel("纳税人识别号", { exact: true }).fill(" test-Tax ");
+    await editor.getByRole("button", { name: "保存主体", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await page.getByRole("button", { name: "详情", exact: true }).click();
+    const detail = page.getByRole("dialog", { name: "公司主体详情", exact: true });
+    await expect(detail.getByText("公司甲有限公司", { exact: true })).toBeVisible();
+    await expect(detail).toBeInViewport();
+    await expect(detail).toHaveCSS("opacity", "1");
+    const box = await detail.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath(`company-detail-${width}.png`), fullPage: true, animations: "disabled" });
   });

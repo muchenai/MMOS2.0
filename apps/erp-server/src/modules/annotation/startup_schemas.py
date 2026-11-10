@@ -53,6 +53,9 @@ class ProjectStartupOut(Schema):
 
 
 class InvoiceWorkMemberOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
+    company_current_status: str | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     billing_request_id: int
     batch_id: int | None = None

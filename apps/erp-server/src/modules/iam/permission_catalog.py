@@ -27,6 +27,8 @@ class PermissionDefinition:
 
 
 LEGACY_CATALOG = {
+    "annotation.reconcile_customer_companies": ("人工核对历史客户公司主体归属", ["all"]),
+    "annotation.change_project_company": ("补填及更正项目公司主体", ["all"]),
     "annotation.view_customer_contacts": ("查看全部客户联系人", ["all"]),
     "annotation.manage_customer_contacts": ("维护客户联系人", ["all"]),
     "annotation.view_customer_visits": ("查看客户拜访", ["all"]),
@@ -67,6 +69,12 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "annotation.reconcile_customer_companies": PermissionDefinition(
+        "人工核对历史客户公司主体归属", "company_history", "reconcile", ("all",), "integrated"
+    ),
+    "annotation.change_project_company": PermissionDefinition(
+        "补填及更正项目公司主体", "project_company", "change", ("all",), "integrated"
+    ),
     "iam.view_system_status": PermissionDefinition(
         "查看系统运行状态", "system_status", "view", ("all",), "integrated"
     ),

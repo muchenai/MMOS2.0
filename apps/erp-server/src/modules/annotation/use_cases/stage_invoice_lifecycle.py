@@ -1,4 +1,4 @@
-"""Approval-owned stage status; called only by transactional business writes."""
+"""Legacy unbound stage status. Company-bound acceptance and finance stay separate."""
 
 from django.db import transaction
 
@@ -7,7 +7,11 @@ from ..models import AcceptanceBatch, Project
 
 def outstanding_stage_acceptances(project):
     return AcceptanceBatch.objects.filter(
-        project=project, is_final=False, status="ACCEPTED", effective_at__isnull=False
+        project=project,
+        company__isnull=True,
+        is_final=False,
+        status="ACCEPTED",
+        effective_at__isnull=False,
     ).exclude(billing_request__status="COMPLETED")
 
 
@@ -25,7 +29,11 @@ def sync_stage_invoice_status(actor, project_id):
         return
     accepted = list(
         AcceptanceBatch.objects.filter(
-            project=project, is_final=False, status="ACCEPTED", effective_at__isnull=False
+            project=project,
+            company__isnull=True,
+            is_final=False,
+            status="ACCEPTED",
+            effective_at__isnull=False,
         ).values_list("pk", flat=True)
     )
     if not accepted:

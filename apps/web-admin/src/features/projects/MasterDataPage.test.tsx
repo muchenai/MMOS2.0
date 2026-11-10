@@ -1,11 +1,20 @@
-import { legacyCapabilities } from "../../test/fixtures";
+import { legacyCapabilities as baseCapabilities } from "../../test/fixtures";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { MasterDataPage } from "./MasterDataPage";
 
+import { fullFinanceAccess } from "../../test/financeFixtures";
+const legacyCapabilities = { ...baseCapabilities, finance_fields: { customer: fullFinanceAccess("customer") } };
+
 const { get, post, patch, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), remove: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch, DELETE: remove } }));
+vi.mock("../../shared/api/client", async () => {
+  const { withFinanceFields } = await import("../../test/financeFixtures");
+  return { erpApi: { GET: async (...args: unknown[]) => {
+    const response = await get(...args);
+    return response?.data && String(args[0]).includes("customers") ? { ...response, data: withFinanceFields(response.data, "customer") } : response;
+  }, POST: post, PATCH: patch, DELETE: remove } };
+});
 
 beforeEach(() => { window.history.replaceState(null, "", "/"); remove.mockReset(); });
 
@@ -24,21 +33,11 @@ it("opens customer details from the name and keyboard while keeping management a
   expect(navigate).toHaveBeenCalledTimes(2);
 });
 
-it("shows finance customer billing fields and distinguishes empty terms from zero days", async () => {
-  get.mockResolvedValue({ data: { count: 2, items: [
-    { customer_id: 7, customer_code: "KH7", customer_name: "客户甲", customer_full_name: "客户甲有限公司", taxpayer_id: "税号甲", invoice_project_name: "开票项目甲", tax_classification_code: "00123", payment_terms_days: 0, status: "ACTIVE" },
-    { customer_id: 8, customer_code: "KH8", customer_name: "客户乙", customer_full_name: "", taxpayer_id: "", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, status: "INACTIVE" },
-  ] }, response: new Response() });
+it("keeps company billing fields out of the unified customer list", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "客户甲", customer_full_name: "历史有限公司", taxpayer_id: "历史税号", project_prefix: "C0007", status: "ACTIVE" }] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
-  const first = (await screen.findByText("客户甲")).closest("tr")!;
-  expect(within(first).getByText("客户甲有限公司")).toBeInTheDocument();
-  expect(within(first).getByText("税号甲")).toBeInTheDocument();
-  expect(within(first).getByText("开票项目甲")).toBeInTheDocument();
-  expect(within(first).getByText("00123")).toBeInTheDocument();
-  expect(within(first).getByText("0 天")).toBeInTheDocument();
-  const second = screen.getByText("客户乙").closest("tr")!;
-  expect(within(second).getAllByText("待补充")).toHaveLength(5);
-  expect(within(second).getByText("停用")).toBeInTheDocument();
+  await screen.findByText("客户甲");
+  for (const label of ["客户全名", "纳税人识别号", "账期", "历史税号"]) expect(screen.queryByText(label)).not.toBeInTheDocument();
 });
 
 it("opens personnel creation in a dialog", async () => {
@@ -151,14 +150,12 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
     target: { value: "新客户" },
   });
-  fireEvent.change(screen.getByRole("textbox", { name: "客户全名" }), { target: { value: "新客户有限公司" } });
-  fireEvent.change(screen.getByRole("textbox", { name: "纳税人识别号" }), { target: { value: "TAX001" } });
   fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
 
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/customers",
-      expect.objectContaining({ body: { idempotency_key: expect.any(String), customer_name: "新客户", customer_full_name: "新客户有限公司", taxpayer_id: "TAX001", status: "ACTIVE", requires_quotation_signing: true } }),
+      expect.objectContaining({ body: { idempotency_key: expect.any(String), customer_name: "新客户", requires_quotation_signing: true } }),
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());
@@ -214,7 +211,7 @@ it("manages a customer with disabled identifiers and updates only editable field
       "/api/v1/annotation-projects/customers/{customer_id}",
       expect.objectContaining({
         params: { path: { customer_id: 1 } },
-        body: { customer_name: "新名称", customer_full_name: "原客户有限公司", taxpayer_id: "TAX001", status: "ACTIVE", requires_quotation_signing: true, version: 3 },
+        body: { customer_name: "新名称", version: 3 },
       }),
     ),
   );
@@ -303,7 +300,7 @@ it('shows independently verified probation and conversion date in the people mas
   expect(screen.queryByText('试用期')).not.toBeInTheDocument();
 });
 
-const customer = { customer_id: 1, customer_code: "KH000001", customer_name: "待删除客户", project_prefix: "C0001", status: "ACTIVE" };
+const customer = { customer_id: 1, customer_code: "KH000001", customer_name: "待删除客户", version: 1, project_prefix: "C0001", status: "ACTIVE" };
 async function openCustomerDelete() {
   get.mockResolvedValue({ data: { count: 1, items: [customer] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
@@ -325,7 +322,7 @@ it("deletes once, locks save and close while pending, then refreshes the list", 
   const dialog = await openCustomerDelete();
   const confirm = within(dialog).getByRole("button", { name: "确认删除" });
   fireEvent.click(confirm); fireEvent.click(confirm);
-  expect(remove).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id: 1 } } });
+  expect(remove).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id: 1 } }, body: { version: 1 } });
   expect(screen.getByText("保存客户").closest("button")).toBeDisabled();
   expect(within(dialog).getByRole("button", { name: "取消删除" })).toBeDisabled();
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
@@ -378,7 +375,7 @@ it("restores customer list filters and carries them through row navigation", asy
   await screen.findByRole("link", { name: "详情客户" });
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ params: { query: { search: "详情", offset: 20, limit: 20 } } }));
   expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("详情");
-  fireEvent.click(screen.getByText("详情客户有限公司"));
+  fireEvent.click(screen.getByText("详情客户"));
   expect(navigate).toHaveBeenCalledOnce();
   const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
   expect(destination.pathname).toBe("/finance/customers/7");

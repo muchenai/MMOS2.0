@@ -222,6 +222,26 @@ def project_signing(actor, project_id):
     return _result(actor, project, row)
 
 
+def _reevaluate_startup(actor, project):
+    if project.flow_revision != 7 or project.status != "WAITING_START":
+        return
+    from ..models.project_flow import ProjectFlowEvent
+    from .project_startup import enqueue_project_startup
+
+    ProjectFlowEvent.objects.update_or_create(
+        source_key=f"startup:{project.pk}",
+        defaults={
+            "project": project,
+            "actor": actor,
+            "kind": "STARTUP",
+            "status": "PENDING",
+            "attempts": 0,
+            "error_code": "",
+        },
+    )
+    enqueue_project_startup(project.pk)
+
+
 def update_project_signing(actor, project_id, data):
     payload = validated(ProjectSigningUpdate, data)
     digest = hashlib.sha256(
@@ -240,6 +260,7 @@ def update_project_signing(actor, project_id, data):
         if receipt:
             if receipt.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他签单资料")
+            _reevaluate_startup(actor, project)
             return _result(actor, project, existing)
     prepared = prepare_file_reference(
         actor,
@@ -257,6 +278,7 @@ def update_project_signing(actor, project_id, data):
         if receipt:
             if receipt.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他签单资料")
+            _reevaluate_startup(actor, project)
             return _result(actor, project, row)
         if row.version != payload["version"]:
             raise HttpError(409, "签单资料已更新，请刷新后重试")
@@ -306,6 +328,7 @@ def update_project_signing(actor, project_id, data):
             reason=payload["reason"],
         )
         _sync_work(project, row)
+        _reevaluate_startup(actor, project)
     return _result(actor, project, row)
 
 

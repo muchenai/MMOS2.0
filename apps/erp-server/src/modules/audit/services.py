@@ -184,6 +184,8 @@ BUSINESS_FIELDS = {
         "owner_reference",
     },
     "acceptance_batch": {
+        "company_id",
+        "company_snapshot",
         "acceptance_no",
         "period_start",
         "period_end",
@@ -581,6 +583,12 @@ BUSINESS_FIELDS["permission_diagnosis"] = {
 BUSINESS_ACTIONS.add("authorization.diagnosed")
 
 
+BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}
+BUSINESS_ACTIONS.update(
+    {"company.history_applied", "company.history_pending", "company.history_replayed"}
+)
+
+
 def record_business_operation(
     *, actor, action, object_type, object_id, before=None, after=None, reason=""
 ):
@@ -761,6 +769,8 @@ BUSINESS_FIELDS["project"].add("state")
 
 # Restricted visit text belongs only to its separately authorized business history.
 BUSINESS_FIELDS["customer_contacts"] = {
+    "company_id",
+    "company_snapshot",
     "customer_id",
     "contact_id",
     "project_id",
@@ -942,3 +952,35 @@ BUSINESS_ACTIONS.update(
     }
 )
 BUSINESS_ACTIONS.add("attendance.month_cancelled")
+
+
+BUSINESS_FIELDS["customer_company"] = {
+    "company_id",
+    "company_code",
+    "customer_id",
+    "customer_code",
+    "customer_name",
+    "short_name",
+    "full_name",
+    "taxpayer_id",
+    "invoice_project_name",
+    "tax_classification_code",
+    "payment_terms_days",
+    "status",
+    "version",
+    "operation",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "company.created",
+        "company.updated",
+        "company.deleted",
+        "company.denied",
+        "company.failed",
+        "company.replayed",
+    }
+)
+
+
+BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"})
+BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})

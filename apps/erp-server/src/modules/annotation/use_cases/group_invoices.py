@@ -191,6 +191,18 @@ def _create_group_invoice(actor, data, *, prepared):
     replay = _replay(SettlementInvoice, actor, payload)
     if replay:
         return _invoice_write_result(actor, replay, finance_context=context)
+    from .acceptance_company import (
+        billing_company_values,
+        require_billing_company,
+        require_frozen_company,
+        require_invoice_company,
+    )
+    from .customer_companies import company_snapshot
+
+    company = require_invoice_company(group)
+    for batch in batches.values():
+        if require_frozen_company(batch, batch.project).pk != company.pk:
+            raise HttpError(409, "验收组公司主体冲突，请先完成来源核对")
     if handoff.status != "READY":
         raise HttpError(409, "验收组尚未完成财务交接")
     requests = {
@@ -203,6 +215,8 @@ def _create_group_invoice(actor, data, *, prepared):
         batch.status != "ACCEPTED" for batch in batches.values()
     ):
         raise HttpError(409, "验收或开票事项不完整")
+    for request in requests.values():
+        require_billing_company(request, expected_company=company)
     targets = {
         key: row.current_target_amount if row.current_target_amount is not None else row.amount
         for key, row in requests.items()
@@ -229,9 +243,10 @@ def _create_group_invoice(actor, data, *, prepared):
     )
     buyer_snapshots = {}
     for line in lines:
-        billing = requests[line["batch_id"]]
         buyer_snapshots[line["batch_id"]] = {
-            key: line[key].strip() if line.get(key) is not None else getattr(billing, key).strip()
+            key: line[key].strip()
+            if line.get(key) is not None
+            else billing_company_values(company)[key].strip()
             for key in buyer_fields
         }
         for key in ("customer_full_name", "taxpayer_id"):
@@ -249,8 +264,6 @@ def _create_group_invoice(actor, data, *, prepared):
         raise HttpError(409, "发票号码已登记")
     if InvoiceAllocation.objects.filter(batch_id__in=batches, invoice__status="ISSUED").exists():
         raise HttpError(409, "组内验收已有生效发票，请先核对或更正")
-    if not group.customer.status == "ACTIVE":
-        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
     from modules.integration.services import validate_file_reference
 
     owner = batches[lines[0]["batch_id"]]
@@ -264,7 +277,7 @@ def _create_group_invoice(actor, data, *, prepared):
     )
     if SettlementInvoice.objects.filter(invoice_file=invoice_file, status="ISSUED").exists():
         raise HttpError(409, "该发票文件已关联有效发票，请核对")
-    terms = group.customer.payment_terms_days
+    terms = company.payment_terms_days
     try:
         due_date = payload["issued_on"] + timedelta(days=terms) if terms is not None else None
     except OverflowError:
@@ -275,6 +288,8 @@ def _create_group_invoice(actor, data, *, prepared):
         raise HttpError(422, str(exc)) from None
     row = SettlementInvoice.objects.create(
         group=group,
+        company=company,
+        company_snapshot=company_snapshot(company),
         project=None,
         actor=actor,
         request_hash=_hash(payload),

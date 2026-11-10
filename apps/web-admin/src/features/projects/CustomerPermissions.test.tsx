@@ -29,8 +29,6 @@ it("creates with create-only access without requesting the customer directory", 
   page("/finance/customers", ["create_customer"]);
   fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
   fireEvent.change(screen.getByLabelText("客户名称"), { target: { value: "新客户" } });
-  fireEvent.change(screen.getByLabelText("客户全名"), { target: { value: "新客户有限公司" } });
-  fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: "TAX002" } });
   expect(screen.queryByRole("combobox", { name: "状态" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ body: expect.objectContaining({ customer_name: "新客户" }) })));
@@ -49,13 +47,11 @@ it("edits customer details without sending the independently unauthorized status
   expect(patch.mock.calls[0][1].body).not.toHaveProperty("status");
 });
 
-it("status-only access sends only status and version", async () => {
-  patch.mockResolvedValue(ok({ ...customer, status: "INACTIVE" }));
+it("legacy status permission does not expose unified customer disable controls", async () => {
   page("/finance/customers/7", ["view_customers", "set_customer_status"]);
-  fireEvent.click(await screen.findByRole("button", { name: "停用客户" }));
-  fireEvent.click(await screen.findByRole("button", { name: "确认停用" }));
-  await waitFor(() => expect(patch).toHaveBeenCalledOnce());
-  expect(patch.mock.calls[0][1].body).toEqual({ status: "INACTIVE", version: 1 });
+  await screen.findByRole("heading", { name: customer.customer_name });
+  expect(screen.queryByRole("button", { name: "停用客户" })).not.toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
 });
 
 it("delete-only access offers deletion without exposing an editor", async () => {

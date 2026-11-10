@@ -209,6 +209,8 @@ MANUAL_ONLY_OPERATIONS = (
             "annotation.view_customer_visits",
             "annotation.manage_customer_visits",
             "annotation.manage_project_customers",
+            "annotation.change_project_company",
+            "annotation.reconcile_customer_companies",
             # These financial and contract operations have no legacy grant expansion.
             "payroll.view_position_costs",
             "payroll.view_current_position_costs",

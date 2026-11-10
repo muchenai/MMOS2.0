@@ -27,18 +27,40 @@ def contacts(db, settings):
     actor = User.objects.create(username="contacts-admin", is_superuser=True)
     customer = models.Customer.objects.create(customer_code="CC1", customer_name="客户一")
     other = models.Customer.objects.create(customer_code="CC2", customer_name="客户二")
+    company = models.CustomerCompany.objects.create(
+        customer=customer,
+        company_code="CO1",
+        short_name="公司一",
+        full_name="公司一",
+        taxpayer_id="T1",
+    )
+    other_company = models.CustomerCompany.objects.create(
+        customer=other,
+        company_code="CO2",
+        short_name="公司二",
+        full_name="公司二",
+        taxpayer_id="T2",
+    )
     pm, person = create_ready_actor(settings, suffix="contact-pm")
     requirement = models.ProjectRequirement.objects.create(customer=customer, is_legacy=False)
     project = models.Project.objects.create(
         project_code="CP1",
         project_name="项目一",
         customer=customer,
+        company=company,
         pm=person,
         is_legacy=False,
         requirement=requirement,
     )
     return SimpleNamespace(
-        actor=actor, customer=customer, other=other, pm=pm, person=person, project=project
+        actor=actor,
+        customer=customer,
+        other=other,
+        company=company,
+        other_company=other_company,
+        pm=pm,
+        person=person,
+        project=project,
     )
 
 
@@ -46,7 +68,7 @@ def add_contact(f, name="联系人", *, customer=None, key=None):
     return domain.create_customer_contact(
         f.actor,
         {
-            "customer_id": (customer or f.customer).pk,
+            "company_id": (f.other_company if customer == f.other else f.company).pk,
             "name": name,
             "idempotency_key": key or str(uuid4()),
         },
@@ -211,6 +233,7 @@ def test_current_names_change_history_and_approval_names_freeze(contacts):
         actor=f.actor,
         responsible_pm=f.person,
         snapshot={
+            "company_id": f.company.pk,
             "customer_type": "DIRECT",
             "customer_poc_ids": ids + [ids[0]],
             "customer_pm_ids": [ids[0]],
@@ -225,7 +248,7 @@ def test_current_names_change_history_and_approval_names_freeze(contacts):
         f.actor,
         ids[0],
         {
-            "customer_id": f.customer.pk,
+            "company_id": f.company.pk,
             "version": 1,
             "name": "改名",
         },
@@ -264,7 +287,7 @@ def test_contact_move_protects_every_saved_reference(contacts, reference):
             f.actor,
             contact["id"],
             {
-                "customer_id": f.other.pk,
+                "company_id": f.other_company.pk,
                 "name": contact["name"],
                 "version": 1,
             },
@@ -279,7 +302,7 @@ def test_unreferenced_move_allowed_and_stale_contact_edit_rejected(contacts):
         f.actor,
         contact["id"],
         {
-            "customer_id": f.other.pk,
+            "company_id": f.other_company.pk,
             "name": "迁移",
             "version": 1,
         },
@@ -290,7 +313,7 @@ def test_unreferenced_move_allowed_and_stale_contact_edit_rejected(contacts):
             f.actor,
             contact["id"],
             {
-                "customer_id": f.customer.pk,
+                "company_id": f.company.pk,
                 "name": "过期",
                 "version": 1,
             },
@@ -321,7 +344,7 @@ def test_pm_detail_access_depends_on_current_own_links_not_candidates(contacts):
     grant_operation(f.person, "annotation.edit_project_basics", "self")
     contact = add_contact(f)
     options = domain.customer_contact_options(
-        f.pm, customer_id=f.customer.pk, project_id=f.project.pk
+        f.pm, customer_id=f.customer.pk, company_id=f.company.pk, project_id=f.project.pk
     )
     assert options["items"] == [{"id": contact["id"], "name": contact["name"]}]
     with pytest.raises(Http404):
@@ -342,7 +365,10 @@ def test_contacts_and_project_authority_do_not_grant_visits(contacts):
     contact = add_contact(f)
     entry = visit(f, contact["id"], "2026-10-10")
     assert domain.customer_contact_detail(f.pm, contact["id"])["can_view_visits"] is False
-    assert domain.customer_projects(f.pm, customer_id=f.customer.pk)["count"] == 1
+    assert (
+        domain.customer_projects(f.pm, customer_id=f.customer.pk, company_id=f.company.pk)["count"]
+        == 1
+    )
     for function, object_id in [
         (domain.customer_visits, contact["id"]),
         (domain.customer_visit_summary, contact["id"]),
@@ -443,7 +469,7 @@ def test_project_projection_is_batch_loaded(contacts, django_assert_num_queries)
     contact = add_contact(f)
     domain.update_project_customer_information(f.actor, f.project.pk, selection(contact["id"]))
     projects = list(models.Project.objects.all())
-    with django_assert_num_queries(2):
+    with django_assert_num_queries(3):
         domain.prepare_project_customer_projections(projects)
     with django_assert_num_queries(0):
         assert domain.project_customer_projection(projects[0])["customer_poc_ids"] == [
@@ -456,7 +482,7 @@ def test_options_require_real_new_application_creation_qualification(contacts):
     activate_granular_permissions()
     grant_operation(f.person, "annotation.claim_requirement", "self")
     with pytest.raises(PermissionDenied):
-        domain.customer_contact_options(f.pm, customer_id=f.customer.pk)
+        domain.customer_contact_options(f.pm, customer_id=f.customer.pk, company_id=f.company.pk)
 
 
 def test_new_customer_permissions_require_manual_assignment():
@@ -490,7 +516,7 @@ def test_replay_and_unchanged_requests_audited_without_extra_business_history(co
         {
             "version": 1,
             "name": contact["name"],
-            "customer_id": f.customer.pk,
+            "company_id": f.company.pk,
         },
     )
     entry = visit(f, contact["id"], "2026-10-10", key="audited-visit")
@@ -543,7 +569,9 @@ def test_failed_visit_transaction_keeps_previous_history_and_records_failure(con
 
 def test_initializing_empty_profile_does_not_invent_change_history(contacts):
     f = contacts
-    application = models.ProjectInitiationRequest.objects.create(actor=f.actor, snapshot={})
+    application = models.ProjectInitiationRequest.objects.create(
+        actor=f.actor, snapshot={"company_id": f.company.pk}
+    )
     domain.initialize_project_customer_information(f.actor, f.project, application)
     domain.initialize_project_customer_information(f.actor, f.project, application)
     assert models.ProjectCustomerProfile.objects.filter(project=f.project).count() == 1

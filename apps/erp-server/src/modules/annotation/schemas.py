@@ -77,8 +77,6 @@ class CustomerInput(CustomerFinancialFields):
 
 class CustomerCreate(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
-    customer_full_name: NonEmpty = Field(max_length=200)
-    taxpayer_id: NonEmpty = Field(max_length=64)
     idempotency_key: NonEmpty | None = Field(default=None, max_length=128)
     status: Literal["ACTIVE", "INACTIVE"] = Field(default_factory=lambda: "ACTIVE")
     requires_quotation_signing: bool = Field(default_factory=bool)
@@ -115,6 +113,10 @@ class CustomerSummaryOut(Schema):
 class CustomerSummaryPage(Schema):
     count: int
     items: list[CustomerSummaryOut]
+
+
+class CustomerDeleteInput(StrictSchema):
+    version: int = Field(strict=True, ge=1)
 
 
 class CustomerDeleteOut(Schema):
@@ -351,6 +353,7 @@ ApplicationStartDate = Annotated[date, AfterValidator(validate_application_start
 
 
 class ApplicationUpdate(StrictSchema):
+    company_id: PositiveId | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)
     customer_pm_ids: list[PositiveId] = Field(default_factory=list)
@@ -605,6 +608,8 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)
     customer_pm_ids: list[PositiveId] = Field(default_factory=list)

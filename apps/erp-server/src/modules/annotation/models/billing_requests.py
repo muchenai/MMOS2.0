@@ -6,6 +6,11 @@ from .acceptance import AcceptanceBatch, AcceptanceEvent
 
 
 class AcceptanceBillingRequest(models.Model):
+    company = models.ForeignKey(
+        "annotation.CustomerCompany", null=True, blank=True, on_delete=models.PROTECT
+    )
+    company_snapshot = models.JSONField(default=dict, blank=True)
+
     batch = models.OneToOneField(
         AcceptanceBatch, on_delete=models.PROTECT, related_name="billing_request"
     )

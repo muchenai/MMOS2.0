@@ -1,0 +1,74 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { fullFinanceAccess } from "../../test/financeFixtures";
+import { legacyCapabilities } from "../../test/fixtures";
+import { CustomerCompanies } from "./CustomerCompanies";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+
+const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
+const access = fullFinanceAccess("customer");
+const companyAccess = { ...access, short_name: access.customer_name, full_name: access.customer_full_name, company_code: access.customer_code };
+const company = { company_id: 12, company_code: "ZT000012", customer_id: 7, customer_name: "字节", customer_code: "KH7", short_name: "主体甲", full_name: "主体甲有限公司", taxpayer_id: "TAX-RAW", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, status: "ACTIVE", version: 3, created_at: "2026-11-10T02:00:00Z", updated_at: "2026-11-10T02:00:00Z", field_access: companyAccess, warnings: [] };
+const capabilities = { ...legacyCapabilities, manage_customers: true, finance_fields: { customer: access } };
+beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue({ data: { count: 1, items: [company] }, response: new Response() }); });
+
+it("creates a company under the customer, preserves raw tax text and sends a reusable request key", async () => {
+  post.mockRejectedValueOnce(new Error("连接中断"));
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增公司主体" }));
+  fireEvent.change(screen.getByLabelText("主体简称"), { target: { value: "新公司" } });
+  fireEvent.change(screen.getByLabelText("公司全称"), { target: { value: "新公司有限公司" } });
+  fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: " raw-Tax " } });
+  fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
+  await screen.findByText("连接中断");
+  const first = post.mock.calls[0][1].body;
+  expect(first).toMatchObject({ customer_id: 7, short_name: "新公司", full_name: "新公司有限公司", taxpayer_id: " raw-Tax " });
+  expect(first.idempotency_key).toBeTruthy();
+  post.mockResolvedValue({ data: company, response: new Response() });
+  fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.idempotency_key).toBe(first.idempotency_key);
+});
+
+it("basic company view uses the narrow selector and never displays billing facts or edit controls", async () => {
+  render(<AppProviders><CustomerCompanies customerId={7} /></AppProviders>);
+  expect(await screen.findByText("主体甲有限公司")).toBeVisible();
+  expect(get.mock.calls[0][0]).toBe("/api/v1/annotation-projects/customer-company-options");
+  expect(screen.queryByText("TAX-RAW")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "新增公司主体" })).not.toBeInTheDocument();
+});
+
+it("replaces selected detail data when financial field access is revoked", async () => {
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "详情" }));
+  await screen.findByText("TAX-RAW");
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...company, taxpayer_id: null, field_access: { ...companyAccess, taxpayer_id: { read: "hidden", editable: false, exportable: false } } }] }, response: new Response() });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByText("TAX-RAW")).not.toBeInTheDocument());
+});
+
+it("edits company billing fields including zero terms without sending untouched identity fields", async () => {
+  patch.mockResolvedValue({ data: { ...company, payment_terms_days: 0 }, response: new Response() });
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+  fireEvent.change(screen.getByLabelText("项目名称（开票）"), { target: { value: "数据服务" } });
+  fireEvent.change(screen.getByLabelText("账期（天）"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customer-companies/{company_id}", expect.objectContaining({ params: { path: { company_id: 12 } }, body: { invoice_project_name: "数据服务", payment_terms_days: 0, version: 3 } })));
+});
+
+it("retries only the selected company's failed financial synchronization", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...company, sync_status: "FAILED", sync_error: "资料同步未完成", can_retry_sync: true }] }, response: new Response() });
+  post.mockImplementation(async () => {
+    get.mockResolvedValue({ data: { count: 1, items: [company] }, response: new Response() });
+    return { data: company, response: new Response() };
+  });
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "详情" }));
+  fireEvent.click(await screen.findByRole("button", { name: "重试主体财务同步" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/customer-companies/{company_id}/sync/retry", { params: { path: { company_id: 12 } } }));
+  await waitFor(() => expect(screen.queryByText("资料同步未完成")).not.toBeInTheDocument());
+});

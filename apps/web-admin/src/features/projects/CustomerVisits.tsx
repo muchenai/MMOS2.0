@@ -21,6 +21,7 @@ import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { companyLabel } from "./customerContactDefinitions";
 
 import "./customer-visits.css";
 
@@ -117,6 +118,7 @@ export function CustomerVisits({
                 </Space>
               </div>
               <p className="customer-visit-content">{row.content}</p>
+              <Typography.Text type="secondary">当时公司主体：{companyLabel(row.company_snapshot)}</Typography.Text>
               <Descriptions
                 size="small"
                 column={1}

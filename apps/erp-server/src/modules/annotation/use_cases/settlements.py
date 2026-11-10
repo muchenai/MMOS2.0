@@ -169,7 +169,10 @@ def _editable(actor, row, permission_code, *, authorization=None):
 
 
 def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names=None):
+    from .company_history import historical_company_display
     from .group_invoices import can_reverse_group_invoice
+
+    company_id, company_snapshot = historical_company_display(row)
 
     authorization = authorization or ProjectReadAuthorization(actor)
     if lines is None:
@@ -177,6 +180,8 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names
     if paid is None:
         paid = any(line.detail_received_amount > ZERO for line in lines)
     return _document(row) | {
+        "company_id": company_id,
+        "company_snapshot": company_snapshot,
         "group_id": row.group_id,
         "invoice_no": row.invoice_no,
         "issued_on": row.issued_on,
@@ -586,8 +591,17 @@ def _settlement_create_invoice(actor, data, *, prepared):
         raise HttpError(422, "发票分配合计必须等于票面金额")
     if SettlementInvoice.objects.filter(invoice_no=data["invoice_no"]).exists():
         raise HttpError(409, "发票号码已登记")
-    if project.customer.status != "ACTIVE":
-        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
+    from .acceptance_company import (
+        billing_company_values,
+        project_company,
+        require_billing_company,
+        require_invoice_company,
+    )
+    from .customer_companies import company_snapshot
+
+    company = project_company(project)
+    if company.status != "ACTIVE":
+        raise HttpError(409, "公司主体已停用，不能再生成新的开票业务")
     from modules.integration.services import validate_file_reference
 
     file = validate_file_reference(
@@ -604,7 +618,7 @@ def _settlement_create_invoice(actor, data, *, prepared):
 
     try:
         details = invoice_detail_values(data)
-        terms = project.customer.payment_terms_days
+        terms = company.payment_terms_days
         due_date = data["issued_on"] + timedelta(days=terms) if terms is not None else None
     except (ValueError, OverflowError) as exc:
         raise HttpError(422, f"开票资料无效：{exc}") from None
@@ -624,9 +638,12 @@ def _settlement_create_invoice(actor, data, *, prepared):
         if batch.status != "ACCEPTED" or allocated or line["amount"] != target:
             raise HttpError(409, "验收未生效、已有发票或开票金额不等于当前应开票金额")
         locked_batches[batch.pk] = batch
-        buyer = request if request is not None else project.customer
+        require_invoice_company(batch, project)
+        if request is not None:
+            require_billing_company(request, expected_company=company)
+        buyer = billing_company_values(company)
         snapshot = {
-            key: getattr(buyer, key).strip()
+            key: buyer[key].strip()
             for key in (
                 "customer_full_name",
                 "taxpayer_id",
@@ -638,6 +655,8 @@ def _settlement_create_invoice(actor, data, *, prepared):
             raise HttpError(422, "请补录客户购买方名称和税号后确认开票")
         buyer_snapshots[batch.pk] = snapshot
     row = SettlementInvoice.objects.create(
+        company=company,
+        company_snapshot=company_snapshot(company),
         project=project,
         actor=actor,
         request_hash=_hash(data),

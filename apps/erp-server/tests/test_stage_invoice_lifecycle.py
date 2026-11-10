@@ -10,28 +10,27 @@ from modules.annotation.models import AcceptanceBillingRequest, Project, Project
 pytestmark = pytest.mark.django_db
 
 
-def test_stage_approval_enters_stage_acceptance():
+def test_company_stage_approval_preserves_project_state():
     pmo, pm, project, row, _ = ready()
     submitted = action(pm, row, "submit")
     approved = action(pmo, submitted.json(), "review", approve=True)
     assert approved.status_code == 200, approved.content
     project.refresh_from_db()
-    assert project.status == "STAGE_DELIVERED"
-    assert (
-        ProjectStatusHistory.objects.filter(project=project, to_status="STAGE_DELIVERED").count()
-        == 1
-    )
+    assert project.status == "OPERATING"
+    assert not ProjectStatusHistory.objects.filter(
+        project=project, to_status="STAGE_DELIVERED"
+    ).exists()
 
 
-@pytest.mark.parametrize("status", ["STAGE_DELIVERED", "PAUSED", "CLOSED"])
-def test_invoice_completion_resumes_only_stage_projects(status):
+@pytest.mark.parametrize("status", ["OPERATING", "STAGE_DELIVERED", "PAUSED", "CLOSED"])
+def test_company_invoice_completion_and_reversal_preserve_project_state(status):
     pmo, _, first, second, _, _, body = approved_group()
     Project.objects.filter(pk__in=[first.pk, second.pk]).update(status=status)
     response = post(pmo, URL, body)
     assert response.status_code == 200, response.content
     first.refresh_from_db()
     second.refresh_from_db()
-    expected = "OPERATING" if status == "STAGE_DELIVERED" else status
+    expected = status
     assert first.status == second.status == expected
     version = first.version
     assert post(pmo, URL, body).status_code == 200
@@ -76,6 +75,9 @@ def test_all_effective_stage_invoices_must_complete_before_resume():
 
     pmo, _, first, _, _, batches, _ = approved_group()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    from modules.annotation.models import AcceptanceBatch
+
+    AcceptanceBatch.objects.filter(pk__in=[batch.pk for batch in batches]).update(company=None)
     second = batches[1]
     second.project = first
     second.sequence = 2
@@ -92,7 +94,7 @@ def test_all_effective_stage_invoices_must_complete_before_resume():
     assert first.status == "OPERATING"
 
 
-def test_approval_with_failed_finance_handoff_still_waits_for_invoicing():
+def test_company_approval_with_failed_finance_handoff_preserves_state():
     from unittest.mock import patch
 
     pmo, pm, project, row, _ = ready()
@@ -104,4 +106,4 @@ def test_approval_with_failed_finance_handoff_still_waits_for_invoicing():
         response = action(pmo, row, "review", approve=True)
     assert response.status_code == 200
     project.refresh_from_db()
-    assert project.status == "STAGE_DELIVERED"
+    assert project.status == "OPERATING"

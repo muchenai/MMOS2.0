@@ -15,6 +15,8 @@ from modules.iam.services import (
     require_finance_workspace,
 )
 
+from ..company_snapshots import basic_company_display
+
 CUSTOMER_FIELDS = [
     "customer_code",
     "customer_name",
@@ -368,6 +370,13 @@ class FinanceProjection:
             "approval_group_id",
         }
         output = {key: row[key] for key in technical if key in row}
+        if resource == "invoice":
+            if "company_current_status" in row:
+                output["company_current_status"] = row["company_current_status"]
+            if "company_id" in row:
+                output["company_id"] = row["company_id"]
+            if "company_snapshot" in row:
+                output["company_snapshot"] = basic_company_display(row["company_snapshot"])
         if resource == "customer" and "customer_id" in row:
             output["customer_id"] = row["customer_id"]
         id_fields = {

@@ -8,6 +8,8 @@ import { useResource } from "./useResource";
 
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 
+import { CustomerCompanies } from "./CustomerCompanies";
+
 type Summary = Schema["CustomerSummaryOut"];
 
 export function CustomerSummaryPage() {
@@ -19,11 +21,10 @@ export function CustomerSummaryPage() {
   })), [page, search]), { refreshOnPermissionsChanged: true });
   const selected = state.data?.items.find(row => row.customer_id === selectedId);
   return <EntityListPage title="客户台账" description="客户资料只读。">
-    <Input.Search placeholder="搜索客户编号、名称或全名" onSearch={value => { setSelectedId(undefined); setSearch(value); setPage(1); }} style={{ maxWidth: 360, marginBottom: 16 }} />
+    <Input.Search placeholder="搜索客户编号或名称" onSearch={value => { setSelectedId(undefined); setSearch(value); setPage(1); }} style={{ maxWidth: 360, marginBottom: 16 }} />
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Table<Summary> rowKey="customer_id" dataSource={state.data.items} pagination={false} columns={[
         { title: "客户编号", dataIndex: "customer_code" }, { title: "客户名称", dataIndex: "customer_name" },
-        { title: "客户全名", dataIndex: "customer_full_name", render: value => value || "—" },
         { title: "操作", render: (_, row) => <Button type="link" onClick={() => setSelectedId(row.customer_id)}>详情</Button> },
       ]} />
       <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setSelectedId(undefined); setPage(value); }} />
@@ -32,8 +33,7 @@ export function CustomerSummaryPage() {
       {selected && <Tabs destroyOnHidden items={[{ key: "details", label: "客户资料", children: <Descriptions column={1} items={[
         { key: "code", label: "客户编号", children: selected.customer_code },
         { key: "name", label: "客户名称", children: selected.customer_name },
-        { key: "full", label: "客户全名", children: selected.customer_full_name || "—" },
-      ]} /> }, { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name} /> }, { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} /> }]} />}
+      ]} /> }, { key: "companies", label: "公司主体", children: <CustomerCompanies customerId={selected.customer_id} /> }, { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name} /> }, { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} /> }]} />}
     </Modal>
   </EntityListPage>;
 }

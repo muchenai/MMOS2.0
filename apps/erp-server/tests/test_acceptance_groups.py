@@ -171,15 +171,20 @@ def test_group_failed_handoff_preserves_approval_and_retry_reuses_one_finance_it
 
 
 @pytest.mark.parametrize("disable_before_approval", [True, False])
-def test_inactive_customer_blocks_new_handoff_but_keeps_approval_and_can_retry(
+def test_inactive_subject_allows_handoff_and_legacy_customer_status_is_ignored(
     disable_before_approval,
 ):
-    from modules.annotation.models import AcceptanceBillingRequest, Customer, ProjectWorkItem
+    from modules.annotation.models import (
+        AcceptanceBillingRequest,
+        Customer,
+        CustomerCompany,
+        ProjectWorkItem,
+    )
     from modules.annotation.use_cases.acceptance_group_handoff import process_group_handoff
 
     pmo, _, project, _, first, second, data = ready_group()
     if disable_before_approval:
-        Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
+        CustomerCompany.objects.filter(pk=project.company_id).update(status="INACTIVE")
     with patch(
         "modules.annotation.use_cases.acceptance_group_handoff.process_group_handoff",
         return_value=False,
@@ -188,37 +193,24 @@ def test_inactive_customer_blocks_new_handoff_but_keeps_approval_and_can_retry(
     assert response.status_code == 200, response.content
     group_id = response.json()["id"]
     Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
-    assert not process_group_handoff(group_id)
-    detail = pmo.get(GROUPS + f"/{group_id}").json()
-    assert detail["handoff_status"] == "FAILED"
-    assert detail["error_code"] == "CUSTOMER_INACTIVE"
-    todos = pmo.get("/api/v1/annotation-projects/project-work-items").json()["items"]
-    exception = next(row for row in todos if row["kind"] == "ACCEPTANCE_GROUP_EXCEPTION")
-    assert exception["error_code"] == "CUSTOMER_INACTIVE"
-    assert (
-        AcceptanceBatch.objects.filter(
-            pk__in=[first["acceptance_id"], second["acceptance_id"]], status="ACCEPTED"
-        ).count()
-        == 2
-    )
-    assert not AcceptanceBillingRequest.objects.filter(
-        batch__approval_group_member__group_id=group_id
-    ).exists()
-    assert not ProjectWorkItem.objects.filter(kind="ACCEPTANCE_GROUP_FINANCE").exists()
-    Customer.objects.filter(pk=project.customer_id).update(status="ACTIVE")
-    retried = post(pmo, GROUPS + f"/{group_id}/retry", {"idempotency_key": "inactive-retry"})
-    assert retried.status_code == 200, retried.content
-    assert retried.json()["handoff_status"] == "READY"
-    todos = pmo.get("/api/v1/annotation-projects/project-work-items").json()["items"]
-    exception = next(row for row in todos if row["kind"] == "ACCEPTANCE_GROUP_EXCEPTION")
-    assert exception["error_code"] == ""
+    CustomerCompany.objects.filter(pk=project.company_id).update(status="INACTIVE")
+    assert process_group_handoff(group_id)
     assert (
         AcceptanceBillingRequest.objects.filter(
             batch__approval_group_member__group_id=group_id
         ).count()
         == 2
     )
-    Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
+    assert not ProjectWorkItem.objects.filter(kind="ACCEPTANCE_GROUP_EXCEPTION").exists()
+    assert (
+        AcceptanceBatch.objects.filter(
+            pk__in=[first["acceptance_id"], second["acceptance_id"]], status="ACCEPTED"
+        ).count()
+        == 2
+    )
+    retried = post(pmo, GROUPS + f"/{group_id}/retry", {"idempotency_key": "inactive-retry"})
+    assert retried.status_code == 200, retried.content
+    assert retried.json()["handoff_status"] == "READY"
     assert process_group_handoff(group_id)
     assert ProjectWorkItem.objects.filter(kind="ACCEPTANCE_GROUP_FINANCE").count() == 1
 
