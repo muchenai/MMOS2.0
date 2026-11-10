@@ -30,6 +30,7 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "attendance_test_clock": {"frozen_at", "expires_at", "revision"},
     "output_person_type": {
         "code",
         "billing_key",
@@ -380,6 +381,8 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "attendance.test_clock_set",
+    "attendance.test_clock_reset",
     "output_person_type.saved",
     "output_person_type_reclassification.previewed",
     "output_person_type_reclassification.applied",

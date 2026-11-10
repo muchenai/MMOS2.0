@@ -112,6 +112,8 @@ describe("buildNavigation", () => {
     expect(serialized).not.toContain("可承接需求");
     expect(serialized).not.toContain("客户管理");
     expect(serialized).toContain("客户台账");
+    expect(items).toContainEqual(expect.objectContaining({ key: "/finance/customers", label: "客户台账" }));
+    expect(items.flatMap(item => item.children ?? []).some(item => item.key === "/finance/customers")).toBe(false);
   });
 
   it("shows independent administrative capabilities", () => {
@@ -147,7 +149,9 @@ describe("buildNavigation", () => {
       canReadAudit: false,
     });
     expect(items.find((item) => item.key === "project-center")?.children?.map((item) => item.key)).toEqual(["project-management"]);
-    expect(items.find((item) => item.key === "finance-management")?.children?.map((item) => item.key)).toEqual(["/finance/customers"]);
+    expect(items).toContainEqual(expect.objectContaining({ key: "/finance/customers", label: "客户管理" }));
+    expect(items.some(item => item.key === "finance-management")).toBe(false);
+    expect(findNavigationLabel(items, "/finance/customers/7")).toBe("客户管理");
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
       "/people",

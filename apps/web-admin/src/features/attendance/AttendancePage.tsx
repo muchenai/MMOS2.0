@@ -26,6 +26,7 @@ import { AttendanceSubmit } from "./AttendanceSubmit";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
 import { AttendanceDetail, AttendanceSummary } from "./AttendanceDetail";
 import "./attendance.css";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 function Effective({
   projectId,
   month,
@@ -418,8 +419,9 @@ function AttendanceList({
       (signal: AbortSignal) => attendanceApi.capabilities(signal),
       [],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(caps.reload);
   const projects = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -570,8 +572,9 @@ export default function AttendancePage({
 }) {
   const state = useResource(
     useCallback((signal: AbortSignal) => monthApi.capabilities(signal), []),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(state.reload);
   const [tab, setTab] = useState("month");
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;

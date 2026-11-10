@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { Alert, Button, Card, Form, Input, InputNumber, Space, Tag } from "antd";
+import { useAttendanceTestClock } from "./context";
+
+function beijing(value: string | null | undefined) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(value));
+}
+
+export function AttendanceTestClockBanner() {
+  const clock = useAttendanceTestClock();
+  if (!clock?.data?.enabled || !clock.data.active) return null;
+  return <Alert style={{ marginBottom: 16 }} type="warning" showIcon
+    title={`测试时钟生效中 · 出勤业务时间 ${beijing(clock.data.business_now)}（北京时间）`}
+    description={clock.error || `固定业务时间仅影响出勤截止与跨月规则；真实时间 ${beijing(clock.data.expires_at)}（北京时间）到期恢复。`} />;
+}
+
+export function AttendanceTestClockPanel() {
+  const clock = useAttendanceTestClock();
+  const [value, setValue] = useState("");
+  const [duration, setDuration] = useState<number | null>(120);
+  const [notice, setNotice] = useState("");
+  if (!clock?.data?.enabled) return null;
+  const { data, pending } = clock;
+  return <Card title="出勤测试时钟" extra={<Tag color={data.active ? "warning" : "default"}>{data.active ? "固定时间生效" : "真实时间"}</Tag>}>
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      <div>真实时间（北京时间）：<strong>{beijing(data.real_now)}</strong></div>
+      <div>业务时间（北京时间）：<strong>{beijing(data.business_now)}</strong></div>
+      {data.active && <div>自动恢复时间（北京时间）：{beijing(data.expires_at)}</div>}
+      <p>仅供测试出勤截止与跨月规则。恢复真实时间不会删除或撤销已有出勤记录。</p>
+      {clock.error && <Alert type="error" title={clock.error} action={<Button onClick={clock.refresh} disabled={pending}>重试读取</Button>} />}
+      {notice && <Alert type="success" title={notice} />}
+      {data.can_manage && <Form layout="vertical" onFinish={async () => {
+        setNotice("");
+        if (await clock.change({ business_now: `${value.length === 16 ? `${value}:00` : value}+08:00`, duration_minutes: duration!, revision: data.revision })) setNotice("已启用固定业务时间，仅影响出勤规则。");
+      }}>
+        <Form.Item label="固定业务时间（北京时间）" htmlFor="attendance-clock-time" required>
+          <Input id="attendance-clock-time" type="datetime-local" step={1} value={value} onChange={event => setValue(event.target.value)} disabled={pending} required />
+        </Form.Item>
+        <Form.Item label="持续分钟数（1–120）" htmlFor="attendance-clock-duration" required>
+          <InputNumber id="attendance-clock-duration" min={1} max={120} precision={0} value={duration} onChange={setDuration} disabled={pending} />
+        </Form.Item>
+        <Space wrap>
+          <Button type="primary" htmlType="submit" loading={pending} disabled={pending || !value || !duration || duration < 1 || duration > 120}>启用固定时间</Button>
+          <Button disabled={pending || !data.active} onClick={async () => {
+            setNotice("");
+            if (await clock.change({ revision: data.revision })) setNotice("已恢复真实时间，已有出勤记录保留。");
+          }}>恢复真实时间</Button>
+        </Space>
+      </Form>}
+    </Space>
+  </Card>;
+}

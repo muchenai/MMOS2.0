@@ -7,6 +7,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { runtimeStatus } from "./api";
 import { componentSources, reasonLabel, stateLabels, versionVerdict } from "./presentation";
 import "./system-status.css";
+import { AttendanceTestClockPanel } from "../attendance-test-clock/AttendanceTestClock";
 
 export function SystemStatusPage({ capabilities }: { capabilities: Capabilities }) {
   const [data, setData] = useState<Schema["SystemRuntimeStatus"] | null>(null);
@@ -68,6 +69,7 @@ export function SystemStatusPage({ capabilities }: { capabilities: Capabilities 
         description="只读运行观测，每30秒在页面可见时刷新。时间均为北京时间。"
         actions={<Button aria-label="刷新" onClick={refresh} loading={loading}>刷新</Button>}
       />
+      <AttendanceTestClockPanel />
       {error === "network" && (
         <Alert type="warning" showIcon title={data ? "刷新失败，数据已过期，请重试" : "无法获取运行状态，请重试"} />
       )}

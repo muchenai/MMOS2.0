@@ -31,6 +31,9 @@ export function buildNavigation({
 
   const finance = financeAllowed(capabilities);
   const can = (code: string) => hasBusinessAccess(capabilities, code);
+  const customerItem: NavigationItem | undefined = finance && (can("annotation.view_customers") || can("annotation.create_customer"))
+    ? { key: "/finance/customers", label: "客户管理" }
+    : canViewCustomerSummary(capabilities) ? { key: "/finance/customers", label: "客户台账" } : undefined;
   if (finance && capabilities.operations?.["annotation.view_cash_journal"] === true) {
     financeItems.push({ key: "/workbench/cash", label: "日记账" });
   }
@@ -61,11 +64,6 @@ export function buildNavigation({
 
   if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
   if (finance && canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", ...(canGroupFinanceApprovals(capabilities) ? { children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) } : {}) });
-  if (finance && (can("annotation.view_customers") || can("annotation.create_customer"))) {
-    financeItems.unshift({ key: "/finance/customers", label: "客户管理" });
-  } else if (canViewCustomerSummary(capabilities)) {
-    projectItems.push({ key: "/finance/customers", label: "客户台账" });
-  }
   if (can("hr.view_people")) {
     hrItems.push({ key: "/people", label: "人员主库" });
   }
@@ -93,6 +91,7 @@ export function buildNavigation({
     ...(projectItems.length
       ? [{ key: "project-center", label: "项目中心", children: projectItems }]
       : []),
+    ...(customerItem ? [customerItem] : []),
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
       : []),

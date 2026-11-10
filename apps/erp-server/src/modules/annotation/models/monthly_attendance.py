@@ -12,6 +12,7 @@ class MonthlyAttendanceSubmission(models.Model):
     month = models.DateField()
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     submitted_at = models.DateTimeField()
+    business_submitted_at = models.DateTimeField(null=True, blank=True)
     source_kind = models.CharField(max_length=16)
     kind = models.CharField(max_length=16, default="WHOLE")
     version = models.PositiveIntegerField(default=1)

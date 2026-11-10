@@ -34,6 +34,10 @@ MMOS_RELEASE_REVISION = release_revision(BASE_DIR)
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
 DEBUG = env_bool("DJANGO_DEBUG")
+MMOS_ENVIRONMENT = os.getenv("MMOS_ENVIRONMENT", "development")
+ATTENDANCE_TEST_CLOCK_ENABLED = env_bool("ATTENDANCE_TEST_CLOCK_ENABLED")
+ATTENDANCE_TEST_CLOCK_ISOLATED_RESOURCES = env_bool("ATTENDANCE_TEST_CLOCK_ISOLATED_RESOURCES")
+ATTENDANCE_TEST_CLOCK_FORBIDDEN = False
 # Opt-in: CLI-compatible computed sheet results have no published stable OpenAPI contract.
 FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED")
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
@@ -188,6 +192,7 @@ if TOS_ENABLED:
     STORAGES["default"] = {"BACKEND": "modules.integration.storage.TOSStorage"}
 
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1")
+CELERY_TASK_DEFAULT_QUEUE = os.getenv("CELERY_TASK_DEFAULT_QUEUE", "celery")
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/2")
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"

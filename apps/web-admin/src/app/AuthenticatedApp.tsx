@@ -16,6 +16,7 @@ import { AppRoutes } from "./AppRoutes";
 import { activeNavigationKey, normalizePath } from "./router";
 import { canLeavePage } from "../shared/navigationGuard";
 import { canGroupFinanceApprovals } from "../features/finance-approvals/access";
+import { AttendanceTestClockProvider } from "../features/attendance-test-clock/AttendanceTestClockProvider";
 
 export function AuthenticatedApp({
   auth,
@@ -102,6 +103,7 @@ export function AuthenticatedApp({
 
   return (
     <PilotNavigationProvider key={user.id} path={path}>
+    <AttendanceTestClockProvider key={user.id} enabled={path === "/system-status" || path === "/output-attendance" || /^\/attendance(?:\/|$)/.test(path)}>
     <AppShell
       title={PRODUCT_NAME}
       logoSrc="/brand/mmos-2.0-icon.svg"
@@ -139,6 +141,7 @@ export function AuthenticatedApp({
         />
       </Suspense>
     </AppShell>
+    </AttendanceTestClockProvider>
     </PilotNavigationProvider>
   );
 }

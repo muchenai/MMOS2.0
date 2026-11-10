@@ -19,6 +19,7 @@ from modules.hr.models import Person
 from modules.integration import services as integration
 
 from ..attendance_access import REVIEW, SUBMIT, allowed
+from ..attendance_clock import attendance_now
 from ..attendance_month_access import authorized_targets, month_authorization, require_month_access
 from ..attendance_month_write_schemas import (
     AttendanceMonthConfirmInput,
@@ -179,7 +180,7 @@ def _assert_no_conflict(month, keys=None, *, excluding=None):
 def ensure_attendance_month(actor, data):
     require_ready()
     month = month_date(data["month"])
-    _assert_month(month, timezone.now())
+    _assert_month(month, attendance_now())
     _, owner, targets = authorized_targets(actor, data["owner_pm_id"], month, submit=True)
     if not targets:
         raise PermissionDenied
@@ -191,6 +192,7 @@ def ensure_attendance_month(actor, data):
 
 def create_attendance_month_change(actor, data):
     submitted_at = timezone.now()
+    business_at = attendance_now(real_now=submitted_at)
     payload = validated(AttendanceMonthCreateInput, data)
     require_ready()
     _, owner, targets = authorized_targets(
@@ -203,7 +205,7 @@ def create_attendance_month_change(actor, data):
     if replay:
         return replay
     month = month_date(payload["month"])
-    _assert_month(month, submitted_at)
+    _assert_month(month, business_at)
     try:
         locator = integration.resolve_project_table_source(payload["source_url"])
     except integration.ProjectTableSourceError:
@@ -226,7 +228,8 @@ def create_attendance_month_change(actor, data):
                 month=record,
                 actor=actor,
                 submitted_at=submitted_at,
-                late=_late(month, submitted_at),
+                business_submitted_at=business_at,
+                late=_late(month, business_at),
                 intent=intent,
                 idempotency_key=payload["idempotency_key"],
                 source_snapshot={"url": payload["source_url"], "locator": asdict(locator)},
@@ -735,17 +738,18 @@ def attendance_month_changes(actor, month_id, query):
     }
 
 
-def _local_change(actor, month, raw_rows, payload, *, kind, at, extra_intent):
+def _local_change(actor, month, raw_rows, payload, *, kind, at, business_at, extra_intent):
     intent = _intent(payload, actor, **extra_intent)
     replay = _replay(actor, intent)
     if replay:
         return replay
-    _assert_month(month.month, at)
+    _assert_month(month.month, business_at)
     change = AttendanceMonthChange(
         month=month,
         actor=actor,
         submitted_at=at,
-        late=_late(month.month, at),
+        business_submitted_at=business_at,
+        late=_late(month.month, business_at),
         kind=kind,
         status="PREVIEW",
         intent=intent,
@@ -774,6 +778,7 @@ def _local_change(actor, month, raw_rows, payload, *, kind, at, extra_intent):
 @atomic_command
 def fill_attendance_month(actor, month_id, data):
     at = timezone.now()
+    business_at = attendance_now(real_now=at)
     require_ready()
     payload = validated(AttendanceMonthFillInput, data)
     month = _month_lock(month_id)
@@ -785,7 +790,7 @@ def fill_attendance_month(actor, month_id, data):
 
     roster = {
         item["person_id"]: item
-        for item in target_roster(payload["target_kind"], target, month.month, at)
+        for item in target_roster(payload["target_kind"], target, month.month, business_at)
         if item.get("person_id")
     }
     raw = []
@@ -815,13 +820,21 @@ def fill_attendance_month(actor, month_id, data):
             )
         )
     return _local_change(
-        actor, month, raw, payload, kind="ROSTER", at=at, extra_intent={"month_id": month.pk}
+        actor,
+        month,
+        raw,
+        payload,
+        kind="ROSTER",
+        at=at,
+        business_at=business_at,
+        extra_intent={"month_id": month.pk},
     )
 
 
 @atomic_command
 def edit_attendance_month_effective(actor, effective_id, data):
     at = timezone.now()
+    business_at = attendance_now(real_now=at)
     require_ready()
     payload = validated(AttendanceMonthEditInput, data)
     identity = get_object_or_404(AttendanceMonthEffective.objects.only("month_id"), pk=effective_id)
@@ -859,6 +872,7 @@ def edit_attendance_month_effective(actor, effective_id, data):
         payload,
         kind="ROW_EDIT",
         at=at,
+        business_at=business_at,
         extra_intent={"effective_id": current.pk},
     )
 

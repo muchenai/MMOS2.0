@@ -83,4 +83,4 @@
 - [x] Review source against document sections 4–12, with explicit historical unresolved/data-upgrade boundaries.
 - [x] Record files, tests, pending deployment steps; keep feature branch for user review. No automatic live migration, commit/merge/push, or service restarts.
 
-Implementation and scoped final review completed. Local results and deployment boundaries: [delivery report](../../2026-11-10-customer-company-delivery.md). No commit/merge/deployment executed.
+Implementation and scoped final review completed. Local results and deployment boundaries: [delivery report](../../2026-11-10-customer-company-delivery.md). Development evidence was recorded before commit/merge; subsequent local integration is recorded in the delivery report. No deployment executed.

@@ -33,6 +33,7 @@ import { AttendanceStatus } from "./AttendanceStatus";
 import { sourceLabel } from "./presentation";
 import "../output-attendance/workspace.css";
 import "./attendance.css";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 const effectiveLabels: Record<string, string> = {
   ALL_EFFECTIVE: "全部有效",
   PARTIALLY_EFFECTIVE: "部分有效",
@@ -89,8 +90,9 @@ function ManualSubmitDialog({
       (signal: AbortSignal) => attendanceApi.capabilities(signal),
       [],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(caps.reload);
   const projects = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -104,6 +106,7 @@ function ManualSubmitDialog({
     if (error instanceof ApiError && [401, 403, 404].includes(error.status))
       denied(error);
   }, [error, denied]);
+  if (!chosenMonth && caps.data?.selectable_months[0]) setChosenMonth(caps.data.selectable_months[0]);
   if (!caps.data)
     return <ResourceState error={caps.error} reload={caps.reload} />;
   const month = chosenMonth || caps.data.selectable_months[0];
@@ -190,7 +193,8 @@ function ManualSubmitDialog({
           <AttendanceSummary submission={result} />
         </>
       )}
-      {projectId && month && (
+      {month && !caps.data.selectable_months.includes(month) && <Alert type="warning" title="当前月份已不可提报，请重新选择月份。" />}
+      {projectId && month && caps.data.selectable_months.includes(month) && (
         <SubmitRoster
           key={`${projectId}-${month}`}
           projectId={projectId}

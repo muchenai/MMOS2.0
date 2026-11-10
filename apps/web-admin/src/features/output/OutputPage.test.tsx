@@ -117,13 +117,14 @@ it.each(["function", "object"])("does not enable row navigation without %s outpu
   expect(screen.queryByRole("button", { name: "查看产出" })).not.toBeInTheDocument();
 });
 
-it("shows long project names as plain text with accessible full-name expansion", async () => {
+it("shows long project names as plain text with hover access and a direct copy action", async () => {
   const name = "Eval&Insight-RL task生产项目-包人月-202608028-".repeat(8);
   mocks.workspace.mockResolvedValue({ count: 1, items: [{ ...row, project_name: name }] });
   render(<AppProviders><OutputPage capabilities={capabilities} /></AppProviders>);
   expect(await screen.findByText(name)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "查看项目全名" }));
-  expect(await screen.findByRole("region", { name: "项目全名" })).toHaveTextContent(name);
+  fireEvent.mouseOver(screen.getByText(name));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(name);
+  expect(screen.getByRole("button", { name: "复制项目名称" })).toBeVisible();
   expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
 });
 

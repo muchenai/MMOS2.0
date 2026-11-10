@@ -11,6 +11,7 @@ import { attendanceApi } from "./api";
 import { useBatchMutation } from "./useBatchMutation";
 import { AttendanceBatchDetail } from "./AttendanceBatchDetail";
 import "./attendance.css";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 
 export function AttendanceBatchSubmit({
   onCreated,
@@ -35,8 +36,9 @@ export function AttendanceBatchSubmit({
       (signal: AbortSignal) => attendanceApi.capabilities(signal),
       [],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(caps.reload);
   const mutation = useBatchMutation((error) => {
     setRevoked(true);
     setUrl("");
@@ -65,6 +67,7 @@ export function AttendanceBatchSubmit({
     setNonce(createIdempotencyKey());
     setValidation("");
   };
+  if (!chosenMonth && caps.data?.selectable_months[0]) setMonth(caps.data.selectable_months[0]);
   if (revoked)
     return <Alert type="warning" title="权限已变化，请重新打开提报。" />;
   if (!caps.data)
@@ -124,7 +127,7 @@ export function AttendanceBatchSubmit({
         <Button
           aria-label="解析出勤表"
           loading={mutation.pending}
-          disabled={mutation.pending}
+          disabled={mutation.pending || !caps.data.selectable_months.includes(month)}
           onClick={() => {
             try {
               if (!new URL(url).searchParams.get("sheet")) throw new Error();
@@ -152,6 +155,7 @@ export function AttendanceBatchSubmit({
           解析出勤表
         </Button>
       </div>
+      {!caps.data.selectable_months.includes(month) && <Alert type="warning" title="当前月份已不可提报，请重新选择月份。" />}
       {(validation || mutation.error) && (
         <Alert type="error" title={validation || mutation.error} />
       )}

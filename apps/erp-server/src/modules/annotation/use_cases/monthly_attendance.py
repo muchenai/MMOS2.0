@@ -18,6 +18,7 @@ from modules.audit.services import record_business_operation
 from modules.integration import services as integration
 
 from ..attendance_access import attendance_project
+from ..attendance_clock import attendance_now
 from ..attendance_queries import SHANGHAI, month_date, submission_result
 from ..attendance_roster import current_owner_names, roster_snapshot
 from ..attendance_schemas import AttendanceInput
@@ -108,6 +109,7 @@ def submit_monthly_attendance(actor, data):
 
     guard_legacy_attendance_write()
     submitted_at = timezone.now().astimezone(SHANGHAI)
+    business_at = attendance_now(real_now=submitted_at).astimezone(SHANGHAI)
     payload = validated(AttendanceInput, data)
     actor, project = attendance_project(actor, payload["project_id"], submit=True)
     month = month_date(payload["month"])
@@ -123,7 +125,7 @@ def submit_monthly_attendance(actor, data):
             raise HttpError(409, "幂等键已用于其他出勤提交")
         return submission_result(previous)
     # Month validation uses click time, before network I/O.
-    current = submitted_at.date().replace(day=1)
+    current = business_at.date().replace(day=1)
     previous_month = (
         current.replace(year=current.year - 1, month=12)
         if current.month == 1
@@ -148,7 +150,7 @@ def submit_monthly_attendance(actor, data):
                 if previous.intent != intent:
                     raise HttpError(409, "幂等键已用于其他出勤提交")
                 return submission_result(previous)
-            roster = roster_snapshot(project, submitted_at, month)
+            roster = roster_snapshot(project, business_at, month)
             from .attendance_edits import conflict_keys
 
             keys = {(i["person_key"], role) for i in roster if i["eligible"] for role in i["roles"]}
@@ -166,12 +168,13 @@ def submit_monthly_attendance(actor, data):
                 expected = {item["person_key"] for item in roster if item["eligible"]}
                 if not expected or not expected.issubset(actual):
                     raise HttpError(422, "全员填补必须包含完整的可提报人员清单")
-            late = _late(month, submitted_at)
+            late = _late(month, business_at)
             s = MonthlyAttendanceSubmission.objects.create(
                 project=project,
                 month=month,
                 actor=actor,
                 submitted_at=submitted_at,
+                business_submitted_at=business_at,
                 source_kind="ONLINE" if source_url else "ROSTER",
                 source_snapshot=source,
                 roster_snapshot=roster,
