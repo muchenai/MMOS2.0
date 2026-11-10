@@ -8,6 +8,7 @@ from ninja.errors import HttpError
 from pydantic import ValidationError
 from tests.legacy_cash_helpers import seed_receipt
 
+from finance_test_helpers import business_values, saved_customer_model
 from modules.annotation import services
 from modules.annotation.models import Customer, Project, ProjectRequirement
 from modules.annotation.models.acceptance import AcceptanceBatch
@@ -248,7 +249,6 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     from django.core.files.uploadedfile import SimpleUploadedFile
     from tests.test_controlled_files import PNG
 
-    from modules.annotation import services
     from modules.annotation.models.settlement import SettlementReceivable
     from modules.audit.models import BusinessOperation
     from modules.integration import services as file_services
@@ -301,7 +301,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     ]
     before_receipts = list(SettlementReceipt.objects.values_list("id", "amount"))
     before_allocations = list(ReceiptAllocation.objects.values_list("id", "amount"))
-    services.save_customer(
+    saved_customer_model(
         user,
         {
             "customer_name": customer.customer_name,
@@ -325,7 +325,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
         == 2
     )
     customer.refresh_from_db()
-    services.save_customer(
+    saved_customer_model(
         user,
         {
             "customer_name": customer.customer_name,
@@ -343,7 +343,6 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
 
 
 def test_customer_term_date_overflow_retains_customer_and_failed_sync(ledger_project):
-    from modules.annotation import services
     from modules.annotation.models.settlement import SettlementReceivable
     from modules.audit.models import BusinessOperation
 
@@ -354,7 +353,7 @@ def test_customer_term_date_overflow_retains_customer_and_failed_sync(ledger_pro
         SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)
     )
     before_audit = BusinessOperation.objects.count()
-    services.save_customer(
+    saved_customer_model(
         user,
         {
             "customer_name": customer.customer_name,
@@ -731,7 +730,7 @@ def test_legacy_summary_keeps_hidden_finance_and_options_match_ledger(ledger_pro
     assert summary["invoiced_amount"] is None
     assert len(summary["batches"]) == 2
     assert summary["batches"][0]["invoice_status"] == "HIDDEN"
-    assert services.settlement_invoice_options(user, project_id=project.pk) == {
+    assert business_values(services.settlement_invoice_options(user, project_id=project.pk)) == {
         "count": 0,
         "items": [],
     }

@@ -13,6 +13,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from tests.test_rev7_group_invoices import configure as configure
 
+from finance_test_helpers import grant_finance
 from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch, Customer, Project, ProjectRequirement
 from modules.annotation.models.cash_journal import CashJournalEntry, CashJournalOperation
@@ -206,7 +207,7 @@ def test_cumulative_receipt_only_creates_positive_difference(finance, debts):
     ],
 )
 def test_invalid_new_cash_fails_before_any_write(finance, debts, changes):
-    with pytest.raises(HttpError):
+    with pytest.raises(PermissionDenied if "category" in str(changes) else HttpError):
         services.cash_create_entry(finance, payload(debts[0], **changes))
     assert CashJournalEntry.objects.count() == SettlementReceipt.objects.count() == 0
 
@@ -382,12 +383,14 @@ def test_income_targets_and_http_writes_require_whole_invoice_visibility(setting
 
         activate_granular_permissions()
         actor, person = create_ready_actor(settings, suffix="partial-group-finance")
+        grant_finance(person, "cash", "invoice", "receipt", "receivable")
         first.pm = person
         first.save(update_fields=["pm"])
         grant_operation(person, "annotation.view_project", "self")
         for code in (
             "view_cash_journal",
-            "manage_cash_journal",
+            "create_cash_entry",
+            "allocate_cash_entry",
             "view_settlement_invoice",
             "view_settlement_receivable",
             "view_settlement_receipt",

@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -7,13 +8,13 @@ import { EMPTY_CAPABILITIES } from "./permissions";
 const { get, post, patch, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), remove: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch, DELETE: remove } }));
 const customer = { customer_id: 7, customer_code: "KH000007", customer_name: "权限测试客户", customer_full_name: "测试客户有限公司", taxpayer_id: "TAX001", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: false, version: 1, created_at: "2026-11-03T02:30:00Z" };
-const ok = (data: unknown) => ({ data, response: new Response() });
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "customer"), response: new Response() });
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/customers") ? { items: [customer], count: 1 } : customer)));
 });
 function page(path: string, operations: string[]) {
-  return render(<AppProviders><BusinessPages path={path} navigate={vi.fn()} userId={1} capabilities={{ ...EMPTY_CAPABILITIES, operations: Object.fromEntries(operations.map(code => [`annotation.${code}`, true])) }} /></AppProviders>);
+  return render(<AppProviders><BusinessPages path={path} navigate={vi.fn()} userId={1} capabilities={{ ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { customer: fullFinanceAccess("customer") }, operations: Object.fromEntries(operations.map(code => [`annotation.${code}`, true])) }} /></AppProviders>);
 }
 
 it("renders a read-only customer detail without edit, status or retry controls", async () => {
@@ -32,7 +33,8 @@ it("creates with create-only access without requesting the customer directory", 
   fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: "TAX002" } });
   expect(screen.queryByRole("combobox", { name: "状态" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ body: expect.objectContaining({ status: "ACTIVE", customer_name: "新客户" }) })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ body: expect.objectContaining({ customer_name: "新客户" }) })));
+  expect(post.mock.calls[0][1].body).not.toHaveProperty("status");
   expect(get).not.toHaveBeenCalled();
 });
 

@@ -6,6 +6,7 @@ from ninja import Schema
 from pydantic import Field
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 from .models.acceptance import AcceptanceStatus
 from .startup_schemas import InvoiceWorkMemberOut
@@ -194,48 +195,51 @@ class AcceptanceGroupRetry(StrictSchema):
 
 
 class AcceptanceGroupMemberOut(Schema):
-    batch_id: int
-    project_id: int
-    project_code: str
-    project_name: str
-    pm_name: str = ""
+    source_event_id: int | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    batch_id: int | None = None
+    project_id: int | None = None
+    project_code: str | None = None
+    project_name: str | None = None
+    pm_name: str | None = None
     mentor_pm_name: str | None = None
-    customer_name: str
+    customer_name: str | None = None
     customer_full_name: str | None = None
     taxpayer_id: str | None = None
     invoice_project_name: str | None = None
     tax_classification_code: str | None = None
-    acceptance_no: str
-    amount: Decimal
+    acceptance_no: str | None = None
+    amount: Decimal | None = None
     current_target_amount: Decimal | None = None
-    is_final: bool
-    period_start: date
-    period_end: date
-    evidence_file_id: int | None
+    is_final: bool | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    evidence_file_id: int | None = None
     acceptance_file_id: int | None = None
-    acceptance_url: str = ""
-    material_url: str = ""
-    quantity_description: str = ""
-    remarks: str = ""
-    source_event_id: int
+    acceptance_url: str | None = None
+    material_url: str | None = None
+    quantity_description: str | None = None
+    remarks: str | None = None
 
 
 class AcceptanceGroupAttemptOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    status: str
+    status: str | None = None
     error_code: str
-    attempted_at: datetime
+    attempted_at: datetime | None = None
 
 
 class AcceptanceGroupOut(Schema):
+    approved_by_id: int | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    customer_id: int
-    customer_name: str
-    total_amount: Decimal
+    customer_id: int | None = None
+    customer_name: str | None = None
+    total_amount: Decimal | None = None
     current_target_amount: Decimal | None = None
-    approved_by_id: int
-    approved_at: datetime
-    handoff_status: str
+    approved_at: datetime | None = None
+    handoff_status: str | None = None
     error_code: str
     attempts: int
     can_retry: bool
@@ -248,5 +252,6 @@ class AcceptanceGroupOut(Schema):
 
 
 class AcceptanceGroupPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[AcceptanceGroupOut]

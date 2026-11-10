@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -7,12 +8,19 @@ import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
-const customer = { customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "客户有限公司", taxpayer_id: "TAX001", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true, version: 1, created_at: "2026-11-03T02:30:00Z" };
-beforeEach(() => { window.history.replaceState(null, "", "/"); vi.resetAllMocks(); get.mockResolvedValue({ data: customer, response: new Response() }); });
+const customer = withFinanceFields({ customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "客户有限公司", taxpayer_id: "TAX001", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true, version: 1, created_at: "2026-11-03T02:30:00Z" }, "customer");
+beforeEach(() => { window.history.replaceState(null, "", "/"); vi.resetAllMocks(); get.mockResolvedValue({ data: withFinanceFields(customer, "customer"), response: new Response() }); });
 function open(allowed = true, navigate = vi.fn()) {
   render(<AppProviders><BusinessPages path="/finance/customers/7" navigate={navigate} userId={1} capabilities={{ ...legacyCapabilities, manage_customers: allowed }} /></AppProviders>);
   return navigate;
 }
+it("shows permission markers for hidden optional invoice source fields instead of missing-data placeholders", async () => {
+  get.mockResolvedValue({ data: { ...customer, field_access: { ...fullFinanceAccess("customer"), invoice_project_name: { read: "hidden", editable: false, exportable: false }, tax_classification_code: { read: "hidden", editable: false, exportable: false } } }, response: new Response() });
+  open();
+  await screen.findByRole("heading", { name: "客户简称" });
+  expect(screen.queryByText("待补充")).not.toBeInTheDocument();
+  expect(screen.getAllByText("无权限")).toHaveLength(2);
+});
 
 it("edits customer details and persists explicit zero days without changing identifiers", async () => {
   const navigate = open();
@@ -25,14 +33,12 @@ it("edits customer details and persists explicit zero days without changing iden
   fireEvent.change(screen.getByRole("spinbutton", { name: "账期（天）" }), { target: { value: "0" } });
   patch.mockImplementation(async (_path, { body }) => {
     const saved = { ...customer, ...body };
-    get.mockResolvedValue({ data: saved, response: new Response() });
-    return { data: saved, response: new Response() };
+    get.mockResolvedValue({ data: withFinanceFields(saved, "customer"), response: new Response() });
+    return { data: withFinanceFields(saved, "customer"), response: new Response() };
   });
   fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ params: { path: { customer_id: 7 } }, body: {
-    customer_name: "客户简称", customer_full_name: "客户全称有限公司", taxpayer_id: "TAX123",
-    invoice_project_name: "", tax_classification_code: "",
-    payment_terms_days: 0, status: "ACTIVE", requires_quotation_signing: true, version: 1,
+    customer_full_name: "客户全称有限公司", taxpayer_id: "TAX123", payment_terms_days: 0, version: 1,
   } })));
   expect(await screen.findByText("0 天")).toBeVisible();
   expect(screen.getByText("客户全称有限公司")).toBeVisible();
@@ -51,8 +57,8 @@ it("shows pending markers for missing billing details and saves them when filled
   fireEvent.change(screen.getByLabelText("产品和服务编码"), { target: { value: "3040101" } });
   patch.mockImplementation(async (_path, { body }) => {
     const saved = { ...customer, ...body, version: 2 };
-    get.mockResolvedValue({ data: saved, response: new Response() });
-    return { data: saved, response: new Response() };
+    get.mockResolvedValue({ data: withFinanceFields(saved, "customer"), response: new Response() });
+    return { data: withFinanceFields(saved, "customer"), response: new Response() };
   });
   fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ body: expect.objectContaining({
@@ -106,7 +112,7 @@ it("shows partial finance sync failure and retries without resaving customer det
   get.mockResolvedValue({ data: { ...customer, sync_status: "FAILED", sync_error: "同步暂不可用" }, response: new Response() });
   post.mockImplementation(async () => {
     get.mockResolvedValue({ data: { ...customer, sync_status: "COMPLETE", sync_error: "" }, response: new Response() });
-    return { data: customer, response: new Response() };
+    return { data: withFinanceFields(customer, "customer"), response: new Response() };
   });
   open();
   expect(await screen.findByText("客户资料已保存，部分财务资料同步失败")).toBeVisible();

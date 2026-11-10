@@ -15,6 +15,14 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("denies finance entry while keeping the project and thin customer navigation", () => {
+  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", finance_access: false, operations: { "annotation.view_project": true, "annotation.view_customers": true, "annotation.view_settlement_invoice": true, "annotation.view_cash_journal": true } };
+  const items = buildNavigation({ capabilities, canReadAudit: false });
+  expect(items.some(item => item.key === "finance-management")).toBe(false);
+  expect(JSON.stringify(items)).toContain("/projects");
+  expect(JSON.stringify(items)).toContain("客户台账");
+});
+
 it.each(['integration.manage_project_incentive_sync', 'integration.retry_project_incentive_sync', 'annotation.link_project_incentive_plans'])('opens project settings for incentive operation %s alone', code => {
   const capabilities = { ...base, permissions_mode: 'GRANULAR' as const, operations: { [code]: true } };
   expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).toContain('/project-group-settings');

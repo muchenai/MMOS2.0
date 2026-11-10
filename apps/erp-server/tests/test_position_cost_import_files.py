@@ -15,6 +15,7 @@ from tests.granular_helpers import (
     grant_operation,
 )
 
+from finance_test_helpers import business_values, grant_finance
 from modules.iam.models import User
 from modules.integration import services as files
 from modules.integration.models import FileObject
@@ -203,6 +204,7 @@ def test_current_scope_owner_and_explicit_deny_control_file_read(actor, settings
     reader, person = create_ready_actor(settings, suffix="reader")
     attach_company_fixture(person)
     activate_granular_permissions()
+    grant_finance(person, "position_cost")
     for action in ("view", "import"):
         Permission.objects.get_or_create(
             content_type=ContentType.objects.get_for_model(PositionCostVersion),
@@ -239,6 +241,7 @@ def test_same_uploader_loses_file_access_after_company_transfer(actor, settings)
     person.position.position_name = "Scoped cost position"
     person.position.save(update_fields=["position_name"])
     activate_granular_permissions()
+    grant_finance(person, "position_cost")
     for action in ("view", "import"):
         Permission.objects.get_or_create(
             content_type=ContentType.objects.get_for_model(PositionCostVersion),
@@ -348,7 +351,8 @@ def test_multipart_api_and_completed_history_are_scoped_metadata(actor, client):
     assert result.status_code == 200
     history = client.get(base + "/archives?limit=1").json()
     assert history["total"] == 1
-    assert history["items"][0] == {
+    assert history["items"][0]["field_access"]["original_file"]["exportable"]
+    assert business_values(history["items"][0]) == {
         "id": result.json()["archive_id"],
         "original_name": "raw.csv",
         "created_at": history["items"][0]["created_at"],

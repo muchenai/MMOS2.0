@@ -61,7 +61,7 @@ def entries(
 
 @router.post("cash-journal", response={200: CashEntryOut, **ERRORS})
 def create(request, payload: CashEntryCreate):
-    return services.cash_create_entry(request.auth, payload.model_dump())
+    return services.cash_create_entry(request.auth, payload.model_dump(exclude_unset=True))
 
 
 @router.get("cash-journal/targets", response={200: CashTargetPage, **ERRORS})
@@ -79,7 +79,9 @@ def targets(
 
 @router.post("cash-journal/{entry_id}/allocations", response={200: CashEntryOut, **ERRORS})
 def append_allocations(request, entry_id: PositiveId, payload: CashAllocationAppend):
-    return services.cash_append_allocations(request.auth, entry_id, payload.model_dump())
+    return services.cash_append_allocations(
+        request.auth, entry_id, payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.get("cash-journal/{entry_id}", response={200: CashEntryOut, **ERRORS})
@@ -96,4 +98,4 @@ def update(request, entry_id: PositiveId, payload: CashEntryUpdate):
 
 @router.post("cash-journal/{entry_id}/void", response={200: CashEntryOut, **ERRORS})
 def void(request, entry_id: PositiveId, payload: CashEntryVoid):
-    return services.cash_void_entry(request.auth, entry_id, payload.model_dump())
+    return services.cash_void_entry(request.auth, entry_id, payload.model_dump(exclude_unset=True))

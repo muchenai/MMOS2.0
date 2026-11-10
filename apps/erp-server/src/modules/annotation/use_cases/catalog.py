@@ -18,8 +18,10 @@ from modules.iam.services import (
     active_person_id,
     business_has_permission,
     business_permissions_enabled,
+    finance_field_access,
     project_has_permission,
     require_business_permission,
+    require_finance_workspace,
     user_display_names,
 )
 from modules.organization.services import lock_structure_mutation
@@ -47,6 +49,7 @@ from .access import (
 )
 from .customer_access import customer_allowed, require_customer_operation
 from .customer_finance_sync import customer_sync_result, schedule_customer_finance_sync
+from .finance_projection import finance_read, require_payload
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import (
     DEADLINE_REASON,
@@ -85,14 +88,15 @@ def require_customer_admin(actor):
     require_customer_operation(actor, "edit_customer", require_view=True)
 
 
+@finance_read("customer")
 def customers(actor, *, search="", offset=0, limit=50):
     require_customer_operation(actor, "view_customers")
-    rows = Customer.objects.filter(
-        Q(customer_code__icontains=search)
-        | Q(customer_name__icontains=search)
-        | Q(customer_full_name__icontains=search)
-        | Q(taxpayer_id__icontains=search)
-    )
+    access = finance_field_access(actor, "customer")
+    query = Q(pk__in=[])
+    for field in ("customer_code", "customer_name", "customer_full_name", "taxpayer_id"):
+        if access[field]["read"] == "full":
+            query |= Q(**{field + "__icontains": search})
+    rows = Customer.objects.filter(query) if search else Customer.objects.all()
     return {
         "count": rows.count(),
         "items": [
@@ -144,15 +148,18 @@ def customer_summary(actor, *, search="", offset=0, limit=50):
     }
 
 
+@finance_read("customer")
 def customer_detail(actor, customer_id):
     require_customer_operation(actor, "view_customers")
     return customer_sync_result(get_object_or_404(Customer, pk=customer_id))
 
 
+@finance_read("customer", refresh=True)
 @_audited_customer_write
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
     lock_structure_mutation()
+    require_payload(actor, "customer", data)
     supplied_fields = set(data)
     if customer_id is None:
         require_customer_operation(actor, "create_customer")
@@ -400,6 +407,7 @@ def sync_pending_billing_customer(customer):
 @transaction.atomic
 def delete_customer(actor, customer_id):
     lock_structure_mutation()
+    require_finance_workspace(actor)
     require_customer_operation(actor, "delete_customer", require_view=True)
     from modules.audit.models import BusinessOperation
 

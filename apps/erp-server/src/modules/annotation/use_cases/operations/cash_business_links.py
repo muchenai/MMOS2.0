@@ -13,6 +13,7 @@ from ...models.settlement import (
     SettlementReceipt,
     SettlementReceivable,
 )
+from ..finance_projection import FinanceProjection, require_search
 from ..group_invoices import group_invoice_rows
 from ..project_read_authorization import ProjectReadAuthorization
 from ..settlement_access import operation_rows, require_operation
@@ -47,57 +48,129 @@ def _income_rows(actor):
     return rows.filter(invoice_allocation__invoice__status="ISSUED")
 
 
+def _candidate(projection, value, source_visibility):
+    result = projection.row("cash", value)
+    result["field_access"] = {key: dict(access) for key, access in result["field_access"].items()}
+    for field, visible in source_visibility.items():
+        if not visible:
+            result["field_access"][field] = {
+                "read": "hidden",
+                "editable": False,
+                "exportable": False,
+            }
+            result["label" if field == "business_label" else field] = None
+    if not source_visibility.get("invoice_no", True):
+        result["invoice_id"] = None
+    return result
+
+
 def cash_targets(actor, *, direction, search="", offset=0, limit=50):
     actor = _authorize(actor, write=True, operation="allocate")
+    projection = FinanceProjection(actor)
     if direction == "expense":
         from modules.integration.services import list_finance_payment_targets
 
+        if search.strip():
+            require_search(
+                actor, "cash", ("business_label", "approval_type"), context=projection.context
+            )
         result = list_finance_payment_targets(actor, search=search, offset=offset, limit=limit)
         return {
             "total": result["total"],
+            "field_access": projection.access("cash"),
             "items": [
-                {
-                    "id": row["id"],
-                    "kind": "FINANCE_APPROVAL",
-                    "label": row["label"],
-                    "currency": row["currency"],
-                    "available_amount": row["unpaid_amount"],
-                    "approval_type": row["approval_type"],
-                }
+                _candidate(
+                    projection,
+                    {
+                        "id": row["id"],
+                        "kind": "FINANCE_APPROVAL",
+                        "label": row["label"],
+                        "currency": row["currency"],
+                        "available_amount": row["unpaid_amount"],
+                        "approval_type": row["approval_type"],
+                    },
+                    {
+                        "available_amount": row["field_access"]["unpaid_amount"]["read"] == "full",
+                        "currency": row["field_access"]["currency"]["read"] == "full",
+                        "approval_type": row["field_access"]["approval_type"]["read"] == "full",
+                        "business_label": all(
+                            row["field_access"][key]["read"] == "full"
+                            for key in ("approval_type", "source_instance_code")
+                        ),
+                    },
+                )
                 for row in result["items"]
             ],
         }
     if direction != "income":
         raise HttpError(422, "收支方向无效")
     rows = _income_rows(actor).order_by("invoice_allocation__invoice_id", "pk")
-    if search:
+    if search.strip():
         from django.db.models import Q
 
+        require_search(
+            actor,
+            "cash",
+            ("project_name", "project_code", "invoice_no", "business_label"),
+            context=projection.context,
+        )
+        require_search(actor, "invoice", ("invoice_no", "project_code"), context=projection.context)
+        require_search(
+            actor, "receivable", ("project_name", "batch_title"), context=projection.context
+        )
         rows = rows.filter(
             Q(project__project_name__icontains=search)
             | Q(project__project_code__icontains=search)
             | Q(invoice_allocation__invoice__invoice_no__icontains=search)
             | Q(batch__title__icontains=search)
         )
-    return {
-        "total": rows.count(),
-        "items": [
-            {
-                "id": row.pk,
-                "kind": "RECEIVABLE",
-                "project_name": row.project.project_name,
-                "label": (
-                    f"{row.invoice_allocation.invoice.invoice_no} · "
-                    f"{row.project.project_name} · {row.batch.title}"
-                ),
-                "invoice_id": row.invoice_allocation.invoice_id,
-                "invoice_no": row.invoice_allocation.invoice.invoice_no,
-                "currency": "CNY",
-                "available_amount": money(row.amount - _received(row)),
-            }
-            for row in rows[offset : offset + limit]
-        ],
-    }
+    items = []
+    for row in rows[offset : offset + limit]:
+        source = projection.access("receivable", (row.project.pm_id,))
+        invoice = projection.access("invoice", (row.project.pm_id,))
+        cash = projection.access("cash")
+        label_allowed = (
+            invoice["invoice_no"]["read"] == "full"
+            and all(source[key]["read"] == "full" for key in ("project_name", "batch_title"))
+            and all(
+                cash[key]["read"] == "full"
+                for key in ("invoice_no", "project_name", "business_label")
+            )
+        )
+        items.append(
+            _candidate(
+                projection,
+                {
+                    "id": row.pk,
+                    "kind": "RECEIVABLE",
+                    "project_name": row.project.project_name
+                    if source["project_name"]["read"] == "full"
+                    else None,
+                    "label": (
+                        f"{row.invoice_allocation.invoice.invoice_no} · "
+                        f"{row.project.project_name} · {row.batch.title}"
+                    )
+                    if label_allowed
+                    else None,
+                    "invoice_id": row.invoice_allocation.invoice_id,
+                    "invoice_no": row.invoice_allocation.invoice.invoice_no
+                    if invoice["invoice_no"]["read"] == "full"
+                    else None,
+                    "currency": "CNY" if source["currency"]["read"] == "full" else None,
+                    "available_amount": money(row.amount - _received(row))
+                    if source["outstanding_amount"]["read"] == "full"
+                    else None,
+                },
+                {
+                    "available_amount": source["outstanding_amount"]["read"] == "full",
+                    "project_name": source["project_name"]["read"] == "full",
+                    "currency": source["currency"]["read"] == "full",
+                    "invoice_no": invoice["invoice_no"]["read"] == "full",
+                    "business_label": label_allowed,
+                },
+            )
+        )
+    return {"total": rows.count(), "items": items, "field_access": projection.access("cash")}
 
 
 def resolve_links(actor, lines, *, income, lock=True):
@@ -119,9 +192,9 @@ def resolve_links(actor, lines, *, income, lock=True):
             invoice_ids.add(row.invoice_allocation.invoice_id)
             targets.append((line, row))
         else:
-            from modules.integration.services import finance_payment_target
+            from modules.integration.services import finance_payment_target_for_cash_write
 
-            row = finance_payment_target(actor, approval_id, lock=lock)
+            row = finance_payment_target_for_cash_write(actor, approval_id, lock=lock)
             if row["currency"] != "CNY":
                 raise HttpError(422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
             targets.append((line, row))

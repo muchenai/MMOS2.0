@@ -11,6 +11,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from modules.iam.services import finance_field_access, require_finance_workspace
 from modules.integration.models import ContractSource
 from modules.integration.services import (
     CONTRACT_FIELDS,
@@ -21,6 +22,7 @@ from modules.integration.services import (
 )
 
 from ..models import ContractReadRecord
+from .contract_projection import project_contract
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,256}\Z", re.ASCII)
 _DATE_FIELDS = {
@@ -225,17 +227,27 @@ def list_contracts(actor, *, search="", type="", status="", offset=0, limit=50):
     ):
         raise ValueError("contract_query_invalid")
     rows = _rows(actor)
+    context = require_finance_workspace(actor)
+    access = finance_field_access(actor, "contract", context=context)
+    if any(
+        value and access[key]["read"] != "full"
+        for value, key in ((type, "contract_type"), (status, "status"))
+    ):
+        raise PermissionDenied
     if search:
-        rows = rows.filter(
-            Q(snapshot__合同编号__icontains=search) | Q(snapshot__合同名称__icontains=search)
-        )
+        query = Q(pk__in=[])
+        for key, slot in (("number", "合同编号"), ("name", "合同名称")):
+            if access[key]["read"] == "full":
+                query |= Q(**{f"snapshot__{slot}__icontains": search})
+        rows = rows.filter(query)
     if type:
         rows = rows.filter(snapshot__合同类型=type)
     if status:
         rows = rows.filter(snapshot__合同状态=status)
     rows = rows.order_by("pk")
     return dict(
-        items=[_result(row) for row in rows[offset : offset + limit]],
+        items=[project_contract(_result(row), access) for row in rows[offset : offset + limit]],
+        field_access=access,
         count=rows.count(),
         offset=offset,
         limit=limit,
@@ -248,7 +260,8 @@ def get_contract(actor, contract_id):
         raise PermissionDenied
     from modules.integration.services import contract_attachment_metadata
 
-    result = _result(row, detail=True)
+    access = finance_field_access(actor, "contract")
+    result = project_contract(_result(row, detail=True), access)
     result["attachments"] = contract_attachment_metadata(actor, contract_id)
     return result
 

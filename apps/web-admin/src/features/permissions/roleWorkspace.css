@@ -5,4 +5,12 @@
 .role-editor-footer { position: sticky; bottom: 0; background: var(--ant-color-bg-container, white); border-top: 1px solid var(--ant-color-border-secondary, #e5edf5); padding: 16px 0; z-index: 2; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .role-toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
 .role-toolbar .ant-input-affix-wrapper { max-width: 320px; }
+.finance-field-matrix { min-width: 0; display: grid; gap: var(--mmos-space-md); }
+.finance-field-matrix > * { min-width: 0; max-width: 100%; }
+.finance-field-matrix .ant-collapse-content-box { min-width: 0; }
+.finance-field-matrix .ant-select { min-width: 170px; max-width: 100%; }
+.finance-field-key { color: var(--mmos-muted); font-size: 12px; overflow-wrap: anywhere; margin-top: 4px; }
+.finance-action-scopes { padding: var(--mmos-space-md); background: var(--mmos-subtle); width: 100%; }
+.finance-action-scopes .ant-select { margin-inline-start: var(--mmos-space-md); }
 @media (max-width: 640px) { .role-permission-picker { flex-direction: column; } .role-permission-picker nav { flex: auto; flex-direction: row; overflow-x: auto; } }
+@media (max-width: 640px) { .role-permission-picker-table { width: 100%; overflow: hidden; } }

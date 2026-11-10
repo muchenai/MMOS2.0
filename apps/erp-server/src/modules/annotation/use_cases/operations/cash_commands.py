@@ -17,6 +17,7 @@ from modules.organization.services import lock_structure_mutation
 
 from ...cash_schemas import CashAllocationAppend, CashEntryCreate
 from ...models.cash_journal import CashJournalEntry, CashJournalOperation, CashJournalRevision
+from ..finance_projection import finance_read, require_payload
 from .cash_business_links import resolve_links, write_links
 from .cash_queries import _authorize, entry_snapshot, serialize_entry
 
@@ -72,11 +73,14 @@ def _date_and_total(data, *, amount):
         raise HttpError(422, "关联合计不能超过本条实际收付或剩余未关联金额")
 
 
+@finance_read("cash", refresh=True)
 @transaction.atomic
 def cash_create_entry(actor, data, *, source_kind="MANUAL"):
     lock_structure_mutation()
     actor = _authorize(actor, write=True, lock=True, operation="create")
+    supplied = data
     data = _validate(CashEntryCreate, data)
+    require_payload(actor, "cash", supplied)
     digest = command_hash({"operation": "create", **data})
     targets = resolve_links(actor, data["allocations"], income=data["income"] > ZERO)
     previous = command_replay(actor, data["idempotency_key"], digest)
@@ -105,10 +109,12 @@ def cash_create_entry(actor, data, *, source_kind="MANUAL"):
     return serialize_entry(entry, history=True, actor=actor)
 
 
+@finance_read("cash", refresh=True)
 @transaction.atomic
 def cash_append_allocations(actor, entry_id, data):
     lock_structure_mutation()
     actor = _authorize(actor, write=True, lock=True, operation="allocate")
+    require_payload(actor, "cash", data)
     data = _validate(CashAllocationAppend, data)
     entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
     if entry.source_kind == "LEGACY":

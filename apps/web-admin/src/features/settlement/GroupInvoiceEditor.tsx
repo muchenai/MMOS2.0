@@ -1,6 +1,9 @@
+import { canEditField, canReadField, editablePayload, projectFinancialResponse } from "../../shared/finance/fieldAccess";
+const Table = financeTable("invoice");
+import { financeTable } from "../../shared/finance/FinanceTable";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Select, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Modal, Select, Tabs, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { erpApi } from "../../shared/api/client";
@@ -31,7 +34,7 @@ export function GroupInvoiceEditor(props: Props) {
 }
 
 function GroupInvoiceSession({ groupId, onChanged, onDenied }: Props) {
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/finance-groups/{group_id}", { params: { path: { group_id: groupId } }, signal })), [groupId]));
+  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/finance-groups/{group_id}", { params: { path: { group_id: groupId } }, signal })).then(value => projectFinancialResponse("invoice", value)), [groupId]));
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("invoice");
   const [form] = Form.useForm<Fields>();
@@ -45,20 +48,25 @@ function GroupInvoiceSession({ groupId, onChanged, onDenied }: Props) {
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const group = state.data;
   if (!group.can_create_invoice) return null;
-  const positive = group.members.filter(member => /[1-9]/.test(String(member.current_target_amount)));
+  const positive = group.members.filter(member => member.batch_id != null && member.project_id != null && /[1-9]/.test(String(member.current_target_amount)));
   const single = positive.length === 1;
   const save = (values: Fields) => {
     if (!allowed.current || mutation.pending || uploading) return;
-    const allocations = values.allocations.map(line => ({ ...line, customer_full_name: line.customer_full_name?.trim() ?? "", taxpayer_id: line.taxpayer_id?.trim() ?? "", invoice_project_name: line.invoice_project_name?.trim() ?? "", tax_classification_code: line.tax_classification_code?.trim() ?? "" }));
-    if (new Set(allocations.map(line => JSON.stringify([line.customer_full_name, line.taxpayer_id]))).size !== 1) { setValidation("同一张发票的购买方名称和税号必须一致"); setTab("invoice"); return; }
+    const allocations = values.allocations.map((line, index) => {
+      const member = positive[index];
+      const overrides = Object.fromEntries((["customer_full_name", "taxpayer_id", "invoice_project_name", "tax_classification_code"] as const)
+        .filter(key => line[key] !== undefined && line[key]?.trim() !== member[key]?.trim())
+        .map(key => [key, line[key]?.trim()]));
+      return { batch_id: line.batch_id, amount: line.amount, ...editablePayload(member.field_access, overrides) };
+    });
+    const buyersReadable = positive.every(member => ["customer_full_name", "taxpayer_id"].every(key => member.field_access?.[key]?.read === "full"));
+    if (buyersReadable && new Set(values.allocations.map(line => JSON.stringify([line.customer_full_name?.trim(), line.taxpayer_id?.trim()]))).size !== 1) { setValidation("同一张发票的购买方名称和税号必须一致"); setTab("invoice"); return; }
     if (moneyTotal(allocations.map(line => line.amount)) !== moneyTotal([values.amount])) { setValidation("发票分配合计必须等于发票金额"); setTab("invoice"); return; }
     if (invoiceFile == null) { setValidation("请上传真实发票文件后确认开票"); setTab("invoice"); return; }
     setValidation("");
     const body = {
-      ...values, allocations, group_id: groupId, invoice_no: values.invoice_no.trim(), evidence_url: "", invoice_file_id: invoiceFile,
-      invoice_type: values.invoice_type?.trim() ?? "", invoice_serial_number: values.invoice_serial_number?.trim() ?? "",
-      quantity: values.quantity?.trim() || null, unit_price: values.unit_price?.trim() || null,
-      is_tax_inclusive: values.is_tax_inclusive ?? null, tax_rate: values.tax_rate?.trim() || null,
+      allocations, group_id: groupId, amount: values.amount, issued_on: values.issued_on, invoice_no: values.invoice_no.trim(), invoice_file_id: invoiceFile,
+      ...editablePayload(group.field_access, { invoice_type: values.invoice_type?.trim(), invoice_serial_number: values.invoice_serial_number?.trim(), quantity: values.quantity?.trim() || undefined, unit_price: values.unit_price?.trim() || undefined, is_tax_inclusive: values.is_tax_inclusive, tax_rate: values.tax_rate?.trim() || undefined }),
     };
     const content = JSON.stringify(body);
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
@@ -74,16 +82,16 @@ function GroupInvoiceSession({ groupId, onChanged, onDenied }: Props) {
   const invoiceTab = <>
     <Form.Item name="invoice_no" label="发票号码" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>
     <Form.Item name="issued_on" label="开票日期" rules={[{ required: true }]}><DateInput /></Form.Item>
-    <Form.Item name="invoice_serial_number" label="发票流水号" extra="与发票号码分别保存；未知时留空。"><Input maxLength={128} /></Form.Item>
-    <Form.Item name="invoice_type" label="发票类型" extra="按实际发票填写；未知时留空。"><Input maxLength={32} /></Form.Item>
-    <Form.Item name="is_tax_inclusive" label="是否含税" extra="按实际资料选择；未知时留空。"><Select allowClear options={[{ label: "含税", value: true }, { label: "不含税", value: false }]} /></Form.Item>
-    <Form.Item name="quantity" label="数量" rules={[optionalDecimal]} extra="整票数量；未知时留空。"><Input inputMode="decimal" /></Form.Item>
-    <Form.Item name="unit_price" label="单价" rules={[optionalDecimal]} extra="未知时留空；符合条件时系统按含税金额推算。"><Input inputMode="decimal" /></Form.Item>
+    {canEditField(group.field_access, "invoice_serial_number") && <Form.Item name="invoice_serial_number" label="发票流水号" extra="与发票号码分别保存；未知时留空。"><Input maxLength={128} /></Form.Item>}
+    {canEditField(group.field_access, "invoice_type") && <Form.Item name="invoice_type" label="发票类型" extra="按实际发票填写；未知时留空。"><Input maxLength={32} /></Form.Item>}
+    {canEditField(group.field_access, "is_tax_inclusive") && <Form.Item name="is_tax_inclusive" label="是否含税" extra="按实际资料选择；未知时留空。"><Select allowClear options={[{ label: "含税", value: true }, { label: "不含税", value: false }]} /></Form.Item>}
+    {canEditField(group.field_access, "quantity") && <Form.Item name="quantity" label="数量" rules={[optionalDecimal]} extra="整票数量；未知时留空。"><Input inputMode="decimal" /></Form.Item>}
+    {canEditField(group.field_access, "unit_price") && <Form.Item name="unit_price" label="单价" rules={[optionalDecimal]} extra="未知时留空；符合条件时系统按含税金额推算。"><Input inputMode="decimal" /></Form.Item>}
     <Form.Item name="amount" label="票面金额（CNY）" rules={moneyRules}><Input readOnly /></Form.Item>
     <Form.Item label="发票文件" extra="上传真实发票（PDF 或图片），不接受只填链接。">
       <ControlledFileUpload projectId={positive[0]?.project_id ?? 0} purpose="INVOICE" value={invoiceFile} disabled={mutation.pending} onPendingChange={setUploading} onDenied={onDenied} onChange={value => { setInvoiceFile(value); setValidation(""); }} />
     </Form.Item>
-    <Form.Item name="tax_rate" label="开票税点（%）" rules={[taxRateRule]} extra="按实际资料填写；留空不默认按 6%。"><Input inputMode="decimal" placeholder="例如 6" style={{ maxWidth: 200 }} /></Form.Item>
+    {canEditField(group.field_access, "tax_rate") && <Form.Item name="tax_rate" label="开票税点（%）" rules={[taxRateRule]} extra="按实际资料填写；留空不默认按 6%。"><Input inputMode="decimal" placeholder="例如 6" style={{ maxWidth: 200 }} /></Form.Item>}
     <Typography.Paragraph>本次发票资料修改只作用于当前发票，不修改客户、项目或验收源数据。同一张发票的购买方名称和税号须一致。</Typography.Paragraph>
     <Form.List name="allocations">{fields => fields.map(field => {
       const member = positive[field.name];
@@ -92,17 +100,17 @@ function GroupInvoiceSession({ groupId, onChanged, onDenied }: Props) {
         <Typography.Text strong>{member.project_name} · {member.acceptance_no} · CNY {String(member.current_target_amount)}</Typography.Text>
         <Form.Item name={[field.name, "batch_id"]} hidden><Input /></Form.Item>
         <Form.Item name={[field.name, "amount"]} hidden><Input /></Form.Item>
-        <Form.Item name={[field.name, "customer_full_name"]} label={label("购买方名称")} rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
-        <Form.Item name={[field.name, "taxpayer_id"]} label={label("购买方税号")} rules={[{ required: true, whitespace: true }]}><Input maxLength={64} /></Form.Item>
-        <Form.Item name={[field.name, "invoice_project_name"]} label={label("开票项目名称")}><Input maxLength={200} placeholder="待补充" /></Form.Item>
-        <Form.Item name={[field.name, "tax_classification_code"]} label={label("税收编码")}><Input maxLength={64} placeholder="待补充" /></Form.Item>
+        {canReadField(member.field_access, "customer_full_name") && <Form.Item name={[field.name, "customer_full_name"]} label={label("购买方名称")}><Input readOnly={!canEditField(member.field_access, "customer_full_name")} maxLength={200} /></Form.Item>}
+        {canReadField(member.field_access, "taxpayer_id") && <Form.Item name={[field.name, "taxpayer_id"]} label={label("购买方税号")}><Input readOnly={!canEditField(member.field_access, "taxpayer_id")} maxLength={64} /></Form.Item>}
+        {canReadField(member.field_access, "invoice_project_name") && <Form.Item name={[field.name, "invoice_project_name"]} label={label("开票项目名称")}><Input readOnly={!canEditField(member.field_access, "invoice_project_name")} maxLength={200} placeholder="待补充" /></Form.Item>}
+        {canReadField(member.field_access, "tax_classification_code") && <Form.Item name={[field.name, "tax_classification_code"]} label={label("税收编码")}><Input readOnly={!canEditField(member.field_access, "tax_classification_code")} maxLength={64} placeholder="待补充" /></Form.Item>}
       </div>;
     })}</Form.List>
   </>;
   return <>
     <Button type="primary" onClick={() => {
       form.resetFields();
-      form.setFieldsValue({ amount: String(group.current_target_amount), allocations: positive.map(member => ({ batch_id: member.batch_id, amount: String(member.current_target_amount), customer_full_name: member.customer_full_name ?? "", taxpayer_id: member.taxpayer_id ?? "", invoice_project_name: member.invoice_project_name ?? "", tax_classification_code: member.tax_classification_code ?? "" })) });
+      form.setFieldsValue({ amount: String(group.current_target_amount), allocations: positive.map(member => ({ batch_id: member.batch_id!, amount: String(member.current_target_amount), ...Object.fromEntries((["customer_full_name", "taxpayer_id", "invoice_project_name", "tax_classification_code"] as const).filter(key => canReadField(member.field_access, key)).map(key => [key, member[key] ?? undefined])) })) });
       attempt.current = { content: "", key: "" }; setInvoiceFile(null); setValidation(""); setTab("invoice"); setOpen(true);
     }}>登记整组发票</Button>
     <Modal title={`验收组 #${groupId} · 登记发票`} open={open} width="min(900px, calc(100vw - 32px))" destroyOnHidden confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} okText="登记发票" cancelText="取消" onOk={() => form.submit()} onCancel={() => !mutation.pending && !uploading && setOpen(false)}>
@@ -110,10 +118,10 @@ function GroupInvoiceSession({ groupId, onChanged, onDenied }: Props) {
       {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" disabled={mutation.pending} onFinish={save} onFinishFailed={() => setTab("invoice")}>
         <Tabs activeKey={tab} onChange={setTab} items={[
-          { key: "project", label: "项目与验收", forceRender: true, children: projectTab },
-          { key: "invoice", label: "开票信息", forceRender: true, children: invoiceTab },
-          { key: "receipts", label: "回款信息", forceRender: true, children: <Alert type="info" showIcon title="本次尚未确认开票。确认开票不会登记实际回款或日记账收入。" /> },
-          { key: "owners", label: "责任人", forceRender: true, children: <><Descriptions bordered column={1} items={[{ key: "finance", label: "责任财务", children: "待确认" }]} /><Table aria-label="验收项目责任人" rowKey="batch_id" size="small" dataSource={group.members} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "系统验收编号", dataIndex: "acceptance_no" }, { title: "PM", dataIndex: "pm_name", render: value => value || "待补充" }, { title: "前PM", render: () => "待补充" }, { title: "带教PM", dataIndex: "mentor_pm_name", render: value => value?.trim() || "未设置" }]} /></> },
+          { key: "project", label: "项目与验收", children: projectTab },
+          { key: "invoice", label: "开票信息", children: invoiceTab },
+          { key: "receipts", label: "回款信息", children: <Alert type="info" showIcon title="本次尚未确认开票。确认开票不会登记实际回款或日记账收入。" /> },
+          { key: "owners", label: "责任人", children: <><Descriptions bordered column={1} items={[{ key: "finance", label: "责任财务", children: "待确认" }]} /><Table aria-label="验收项目责任人" rowKey="batch_id" size="small" dataSource={group.members} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "系统验收编号", dataIndex: "acceptance_no" }, { title: "PM", dataIndex: "pm_name", render: value => value || "待补充" }, { title: "前PM", render: () => "待补充" }, { title: "带教PM", dataIndex: "mentor_pm_name", render: value => value?.trim() || "未设置" }]} /></> },
         ]} />
       </Form>
     </Modal>

@@ -4,6 +4,12 @@ import { AppProviders } from "../../app/AppProviders";
 import { invoiceWorkFixture } from "../../test/invoiceWorkFixture";
 import { InvoiceWorkFacts } from "./InvoiceWorkFacts";
 
+it("denies missing financial field metadata and never copies a hidden identifier", () => {
+  render(<AppProviders><InvoiceWorkFacts member={{ ...invoiceWorkFixture.members[0], taxpayer_id: "HIDDEN-TAX-9876", field_access: {} }} /></AppProviders>);
+  expect(screen.queryByText("HIDDEN-TAX-9876")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("复制购买方税号")).not.toBeInTheDocument();
+});
+
 it("shows twelve full fields in the processing page and copies actual values including zero", async () => {
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   const writeText = vi.fn().mockResolvedValue(undefined);

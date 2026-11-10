@@ -7,6 +7,7 @@ from ninja.errors import HttpError
 from modules.audit.services import record_business_operation
 
 from ..models.customer_finance_sync import CustomerFinanceSync
+from .finance_projection import finance_read
 
 
 def customer_sync_result(customer):
@@ -140,6 +141,7 @@ def process_customer_finance_sync(sync_id):
         return row.status == "COMPLETE"
 
 
+@finance_read("customer", refresh=True)
 @transaction.atomic
 def retry_customer_finance_sync(actor, customer_id):
     from django.shortcuts import get_object_or_404

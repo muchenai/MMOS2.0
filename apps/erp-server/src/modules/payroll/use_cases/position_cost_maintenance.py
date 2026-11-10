@@ -9,6 +9,7 @@ from ninja.errors import HttpError
 from ..models import PositionCostChange, PositionCostVersion
 from .position_cost_access import authorize, authorized_positions, cost_actor, summary_positions
 from .position_cost_commands import get_position_cost_change
+from .position_cost_projection import cost_order, cost_response, require_cost_input
 from .position_costs import (
     _hourly,
     _import_position_cost_csv,
@@ -27,6 +28,15 @@ def position_cost_capabilities(actor):
     for action in ("view", "create", "change", "delete", "import"):
         try:
             authorize(actor, "payroll.view_position_costs", f"payroll.{action}_position_costs")
+            if action in {"create", "change", "delete", "import"}:
+                require_cost_input(
+                    actor,
+                    ("effective_month",)
+                    if action == "delete"
+                    else ("effective_month", "daily_cost")
+                    if action == "change"
+                    else ("position_name", "effective_month", "daily_cost"),
+                )
             result[action + "_position_costs"] = True
         except PermissionDenied:
             result[action + "_position_costs"] = False
@@ -48,10 +58,11 @@ def _pagination(offset, limit):
         raise HttpError(422, "分页范围无效")
 
 
+@cost_response("row", page=True)
 def position_cost_options(actor, *, search="", position_id=None, offset=0, limit=50):
     _pagination(offset, limit)
     _, _, positions = authorized_positions(actor, position_id=position_id)
-    positions = positions.filter(position_name__icontains=search).order_by("position_name", "pk")
+    positions = positions.filter(position_name__icontains=search).order_by(*cost_order(actor))
     return dict(
         items=[
             dict(
@@ -69,9 +80,10 @@ def position_cost_options(actor, *, search="", position_id=None, offset=0, limit
     )
 
 
+@cost_response("row", page=True)
 def current_position_cost_summary(actor, *, offset=0, limit=50):
     _pagination(offset, limit)
-    positions = summary_positions(actor).order_by("position_name", "pk")
+    positions = summary_positions(actor).order_by(*cost_order(actor))
     month = datetime.now(ZoneInfo("Asia/Shanghai")).date().replace(day=1)
     page = list(positions[offset : offset + limit])
     daily_costs = _summary_daily_costs(page, month)
@@ -121,6 +133,7 @@ def _summary_daily_costs(positions, month):
     }
 
 
+@cost_response("change", page=True)
 def list_position_cost_changes(actor, *, position_id=None, offset=0, limit=50):
     _pagination(offset, limit)
     _, company_id, positions = authorized_positions(actor, position_id=position_id)
@@ -159,6 +172,7 @@ def _row(item):
     )
 
 
+@cost_response("row", page=True)
 def list_position_costs(
     actor,
     *,
@@ -202,7 +216,7 @@ def list_position_costs(
         rows = rows.filter(position_name=position_name)
     if search:
         rows = rows.filter(position_name__icontains=search)
-    rows = rows.order_by("position_name", "-effective_month", "id")
+    rows = rows.order_by(*cost_order(actor, timeline=True))
     return dict(
         items=[
             {**_row(row), "is_carried": bool(selected and row.effective_month < selected)}
@@ -234,6 +248,7 @@ def _import(
         raise HttpError(422, "岗位成本数据格式无效") from exc
 
 
+@cost_response("row", page=False)
 def create_position_cost(actor, *, position_name, effective_month, daily_cost):
     from uuid import uuid4
 
@@ -245,6 +260,7 @@ def create_position_cost(actor, *, position_name, effective_month, daily_cost):
     _, _, positions = authorized_positions(
         actor, codes=("payroll.view_position_costs", "payroll.create_position_costs")
     )
+    require_cost_input(actor)
     matches = list(positions.filter(position_name=position_name)[:2])
     if len(matches) != 1:
         raise HttpError(422, "岗位名称必须唯一匹配可访问职位")

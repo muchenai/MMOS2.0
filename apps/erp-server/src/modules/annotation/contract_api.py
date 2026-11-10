@@ -8,6 +8,7 @@ from ninja.errors import HttpError
 from pydantic import Field, create_model
 
 from erp_server.business import ERRORS, PositiveId
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 from modules.integration.services import CONTRACT_FIELDS
 
 from . import services
@@ -32,14 +33,16 @@ class ContractAttachment(Schema):
 
 
 class ContractArchivedAttachment(Schema):
+    field_key: str
+    field_access: FinanceFieldAccessMap
     id: int
     field: str
-    name: str
+    name: str | None
     size: int | None
-    content_type: str
-    status: Literal["PENDING", "RUNNING", "READY", "FAILED"]
-    error_code: str
-    error_message: str
+    content_type: str | None
+    status: Literal["PENDING", "RUNNING", "READY", "FAILED"] | None
+    error_code: str | None
+    error_message: str | None
     current: bool
     download_url: str | None
     preview_url: str | None
@@ -76,11 +79,12 @@ ContractValues = create_model(
 ContractStatuses = create_model(
     "ContractStatuses",
     __base__=Schema,
-    **{name: (ContractFieldStatus, ...) for name in CONTRACT_FIELDS},
+    **{name: (ContractFieldStatus | None, ...) for name in CONTRACT_FIELDS},
 )
 
 
 class ContractRow(Schema):
+    field_access: FinanceFieldAccessMap
     id: int
     company_id: int
     number: str | None
@@ -107,6 +111,7 @@ class ContractDetail(ContractRow):
 
 
 class ContractPage(Schema):
+    field_access: FinanceFieldAccessMap
     items: list[ContractRow]
     count: int
     offset: int

@@ -2,6 +2,8 @@ import { Descriptions, Tag, Typography } from "antd";
 import { CheckOutlined, CopyOutlined } from "@ant-design/icons";
 import type { Schema } from "../projects/api";
 import "./invoiceWorkFacts.css";
+import { canReadField, projectFinancialResponse } from "../../shared/finance/fieldAccess";
+import { useProjectFinancialRead } from "../../shared/finance/projectFinancialContext";
 type Row = Schema["ProjectWorkItemOut"];
 type Member = NonNullable<Row["members"]>[number];
 
@@ -15,7 +17,10 @@ function zeroAmount(value?: string | null) {
   return value != null && /^0+(?:\.0+)?$/.test(value.trim());
 }
 
-export function InvoiceWorkFacts({ member }: { member: Member }) {
+export function InvoiceWorkFacts({ member: sourceMember }: { member: Member }) {
+  const projectRead = useProjectFinancialRead();
+  const member = projectRead ? sourceMember : projectFinancialResponse("invoice", sourceMember);
+  const keys: Record<string, string> = { 发票流水号: "invoice_serial_number", 发票类型: "invoice_type", 是否含税: "is_tax_inclusive", 购买方名称: "customer_full_name", 购买方税号: "taxpayer_id", OCR备注: "ocr_remark", 开票项目名称: "invoice_project_name", 税收编码: "tax_classification_code", 数量: "quantity", 单价: "unit_price", 金额: "amount", 税率: "tax_rate" };
   const fact = (label: string, value?: string | null, suffix = "", missing?: string) => ({ key: label, label, children: <InvoiceFact label={label} value={value} suffix={suffix} missing={missing} /> });
   const completed = member.status === "COMPLETED";
   return <section className="invoice-work-facts" aria-label={`${member.project_name}开票资料`}>
@@ -33,7 +38,7 @@ export function InvoiceWorkFacts({ member }: { member: Member }) {
       fact("开票项目名称", member.invoice_project_name), fact("税收编码", member.tax_classification_code),
       fact("数量", member.quantity), fact("单价", member.unit_price),
       fact("金额", member.current_target_amount, " CNY"), fact("税率", member.tax_rate, "%"),
-    ]} />
+    ].filter(item => projectRead ? item.key === "金额" : canReadField(member.field_access, keys[item.key]))} />
     <Typography.Paragraph type="secondary" className="invoice-work-note">金额为本验收分项；数量和单价为整票口径。待补充、待识别表示尚无真实值。</Typography.Paragraph>
   </section>;
 }

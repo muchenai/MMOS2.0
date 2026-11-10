@@ -14,6 +14,7 @@ from modules.organization.services import lock_structure_mutation
 from ...models.cash_journal import CashJournalOperation
 from ...models.settlement import SettlementInvoice
 from ...settlement_schemas import InvoiceReceiptRegister
+from ..finance_projection import require_payload
 from ..settlements import settlement_invoice_detail
 from .cash_business_links import _income_rows, _received
 from .cash_commands import cash_create_entry, command_hash, command_replay
@@ -26,6 +27,7 @@ ZERO = Decimal("0.00")
 def register_invoice_receipt(actor, invoice_id, data):
     lock_structure_mutation()
     actor = _authorize(actor, write=True, lock=True, operation="create")
+    supplied = data
     data = validated(InvoiceReceiptRegister, data)
     if not data["payer"].strip() or not data["summary"].strip():
         raise HttpError(422, "付款人和摘要不能为空")
@@ -37,6 +39,22 @@ def register_invoice_receipt(actor, invoice_id, data):
     invoice = get_object_or_404(
         SettlementInvoice.objects.select_for_update(), pk=invoice_id, status="ISSUED"
     )
+    owners = tuple(row.project.pm_id for row in receivables)
+    receipt_data = {
+        key: value
+        for key, value in supplied.items()
+        if key in {"cumulative_amount", "received_on", "allocations", "version", "idempotency_key"}
+    }
+    require_payload(
+        actor,
+        "receipt",
+        receipt_data,
+        owners=owners,
+        aliases={"cumulative_amount": "amount"},
+        protocol=("receivable_id",),
+    )
+    cash_data = {key: value for key, value in supplied.items() if key in {"payer", "summary"}}
+    require_payload(actor, "cash", cash_data)
     # A partly visible invoice must never be paid through a concealed project.
     if len(receivables) != invoice.allocations.count():
         raise HttpError(404, "未找到可登记回款的发票")
@@ -83,7 +101,6 @@ def register_invoice_receipt(actor, invoice_id, data):
                 "payer": data["payer"],
                 "summary": data["summary"],
                 "income": cumulative - previous,
-                "expense": ZERO,
                 "allocations": delta_lines,
                 "idempotency_key": cash_key,
             },

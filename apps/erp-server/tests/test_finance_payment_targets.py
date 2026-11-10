@@ -24,6 +24,7 @@ from tests.test_finance_approval_records import (
     configure as configure,
 )
 
+from finance_test_helpers import grant_finance
 from modules.annotation.models.cash_journal import CashJournalAllocation, CashJournalEntry
 from modules.integration import services
 from modules.integration.models import FinanceApprovalRecord
@@ -211,6 +212,7 @@ def test_granular_company_isolation_prevents_cross_company_payment_target(config
     from modules.organization.models import Position
 
     actor, person = granular_actor(settings)
+    grant_finance(person, "finance_approval")
     grant_operation(person, "integration.view_finance_approval", "all")
     local = record(config)
     other_company = Organization.objects.create(

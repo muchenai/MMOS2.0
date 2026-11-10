@@ -1,5 +1,8 @@
+import { canReadField } from "../../shared/finance/fieldAccess";
+const Table = financeTable("contract");
+import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Input, Space, Table } from 'antd';
+import { Button, Input, Space, } from 'antd';
 import { EntityListPage, FilterPanel, PageState } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -18,18 +21,23 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const [selected, setSelected] = useState<number>();
   const [revoked, setRevoked] = useState(false);
   const [permissionRevision, setPermissionRevision] = useState(0);
+  const fieldAccess = capabilities.finance_fields?.contract;
+  const effectiveType = canReadField(fieldAccess, "contract_type") ? type : "";
+  const effectiveStatus = canReadField(fieldAccess, "status") ? status : "";
+  const canSearch = ["name", "number"].some(key => canReadField(fieldAccess, key));
+  const effectiveSearch = canSearch ? search : "";
   const canView = capabilities.contracts?.view === true;
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     if (!canView) return undefined;
     try {
-      return await contractsApi.list({ search, type, status, offset, limit: 20 }, signal);
+      return await contractsApi.list({ search: effectiveSearch, type: effectiveType, status: effectiveStatus, offset, limit: 20 }, signal);
     } catch (error) {
       if (!signal.aborted && error instanceof ApiError && [401, 403].includes(error.status)) { setSelected(undefined); setRevoked(true); }
       throw error;
     }
-  }, [canView, search, type, status, offset]), { refreshOnPermissionsChanged: true });
+  }, [canView, effectiveSearch, effectiveType, effectiveStatus, offset]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
-    const clear = () => { setSelected(undefined); setPermissionRevision(value => value + 1); };
+    const clear = () => { setSelected(undefined); setSearch(""); setType(""); setStatus(""); setOffset(0); setPermissionRevision(value => value + 1); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, []);
@@ -42,9 +50,9 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   if (!canView) return <div className="contracts"><ContractSyncPanel key={permissionRevision} caps={caps} onDenied={denyAll} /></div>;
   return <div className="contracts"><EntityListPage title="合同台账" filters={
     <FilterPanel><Space wrap>
-      <Input aria-label="搜索合同" placeholder="搜索编号或名称" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} />
-      <Input aria-label="合同类型" placeholder="合同类型" value={type} onChange={e => { setType(e.target.value); setOffset(0); }} />
-      <Input aria-label="合同状态" placeholder="合同状态" value={status} onChange={e => { setStatus(e.target.value); setOffset(0); }} />
+      {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} />}
+      {canReadField(fieldAccess, "contract_type") && <Input aria-label="合同类型" placeholder="合同类型" value={type} onChange={e => { setType(e.target.value); setOffset(0); }} />}
+      {canReadField(fieldAccess, "status") && <Input aria-label="合同状态" placeholder="合同状态" value={status} onChange={e => { setStatus(e.target.value); setOffset(0); }} />}
       <Button onClick={state.reload}>刷新</Button>
     </Space></FilterPanel>
   }>

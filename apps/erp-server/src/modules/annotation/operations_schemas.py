@@ -8,6 +8,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 from .operating_amount_schemas import OperatingAmountPermissions
 
@@ -88,6 +89,8 @@ class OperatingCommentUpdate(StrictSchema):
 
 
 class OperatingCapabilities(Schema):
+    finance_access: bool = False
+    finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
     can_view: bool
     can_submit: bool
     can_comment: bool

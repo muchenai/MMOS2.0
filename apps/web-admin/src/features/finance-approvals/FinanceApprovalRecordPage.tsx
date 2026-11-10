@@ -1,3 +1,4 @@
+import { canOpenOriginal } from "../../shared/finance/fieldAccess";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ObjectDetailPage } from "@mmos/ui";
 import { Alert, Button, Collapse, Descriptions, Space, Table, Typography } from "antd";
@@ -7,7 +8,7 @@ import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { financeReturnTo } from "../../shared/navigation/financeNavigation";
-import { canReadFinanceApprovals } from "./access";
+import { canGroupFinanceApprovals, canReadFinanceApprovals } from "./access";
 import { financeApprovalApi, type FinanceApprovalDetail } from "./api";
 import { financeApprovalBase, financeApprovalSectionPath, financeApprovalSections, sourceDiagnostic } from "./presentation";
 import { ApprovalDetailSections } from "./ApprovalDetailSections";
@@ -43,21 +44,23 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
   const state = useResource(useCallback((signal: AbortSignal) => financeApprovalApi.detail(recordId, signal), [recordId]), { refreshOnPermissionsChanged: true });
   const [queued, setQueued] = useState(false);
   const row = state.data;
+  const grouped = canGroupFinanceApprovals(capabilities);
+  const recordSection = grouped && row?.field_access?.approval_type?.read === "full" ? financeApprovalSectionPath(row.approval_type) : financeApprovalBase;
   useEffect(() => {
-    if (!row || !financeApprovalSections.some(section => section.type === row.approval_type)) return;
-    const canonical = `${financeApprovalSectionPath(row.approval_type)}/records/${recordId}`;
+    if (!row) return;
+    const canonical = `${recordSection}/records/${recordId}`;
     if (path !== canonical) navigate(canonical + window.location.search + window.location.hash, { replace: true });
-  }, [row, path, recordId, navigate]);
-  return <ObjectDetailPage title="财务审批详情" back={{ label: "返回审批列表", onClick: () => navigate(financeReturnTo(row ? financeApprovalSectionPath(row.approval_type) : financeApprovalBase, [financeApprovalBase, ...financeApprovalSections.map(section => financeApprovalSectionPath(section.type))])) }}>
+  }, [row, path, recordId, recordSection, navigate]);
+  return <ObjectDetailPage title="财务审批详情" back={{ label: "返回审批列表", onClick: () => navigate(financeReturnTo(recordSection, [financeApprovalBase, ...(grouped ? financeApprovalSections.map(section => financeApprovalSectionPath(section.type)) : [])])) }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       {row.read_status === "FAILED" && <Alert showIcon type="warning" title={row.last_success_at ? "本次读取失败，保留上次成功内容。" : "本次读取失败，尚无成功读取内容。"} description={sourceDiagnostic(row.failure_reason)} />}
       {row.read_status === "PENDING" && <Alert showIcon type="info" title={row.last_success_at ? "本次读取尚未完成；已有成功内容继续保留。" : "本次读取尚未完成，尚无成功读取内容。"} />}
       {queued && <Alert showIcon type="info" title="读取任务已提交，请刷新查看处理结果。" />}
       <ApprovalDetailSections row={row} />
       <Space wrap><Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>{row.can_retry && canReadFinanceApprovals(capabilities) && <RetryRead key={`${row.id}:${row.version}`} record={row} onQueued={() => { setQueued(true); state.reload(); }} deny={state.deny} />}</Space>
-      <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><SourceApplication application={Object.fromEntries(Object.entries(row.application).filter(([key, value]) => !["serial_number", "requested_amount"].includes(key) && !(key === "reason" && typeof value === "string" && (!row.reason || row.reason === value)) && !(key === "payment_details" && row.approval_type === "PROJECT_PAYMENT" && Array.isArray(row.application.payment_details) && row.application.payment_details.length > 0)))} /></section>
+      <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><SourceApplication application={{ ...row.application, serial_number: null, requested_amount: null, reason: !row.reason || row.reason === row.application.reason ? null : row.application.reason, payment_details: row.approval_type === "PROJECT_PAYMENT" ? [] : row.application.payment_details }} /></section>
       <section aria-label="来源附件"><Typography.Title level={4}>来源附件</Typography.Title>
-        <Table rowKey="key" dataSource={row.attachments.map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 600 }} locale={{ emptyText: "暂无来源附件引用" }} expandable={{ expandedRowRender: attachment => <Descriptions size="small" column={1} items={[
+        <Table rowKey="key" dataSource={row.attachments.filter(attachment => canOpenOriginal(attachment.field_access, "attachments")).map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 600 }} locale={{ emptyText: "暂无来源附件引用" }} expandable={{ expandedRowRender: attachment => <Descriptions size="small" column={1} items={[
           { key: "reference", label: "来源引用", children: <span style={{ overflowWrap: "anywhere" }}>{attachment.source_reference || "未提供"}</span> },
           { key: "field", label: "来源字段", children: attachment.source_field_id || "未提供" },
         ]} /> }} columns={[

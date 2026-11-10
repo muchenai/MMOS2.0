@@ -1,3 +1,4 @@
+import { withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -8,7 +9,7 @@ import type { Invoice, Receipt } from "./api";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const ok = (data: unknown) => ({ data, response: new Response() });
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "invoice"), response: new Response() });
 const capabilities = { ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true } };
 const invoice: Invoice = {
   id: 9, project_id: 7, project_name: "合成验收项目", invoice_no: "SYNTHETIC-INV9", issued_on: "2026-10-08", amount: "10.00", status: "ISSUED", currency: "CNY", version: 2,
@@ -76,7 +77,7 @@ it("does not show an old invoice while another route loads or accepts its late r
 });
 
 it("opens complete receipt facts on a direct route with an explicit parent return", async () => {
-  get.mockResolvedValue(ok(receipt));
+  get.mockResolvedValue({ data: withFinanceFields(receipt, "receipt"), response: new Response() });
   render(<AppProviders><ReceiptRecordPage id={3} capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("合成凭证说明")).toBeInTheDocument();
   expect(screen.getAllByText("100.00 CNY")).toHaveLength(2);
@@ -93,7 +94,7 @@ it("uses the shared row navigation without swallowing nested business buttons", 
   const row = (await screen.findByText("SYNTHETIC-INV9")).closest("tr")!;
   fireEvent.click(within(row).getByText("10.00"));
   expect(navigate).toHaveBeenCalledTimes(1);
-  expect(navigate.mock.calls[0][0]).toMatch(/^\/invoices\/9(?:\?|$)/);
+  expect(new URL(navigate.mock.calls[0][0], window.location.origin).pathname).toBe("/projects/7/finance/invoices/9");
   fireEvent.click(within(row).getByRole("button", { name: "查看详情" }));
   expect(navigate).toHaveBeenCalledTimes(2);
   fireEvent.keyDown(row, { key: "Enter" });

@@ -8,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from ..finance_projection import finance_read, require_search
+
 ZERO = Decimal("0.00")
 SOURCE_NOTE = "本概览仅统计独立日记账，不自动导入旧回款记录；无记录不代表已核实零业务。"
 
@@ -190,6 +192,9 @@ def _authorize(actor, *, write=False, lock=False, operation=None):
     current = rows.first()
     if current is None:
         raise PermissionDenied
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(current)
     require_cash_permission(current, write=write, operation=operation)
     return current
 
@@ -266,6 +271,7 @@ def _rows():
     ).order_by("-business_date", "-id")
 
 
+@finance_read("cash")
 def cash_entry(actor, entry_id):
     from django.shortcuts import get_object_or_404
 
@@ -273,6 +279,7 @@ def cash_entry(actor, entry_id):
     return serialize_entry(get_object_or_404(_rows(), pk=entry_id), history=True, actor=actor)
 
 
+@finance_read("cash")
 def cash_entries(
     actor,
     *,
@@ -290,8 +297,23 @@ def cash_entries(
     actor = _authorize(actor)
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
+    fields = []
+    if date_from or date_to:
+        fields.append("business_date")
+    if payer is not None:
+        fields.append("payer")
+    if direction != "all" or effective_only or category is not None:
+        fields += ["income", "expense", "status", "is_opening"]
+    if category is not None:
+        fields += ["category", "allocation_amount", "expense"]
+    if fields:
+        require_search(actor, "cash", fields)
     start, end = _filter_dates(date_from, date_to)
     rows = _rows()
+    from modules.iam.services import finance_field_access
+
+    if finance_field_access(actor, "cash")["business_date"]["read"] != "full":
+        rows = rows.order_by("-id")
     if start:
         rows = rows.filter(business_date__gte=start)
     if end:
@@ -315,11 +337,24 @@ def cash_entries(
 
 
 def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day"):
-    _authorize(actor)
-    return calculate_cash_overview(
+    actor = _authorize(actor)
+    from ..cash_finance_projection import overview_projection
+
+    fields = (["business_date"] if date_from or date_to else []) + (
+        ["payer"] if payer is not None else []
+    )
+    if fields:
+        require_search(actor, "cash", fields)
+    overview_fields = (["period"] if date_from or date_to else []) + (
+        ["payer"] if payer is not None else []
+    )
+    if overview_fields:
+        require_search(actor, "cash_overview", overview_fields)
+    value = calculate_cash_overview(
         [entry_snapshot(entry) for entry in _rows()],
         date_from=date_from,
         date_to=date_to,
         payer=payer,
         grain=grain,
     )
+    return overview_projection(actor, value)

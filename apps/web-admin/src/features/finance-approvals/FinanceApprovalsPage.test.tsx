@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { Suspense } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -8,22 +9,102 @@ import { activeNavigationKey } from "../../app/router";
 import { buildBreadcrumbs } from "../../app/breadcrumbs";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Capabilities, Schema } from "../projects/api";
+import type { FieldAccessMap } from '../../shared/finance/fieldAccess';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const ok = (data: unknown) => ({ data, response: new Response() });
-const viewer: Capabilities = { ...EMPTY_CAPABILITIES, operations: { "integration.view_finance_approval": true } };
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "finance_approval"), response: new Response() });
+const viewer: Capabilities = { ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { finance_approval: fullFinanceAccess('finance_approval') }, operations: { "integration.view_finance_approval": true } };
 const reader: Capabilities = { ...viewer, operations: { ...viewer.operations, "integration.read_finance_approval": true } };
 const record: Schema["FinanceApprovalRecordOut"] = {
+  field_access: fullFinanceAccess("finance_approval"),
   serial_number: "202611030104",
   id: 7, version: 2, approval_type: "PROJECT_PAYMENT", source_approval_code: "definition-A", source_instance_code: "instance-A", source_bound: true,
   conclusion: "APPROVED", approved_amount: "120.50", currency: "CNY", project_code: "P-7", project_name: "真实项目", project_match: "MATCHED", match_reason: "",
   invoice_number: "", invoice_confirmed: false, read_status: "FAILED", read_at: "2026-10-28T02:00:00Z", last_attempt_at: "2026-10-28T03:00:00Z", last_success_at: "2026-10-28T02:00:00Z", failure_reason: "finance_approval_rejected", can_retry: true,
   created_at: "2026-10-28T01:00:00Z", updated_at: "2026-10-28T03:00:00Z", paid_amount: null, unpaid_amount: null, payment_status: null, cost_status: null,
 };
-const detail: Schema["FinanceApprovalDetailOut"] = { ...record, application: { 事由: "真实申请内容", 明细: [{ 内容: "服务", 金额: "120.50" }] }, attachments: [{ name: "结算资料.pdf", source_reference: "source-file-reference", source_field_id: "attachment-widget", status: "UNAVAILABLE", reason: "附件访问权限未取得" }], jobs: [] };
-const listed: Schema["FinanceApprovalPage"] = { count: 1, summary: { PROJECT_PAYMENT: 1, EXPENSE_CLAIM: 2, CORPORATE_PAYMENT: 0, LOAN_REQUEST: 0 }, connection: { state: "UNVERIFIED", reason: "尚未完成真实接口读取验证" }, items: [record] };
+const detail: Schema["FinanceApprovalDetailOut"] = { ...record, application: { field_access: fullFinanceAccess("finance_approval"), reason: "真实申请内容", requested_amount: null, serial_number: null, source_status: null, reverted: null, payment_date: null, payment_details: [], source_fields_status: "unavailable" }, attachments: [{ field_access: fullFinanceAccess("finance_approval"), name: "结算资料.pdf", source_reference: "source-file-reference", source_field_id: "attachment-widget", status: "UNAVAILABLE", reason: "附件访问权限未取得" }], jobs: [] };
+const listed: Schema["FinanceApprovalPage"] = { field_access: fullFinanceAccess("finance_approval"), count: 1, summary: { PROJECT_PAYMENT: 1, EXPENSE_CLAIM: 2, CORPORATE_PAYMENT: 0, LOAN_REQUEST: 0 }, connection: { state: "UNVERIFIED", reason: "尚未完成真实接口读取验证" }, items: [record] };
 const navigate = vi.fn();
+it.each(['hidden', 'missing'] as const)('opens an unfiltered neutral approval list with %s type metadata', async mode => {
+  const access: FieldAccessMap = mode === 'missing' ? {} : { reason: { read: 'full', editable: false, exportable: false }, approval_type: { read: 'hidden', editable: false, exportable: false } };
+  const caps = { ...viewer, finance_fields: { finance_approval: access } };
+  window.history.replaceState(null, '', '/finance/approvals?approval_search=secret&approval_read_status=FAILED');
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...record, approval_type: null, reason: '可读事由', field_access: access }], field_access: access, summary: {}, connection: { state: 'UNVERIFIED', reason: '' } }, response: new Response() });
+  page('/finance/approvals', caps);
+  expect(await screen.findByRole('heading', { name: '财务审批' })).toBeVisible();
+  await screen.findByRole('button', { name: '查看详情' });
+  const query = get.mock.calls[0][1].params.query;
+  expect(query.approval_type).toBeUndefined();
+  expect(query.q).toBe(mode === 'missing' ? undefined : 'secret');
+  expect(query.read_status).toBe('FAILED');
+  expect(screen.queryByRole('searchbox', { name: '搜索财务审批' })).toBe(mode === 'missing' ? null : screen.getByRole('searchbox', { name: '搜索财务审批' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
+  expect(new URL(navigate.mock.calls[0][0], window.location.origin).pathname).toBe('/finance/approvals/records/7');
+  const item = buildNavigation({ capabilities: caps, canReadAudit: false }).find(item => item.key === 'finance-management')?.children?.find(item => item.key === '/finance/approvals');
+  expect(item?.children).toBeUndefined();
+  const navigation = buildNavigation({ capabilities: caps, canReadAudit: false });
+  expect(buildBreadcrumbs('/finance/approvals', 'MMOS', navigation).map(item => item.label)).not.toContain('项目付款');
+  expect(activeNavigationKey('/finance/approvals', false)).toBe('/finance/approvals');
+});
+it('does not fetch a typed category when approval type is hidden', () => {
+  page('/finance/approvals/expense-claim', { ...viewer, finance_fields: { finance_approval: {} } });
+  expect(get).not.toHaveBeenCalled();
+  expect(screen.queryByRole('heading', { name: '费用报销' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看财务审批' }));
+  expect(navigate).toHaveBeenCalledWith('/finance/approvals');
+});
+it('keeps a type-hidden neutral detail usable and returns to the neutral list', async () => {
+  get.mockResolvedValue({ data: { ...detail, approval_type: null, field_access: { reason: { read: 'full', editable: false, exportable: false } }, application: { ...detail.application, field_access: {} }, attachments: [] }, response: new Response() });
+  page('/finance/approvals/records/7', { ...viewer, finance_fields: { finance_approval: {} } });
+  await screen.findByText('财务审批详情');
+  await screen.findByText('原申请内容');
+  expect(navigate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '返回审批列表' }));
+  expect(navigate).toHaveBeenCalledWith('/finance/approvals');
+});
+it('renders compact list hidden composite facts as permission markers, preserving readable amounts', async () => {
+  const access = Object.fromEntries(['serial_number', 'project_name', 'project_code', 'project_match', 'match_reason', 'payment_status', 'unpaid_amount', 'invoice_confirmed', 'invoice_number', 'currency'].map(key => [key, { read: 'hidden', editable: false, exportable: false }]));
+  get.mockResolvedValue({ data: { ...listed, items: [{ ...record, serial_number: null, project_name: null, project_code: null, project_match: null, match_reason: null, payment_status: null, unpaid_amount: null, invoice_confirmed: null, invoice_number: null, paid_amount: '80.00', field_access: { ...access, paid_amount: { read: 'full', editable: false, exportable: false } } }] }, response: new Response() });
+  page('/finance/approvals/expense-claim');
+  await screen.findByRole('button', { name: '查看详情' });
+  for (const text of ['项目待核对', '尚无可核对付款结果', '付款结果未接入', '待核实', '待确认']) expect(screen.queryByText(text)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看项目匹配原因' })).not.toBeInTheDocument();
+  expect(screen.getByText(/80.00/)).toBeVisible();
+  expect(screen.getAllByText('无权限').length).toBeGreaterThanOrEqual(5);
+});
+it('does not offer a project-match popover when its reason is hidden', async () => {
+  get.mockResolvedValue({ data: { ...listed, items: [{ ...record, project_match: 'UNMATCHED', match_reason: null, field_access: { project_match: { read: 'full', editable: false, exportable: false } } }] }, response: new Response() });
+  page('/finance/approvals/expense-claim');
+  await screen.findByRole('button', { name: '查看详情' });
+  expect(screen.queryByRole('button', { name: '查看项目匹配原因' })).not.toBeInTheDocument();
+});
+it.each([
+  { invoice_confirmed: false, invoice_number: '', label: '待核实' },
+  { invoice_confirmed: false, invoice_number: 'INV', label: '待确认' },
+  { invoice_confirmed: true, invoice_number: 'INV', label: '已确认' },
+])('retains actual readable compact invoice result $label', async ({ label, ...facts }) => {
+  get.mockResolvedValue({ data: { ...listed, items: [{ ...record, ...facts, field_access: { invoice_confirmed: { read: 'full', editable: false, exportable: false }, invoice_number: { read: 'full', editable: false, exportable: false }, payment_status: { read: 'full', editable: false, exportable: false }, paid_amount: { read: 'full', editable: false, exportable: false }, unpaid_amount: { read: 'full', editable: false, exportable: false } } }] }, response: new Response() });
+  page('/finance/approvals/expense-claim');
+  expect(await screen.findByText(label)).toBeVisible();
+  expect(screen.getByText('尚无可核对付款结果')).toBeVisible();
+});
+it.each([true, false])('preserves readable invoice confirmation %s as an actual business state', async confirmed => {
+  get.mockResolvedValue(ok({ ...detail, approval_type: 'EXPENSE_CLAIM', invoice_confirmed: confirmed }));
+  page('/finance/approvals/expense-claim/records/7');
+  expect(await screen.findByText(confirmed ? '已确认' : '未确认')).toBeVisible();
+});
+it.each([true, false])('distinguishes a revoked invoice confirmation and payment/project facts from genuine %s', async confirmed => {
+  get.mockResolvedValue(ok({ ...detail, approval_type: 'EXPENSE_CLAIM', invoice_confirmed: confirmed, project_name: '', paid_amount: null,
+    field_access: { ...fullFinanceAccess('finance_approval'), invoice_confirmed: { read: 'hidden', editable: false, exportable: false }, project_name: { read: 'hidden', editable: false, exportable: false }, paid_amount: { read: 'hidden', editable: false, exportable: false }, unpaid_amount: { read: 'hidden', editable: false, exportable: false }, payment_difference: { read: 'hidden', editable: false, exportable: false } } }));
+  page('/finance/approvals/expense-claim/records/7');
+  await screen.findByText('真实申请内容');
+  expect(screen.queryByText(confirmed ? '已确认' : '未确认')).not.toBeInTheDocument();
+  expect(screen.queryByText('未匹配')).not.toBeInTheDocument();
+  expect(screen.queryByText('尚无可核对付款结果')).not.toBeInTheDocument();
+  expect(screen.getAllByText('无权限').length).toBeGreaterThanOrEqual(5);
+});
 it.each([['project-payment', 8], ['expense-claim', 9]] as const)('compacts %s while preserving amount and failure evidence', async (slug, count) => {
   page(`/finance/approvals/${slug}`);
   await screen.findByText('202611030104');
@@ -77,7 +158,7 @@ it.each(["LEGACY", "GRANULAR"] as const)("uses only the independent finance appr
 });
 
 it.each(["annotation.view_settlement_invoice", "annotation.view_settlement_receipt", "integration.view_approval_events", "integration.read_finance_approval"])("does not read finance approvals with only %s", operation => {
-  page("/finance/approvals/records/7", { ...EMPTY_CAPABILITIES, operations: { [operation]: true } });
+  page("/finance/approvals/records/7", { ...EMPTY_CAPABILITIES, finance_access: true, operations: { [operation]: true } });
   expect(screen.getByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });
@@ -266,7 +347,7 @@ it("ignores a late response from a different approval record", async () => {
   get.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
   const view = page("/finance/approvals/records/7");
   await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
-  get.mockResolvedValue(ok({ ...detail, id: 8, source_instance_code: "instance-B", application: { 事由: "当前审批内容" } }));
+  get.mockResolvedValue(ok({ ...detail, id: 8, source_instance_code: "instance-B", application: { reason: "当前审批内容" } }));
   view.rerender(<AppProviders><Suspense fallback={null}><AppRoutes path="/finance/approvals/records/8" user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={viewer} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
   expect(await screen.findByText("当前审批内容")).toBeInTheDocument();
   await act(async () => finishOld(ok(detail)));
@@ -275,10 +356,11 @@ it("ignores a late response from a different approval record", async () => {
   expect(screen.getByText("instance-B")).toBeInTheDocument();
 });
 
-it("shows actual read-job outcomes and preserves the source text without executing it", async () => {
+it("shows read-job outcomes while excluding unregistered raw source content", async () => {
   get.mockResolvedValue(ok({ ...detail, application: { 原申请内容: '<script>alert("source")</script>' }, jobs: [{ id: 9, record_id: 7, generation: 2, state: "FAILED", trigger: "EVENT", attempt_count: 2, error_code: "finance_approval_source_invalid", event_status: "APPROVED", created_at: "2026-10-28T01:00:00Z", last_attempt_at: "2026-10-28T03:00:00Z", next_attempt_at: null, completed_at: "2026-10-28T03:00:00Z" }] }));
   page("/finance/approvals/records/7");
-  expect(await screen.findByText('<script>alert("source")</script>')).toBeInTheDocument();
+  await screen.findByText("原申请内容");
+  expect(screen.queryByText('<script>alert("source")</script>')).not.toBeInTheDocument();
   expect(document.querySelector("script")).toBeNull();
   fireEvent.click(screen.getByText("同步记录与来源信息"));
   expect(screen.getByText("审批事件")).toBeInTheDocument();
@@ -294,13 +376,14 @@ it("shows a genuine unconfigured empty source without inventing approval records
   expect(screen.queryByText("读取成功")).not.toBeInTheDocument();
 });
 
-it("presents confirmed source form keys with readable labels and the actual control names", async () => {
+it("presents registered canonical facts and excludes arbitrary widget values", async () => {
   get.mockResolvedValue(ok({ ...detail, application: { fields: [{ id: "reason-widget", name: "报销事由", type: "textarea", value: "真实差旅说明" }], reason: "测试事由", requested_amount: "120.50", source_status: "APPROVED", reverted: false, serial_number: "FS-20261028" } }));
   page("/finance/approvals/records/7");
-  expect(await screen.findByText("真实差旅说明")).toBeInTheDocument();
-  expect(screen.getByText("申请金额")).toBeInTheDocument();
-  expect(screen.getByText("报销事由")).toBeInTheDocument();
-  expect(screen.getByText("飞书审批单号")).toBeInTheDocument();
+  await screen.findByText("测试事由");
+  expect(screen.queryByText("真实差旅说明")).not.toBeInTheDocument();
+  expect(screen.getAllByText("申请金额").length).toBeGreaterThan(0);
+  expect(screen.queryByText("报销事由")).not.toBeInTheDocument();
+  expect(screen.getAllByText("飞书审批单号").length).toBeGreaterThan(0);
   expect(screen.queryByText("requested_amount")).not.toBeInTheDocument();
 });
 

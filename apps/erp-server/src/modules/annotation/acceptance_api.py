@@ -3,8 +3,10 @@ from decimal import Decimal
 from typing import Literal
 
 from ninja import Router, Schema
+from pydantic import Field
 
 from erp_server.business import ERRORS, PositiveId
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 from . import services
 from .acceptance_schemas import (
@@ -103,37 +105,39 @@ def acceptance_retry_billing(request, acceptance_id: PositiveId, payload: Accept
 
 
 class BillingRequestOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     invoice_facts: InvoiceWorkMemberOut | None = None
     current_target_amount: Decimal | None = None
     id: int
-    batch_id: int
-    project_id: int
-    customer_id: int
-    customer_name: str
-    customer_full_name: str = ""
-    taxpayer_id: str = ""
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
+    batch_id: int | None = None
+    project_id: int | None = None
+    customer_id: int | None = None
+    customer_name: str | None = None
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
     payment_terms_days: int | None = None
-    pm_name: str
-    project_code: str
-    project_name: str
-    acceptance_no: str
-    amount: Decimal
-    is_final: bool
-    period_start: date | None
-    period_end: date | None
-    approved_at: datetime
-    evidence_file_id: int | None
-    status: str
-    invoice_status: str
-    receipt_status: str
+    pm_name: str | None = None
+    project_code: str | None = None
+    project_name: str | None = None
+    acceptance_no: str | None = None
+    amount: Decimal | None = None
+    is_final: bool | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    approved_at: datetime | None = None
+    evidence_file_id: int | None = None
+    status: str | None = None
+    invoice_status: str | None = None
+    receipt_status: str | None = None
     can_complete_zero: bool
     created_at: datetime
-    completed_at: datetime | None
+    completed_at: datetime | None = None
 
 
 class BillingRequestPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     summary: dict[str, int]
     items: list[BillingRequestOut]
@@ -231,3 +235,53 @@ def finance_group_detail(request, group_id: PositiveId):
 )
 def finance_group_complete_zero(request, group_id: PositiveId, payload: AcceptanceZeroComplete):
     return services.complete_zero_acceptance_group(request.auth, group_id, payload.model_dump())
+
+
+@router.get("projects/{project_id}/billing-requests", response={200: BillingRequestPage, **ERRORS})
+def project_billing_requests(
+    request,
+    project_id: PositiveId,
+    search: str = "",
+    status: Literal["PENDING", "COMPLETED"] | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    from .settlement_api import _project_query
+
+    _project_query(request, ("search", "status", "offset", "limit"))
+    return services.project_billing_requests(
+        request.auth, project_id, search=search, status=status, offset=offset, limit=limit
+    )
+
+
+@router.get(
+    "projects/{project_id}/billing-requests/{request_id}",
+    response={200: BillingRequestOut, **ERRORS},
+)
+def project_billing_request_detail(request, project_id: PositiveId, request_id: PositiveId):
+    from .settlement_api import _project_query
+
+    _project_query(request, ())
+    return services.project_billing_request_detail(request.auth, project_id, request_id)
+
+
+@router.get("projects/{project_id}/finance-groups", response={200: AcceptanceGroupPage, **ERRORS})
+def project_finance_groups(
+    request, project_id: PositiveId, search: str = "", offset: Offset = 0, limit: Limit = 50
+):
+    from .settlement_api import _project_query
+
+    _project_query(request, ("search", "offset", "limit"))
+    return services.project_finance_groups(
+        request.auth, project_id, search=search, offset=offset, limit=limit
+    )
+
+
+@router.get(
+    "projects/{project_id}/finance-groups/{group_id}", response={200: AcceptanceGroupOut, **ERRORS}
+)
+def project_finance_group_detail(request, project_id: PositiveId, group_id: PositiveId):
+    from .settlement_api import _project_query
+
+    _project_query(request, ())
+    return services.project_finance_group_detail(request.auth, project_id, group_id)

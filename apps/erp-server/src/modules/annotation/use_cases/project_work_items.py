@@ -126,7 +126,9 @@ def project_work_items(
     actor, *, offset=0, limit=20, pending_startup=False, category="ALL", search=""
 ):
     if pending_startup:
-        return _work_page(pending_startup_rows(actor), offset=offset, limit=limit, pending=True)
+        return _work_page(
+            pending_startup_rows(actor), actor=actor, offset=offset, limit=limit, pending=True
+        )
     projects = visible_projects(actor)
     person_id = active_person_id(actor)
     allowed = Q(pk__in=[])
@@ -148,6 +150,9 @@ def project_work_items(
     ]
     allowed = allowed & ~Q(kind__in=group_kinds)
     try:
+        from modules.iam.services import require_finance_workspace
+
+        require_finance_workspace(actor)
         finance_groups = scoped_group_rows(actor, finance=True)
         allowed |= Q(
             pk__in=AcceptanceGroupHandoff.objects.filter(group__in=finance_groups).values(
@@ -197,10 +202,20 @@ def project_work_items(
     if category == "PROJECT":
         rows = rows.exclude(kind__in=INVOICE_WORK_KINDS)
     elif category == "INVOICE_PENDING":
+        if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+            from .finance_projection import require_search
+
+            require_search(actor, "invoice", ("status",))
         rows = rows.filter(kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN")
     if search.strip():
+        if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+            from .finance_projection import require_search
+
+            require_search(
+                actor, "invoice", ("project_code", "project_name", "customer_name", "acceptance_no")
+            )
         rows = _search_work(rows, search.strip())
-    return _work_page(rows, offset=offset, limit=limit)
+    return _work_page(rows, actor=actor, offset=offset, limit=limit)
 
 
 def _search_work(rows, term):
@@ -231,18 +246,42 @@ def _search_work(rows, term):
     )
 
 
-def _work_page(rows, *, offset, limit, pending=False):
+def _work_page(rows, *, actor, offset, limit, pending=False):
     from .invoice_todo_projection import invoice_todo_evidence
 
     rows = rows.select_related("project").order_by("-status", "-id")
+    if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+        from modules.iam.services import finance_field_access
+
+        if finance_field_access(actor, "invoice")["status"]["read"] != "full":
+            rows = rows.order_by("-id")
     count = rows.count()
     page = list(rows[offset : offset + limit])
     evidence = invoice_todo_evidence(page)
+    from .finance_projection import FinanceProjection
+
+    outputs = [_work_item_out(row, pending=pending, evidence=evidence.get(row.pk)) for row in page]
+    financial = [row for row in outputs if row["kind"] in INVOICE_WORK_KINDS]
+    if financial:
+        projection = FinanceProjection(actor, value={"items": financial})
+        for index, row in enumerate(outputs):
+            if row["kind"] in INVOICE_WORK_KINDS:
+                output = projection.row("invoice", row)
+                output.update(
+                    audience=row["audience"],
+                    acceptance_task=True,
+                    title="开票事项",
+                    target_url=row["target_url"]
+                    if all(
+                        output["field_access"][key]["read"] == "full"
+                        for key in ("project_name", "project_code", "acceptance_no")
+                    )
+                    else None,
+                )
+                outputs[index] = output
     return {
         "count": count,
-        "items": [
-            _work_item_out(row, pending=pending, evidence=evidence.get(row.pk)) for row in page
-        ],
+        "items": outputs,
     }
 
 

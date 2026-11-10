@@ -4,6 +4,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 
+from finance_test_helpers import business_values, grant_finance
 from granular_settlement_helpers import create_settlement_context
 from modules.annotation import services
 from modules.annotation.models.acceptance import AcceptanceBatch
@@ -25,6 +26,7 @@ def accepted_invoice_candidate(ctx):
 
 def test_invoice_options_need_no_acceptance_read_and_exclude_draft_candidates(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receivable")
     facts(ctx)
     candidate = accepted_invoice_candidate(ctx)
     grant(ctx, "view_settlement_invoice", "create_settlement_invoice")
@@ -38,7 +40,8 @@ def test_invoice_options_need_no_acceptance_read_and_exclude_draft_candidates(se
     ctx.batch.status = "ACCEPTED"
     ctx.batch.save(update_fields=["status"])
     result = services.settlement_invoice_options(ctx.actor, project_id=ctx.project.pk)
-    assert result == {
+    assert result["field_access"]
+    assert business_values(result) == {
         "count": 1,
         "items": [
             {"id": candidate.pk, "sequence": 2, "title": "第二期", "available_amount": "20.00"}
@@ -56,10 +59,12 @@ def test_invoice_options_need_no_acceptance_read_and_exclude_draft_candidates(se
 
 def test_allocation_options_need_no_receivable_read_and_only_return_balance(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receivable")
     invoice, due, _, _ = facts(ctx)
     grant(ctx, "view_settlement_receipt", "allocate_settlement_receipt")
     result = services.settlement_allocation_options(ctx.actor, project_id=ctx.project.pk)
-    assert result == {
+    assert result["field_access"]
+    assert business_values(result) == {
         "count": 1,
         "items": [
             {
@@ -85,6 +90,7 @@ def test_options_require_action_and_corresponding_read_in_current_scope(
     settings, kind, read, action, missing
 ):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receivable")
     facts(ctx)
     if missing != "read":
         grant(ctx, read)
@@ -99,6 +105,7 @@ def test_options_require_action_and_corresponding_read_in_current_scope(
 
 def test_options_filter_voided_full_reversed_before_search_count_page(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receivable")
     invoice, _, _, _ = facts(ctx)
     candidate = accepted_invoice_candidate(ctx)
     grant(
@@ -128,6 +135,7 @@ def test_options_api_validates_required_project_and_minimum_serialized_fields(se
     from modules.iam.models import FeishuIdentity
 
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receivable")
     facts(ctx)
     accepted_invoice_candidate(ctx)
     grant(
@@ -160,8 +168,10 @@ def test_options_api_validates_required_project_and_minimum_serialized_fields(se
         response = client.get(path, {"project_id": ctx.project.pk})
         assert response.status_code == 200, response.content
         assert response.json()["count"] == 1
-        assert set(response.json()["items"][0]) == keys
-        assert client.get(path, {"project_id": ctx.project.pk, "offset": 1}).json() == {
+        assert set(response.json()["items"][0]) == keys | {"field_access"}
+        assert business_values(
+            client.get(path, {"project_id": ctx.project.pk, "offset": 1}).json()
+        ) == {
             "count": 1,
             "items": [],
         }
@@ -182,6 +192,7 @@ def test_numeric_search_is_bounded_and_preserves_valid_sequence_matches(
     settings, kind, search, expected
 ):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receivable")
     facts(ctx)
     accepted_invoice_candidate(ctx)
     grant(

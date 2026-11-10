@@ -1,3 +1,4 @@
+import { projectFinancialResponse } from "../../shared/finance/fieldAccess";
 import { createErpApiClient } from '@mmos/api-client';
 import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
 import { ApiError, result, type Schema } from '../projects/api';
@@ -28,11 +29,11 @@ async function read<T>(
 
 export const contractsApi = {
   list: (query: Schema['ContractQuery'], signal: AbortSignal) =>
-    read(contractReader.GET('/api/v1/annotation-projects/contracts', { params: { query }, signal }), signal),
+    read(contractReader.GET('/api/v1/annotation-projects/contracts', { params: { query }, signal }), signal).then(value => projectFinancialResponse("contract", value)),
   detail: (contract_id: number, signal: AbortSignal) =>
     read(contractReader.GET('/api/v1/annotation-projects/contracts/{contract_id}', {
       params: { path: { contract_id } }, signal,
-    }), signal),
+    }), signal).then(value => projectFinancialResponse("contract", value)),
   retryAttachment: (contract_id: number, attachment_id: number, signal: AbortSignal) =>
     read(contractReader.POST('/api/v1/annotation-projects/contracts/{contract_id}/attachments/{attachment_id}/retry', {
       params: { path: { contract_id, attachment_id } }, signal,

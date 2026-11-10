@@ -68,10 +68,10 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     refresh();
   };
   const financePermissions = {
-    can_view_settlement_summary: currentRead(project.can_view_settlement_summary, "annotation.view_settlement_summary"),
-    can_view_settlement_invoice: currentRead(project.can_view_settlement_invoice, "annotation.view_settlement_invoice"),
-    can_view_settlement_receipt: currentRead(project.can_view_settlement_receipt, "annotation.view_settlement_receipt"),
-    can_view_settlement_receivable: currentRead(project.can_view_settlement_receivable, "annotation.view_settlement_receivable"),
+    can_view_settlement_summary: project.can_view_settlement_summary,
+    can_view_settlement_invoice: project.can_view_settlement_invoice,
+    can_view_settlement_receipt: project.can_view_settlement_receipt,
+    can_view_settlement_receivable: project.can_view_settlement_receivable,
   };
   const canViewFinance = Object.values(financePermissions).some(Boolean);
   const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan", STAGE_DELIVER: "annotation.edit_project_basics", FINAL_DELIVER: "annotation.edit_project_basics", CONFIRM_OPERATING: "annotation.edit_project_basics" };

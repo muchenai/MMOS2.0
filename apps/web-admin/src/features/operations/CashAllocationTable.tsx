@@ -1,5 +1,7 @@
+const Table = financeTable("cash");
+import { financeTable } from "../../shared/finance/FinanceTable";
 import { ExportOutlined } from "@ant-design/icons";
-import { Table, Typography } from "antd";
+import { Typography } from "antd";
 import type { CashEntry } from "./cashApi";
 import "./cash.css";
 
@@ -17,26 +19,26 @@ const types = new Map([
 function allocationType(row: Allocation): string {
   if (row.business?.kind === "INVOICE" || row.receivable_id) return "发票应收";
   if (row.business?.kind === "FINANCE_APPROVAL" || row.finance_approval_id) {
-    return types.get(row.business?.approval_type ?? row.category) ?? "财务审批";
+    return types.get(row.business?.approval_type ?? row.category ?? "") ?? "财务审批";
   }
-  return types.get(row.category) ?? (/\p{Script=Han}/u.test(row.category) ? row.category : "历史关联");
+  return types.get(row.category ?? "") ?? (/\p{Script=Han}/u.test(row.category ?? "") ? row.category! : "历史关联");
 }
 
 function detailPath(business: Business): string | undefined {
   const pattern = business.kind === "INVOICE"
     ? /^\/invoices\/[1-9]\d*$/
     : /^\/finance\/approvals\/records\/[1-9]\d*$/;
-  return pattern.test(business.detail_path) ? business.detail_path : undefined;
+  return business.detail_path && pattern.test(business.detail_path) ? business.detail_path : undefined;
 }
 
-function historicalLabel(value: string): string {
-  if (/\p{Script=Han}/u.test(value) && !/^(?:receivable|finance-approval|invoice|project|payroll|approval)(?:[/:#-]|$)|:\/\//i.test(value)) return value;
+function historicalLabel(value: string | null | undefined): string {
+  if (value && /\p{Script=Han}/u.test(value) && !/^(?:receivable|finance-approval|invoice|project|payroll|approval)(?:[/:#-]|$)|:\/\//i.test(value)) return value;
   return "历史关联资料待核对";
 }
 
 function BusinessDocument({ row }: { row: Allocation }) {
   const business = row.business;
-  if (!business?.label.trim()) {
+  if (!business?.label?.trim()) {
     return <Typography.Text type="secondary">{row.receivable_id || row.finance_approval_id ? "关联业务暂不可查看" : historicalLabel(row.object_key)}</Typography.Text>;
   }
   const path = detailPath(business);

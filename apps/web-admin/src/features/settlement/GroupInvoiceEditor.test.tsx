@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -7,7 +8,7 @@ import { GroupInvoiceEditor } from "./GroupInvoiceEditor";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const ok = (data: unknown) => ({ data, response: new Response() });
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "invoice"), response: new Response() });
 const group = { id: 3, customer_name: "同一客户", current_target_amount: "0.30", can_create_invoice: true,
   members: [{ batch_id: 1, project_id: 10, project_name: "甲项目", acceptance_no: "A1", current_target_amount: "0.10", customer_full_name: "同一客户全名", taxpayer_id: "TAX-1" },
     { batch_id: 2, project_id: 11, project_name: "乙项目", acceptance_no: "A2", current_target_amount: "0.20", customer_full_name: "同一客户全名", taxpayer_id: "TAX-1" }] };
@@ -30,11 +31,11 @@ it("registers one exact-decimal invoice with every group allocation and reuses f
   fireEvent.click(screen.getByRole("button", { name: "登记发票" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
   expect(post.mock.calls[1]).toEqual(post.mock.calls[2]);
-  expect(post.mock.calls[1][1].body).toMatchObject({ group_id: 3, invoice_file_id: 42, invoice_serial_number: "SERIAL-1", quantity: "3.0000", unit_price: "0.1000", is_tax_inclusive: null, amount: "0.30", allocations: [
+  expect(post.mock.calls[1][1].body).toMatchObject({ group_id: 3, invoice_file_id: 42, invoice_serial_number: "SERIAL-1", quantity: "3.0000", unit_price: "0.1000", amount: "0.30", allocations: [
     { batch_id: 1, amount: "0.10" },
     { batch_id: 2, amount: "0.20" },
   ] });
-  expect(post.mock.calls[1][1].body.evidence_url).toBe("");
+  expect(post.mock.calls[1][1].body).not.toHaveProperty("evidence_url");
   expect(post.mock.calls[1][1].body.allocations[0]).not.toHaveProperty("due_date");
 });
 
@@ -61,8 +62,27 @@ it("prefills the single buyer and submits invoice-only corrections", async () =>
   await screen.findByText("invoice.pdf");
   fireEvent.click(screen.getByRole("button", { name: "登记发票" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-  expect(post.mock.calls[1][1].body.allocations[0]).toMatchObject({ customer_full_name: "本票购买方", taxpayer_id: "TAX-1", invoice_project_name: "原项目", tax_classification_code: "123" });
+  expect(post.mock.calls[1][1].body.allocations[0]).toEqual({ batch_id: 1, amount: "0.10", customer_full_name: "本票购买方" });
   expect(post.mock.calls[1][0]).toContain("/invoices/from-group");
+});
+
+it.each(["full", "masked", "hidden"] as const)("retains %s source values without making optional buyer overrides mandatory or submitting them", async read => {
+  const access = { ...fullFinanceAccess("invoice"), customer_full_name: { read: "full" as const, editable: false, exportable: false }, taxpayer_id: { read, editable: false, exportable: false } };
+  get.mockResolvedValue(ok({ ...group, current_target_amount: "0.10", members: [{ ...group.members[0], taxpayer_id: read === "masked" ? "TAX-***" : "TAX-1", field_access: access }] }));
+  post.mockResolvedValueOnce(ok({ file_id: 42, original_name: "invoice.pdf" }));
+  render(<AppProviders><GroupInvoiceEditor groupId={3} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "登记整组发票" }));
+  expect(screen.getByLabelText("购买方名称")).toHaveValue("同一客户全名");
+  expect(screen.getByLabelText("购买方名称")).toHaveAttribute("readonly");
+  if (read !== "hidden") expect(screen.getByLabelText("购买方税号")).toHaveValue(read === "masked" ? "TAX-***" : "TAX-1");
+  else expect(screen.queryByLabelText("购买方税号")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "READONLY-SOURCE" } });
+  fillDateInput(screen.getByLabelText("开票日期"), "2026-10-23");
+  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["invoice"], "invoice.pdf", { type: "application/pdf" })] } });
+  await screen.findByText("invoice.pdf");
+  fireEvent.click(screen.getByRole("button", { name: "登记发票" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.allocations).toEqual([{ batch_id: 1, amount: "0.10" }]);
 });
 
 it("removes the open invoice form when actual group permission is revoked", async () => {
@@ -102,8 +122,8 @@ it("lets finance correct each allocation while preserving the same buyer", async
   fireEvent.click(screen.getByRole("button", { name: "登记发票" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body.allocations).toEqual([
-    { batch_id: 1, amount: "0.10", customer_full_name: "同一客户全名", taxpayer_id: "TAX-1", invoice_project_name: "第一项服务", tax_classification_code: "" },
-    { batch_id: 2, amount: "0.20", customer_full_name: "同一客户全名", taxpayer_id: "TAX-1", invoice_project_name: "第二项服务", tax_classification_code: "" },
+    { batch_id: 1, amount: "0.10", invoice_project_name: "第一项服务" },
+    { batch_id: 2, amount: "0.20", invoice_project_name: "第二项服务" },
   ]);
 });
 

@@ -16,6 +16,7 @@ from modules.approval.services import (
     finish_business_task,
     record_business_review,
 )
+from modules.iam.services import require_finance_workspace
 
 from ..acceptance_schemas import AcceptanceGroupApprove
 from ..models import (
@@ -27,6 +28,7 @@ from ..models import (
 from .acceptance_v2 import _actor, _eligible
 from .acceptances import _event, _snapshot
 from .access import project_for_actor, visible_projects
+from .finance_projection import FinanceProjection, require_search
 from .project_read_authorization import ProjectReadAuthorization
 from .quotations import fingerprint, lock_idempotency
 from .settlement_access import operation_allowed, operation_rows
@@ -159,7 +161,7 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
     }
 
 
-def acceptance_group_detail(actor, group_id, *, finance=False):
+def _read_acceptance_group_detail(actor, group_id, *, finance=False):
     actor = _actor(actor)
     group = get_object_or_404(
         AcceptanceApprovalGroup.objects.select_related("handoff"), pk=group_id
@@ -185,7 +187,9 @@ def scoped_group_rows(actor, *, finance=False, operation=None):
     return AcceptanceApprovalGroup.objects.exclude(pk__in=inaccessible)
 
 
-def acceptance_groups(actor, *, finance=False, project_id=None, search="", offset=0, limit=20):
+def _read_acceptance_groups(
+    actor, *, finance=False, project_id=None, search="", offset=0, limit=20
+):
     actor = _actor(actor)
     rows = scoped_group_rows(actor, finance=finance).select_related("handoff")
     if finance:
@@ -393,3 +397,31 @@ def approve_acceptance_group(actor, data, *, task_id=None, single_period=None):
 
     process_group_handoff(group.pk)
     return acceptance_group_detail(actor, group.pk)
+
+
+def acceptance_group_detail(actor, group_id, *, finance=False):
+    if not finance:
+        return _read_acceptance_group_detail(actor, group_id)
+    context = require_finance_workspace(actor)
+    value = _read_acceptance_group_detail(actor, group_id, finance=True)
+    return FinanceProjection(actor, context=context, value=value).result("invoice", value)
+
+
+def acceptance_groups(actor, *, finance=False, project_id=None, search="", offset=0, limit=20):
+    if not finance:
+        return _read_acceptance_groups(
+            actor, project_id=project_id, search=search, offset=offset, limit=limit
+        )
+    context = require_finance_workspace(actor)
+    if search.strip():
+        require_search(
+            actor,
+            "invoice",
+            ("project_name", "customer_name", "acceptance_no"),
+            project_id=project_id,
+            context=context,
+        )
+    value = _read_acceptance_groups(
+        actor, finance=True, project_id=project_id, search=search, offset=offset, limit=limit
+    )
+    return FinanceProjection(actor, context=context, value=value).result("invoice", value)

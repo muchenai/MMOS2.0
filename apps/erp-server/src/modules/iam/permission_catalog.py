@@ -2,6 +2,13 @@
 
 from dataclasses import dataclass, replace
 
+from .finance_field_catalog import (
+    FINANCE_MODEL_PERMISSIONS,
+    FINANCE_PERMISSION_CODES,
+    FINANCE_PERMISSION_FIELDS,
+    FINANCE_WORKSPACE,
+    finance_permission_dependencies,
+)
 from .permission_guidance import permission_guidance
 from .permission_refinements import REFINED_DEFINITIONS, REFINED_DEPENDENCIES
 
@@ -14,6 +21,9 @@ class PermissionDefinition:
     supported_scopes: tuple[str, ...]
     integration_status: str = "pending"
     deprecated: bool = False
+    finance_resource: str | None = None
+    finance_field: str | None = None
+    finance_action: str | None = None
 
 
 LEGACY_CATALOG = {
@@ -477,6 +487,8 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code in FINANCE_PERMISSION_CODES:
+        return finance_permission_dependencies(permission_code)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -717,6 +729,22 @@ BUSINESS_CATALOG.update(
     }
 )
 
+BUSINESS_CATALOG[FINANCE_WORKSPACE] = PermissionDefinition(
+    "访问财务模块", "finance_workspace", "access", ("all",), "integrated"
+)
+_finance_names = dict(FINANCE_MODEL_PERMISSIONS)
+for _code, (_field, _action) in FINANCE_PERMISSION_FIELDS.items():
+    BUSINESS_CATALOG[_code] = PermissionDefinition(
+        _finance_names[_code.removeprefix("iam.")],
+        "finance_field",
+        _action,
+        ("self", "all") if _field.resource in {"invoice", "receipt", "receivable"} else ("all",),
+        "integrated",
+        finance_resource=_field.resource,
+        finance_field=_field.key,
+        finance_action=_action,
+    )
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",
@@ -801,6 +829,9 @@ def catalog_items():
             deprecated=item.deprecated,
             supported_scopes=list(item.supported_scopes),
             integration_status=item.integration_status,
+            finance_resource=item.finance_resource,
+            finance_field=item.finance_field,
+            finance_action=item.finance_action,
             **permission_guidance(
                 key, item, PERMISSION_CATALOG, business_permission_dependencies(key)
             ),

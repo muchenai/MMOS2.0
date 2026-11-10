@@ -617,8 +617,16 @@ def validate_change(data):
         for value in data["permission_codes"]:
             permission(value)
     else:
-        if data["kind"] == "exception" and (not data["person_id"] or len(data["scopes"]) != 1):
-            raise HttpError(422, "人员例外必须选择人员及一项操作")
+        if data["kind"] == "exception":
+            from ..finance_field_catalog import FINANCE_PERMISSION_CODES
+
+            finance_batch = (
+                not data["id"]
+                and 1 <= len(data["scopes"]) <= 500
+                and all(s["permission_code"] in FINANCE_PERMISSION_CODES for s in data["scopes"])
+            )
+            if not data["person_id"] or not (len(data["scopes"]) == 1 or finance_batch):
+                raise HttpError(422, "人员例外仅新增财务字段时支持最多500项，其他操作必须逐项编辑")
         if data["kind"] == "binding":
             role = get_object_or_404(RoleProfile, pk=data["role_id"])
             allowed = {code(p) for p in role.permissions.all()}
@@ -769,15 +777,26 @@ def mutate(data):
         return obj.pk, before, exception_data(obj)
     if obj:
         obj.delete()
-    obj = put_scope(
-        data["scopes"][0],
-        **{
-            k: data[k]
-            for k in ["person_id", "effect", "is_active", "valid_from", "valid_until", "reason"]
-        },
-        **({"id": object_id} if object_id else {}),
+    rows = [
+        put_scope(
+            scope,
+            **{
+                k: data[k]
+                for k in ["person_id", "effect", "is_active", "valid_from", "valid_until", "reason"]
+            },
+            **({"id": object_id} if object_id else {}),
+        )
+        for scope in data["scopes"]
+    ]
+    after = (
+        exception_data(rows[0])
+        if len(rows) == 1
+        else {
+            "kind": "batch_exception",
+            "exceptions": [exception_data(row) for row in rows],
+        }
     )
-    return obj.pk, before, exception_data(obj)
+    return rows[0].pk, before, after
 
 
 def time_signature(now):

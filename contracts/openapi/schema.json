@@ -305,28 +305,47 @@
       "AcceptanceGroupAttemptOut": {
         "properties": {
           "attempted_at": {
-            "format": "date-time",
-            "title": "Attempted At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempted At"
           },
           "error_code": {
             "title": "Error Code",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "required": [
           "id",
-          "status",
-          "error_code",
-          "attempted_at"
+          "error_code"
         ],
         "title": "AcceptanceGroupAttemptOut",
         "type": "object"
@@ -366,22 +385,49 @@
             "title": "Acceptance File Id"
           },
           "acceptance_no": {
-            "title": "Acceptance No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
           },
           "acceptance_url": {
-            "default": "",
-            "title": "Acceptance Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Url"
           },
           "amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "batch_id": {
-            "title": "Batch Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
           },
           "current_target_amount": {
             "anyOf": [
@@ -407,8 +453,15 @@
             "title": "Customer Full Name"
           },
           "customer_name": {
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
           },
           "evidence_file_id": {
             "anyOf": [
@@ -420,6 +473,13 @@
               }
             ],
             "title": "Evidence File Id"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "invoice_project_name": {
             "anyOf": [
@@ -433,13 +493,26 @@
             "title": "Invoice Project Name"
           },
           "is_final": {
-            "title": "Is Final",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Final"
           },
           "material_url": {
-            "default": "",
-            "title": "Material Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Url"
           },
           "mentor_pm_name": {
             "anyOf": [
@@ -453,45 +526,105 @@
             "title": "Mentor Pm Name"
           },
           "period_end": {
-            "format": "date",
-            "title": "Period End",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
           },
           "period_start": {
-            "format": "date",
-            "title": "Period Start",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
           },
           "pm_name": {
-            "default": "",
-            "title": "Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Name"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "quantity_description": {
-            "default": "",
-            "title": "Quantity Description",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Description"
           },
           "remarks": {
-            "default": "",
-            "title": "Remarks",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
           },
           "source_event_id": {
-            "title": "Source Event Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Event Id"
           },
           "tax_classification_code": {
             "anyOf": [
@@ -516,33 +649,33 @@
             "title": "Taxpayer Id"
           }
         },
-        "required": [
-          "batch_id",
-          "project_id",
-          "project_code",
-          "project_name",
-          "customer_name",
-          "acceptance_no",
-          "amount",
-          "is_final",
-          "period_start",
-          "period_end",
-          "evidence_file_id",
-          "source_event_id"
-        ],
         "title": "AcceptanceGroupMemberOut",
         "type": "object"
       },
       "AcceptanceGroupOut": {
         "properties": {
           "approved_at": {
-            "format": "date-time",
-            "title": "Approved At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
           },
           "approved_by_id": {
-            "title": "Approved By Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Id"
           },
           "attempts": {
             "title": "Attempts",
@@ -575,16 +708,37 @@
             "title": "Current Target Amount"
           },
           "customer_id": {
-            "title": "Customer Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
           },
           "customer_name": {
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
           },
           "error_code": {
             "title": "Error Code",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "finance_status": {
             "anyOf": [
@@ -598,8 +752,15 @@
             "title": "Finance Status"
           },
           "handoff_status": {
-            "title": "Handoff Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handoff Status"
           },
           "history": {
             "items": {
@@ -634,19 +795,20 @@
             "type": "array"
           },
           "total_amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Total Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
           }
         },
         "required": [
           "id",
-          "customer_id",
-          "customer_name",
-          "total_amount",
-          "approved_by_id",
-          "approved_at",
-          "handoff_status",
           "error_code",
           "attempts",
           "can_retry",
@@ -661,6 +823,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -7968,6 +8137,39 @@
             "title": "Deprecated",
             "type": "boolean"
           },
+          "finance_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Action"
+          },
+          "finance_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Field"
+          },
+          "finance_resource": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Resource"
+          },
           "integration_status": {
             "title": "Integration Status",
             "type": "string"
@@ -9689,22 +9891,50 @@
       "BillingRequestOut": {
         "properties": {
           "acceptance_no": {
-            "title": "Acceptance No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
           },
           "amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "approved_at": {
-            "format": "date-time",
-            "title": "Approved At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
           },
           "batch_id": {
-            "title": "Batch Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
           },
           "can_complete_zero": {
             "title": "Can Complete Zero",
@@ -9740,17 +9970,37 @@
             "title": "Current Target Amount"
           },
           "customer_full_name": {
-            "default": "",
-            "title": "Customer Full Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
           },
           "customer_id": {
-            "title": "Customer Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
           },
           "customer_name": {
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
           },
           "evidence_file_id": {
             "anyOf": [
@@ -9762,6 +10012,13 @@
               }
             ],
             "title": "Evidence File Id"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
@@ -9778,17 +10035,37 @@
             ]
           },
           "invoice_project_name": {
-            "default": "",
-            "title": "Invoice Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
           },
           "invoice_status": {
-            "title": "Invoice Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
           },
           "is_final": {
-            "title": "Is Final",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Final"
           },
           "payment_terms_days": {
             "anyOf": [
@@ -9826,62 +10103,98 @@
             "title": "Period Start"
           },
           "pm_name": {
-            "title": "Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Name"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "receipt_status": {
-            "title": "Receipt Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Status"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "tax_classification_code": {
-            "default": "",
-            "title": "Tax Classification Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
           },
           "taxpayer_id": {
-            "default": "",
-            "title": "Taxpayer Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
           }
         },
         "required": [
           "id",
-          "batch_id",
-          "project_id",
-          "customer_id",
-          "customer_name",
-          "pm_name",
-          "project_code",
-          "project_name",
-          "acceptance_no",
-          "amount",
-          "is_final",
-          "period_start",
-          "period_end",
-          "approved_at",
-          "evidence_file_id",
-          "status",
-          "invoice_status",
-          "receipt_status",
           "can_complete_zero",
-          "created_at",
-          "completed_at"
+          "created_at"
         ],
         "title": "BillingRequestOut",
         "type": "object"
@@ -9891,6 +10204,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -10475,6 +10795,21 @@
             "title": "Contracts",
             "type": "object"
           },
+          "finance_access": {
+            "default": false,
+            "title": "Finance Access",
+            "type": "boolean"
+          },
+          "finance_fields": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FinanceFieldAccess"
+              },
+              "type": "object"
+            },
+            "title": "Finance Fields",
+            "type": "object"
+          },
           "flow_revision": {
             "default": 1,
             "title": "Flow Revision",
@@ -10608,18 +10943,44 @@
       "CashAllocationBusinessOut": {
         "properties": {
           "acceptance_no": {
-            "default": "",
-            "title": "Acceptance No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
           },
           "approval_type": {
-            "default": "",
-            "title": "Approval Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Type"
           },
           "detail_path": {
-            "title": "Detail Path",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail Path"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "kind": {
             "enum": [
@@ -10630,24 +10991,41 @@
             "type": "string"
           },
           "label": {
-            "title": "Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "project_code": {
-            "default": "",
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_name": {
-            "default": "",
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           }
         },
         "required": [
-          "kind",
-          "label",
-          "detail_path"
+          "kind"
         ],
         "title": "CashAllocationBusinessOut",
         "type": "object"
@@ -10671,7 +11049,6 @@
             "title": "Amount"
           },
           "category": {
-            "default": "",
             "maxLength": 200,
             "title": "Category",
             "type": "string"
@@ -10701,7 +11078,6 @@
             "title": "Id"
           },
           "object_key": {
-            "default": "",
             "maxLength": 300,
             "title": "Object Key",
             "type": "string"
@@ -10728,8 +11104,15 @@
       "CashAllocationOut": {
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "business": {
             "anyOf": [
@@ -10742,8 +11125,22 @@
             ]
           },
           "category": {
-            "title": "Category",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "finance_approval_id": {
             "anyOf": [
@@ -10761,8 +11158,15 @@
             "type": "string"
           },
           "object_key": {
-            "title": "Object Key",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Key"
           },
           "receivable_id": {
             "anyOf": [
@@ -10777,10 +11181,7 @@
           }
         },
         "required": [
-          "id",
-          "category",
-          "object_key",
-          "amount"
+          "id"
         ],
         "title": "CashAllocationOut",
         "type": "object"
@@ -10788,18 +11189,35 @@
       "CashCategory": {
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "category": {
-            "title": "Category",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           }
         },
-        "required": [
-          "category",
-          "amount"
-        ],
         "title": "CashCategory",
         "type": "object"
       },
@@ -10830,7 +11248,6 @@
               }
             ],
             "decimal_places": 2,
-            "default": "0.00",
             "ge": 0,
             "max_digits": 18,
             "title": "Expense"
@@ -10852,24 +11269,20 @@
               }
             ],
             "decimal_places": 2,
-            "default": "0.00",
             "ge": 0,
             "max_digits": 18,
             "title": "Income"
           },
           "is_opening": {
-            "default": false,
             "title": "Is Opening",
             "type": "boolean"
           },
           "payer": {
-            "default": "",
             "maxLength": 200,
             "title": "Payer",
             "type": "string"
           },
           "remarks": {
-            "default": "",
             "maxLength": 10000,
             "title": "Remarks",
             "type": "string"
@@ -10892,13 +11305,26 @@
       "CashEntryOut": {
         "properties": {
           "allocated_amount": {
-            "default": "0.00",
-            "title": "Allocated Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocated Amount"
           },
           "allocation_status": {
-            "title": "Allocation Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocation Status"
           },
           "allocations": {
             "items": {
@@ -10919,14 +11345,27 @@
             "title": "Balance"
           },
           "balance_status": {
-            "default": "OPENING_UNCONFIRMED",
-            "title": "Balance Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Status"
           },
           "business_date": {
-            "format": "date",
-            "title": "Business Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Date"
           },
           "created_at": {
             "format": "date-time",
@@ -10934,8 +11373,22 @@
             "type": "string"
           },
           "expense": {
-            "title": "Expense",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "history": {
             "items": {
@@ -10949,20 +11402,48 @@
             "type": "integer"
           },
           "income": {
-            "title": "Income",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
           },
           "is_opening": {
-            "title": "Is Opening",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Opening"
           },
           "payer": {
-            "title": "Payer",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payer"
           },
           "remarks": {
-            "title": "Remarks",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
           },
           "selected_category_amount": {
             "anyOf": [
@@ -10976,26 +11457,52 @@
             "title": "Selected Category Amount"
           },
           "source_kind": {
-            "default": "LEGACY",
-            "title": "Source Kind",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Kind"
           },
           "status": {
-            "enum": [
-              "ACTIVE",
-              "VOIDED"
+            "anyOf": [
+              {
+                "enum": [
+                  "ACTIVE",
+                  "VOIDED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Status",
-            "type": "string"
+            "title": "Status"
           },
           "summary": {
-            "title": "Summary",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
           },
           "unallocated_amount": {
-            "default": "0.00",
-            "title": "Unallocated Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unallocated Amount"
           },
           "updated_at": {
             "format": "date-time",
@@ -11010,24 +11517,22 @@
         "required": [
           "id",
           "version",
-          "business_date",
-          "payer",
-          "summary",
-          "income",
-          "expense",
-          "is_opening",
-          "remarks",
-          "status",
           "allocations",
           "created_at",
-          "updated_at",
-          "allocation_status"
+          "updated_at"
         ],
         "title": "CashEntryOut",
         "type": "object"
       },
       "CashEntryPage": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CashEntryOut"
@@ -11205,18 +11710,31 @@
       },
       "CashExclusion": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
-          "id",
-          "reason"
+          "id"
         ],
         "title": "CashExclusion",
         "type": "object"
@@ -11231,17 +11749,38 @@
             "type": "array"
           },
           "computed_at": {
-            "format": "date-time",
-            "title": "Computed At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
           },
           "count": {
-            "title": "Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
           },
           "coverage": {
-            "title": "Coverage",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
           },
           "exclusions": {
             "items": {
@@ -11251,16 +11790,44 @@
             "type": "array"
           },
           "expense": {
-            "title": "Expense",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "income": {
-            "title": "Income",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
           },
           "net": {
-            "title": "Net",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
           },
           "payers": {
             "items": {
@@ -11270,8 +11837,15 @@
             "type": "array"
           },
           "source_note": {
-            "title": "Source Note",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Note"
           },
           "trend": {
             "items": {
@@ -11282,17 +11856,10 @@
           }
         },
         "required": [
-          "income",
-          "expense",
-          "net",
-          "count",
-          "coverage",
           "trend",
           "composition",
           "payers",
-          "exclusions",
-          "computed_at",
-          "source_note"
+          "exclusions"
         ],
         "title": "CashOverviewOut",
         "type": "object"
@@ -11300,23 +11867,46 @@
       "CashPayer": {
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "label": {
-            "title": "Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "payer": {
-            "title": "Payer",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payer"
           }
         },
-        "required": [
-          "payer",
-          "label",
-          "amount"
-        ],
         "title": "CashPayer",
         "type": "object"
       },
@@ -11327,17 +11917,38 @@
             "type": "string"
           },
           "actor_id": {
-            "title": "Actor Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
           },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "snapshot": {
             "$ref": "#/components/schemas/CashSnapshot"
@@ -11349,9 +11960,7 @@
         },
         "required": [
           "version",
-          "actor_id",
           "action",
-          "reason",
           "created_at",
           "snapshot"
         ],
@@ -11368,45 +11977,108 @@
             "type": "array"
           },
           "business_date": {
-            "format": "date",
-            "title": "Business Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Date"
           },
           "expense": {
-            "title": "Expense",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "income": {
-            "title": "Income",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
           },
           "is_opening": {
-            "title": "Is Opening",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Opening"
           },
           "payer": {
-            "title": "Payer",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payer"
           },
           "remarks": {
-            "title": "Remarks",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
           },
           "status": {
-            "enum": [
-              "ACTIVE",
-              "VOIDED"
+            "anyOf": [
+              {
+                "enum": [
+                  "ACTIVE",
+                  "VOIDED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Status",
-            "type": "string"
+            "title": "Status"
           },
           "summary": {
-            "title": "Summary",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
           },
           "version": {
             "title": "Version",
@@ -11416,14 +12088,6 @@
         "required": [
           "id",
           "version",
-          "business_date",
-          "payer",
-          "summary",
-          "income",
-          "expense",
-          "is_opening",
-          "remarks",
-          "status",
           "allocations"
         ],
         "title": "CashSnapshot",
@@ -11432,9 +12096,15 @@
       "CashTargetOut": {
         "properties": {
           "approval_type": {
-            "default": "",
-            "title": "Approval Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Type"
           },
           "available_amount": {
             "anyOf": [
@@ -11448,9 +12118,22 @@
             "title": "Available Amount"
           },
           "currency": {
-            "default": "CNY",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
@@ -11468,9 +12151,15 @@
             "title": "Invoice Id"
           },
           "invoice_no": {
-            "default": "",
-            "title": "Invoice No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
           },
           "kind": {
             "enum": [
@@ -11481,25 +12170,44 @@
             "type": "string"
           },
           "label": {
-            "title": "Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "project_name": {
-            "default": "",
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           }
         },
         "required": [
           "id",
-          "kind",
-          "label"
+          "kind"
         ],
         "title": "CashTargetOut",
         "type": "object"
       },
       "CashTargetPage": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CashTargetOut"
@@ -11522,28 +12230,57 @@
       "CashTrendPoint": {
         "properties": {
           "expense": {
-            "title": "Expense",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "income": {
-            "title": "Income",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
           },
           "net": {
-            "title": "Net",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
           },
           "period": {
-            "title": "Period",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
           }
         },
-        "required": [
-          "period",
-          "income",
-          "expense",
-          "net"
-        ],
         "title": "CashTrendPoint",
         "type": "object"
       },
@@ -12124,8 +12861,15 @@
             "type": "boolean"
           },
           "content_type": {
-            "title": "Content Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
           },
           "current": {
             "title": "Current",
@@ -12143,15 +12887,40 @@
             "title": "Download Url"
           },
           "error_code": {
-            "title": "Error Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
           },
           "error_message": {
-            "title": "Error Message",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
           },
           "field": {
             "title": "Field",
+            "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "field_key": {
+            "title": "Field Key",
             "type": "string"
           },
           "id": {
@@ -12159,8 +12928,15 @@
             "type": "integer"
           },
           "name": {
-            "title": "Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "preview_url": {
             "anyOf": [
@@ -12185,17 +12961,26 @@
             "title": "Size"
           },
           "status": {
-            "enum": [
-              "PENDING",
-              "RUNNING",
-              "READY",
-              "FAILED"
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "READY",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Status",
-            "type": "string"
+            "title": "Status"
           }
         },
         "required": [
+          "field_key",
+          "field_access",
           "id",
           "field",
           "name",
@@ -12404,6 +13189,13 @@
             ],
             "title": "End Date"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "field_status": {
             "$ref": "#/components/schemas/ContractStatuses"
           },
@@ -12548,6 +13340,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "company_id",
           "number",
@@ -12944,6 +13737,13 @@
             "title": "Count",
             "type": "integer"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ContractRow"
@@ -12961,6 +13761,7 @@
           }
         },
         "required": [
+          "field_access",
           "items",
           "count",
           "offset",
@@ -13192,6 +13993,13 @@
             ],
             "title": "End Date"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -13319,6 +14127,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "company_id",
           "number",
@@ -13612,124 +14421,404 @@
       "ContractStatuses": {
         "properties": {
           "AI提取结果": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "乙方名称": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "乙方银行账户信息（含账号、开户行、名称）": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "人工已复核": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "创建人": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "创建时间": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "单价": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "双签合同附件": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同主要条款（付款周期/单价/计价方式/付款周期及方式等）": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同到期日期": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同名称": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同开始日期": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同总金额": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同扫描件": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同扫描件附件": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同月数": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同期": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同状态": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同类型": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同编号": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "合同附件（超链接）": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "工位数": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "数量（面积/台数等）": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "是否物资采购": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "智能文档处理文件ID": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "智能文档处理状态": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "智能文档处理错误": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "最后更新时间": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "月均费用": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "本月费用": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "标的物（项目/用途/地点）": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "甲方名称": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "甲方银行账户信息": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "申请事由": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "申请编号": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "签订日期": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "负责人": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "采购发生月份": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "采购发生金额": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "预算科目": {
-            "$ref": "#/components/schemas/ContractFieldStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractFieldStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -14740,12 +15829,10 @@
             "title": "Payment Terms Days"
           },
           "requires_quotation_signing": {
-            "default": false,
             "title": "Requires Quotation Signing",
             "type": "boolean"
           },
           "status": {
-            "default": "ACTIVE",
             "enum": [
               "ACTIVE",
               "INACTIVE"
@@ -14886,25 +15973,59 @@
             "type": "string"
           },
           "customer_code": {
-            "title": "Customer Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Code"
           },
           "customer_full_name": {
-            "title": "Customer Full Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
           },
           "customer_id": {
             "title": "Customer Id",
             "type": "integer"
           },
           "customer_name": {
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "invoice_project_name": {
-            "default": "",
-            "title": "Invoice Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
           },
           "payment_terms_days": {
             "anyOf": [
@@ -14929,13 +16050,26 @@
             "title": "Project Prefix"
           },
           "requires_quotation_signing": {
-            "default": false,
-            "title": "Requires Quotation Signing",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Quotation Signing"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "sync_error": {
             "default": "",
@@ -14948,13 +16082,26 @@
             "type": "string"
           },
           "tax_classification_code": {
-            "default": "",
-            "title": "Tax Classification Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
           },
           "taxpayer_id": {
-            "title": "Taxpayer Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
           },
           "version": {
             "default": 1,
@@ -14964,13 +16111,6 @@
         },
         "required": [
           "customer_id",
-          "customer_code",
-          "customer_name",
-          "customer_full_name",
-          "taxpayer_id",
-          "payment_terms_days",
-          "project_prefix",
-          "status",
           "created_at"
         ],
         "title": "CustomerOut",
@@ -14981,6 +16121,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -17381,6 +18528,108 @@
         "title": "FilePreviewInfo",
         "type": "object"
       },
+      "FinanceApprovalApplication": {
+        "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "payment_details": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceApprovalPaymentDetail"
+            },
+            "title": "Payment Details",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Amount"
+          },
+          "reverted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverted"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "source_fields_status": {
+            "const": "unavailable",
+            "title": "Source Fields Status",
+            "type": "string"
+          },
+          "source_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Status"
+          }
+        },
+        "required": [
+          "field_access",
+          "serial_number",
+          "reason",
+          "requested_amount",
+          "source_status",
+          "reverted",
+          "payment_date",
+          "payment_details",
+          "source_fields_status"
+        ],
+        "title": "FinanceApprovalApplication",
+        "type": "object"
+      },
       "FinanceApprovalAttachmentOut": {
         "properties": {
           "download_path": {
@@ -17393,6 +18642,13 @@
               }
             ],
             "title": "Download Path"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "name": {
             "default": "",
@@ -17420,6 +18676,9 @@
             "type": "string"
           }
         },
+        "required": [
+          "field_access"
+        ],
         "title": "FinanceApprovalAttachmentOut",
         "type": "object"
       },
@@ -17450,19 +18709,24 @@
       "FinanceApprovalDetailOut": {
         "properties": {
           "application": {
-            "additionalProperties": true,
-            "title": "Application",
-            "type": "object"
+            "$ref": "#/components/schemas/FinanceApprovalApplication"
           },
           "approval_type": {
-            "enum": [
-              "PROJECT_PAYMENT",
-              "EXPENSE_CLAIM",
-              "CORPORATE_PAYMENT",
-              "LOAN_REQUEST"
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT_PAYMENT",
+                  "EXPENSE_CLAIM",
+                  "CORPORATE_PAYMENT",
+                  "LOAN_REQUEST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Approval Type",
-            "type": "string"
+            "title": "Approval Type"
           },
           "approved_amount": {
             "anyOf": [
@@ -17487,8 +18751,15 @@
             "type": "boolean"
           },
           "conclusion": {
-            "title": "Conclusion",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
           },
           "cost_status": {
             "title": "Cost Status",
@@ -17500,24 +18771,52 @@
             "type": "string"
           },
           "currency": {
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "failure_reason": {
             "title": "Failure Reason",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "invoice_confirmed": {
-            "title": "Invoice Confirmed",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Confirmed"
           },
           "invoice_number": {
-            "title": "Invoice Number",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
           },
           "jobs": {
             "items": {
@@ -17551,8 +18850,15 @@
             "title": "Last Success At"
           },
           "match_reason": {
-            "title": "Match Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Reason"
           },
           "paid_amount": {
             "anyOf": [
@@ -17588,16 +18894,37 @@
             "title": "Payment Status"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_match": {
-            "title": "Project Match",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Match"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "read_at": {
             "anyOf": [
@@ -17649,16 +18976,37 @@
             "title": "Serial Number"
           },
           "source_approval_code": {
-            "title": "Source Approval Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Approval Code"
           },
           "source_bound": {
-            "title": "Source Bound",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Bound"
           },
           "source_instance_code": {
-            "title": "Source Instance Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Instance Code"
           },
           "unpaid_amount": {
             "anyOf": [
@@ -17682,6 +19030,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "version",
           "approval_type",
@@ -17721,6 +19070,13 @@
             "title": "Count",
             "type": "integer"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/FinanceApprovalRecordOut"
@@ -17737,12 +19093,89 @@
           }
         },
         "required": [
+          "field_access",
           "count",
           "summary",
           "items",
           "connection"
         ],
         "title": "FinanceApprovalPage",
+        "type": "object"
+      },
+      "FinanceApprovalPaymentDetail": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source_line_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Line No"
+          }
+        },
+        "required": [
+          "field_access",
+          "source_line_no",
+          "project_name",
+          "project_code",
+          "reason",
+          "amount"
+        ],
+        "title": "FinanceApprovalPaymentDetail",
         "type": "object"
       },
       "FinanceApprovalQuery": {
@@ -17832,8 +19265,22 @@
             "type": "string"
           },
           "event_status": {
-            "title": "Event Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Status"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "generation": {
             "title": "Generation",
@@ -17881,6 +19328,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "record_id",
           "generation",
@@ -17900,14 +19348,21 @@
       "FinanceApprovalRecordOut": {
         "properties": {
           "approval_type": {
-            "enum": [
-              "PROJECT_PAYMENT",
-              "EXPENSE_CLAIM",
-              "CORPORATE_PAYMENT",
-              "LOAN_REQUEST"
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT_PAYMENT",
+                  "EXPENSE_CLAIM",
+                  "CORPORATE_PAYMENT",
+                  "LOAN_REQUEST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Approval Type",
-            "type": "string"
+            "title": "Approval Type"
           },
           "approved_amount": {
             "anyOf": [
@@ -17925,8 +19380,15 @@
             "type": "boolean"
           },
           "conclusion": {
-            "title": "Conclusion",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
           },
           "cost_status": {
             "title": "Cost Status",
@@ -17938,24 +19400,52 @@
             "type": "string"
           },
           "currency": {
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "failure_reason": {
             "title": "Failure Reason",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "invoice_confirmed": {
-            "title": "Invoice Confirmed",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Confirmed"
           },
           "invoice_number": {
-            "title": "Invoice Number",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
           },
           "last_attempt_at": {
             "anyOf": [
@@ -17982,8 +19472,15 @@
             "title": "Last Success At"
           },
           "match_reason": {
-            "title": "Match Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Reason"
           },
           "paid_amount": {
             "anyOf": [
@@ -18019,16 +19516,37 @@
             "title": "Payment Status"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_match": {
-            "title": "Project Match",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Match"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "read_at": {
             "anyOf": [
@@ -18080,16 +19598,37 @@
             "title": "Serial Number"
           },
           "source_approval_code": {
-            "title": "Source Approval Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Approval Code"
           },
           "source_bound": {
-            "title": "Source Bound",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Bound"
           },
           "source_instance_code": {
-            "title": "Source Instance Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Instance Code"
           },
           "unpaid_amount": {
             "anyOf": [
@@ -18113,6 +19652,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "version",
           "approval_type",
@@ -18160,6 +19700,292 @@
           "idempotency_key"
         ],
         "title": "FinanceApprovalRetryInput",
+        "type": "object"
+      },
+      "FinanceFieldAccess": {
+        "properties": {
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "exportable": {
+            "title": "Exportable",
+            "type": "boolean"
+          },
+          "read": {
+            "enum": [
+              "hidden",
+              "masked",
+              "full"
+            ],
+            "title": "Read",
+            "type": "string"
+          }
+        },
+        "required": [
+          "read",
+          "editable",
+          "exportable"
+        ],
+        "title": "FinanceFieldAccess",
+        "type": "object"
+      },
+      "FinanceQuotationAdjustmentOut": {
+        "properties": {
+          "amendment_id": {
+            "title": "Amendment Id",
+            "type": "integer"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "can_resolve": {
+            "title": "Can Resolve",
+            "type": "boolean"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_difference": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Difference"
+          },
+          "invoiced_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiced Amount"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "receipt_difference": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Difference"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceQuotationAdjustmentResolutionOut"
+            },
+            "title": "Resolutions",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Target Amount",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "amendment_id",
+          "batch_id",
+          "status",
+          "version",
+          "target_amount",
+          "invoiced_amount",
+          "received_amount",
+          "invoice_difference",
+          "receipt_difference",
+          "can_resolve",
+          "resolutions",
+          "field_access"
+        ],
+        "title": "FinanceQuotationAdjustmentOut",
+        "type": "object"
+      },
+      "FinanceQuotationAdjustmentReceiptOption": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "available_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Available Amount",
+            "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "amount",
+          "available_amount",
+          "field_access"
+        ],
+        "title": "FinanceQuotationAdjustmentReceiptOption",
+        "type": "object"
+      },
+      "FinanceQuotationAdjustmentResolutionOut": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "target_receipt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Receipt Id"
+          }
+        },
+        "required": [
+          "id",
+          "method",
+          "amount",
+          "receipt_id",
+          "target_receipt_id",
+          "evidence_url",
+          "reference",
+          "reason",
+          "actor_id",
+          "created_at",
+          "field_access"
+        ],
+        "title": "FinanceQuotationAdjustmentResolutionOut",
         "type": "object"
       },
       "GroupConfigurationInput": {
@@ -19603,48 +21429,114 @@
       "InvoiceWorkMemberOut": {
         "properties": {
           "acceptance_no": {
-            "title": "Acceptance No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
           },
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "batch_id": {
-            "title": "Batch Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
           },
           "billing_request_id": {
             "title": "Billing Request Id",
             "type": "integer"
           },
           "current_target_amount": {
-            "title": "Current Target Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Target Amount"
           },
           "customer_full_name": {
-            "default": "",
-            "title": "Customer Full Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
           },
           "customer_name": {
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "invoice_project_name": {
-            "default": "",
-            "title": "Invoice Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
           },
           "invoice_serial_number": {
-            "default": "",
-            "title": "Invoice Serial Number",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Serial Number"
           },
           "invoice_type": {
-            "default": "",
-            "title": "Invoice Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Type"
           },
           "is_tax_inclusive": {
             "anyOf": [
@@ -19658,9 +21550,15 @@
             "title": "Is Tax Inclusive"
           },
           "ocr_remark": {
-            "default": "",
-            "title": "Ocr Remark",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Remark"
           },
           "payment_terms_days": {
             "anyOf": [
@@ -19674,16 +21572,37 @@
             "title": "Payment Terms Days"
           },
           "pm_name": {
-            "title": "Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Name"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "quantity": {
             "anyOf": [
@@ -19697,13 +21616,26 @@
             "title": "Quantity"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "tax_classification_code": {
-            "default": "",
-            "title": "Tax Classification Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
           },
           "tax_rate": {
             "anyOf": [
@@ -19717,9 +21649,15 @@
             "title": "Tax Rate"
           },
           "taxpayer_id": {
-            "default": "",
-            "title": "Taxpayer Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
           },
           "unit_price": {
             "anyOf": [
@@ -19734,16 +21672,7 @@
           }
         },
         "required": [
-          "billing_request_id",
-          "batch_id",
-          "project_code",
-          "project_name",
-          "acceptance_no",
-          "amount",
-          "current_target_amount",
-          "customer_name",
-          "pm_name",
-          "status"
+          "billing_request_id"
         ],
         "title": "InvoiceWorkMemberOut",
         "type": "object"
@@ -21093,6 +23022,21 @@
             "format": "date",
             "title": "Current Week Start",
             "type": "string"
+          },
+          "finance_access": {
+            "default": false,
+            "title": "Finance Access",
+            "type": "boolean"
+          },
+          "finance_fields": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FinanceFieldAccess"
+              },
+              "type": "object"
+            },
+            "title": "Finance Fields",
+            "type": "object"
           },
           "is_finance": {
             "title": "Is Finance",
@@ -29068,7 +31012,7 @@
         "properties": {
           "commands": {
             "items": {
-              "$ref": "#/components/schemas/PositionCostEnvelopeCommand"
+              "$ref": "#/components/schemas/PositionCostPreviewCommand"
             },
             "title": "Commands",
             "type": "array"
@@ -29076,6 +31020,13 @@
           "digest": {
             "title": "Digest",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "groups": {
             "items": {
@@ -29086,6 +31037,7 @@
           }
         },
         "required": [
+          "field_access",
           "digest",
           "commands",
           "groups"
@@ -29112,8 +31064,15 @@
       "PositionCostChangeRow": {
         "properties": {
           "actor_id": {
-            "title": "Actor Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
           },
           "after": {
             "items": {
@@ -29156,6 +31115,13 @@
             "title": "Created At",
             "type": "string"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "intervals": {
             "items": {
               "$ref": "#/components/schemas/PositionCostInterval"
@@ -29164,8 +31130,15 @@
             "type": "array"
           },
           "position_id": {
-            "title": "Position Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
           },
           "recalculation_error_code": {
             "title": "Recalculation Error Code",
@@ -29188,6 +31161,7 @@
           }
         },
         "required": [
+          "field_access",
           "change_id",
           "position_id",
           "company_id",
@@ -29209,6 +31183,13 @@
       },
       "PositionCostChangesOut": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PositionCostChangeRow"
@@ -29230,6 +31211,7 @@
           }
         },
         "required": [
+          "field_access",
           "items",
           "total",
           "offset",
@@ -29389,6 +31371,13 @@
             ],
             "title": "Error"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "impact": {
             "anyOf": [
               {
@@ -29407,11 +31396,19 @@
             "type": "array"
           },
           "position_id": {
-            "title": "Position Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
           }
         },
         "required": [
+          "field_access",
           "position_id",
           "before_version",
           "before",
@@ -29480,23 +31477,59 @@
       "PositionCostImpact": {
         "properties": {
           "affected_project_count": {
-            "title": "Affected Project Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Project Count"
           },
           "blocked_source_count": {
-            "title": "Blocked Source Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Source Count"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "saved_report_count": {
-            "title": "Saved Report Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Report Count"
           },
           "unsubmitted_week_count": {
-            "title": "Unsubmitted Week Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsubmitted Week Count"
           }
         },
         "required": [
+          "field_access",
           "affected_project_count",
           "saved_report_count",
           "unsubmitted_week_count",
@@ -29550,6 +31583,13 @@
       },
       "PositionCostImportArchivePage": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PositionCostImportArchiveRow"
@@ -29571,6 +31611,7 @@
           }
         },
         "required": [
+          "field_access",
           "items",
           "total",
           "offset",
@@ -29602,12 +31643,26 @@
       "PositionCostImportArchiveRow": {
         "properties": {
           "actor_name": {
-            "title": "Actor Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
           },
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "format": "uuid",
@@ -29637,11 +31692,19 @@
             "title": "Original Name"
           },
           "submitted_file_id": {
-            "title": "Submitted File Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted File Id"
           }
         },
         "required": [
+          "field_access",
           "id",
           "original_name",
           "created_at",
@@ -29659,16 +31722,38 @@
             "title": "Archive Id",
             "type": "string"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "original_file_id": {
-            "title": "Original File Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original File Id"
           },
           "original_name": {
-            "title": "Original Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name"
           }
         },
         "required": [
+          "field_access",
           "archive_id",
           "original_file_id",
           "original_name"
@@ -29697,6 +31782,13 @@
           "digest": {
             "title": "Digest",
             "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "missing_count": {
             "title": "Missing Count",
@@ -29738,6 +31830,7 @@
           }
         },
         "required": [
+          "field_access",
           "preview",
           "created_count",
           "unchanged_count",
@@ -29761,12 +31854,27 @@
             ],
             "title": "End"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "start": {
-            "title": "Start",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
           }
         },
         "required": [
+          "field_access",
           "start",
           "end"
         ],
@@ -29779,24 +31887,53 @@
             "title": "Company Id",
             "type": "integer"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "position_code": {
-            "title": "Position Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Code"
           },
           "position_name": {
-            "title": "Position Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "required": [
+          "field_access",
           "id",
           "position_code",
           "position_name",
@@ -29808,6 +31945,13 @@
       },
       "PositionCostOptionsOut": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PositionCostOption"
@@ -29829,6 +31973,7 @@
           }
         },
         "required": [
+          "field_access",
           "items",
           "total",
           "offset",
@@ -29878,6 +32023,13 @@
       },
       "PositionCostPage": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PositionCostRow"
@@ -29914,6 +32066,7 @@
           }
         },
         "required": [
+          "field_access",
           "items",
           "total",
           "offset",
@@ -29922,6 +32075,85 @@
           "mode"
         ],
         "title": "PositionCostPage",
+        "type": "object"
+      },
+      "PositionCostPreviewCommand": {
+        "properties": {
+          "daily_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cost"
+          },
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "operation": {
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "DELETE"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          }
+        },
+        "required": [
+          "field_access",
+          "position_id",
+          "operation",
+          "month",
+          "mode",
+          "daily_cost",
+          "expected_version"
+        ],
+        "title": "PositionCostPreviewCommand",
         "type": "object"
       },
       "PositionCostQuery": {
@@ -30013,6 +32245,13 @@
             "title": "Expected Version",
             "type": "integer"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "mode": {
             "anyOf": [
               {
@@ -30029,8 +32268,15 @@
             "title": "Mode"
           },
           "month": {
-            "title": "Month",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
           },
           "operation": {
             "enum": [
@@ -30042,11 +32288,19 @@
             "type": "string"
           },
           "position_id": {
-            "title": "Position Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
           }
         },
         "required": [
+          "field_access",
           "position_id",
           "operation",
           "month",
@@ -30083,9 +32337,16 @@
       "PositionCostRow": {
         "properties": {
           "change_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": "LEGACY",
-            "title": "Change Kind",
-            "type": "string"
+            "title": "Change Kind"
           },
           "daily_cost": {
             "anyOf": [
@@ -30099,8 +32360,22 @@
             "title": "Daily Cost"
           },
           "effective_month": {
-            "title": "Effective Month",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Month"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "hourly_cost": {
             "anyOf": [
@@ -30129,9 +32404,16 @@
             "type": "integer"
           },
           "is_carried": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": false,
-            "title": "Is Carried",
-            "type": "boolean"
+            "title": "Is Carried"
           },
           "position_id": {
             "anyOf": [
@@ -30145,8 +32427,15 @@
             "title": "Position Id"
           },
           "position_name": {
-            "title": "Position Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
           },
           "restores_id": {
             "anyOf": [
@@ -30160,16 +32449,30 @@
             "title": "Restores Id"
           },
           "source_reference": {
-            "title": "Source Reference",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Reference"
           },
           "status": {
-            "enum": [
-              "available",
-              "missing"
+            "anyOf": [
+              {
+                "enum": [
+                  "available",
+                  "missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Status",
-            "type": "string"
+            "title": "Status"
           },
           "version": {
             "default": 1,
@@ -30178,6 +32481,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "position_name",
           "effective_month",
@@ -30193,8 +32497,15 @@
       "PositionCostSnapshot": {
         "properties": {
           "change_kind": {
-            "title": "Change Kind",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Kind"
           },
           "change_reference": {
             "anyOf": [
@@ -30229,6 +32540,13 @@
             ],
             "title": "Deleted At"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "anyOf": [
               {
@@ -30241,12 +32559,26 @@
             "title": "Id"
           },
           "month": {
-            "title": "Month",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
           },
           "position_name": {
-            "title": "Position Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
           },
           "restores_id": {
             "anyOf": [
@@ -30271,8 +32603,15 @@
             "title": "Restores Month"
           },
           "source_reference": {
-            "title": "Source Reference",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Reference"
           },
           "version": {
             "title": "Version",
@@ -30280,6 +32619,7 @@
           }
         },
         "required": [
+          "field_access",
           "id",
           "month",
           "daily_cost",
@@ -30296,6 +32636,13 @@
       },
       "PositionCostSummaryOut": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PositionCostSummaryRow"
@@ -30317,6 +32664,7 @@
           }
         },
         "required": [
+          "field_access",
           "items",
           "total",
           "offset",
@@ -30358,6 +32706,13 @@
             ],
             "title": "Daily Cost"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "hourly_cost": {
             "anyOf": [
               {
@@ -30370,15 +32725,30 @@
             "title": "Hourly Cost"
           },
           "month": {
-            "title": "Month",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
           },
           "position_name": {
-            "title": "Position Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
           }
         },
         "required": [
+          "field_access",
           "position_name",
           "month",
           "daily_cost",
@@ -34522,6 +36892,13 @@
             "title": "Error Code",
             "type": "string"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -34544,28 +36921,70 @@
             "type": "array"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "target_url": {
-            "title": "Target Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Url"
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "total_amount": {
             "anyOf": [
@@ -34581,15 +37000,8 @@
         },
         "required": [
           "id",
-          "project_id",
-          "project_name",
-          "project_code",
           "kind",
-          "title",
-          "status",
-          "created_at",
-          "completed_at",
-          "target_url"
+          "created_at"
         ],
         "title": "ProjectWorkItemOut",
         "type": "object"
@@ -34745,40 +37157,29 @@
         "title": "QuotationAdjustmentPage",
         "type": "object"
       },
-      "QuotationAdjustmentReceiptOption": {
-        "properties": {
-          "amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount",
-            "type": "string"
-          },
-          "available_amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Available Amount",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "reference": {
-            "title": "Reference",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "reference",
-          "amount",
-          "available_amount"
-        ],
-        "title": "QuotationAdjustmentReceiptOption",
-        "type": "object"
-      },
       "QuotationAdjustmentResolutionContext": {
         "properties": {
           "adjustment": {
-            "$ref": "#/components/schemas/QuotationAdjustmentOut"
+            "$ref": "#/components/schemas/FinanceQuotationAdjustmentOut"
+          },
+          "available_methods": {
+            "items": {
+              "enum": [
+                "RECONCILE",
+                "REFUND",
+                "TRANSFER_ADVANCE"
+              ],
+              "type": "string"
+            },
+            "title": "Available Methods",
+            "type": "array"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "max_outgoing_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -34791,7 +37192,7 @@
           },
           "receipts": {
             "items": {
-              "$ref": "#/components/schemas/QuotationAdjustmentReceiptOption"
+              "$ref": "#/components/schemas/FinanceQuotationAdjustmentReceiptOption"
             },
             "title": "Receipts",
             "type": "array"
@@ -34809,6 +37210,8 @@
           }
         },
         "required": [
+          "field_access",
+          "available_methods",
           "adjustment",
           "max_outgoing_amount",
           "receipts",
@@ -40339,23 +42742,42 @@
       },
       "SettlementAllocationOption": {
         "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "label": {
-            "title": "Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "outstanding_amount": {
-            "title": "Outstanding Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
           }
         },
         "required": [
-          "id",
-          "label",
-          "outstanding_amount"
+          "id"
         ],
         "title": "SettlementAllocationOption",
         "type": "object"
@@ -40365,6 +42787,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -40406,7 +42835,6 @@
             "title": "Amount"
           },
           "evidence_url": {
-            "default": "",
             "maxLength": 2000,
             "title": "Evidence Url",
             "type": "string"
@@ -40434,13 +42862,11 @@
             "type": "string"
           },
           "invoice_serial_number": {
-            "default": "",
             "maxLength": 128,
             "title": "Invoice Serial Number",
             "type": "string"
           },
           "invoice_type": {
-            "default": "",
             "maxLength": 32,
             "title": "Invoice Type",
             "type": "string"
@@ -40636,7 +43062,6 @@
             "title": "Amount"
           },
           "evidence_url": {
-            "default": "",
             "maxLength": 2000,
             "title": "Evidence Url",
             "type": "string"
@@ -40659,13 +43084,11 @@
             "type": "string"
           },
           "invoice_serial_number": {
-            "default": "",
             "maxLength": 128,
             "title": "Invoice Serial Number",
             "type": "string"
           },
           "invoice_type": {
-            "default": "",
             "maxLength": 32,
             "title": "Invoice Type",
             "type": "string"
@@ -40807,18 +43230,37 @@
             "title": "Acceptance File Id"
           },
           "acceptance_no": {
-            "default": "",
-            "title": "Acceptance No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance No"
           },
           "acceptance_url": {
-            "default": "",
-            "title": "Acceptance Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Url"
           },
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "approved_at": {
             "anyOf": [
@@ -40833,17 +43275,37 @@
             "title": "Approved At"
           },
           "batch_id": {
-            "title": "Batch Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
           },
           "batch_title": {
-            "title": "Batch Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Title"
           },
           "customer_full_name": {
-            "default": "",
-            "title": "Customer Full Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
           },
           "due_date": {
             "anyOf": [
@@ -40868,14 +43330,27 @@
             ],
             "title": "Evidence File Id"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "invoice_project_name": {
-            "default": "",
-            "title": "Invoice Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
           },
           "is_final": {
             "anyOf": [
@@ -40889,14 +43364,26 @@
             "title": "Is Final"
           },
           "mentor_pm_name": {
-            "default": "",
-            "title": "Mentor Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentor Pm Name"
           },
           "ocr_remark": {
-            "default": "",
-            "title": "Ocr Remark",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Remark"
           },
           "outstanding_amount": {
             "anyOf": [
@@ -40910,9 +43397,15 @@
             "title": "Outstanding Amount"
           },
           "parent_project_name": {
-            "default": "",
-            "title": "Parent Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Project Name"
           },
           "period_end": {
             "anyOf": [
@@ -40939,19 +43432,37 @@
             "title": "Period Start"
           },
           "pm_name": {
-            "default": "",
-            "title": "Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Name"
           },
           "previous_pm_name": {
-            "default": "",
-            "title": "Previous Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Pm Name"
           },
           "project_code": {
-            "default": "",
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_ended_on": {
             "anyOf": [
@@ -41000,9 +43511,15 @@
             "title": "Project Started On"
           },
           "quantity_description": {
-            "default": "",
-            "title": "Quantity Description",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Description"
           },
           "receivable_id": {
             "anyOf": [
@@ -41027,23 +43544,30 @@
             "title": "Received Amount"
           },
           "tax_classification_code": {
-            "default": "",
-            "title": "Tax Classification Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
           },
           "taxpayer_id": {
-            "default": "",
-            "title": "Taxpayer Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
           }
         },
         "required": [
-          "id",
-          "batch_id",
-          "batch_title",
-          "amount",
-          "due_date",
-          "receivable_id"
+          "id"
         ],
         "title": "SettlementInvoiceLineOut",
         "type": "object"
@@ -41051,27 +43575,52 @@
       "SettlementInvoiceOption": {
         "properties": {
           "available_amount": {
-            "title": "Available Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Amount"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "sequence": {
-            "title": "Sequence",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence"
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           }
         },
         "required": [
-          "id",
-          "sequence",
-          "title",
-          "available_amount"
+          "id"
         ],
         "title": "SettlementInvoiceOption",
         "type": "object"
@@ -41081,6 +43630,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -41107,8 +43663,15 @@
             "type": "array"
           },
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "can_record_receipt": {
             "default": false,
@@ -41137,18 +43700,45 @@
             "title": "Confirmed At"
           },
           "confirmed_by_name": {
-            "default": "",
-            "title": "Confirmed By Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By Name"
           },
           "currency": {
-            "const": "CNY",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "const": "CNY",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "evidence_url": {
-            "title": "Evidence Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "group_id": {
             "anyOf": [
@@ -41177,23 +43767,48 @@
             "title": "Invoice File Id"
           },
           "invoice_file_name": {
-            "default": "",
-            "title": "Invoice File Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice File Name"
           },
           "invoice_no": {
-            "title": "Invoice No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
           },
           "invoice_serial_number": {
-            "default": "",
-            "title": "Invoice Serial Number",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Serial Number"
           },
           "invoice_type": {
-            "default": "",
-            "title": "Invoice Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Type"
           },
           "is_tax_inclusive": {
             "anyOf": [
@@ -41207,9 +43822,16 @@
             "title": "Is Tax Inclusive"
           },
           "issued_on": {
-            "format": "date",
-            "title": "Issued On",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
           },
           "net_amount": {
             "anyOf": [
@@ -41245,8 +43867,15 @@
             "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "quantity": {
             "anyOf": [
@@ -41260,8 +43889,15 @@
             "title": "Quantity"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "receipt_status": {
             "anyOf": [
@@ -41286,12 +43922,26 @@
             "title": "Received Amount"
           },
           "reversal_evidence_url": {
-            "title": "Reversal Evidence Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversal Evidence Url"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "tax_amount": {
             "anyOf": [
@@ -41327,9 +43977,15 @@
             "title": "Unit Price"
           },
           "unit_price_source": {
-            "default": "",
-            "title": "Unit Price Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price Source"
           },
           "version": {
             "title": "Version",
@@ -41338,18 +43994,8 @@
         },
         "required": [
           "id",
-          "project_id",
-          "project_name",
-          "currency",
-          "amount",
-          "status",
           "version",
-          "evidence_url",
-          "reason",
-          "reversal_evidence_url",
           "can_reverse",
-          "invoice_no",
-          "issued_on",
           "allocations"
         ],
         "title": "SettlementInvoiceOut",
@@ -41360,6 +44006,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -41470,40 +44123,96 @@
       "SettlementReceiptLineOut": {
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "batch_title": {
-            "title": "Batch Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Title"
           },
           "can_reverse": {
             "title": "Can Reverse",
             "type": "boolean"
           },
           "evidence_url": {
-            "title": "Evidence Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "invoice_no": {
-            "title": "Invoice No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "receivable_id": {
-            "title": "Receivable Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivable Id"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "version": {
             "title": "Version",
@@ -41512,15 +44221,8 @@
         },
         "required": [
           "id",
-          "receivable_id",
-          "batch_title",
-          "invoice_no",
-          "amount",
-          "status",
           "version",
-          "can_reverse",
-          "reason",
-          "evidence_url"
+          "can_reverse"
         ],
         "title": "SettlementReceiptLineOut",
         "type": "object"
@@ -41535,8 +44237,15 @@
             "type": "array"
           },
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "can_allocate": {
             "title": "Can Allocate",
@@ -41569,55 +44278,138 @@
             "title": "Cash Entry Id"
           },
           "currency": {
-            "const": "CNY",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "const": "CNY",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "evidence_url": {
-            "title": "Evidence Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "received_on": {
-            "format": "date",
-            "title": "Received On",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received On"
           },
           "reference": {
-            "title": "Reference",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
           },
           "reversal_evidence_url": {
-            "title": "Reversal Evidence Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversal Evidence Url"
           },
           "source_kind": {
-            "default": "BANK_RECEIPT",
-            "title": "Source Kind",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Kind"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "unallocated_amount": {
-            "title": "Unallocated Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unallocated Amount"
           },
           "version": {
             "title": "Version",
@@ -41626,19 +44418,8 @@
         },
         "required": [
           "id",
-          "project_id",
-          "project_name",
-          "currency",
-          "amount",
-          "status",
           "version",
-          "evidence_url",
-          "reason",
-          "reversal_evidence_url",
           "can_reverse",
-          "reference",
-          "received_on",
-          "unallocated_amount",
           "can_allocate",
           "allocations"
         ],
@@ -41650,6 +44431,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -41669,21 +44457,49 @@
       "SettlementReceivableOut": {
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "batch_id": {
-            "title": "Batch Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
           },
           "batch_title": {
-            "title": "Batch Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Title"
           },
           "currency": {
-            "const": "CNY",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "const": "CNY",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "due_date": {
             "anyOf": [
@@ -41697,58 +44513,108 @@
             ],
             "title": "Due Date"
           },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "invoice_id": {
-            "title": "Invoice Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
           },
           "invoice_no": {
-            "title": "Invoice No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
           },
           "is_overdue": {
-            "title": "Is Overdue",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Overdue"
           },
           "outstanding_amount": {
-            "title": "Outstanding Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
           },
           "overdue_amount": {
-            "title": "Overdue Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Amount"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
           },
           "received_amount": {
-            "title": "Received Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
           }
         },
         "required": [
-          "id",
-          "project_id",
-          "project_name",
-          "batch_id",
-          "batch_title",
-          "invoice_id",
-          "invoice_no",
-          "currency",
-          "amount",
-          "due_date",
-          "received_amount",
-          "outstanding_amount",
-          "overdue_amount",
-          "is_overdue"
+          "id"
         ],
         "title": "SettlementReceivableOut",
         "type": "object"
@@ -41758,6 +44624,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "items": {
             "items": {
@@ -64023,6 +66896,247 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/billing-requests": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_project_billing_requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "COMPLETED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRequestPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Billing Requests",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/billing-requests/{request_id}": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_project_billing_request_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Billing Request Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/children": {
       "get": {
         "operationId": "modules_annotation_api_project_children",
@@ -64870,6 +67984,227 @@
         "tags": [
           "annotation-projects",
           "external-people"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/finance-groups": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_project_finance_groups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Finance Groups",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/finance-groups/{group_id}": {
+      "get": {
+        "operationId": "modules_annotation_acceptance_api_project_finance_group_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceGroupOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Finance Group Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
         ]
       }
     },
@@ -68192,6 +71527,580 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/settlement/invoices": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_project_invoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoicePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Invoices",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/settlement/invoices/{invoice_id}": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_project_invoice_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoiceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Invoice Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/settlement/receipts": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_project_receipts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceiptPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Receipts",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/settlement/receipts/{receipt_id}": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_project_receipt_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Receipt Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceiptOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Receipt Detail",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/settlement/receivables": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_project_receivables",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outstanding_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Outstanding Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceivablePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Receivables",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/signing": {
       "get": {
         "operationId": "modules_annotation_signing_api_project_signing",
@@ -69084,7 +72993,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuotationAdjustmentOut"
+                  "$ref": "#/components/schemas/FinanceQuotationAdjustmentOut"
                 }
               }
             },

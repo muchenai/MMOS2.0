@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from tests.test_granular_settlement import facts
 
+from finance_test_helpers import grant_finance
 from granular_helpers import grant_operation
 from granular_settlement_helpers import create_settlement_context
 from modules.annotation import services
@@ -240,6 +241,7 @@ def test_final_rejection_history_exposes_state_but_not_acceptance_reason(setting
 )
 def test_functional_capabilities_use_required_read_intersections(settings, operation, read):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "invoice", "receipt", "cash")
     grant_operation(ctx.person, "annotation." + operation, "self")
     assert services.capabilities(ctx.actor)["operations"]["annotation." + operation] is False
     grant_operation(ctx.person, "annotation." + read, "all")

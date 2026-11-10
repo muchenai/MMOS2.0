@@ -21,6 +21,17 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
         return {"project_id": project.pk}
     project = project_for_actor(actor, project_id, lock=lock)
     if purpose == "INVOICE":
+        from modules.iam.services import require_finance_fields, require_finance_workspace
+
+        context = require_finance_workspace(actor)
+        require_finance_fields(
+            actor,
+            "invoice",
+            ("invoice_file",),
+            action="edit" if write else "export",
+            owner_person_id=project.pm_id,
+            context=context,
+        )
         code = (
             "annotation.create_settlement_invoice"
             if write
@@ -35,6 +46,22 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
             linked = SettlementInvoice.objects.filter(invoice_file_id=file_id, group__isnull=False)
             if linked.exclude(group__in=scoped_group_rows(actor, finance=True)).exists():
                 raise PermissionDenied
+            from ..models import AcceptanceApprovalMember
+
+            owners = (
+                AcceptanceApprovalMember.objects.filter(group_id__in=linked.values("group_id"))
+                .values_list("batch__project__pm_id", flat=True)
+                .distinct()
+            )
+            for owner in owners:
+                require_finance_fields(
+                    actor,
+                    "invoice",
+                    ("invoice_file",),
+                    action="export",
+                    owner_person_id=owner,
+                    context=context,
+                )
         return {"project_id": project.pk}
     if purpose == "PROFIT" and write:
         from ..models import ProjectQuote

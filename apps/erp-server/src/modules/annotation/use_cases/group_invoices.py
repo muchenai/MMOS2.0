@@ -10,6 +10,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
+from modules.iam.services import require_finance_workspace
 from modules.organization.services import lock_structure_mutation
 
 from ..invoice_money import invoice_detail_values
@@ -28,6 +29,7 @@ from ..models.settlement import (
 from ..settlement_schemas import SettlementGroupInvoiceCreate
 from .access import check_url, project_for_actor, visible_projects
 from .billing_closure import financial_status_allowed
+from .finance_projection import require_payload
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
 ZERO = Decimal("0.00")
@@ -119,6 +121,7 @@ def create_group_invoice(actor, data):
     from .settlements import _actor, _invoice_write_result, _replay
 
     actor = _actor(actor)
+    require_finance_workspace(actor)
     payload = validated(SettlementGroupInvoiceCreate, data)
     payload["invoice_no"] = payload["invoice_no"].strip()
     if not payload["invoice_no"] or not payload["idempotency_key"].strip():
@@ -130,6 +133,13 @@ def create_group_invoice(actor, data):
             actor,
             payload["group_id"],
             "annotation.create_settlement_invoice",
+        )
+        require_payload(
+            actor,
+            "invoice",
+            data,
+            owners=tuple(batch.project.pm_id for batch in batches.values()),
+            protocol=("group_id", "batch_id"),
         )
         if payload["issued_on"] > timezone.localdate():
             raise HttpError(422, "开票日期不能晚于今天")
@@ -156,6 +166,7 @@ def _create_group_invoice(actor, data, *, prepared):
     from .settlements import _actor, _audit, _hash, _invoice_write_result, _replay
 
     actor = _actor(actor)
+    require_finance_workspace(actor)
     payload = validated(SettlementGroupInvoiceCreate, data)
     payload["invoice_no"] = payload["invoice_no"].strip()
     if not payload["invoice_no"] or not payload["idempotency_key"].strip():
@@ -164,13 +175,22 @@ def _create_group_invoice(actor, data, *, prepared):
     group, handoff, batches = _lock_group(
         actor, payload["group_id"], "annotation.create_settlement_invoice"
     )
+    context = require_finance_workspace(actor)
+    require_payload(
+        actor,
+        "invoice",
+        data,
+        owners=tuple(batch.project.pm_id for batch in batches.values()),
+        protocol=("group_id", "batch_id"),
+        context=context,
+    )
     if payload["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
     if payload["evidence_url"]:
         check_url(payload["evidence_url"])
     replay = _replay(SettlementInvoice, actor, payload)
     if replay:
-        return _invoice_write_result(actor, replay)
+        return _invoice_write_result(actor, replay, finance_context=context)
     if handoff.status != "READY":
         raise HttpError(409, "验收组尚未完成财务交接")
     requests = {
@@ -286,7 +306,10 @@ def _create_group_invoice(actor, data, *, prepared):
     for key, target in targets.items():
         if target == 0 and requests[key].status != "COMPLETED":
             _complete_zero_request(
-                actor, requests[key].pk, {"reason": "同组发票完成，零金额验收无需开票"}
+                actor,
+                requests[key],
+                project=batches[key].project,
+                reason="同组发票完成，零金额验收无需开票",
             )
     sync_group_invoice_work(group.pk)
     _audit(actor, row, "settlement.invoice_created")
@@ -294,7 +317,7 @@ def _create_group_invoice(actor, data, *, prepared):
 
     for project_id in sorted({batch.project_id for batch in batches.values()}):
         sync_stage_invoice_status(actor, project_id)
-    return _invoice_write_result(actor, row)
+    return _invoice_write_result(actor, row, finance_context=context)
 
 
 @transaction.atomic
@@ -306,6 +329,13 @@ def reverse_group_invoice(actor, invoice_id, data):
     pointer = get_object_or_404(SettlementInvoice, pk=invoice_id, group__isnull=False)
     group, _, batches = _lock_group(
         actor, pointer.group_id, "annotation.reverse_settlement_invoice"
+    )
+    require_payload(
+        actor,
+        "invoice",
+        data,
+        owners=tuple(batch.project.pm_id for batch in batches.values()),
+        aliases={"evidence_url": "reversal_evidence_url"},
     )
     row = SettlementInvoice.objects.select_for_update().get(pk=pointer.pk)
     if ReceiptAllocation.objects.filter(

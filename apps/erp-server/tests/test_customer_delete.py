@@ -3,6 +3,7 @@ from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 
+from finance_test_helpers import grant_finance, saved_customer_model
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
 from modules.annotation.models import (
@@ -28,9 +29,10 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
     user, person = actor
     if granular:
         activate_granular_permissions()
+        grant_finance(person, "customer")
         for operation in ("view_customers", "create_customer", "delete_customer"):
             grant_operation(person, f"annotation.{operation}")
-    customer = services.save_customer(
+    customer = saved_customer_model(
         user,
         {
             "customer_full_name": "合成客户有限公司",
@@ -51,7 +53,7 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
     }
     assert audit.after == {}
     assert services.delete_customer(user, pk) == {"customer_id": pk, "deleted": True}
-    following = services.save_customer(
+    following = saved_customer_model(
         user,
         {
             "customer_full_name": "合成客户有限公司",
@@ -89,7 +91,7 @@ def test_delete_requires_customer_permission(actor, granular):
 @pytest.mark.parametrize("status", ["EDITING", "WITHDRAWN"])
 def test_historical_application_reference_blocks_delete(actor, field, key, as_string, status):
     user, _ = actor
-    customer = services.save_customer(
+    customer = saved_customer_model(
         user,
         {
             "customer_full_name": "合成客户有限公司",
@@ -114,7 +116,7 @@ def test_direct_references_block_delete(actor, kind):
     from modules.annotation.models import CollectionRecord
 
     user, _ = actor
-    customer = services.save_customer(
+    customer = saved_customer_model(
         user,
         {
             "customer_full_name": "合成客户有限公司",
@@ -138,7 +140,7 @@ def test_audit_failure_rolls_back_deletion(actor, monkeypatch):
     from modules.annotation.use_cases import catalog
 
     user, _ = actor
-    customer = services.save_customer(
+    customer = saved_customer_model(
         user,
         {
             "customer_full_name": "合成客户有限公司",
@@ -158,7 +160,7 @@ def test_audit_failure_rolls_back_deletion(actor, monkeypatch):
 
 def test_unrelated_snapshot_does_not_block_delete(actor):
     user, _ = actor
-    customer = services.save_customer(
+    customer = saved_customer_model(
         user,
         {
             "customer_full_name": "合成客户有限公司",

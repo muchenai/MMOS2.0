@@ -21,6 +21,7 @@ from tests.test_finance_approval_records import config as config
 from tests.test_finance_approval_records import configure as configure
 from tests.test_finance_payment_targets import cash, record
 
+from finance_test_helpers import business_values, grant_finance
 from modules.annotation import services
 from modules.annotation.models.acceptance import AcceptanceEvent
 from modules.annotation.models.acceptance_groups import (
@@ -53,6 +54,7 @@ def cash_viewer(*, approval=False):
 def invoice_reader(settings, *, project_scope="all"):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="cash-link-reader")
+    grant_finance(person, "cash", "invoice", "receivable")
     grant_operation(person, "annotation.view_cash_journal")
     grant_operation(person, "annotation.view_project", project_scope)
     invoice_scope = grant_operation(person, "annotation.view_settlement_invoice")
@@ -70,7 +72,8 @@ def test_invoice_read_only_actor_gets_labels_and_history_does_not_change(finance
     actor, _, _ = invoice_reader(settings)
     output = services.cash_entry(actor, created["id"])
     business = output["allocations"][0]["business"]
-    assert business == {
+    assert business["field_access"]["business_label"]["read"] == "full"
+    assert business_values(business) == {
         "kind": "INVOICE",
         "label": debt.invoice_allocation.invoice.invoice_no,
         "detail_path": f"/invoices/{debt.invoice_allocation.invoice_id}",
@@ -221,7 +224,7 @@ def test_approval_labels_use_read_scope_even_when_reread_and_payment_are_unavail
     config.read_enabled = False
     config.save(update_fields=["read_enabled"])
     output = services.cash_entry(actor, entry.pk)
-    assert output["allocations"][0]["business"] == {
+    assert business_values(output["allocations"][0]["business"]) == {
         "kind": "FINANCE_APPROVAL",
         "label": approval.source_instance_code,
         "detail_path": f"/finance/approvals/records/{approval.pk}",

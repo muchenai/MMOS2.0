@@ -7,9 +7,9 @@ export function normalizePath(path: string): string {
   return normalized === "/customers" ? "/finance/customers" : normalized;
 }
 
-export function activeNavigationKey(path: string): string {
+export function activeNavigationKey(path: string, groupFinanceApprovals = true): string {
   const financeSection = financeApprovalNavigationSection(path);
-  if (financeSection) return financeApprovalSectionPath(financeSection.type);
+  if (financeSection && groupFinanceApprovals) return financeApprovalSectionPath(financeSection.type);
   if (path === "/workbench/cash") return "/workbench/cash";
   if (/^\/workbench(?:\/|$)/.test(path)) return '/';
   const section = approvalSection(path);

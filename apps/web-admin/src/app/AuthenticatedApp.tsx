@@ -15,6 +15,7 @@ import { buildBreadcrumbs } from "./breadcrumbs";
 import { AppRoutes } from "./AppRoutes";
 import { activeNavigationKey, normalizePath } from "./router";
 import { canLeavePage } from "../shared/navigationGuard";
+import { canGroupFinanceApprovals } from "../features/finance-approvals/access";
 
 export function AuthenticatedApp({
   auth,
@@ -113,7 +114,7 @@ export function AuthenticatedApp({
         { key: "/settings", label: "我的设置", icon: <SettingOutlined aria-hidden /> },
       ]}
       items={items}
-      activeKey={activeNavigationKey(path)}
+      activeKey={activeNavigationKey(path, canGroupFinanceApprovals(capabilities.data ?? EMPTY_CAPABILITIES))}
       routePath={path}
       onNavigate={navigate}
       onLogout={() => { if (canLeavePage()) void auth.logout(); }}

@@ -52,7 +52,8 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];
   }
   if (/^\/finance\/approvals(?:\/|$)/.test(currentPath) && labels.has("/finance/approvals")) {
-    const section = financeApprovalNavigationSection(currentPath);
+    const candidate = financeApprovalNavigationSection(currentPath);
+    const section = candidate && labels.has(financeApprovalSectionPath(candidate.type)) ? candidate : undefined;
     const detail = currentPath.includes("/records/");
     return [root, { label: "财务" }, { label: "财务审批", href: "/finance/approvals" }, ...(section ? [{ label: section.label, ...(detail ? { href: financeApprovalSectionPath(section.type) } : {}) }] : []), ...(detail ? [{ label: "审批详情" }] : [])];
   }
@@ -107,6 +108,8 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const startup = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(currentPath);
   if (startup && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" },
     { label: "项目详情", href: `/projects/${startup[1]}` }, { label: startup[2] === "MANAGEMENT" ? "提交项目管理表链接" : "提交产出表链接" }];
+  const projectFinanceRecord = /^\/projects\/(\d+)\/finance\/(invoices|receipts|requests|groups)\/\d+$/.exec(currentPath);
+  if (projectFinanceRecord) return [root, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: `/projects/${projectFinanceRecord[1]}` }, { label: "开票与回款", href: `/projects/${projectFinanceRecord[1]}/finance` }, { label: "项目单据详情" }];
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing|pricing)$/.exec(currentPath);
   if (section?.[2] === "pricing" && !labels.has("/projects")) return [root, { label: "工作台", href: "/" }, { label: "项目计费参数" }];
   if (section && labels.has("/projects")) {

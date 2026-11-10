@@ -1,5 +1,9 @@
+import { financeItems } from "../../shared/finance/financeItems";
+import { canReadField } from "../../shared/finance/fieldAccess";
+const Table = financeTable("cash");
+import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Modal, Pagination, Space, Spin, Table, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography } from "antd";
 import { clickableRow } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { cashApi, type CashEntry, type CashEntriesQuery } from "./cashApi";
@@ -52,17 +56,17 @@ export function CashDetail({ entryId, canManage, onClose, onChanged }: { entryId
     {state.error && <Alert type="error" title={state.error.message} />}
     {!entry && !state.error && <Spin />}
     {entry && <>
-      <Space style={{ marginBottom: 16 }}>{canManage && ["MANUAL", "INVOICE_LEDGER"].includes(entry.source_kind) && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>追加业务关联</Button>}<Tag>版本 {entry.version}</Tag><Tag>{entry.status === "VOIDED" ? "已作废" : "有效"}</Tag></Space>
+      <Space style={{ marginBottom: 16 }}>{canManage && ["MANUAL", "INVOICE_LEDGER"].includes(entry.source_kind ?? "") && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>追加业务关联</Button>}<Tag>版本 {entry.version}</Tag><Tag>{canReadField(entry.field_access, "status") ? entry.status === "VOIDED" ? "已作废" : "有效" : "无权限"}</Tag></Space>
       {entry.source_kind === "LEGACY" && <Alert type="info" title="历史来源尚待核对，本轮仅查看" style={{ marginBottom: 16 }} />}
-      <Descriptions column={1} bordered size="small" items={[
+      <Descriptions column={1} bordered size="small" items={financeItems(entry.field_access, { date: "business_date", summary: "summary", payer: "payer", income: "income", expense: "expense", opening: "is_opening", remarks: "remarks", balance: "balance", allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
         { key: "date", label: "实际收付日期", children: entry.business_date }, { key: "created", label: "登记时间", children: formatDateTime(entry.created_at) }, { key: "updated", label: "最近操作时间", children: formatDateTime(entry.updated_at) }, { key: "summary", label: "摘要", children: entry.summary }, { key: "payer", label: "收付款人", children: entry.payer || "未填写" },
         { key: "income", label: "收入（元）", children: entry.income }, { key: "expense", label: "支出（元）", children: entry.expense }, { key: "opening", label: "期初记录", children: entry.is_opening ? "是，排除实际收支" : "否" }, { key: "remarks", label: "备注", children: entry.remarks || "—" },
         { key: "balance", label: "余额（元）", children: entry.balance ?? "期初待确认" }, { key: "allocated", label: "已关联（元）", children: entry.allocated_amount ?? "待核对" }, { key: "unallocated", label: "未关联（元）", children: entry.unallocated_amount ?? "待核对" },
-      ]} />
-      <Typography.Title level={5}>业务分配 · {statusLabels[entry.allocation_status]}</Typography.Title>
+      ])} />
+      <Typography.Title level={5}>业务分配 · {statusLabels[entry.allocation_status ?? ""]}</Typography.Title>
       <CashAllocationTable rows={entry.allocations} />
       <Typography.Title level={5}>操作历史</Typography.Title>
-      <Collapse items={(entry.history ?? []).map((revision) => ({ key: revision.version, label: `版本 ${revision.version} · ${{ created: "登记", updated: "历史更正", voided: "历史作废", allocated: "追加关联", appended: "追加关联" }[revision.action] ?? revision.action} · 操作者 #${revision.actor_id} · ${formatDateTime(revision.created_at)}`, children: <><Typography.Paragraph>{revision.reason || "—"}</Typography.Paragraph><Descriptions column={1} items={[{ key: "summary", label: "摘要", children: revision.snapshot.summary }, { key: "date", label: "实际收付日期", children: revision.snapshot.business_date }, { key: "payer", label: "收付款人", children: revision.snapshot.payer || "未填写" }, { key: "income", label: "收入", children: revision.snapshot.income }, { key: "expense", label: "支出", children: revision.snapshot.expense }, { key: "remarks", label: "备注", children: revision.snapshot.remarks || "—" }]} /><CashAllocationTable rows={revision.snapshot.allocations} label={`版本 ${revision.version} 的业务分配`} /></> }))} />
+      <Collapse items={(entry.history ?? []).map((revision) => ({ key: revision.version, label: `版本 ${revision.version} · ${{ created: "登记", updated: "历史更正", voided: "历史作废", allocated: "追加关联", appended: "追加关联" }[revision.action] ?? revision.action} · ${canReadField(revision.field_access, "history_actor") ? `操作者 #${revision.actor_id}` : "操作人无权限"} · ${formatDateTime(revision.created_at)}`, children: <><Typography.Paragraph>{revision.reason || "—"}</Typography.Paragraph><Descriptions column={1} items={financeItems(revision.snapshot.field_access, { summary: "summary", date: "business_date", payer: "payer", income: "income", expense: "expense", remarks: "remarks" }, [{ key: "summary", label: "摘要", children: revision.snapshot.summary }, { key: "date", label: "实际收付日期", children: revision.snapshot.business_date }, { key: "payer", label: "收付款人", children: revision.snapshot.payer || "未填写" }, { key: "income", label: "收入", children: revision.snapshot.income }, { key: "expense", label: "支出", children: revision.snapshot.expense }, { key: "remarks", label: "备注", children: revision.snapshot.remarks || "—" }])} /><CashAllocationTable rows={revision.snapshot.allocations} label={`版本 ${revision.version} 的业务分配`} /></> }))} />
       {append && <CashJournalEditor key={`${entry.id}:${entry.version}`} open entry={entry} canManage={canManage} onClose={() => setAppend(false)} onSaved={changed} onDenied={state.deny} />}
     </>}
   </Modal>;

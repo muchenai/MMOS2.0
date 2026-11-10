@@ -56,6 +56,9 @@ class AuthorizationDeleteSave(AuthorizationDelete):
 
 
 class AuthorizationCatalogItem(Schema):
+    finance_resource: str | None = None
+    finance_field: str | None = None
+    finance_action: str | None = None
     dependencies: list[str] = Field(default_factory=list)
     dependency_names: list[str] = Field(default_factory=list)
     scope_description: str = ""
