@@ -104,6 +104,43 @@ def test_list_filters_before_count_and_detail_excludes_secrets(registry):
     assert services.external_people(f.actor, search="absent")["count"] == 0
 
 
+@pytest.mark.parametrize("granular", [False, True])
+def test_registry_page_queries_do_not_grow_with_people(registry, granular):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    f = registry
+    manager(f)
+    if granular:
+        activate_granular_permissions()
+        grant_operation(f.person, "annotation.view_project", "self")
+        grant_operation(f.person, "annotation.view_external_people", "self")
+        grant_operation(f.person, "annotation.verify_external_person", "all")
+    with CaptureQueriesContext(connection) as first_queries:
+        first = services.external_people(f.actor, limit=20)
+    assert first["count"] == 1
+    assert first["items"][0]["can_manage"] is True
+    for index in range(19):
+        subject = models.ExternalWorkSubject.objects.create(
+            subject_code=f"PERF-{index:02}", display_name=f"External {index}"
+        )
+        models.ExternalSourceIdentity.objects.create(
+            project=f.project,
+            logical_source_id="page-test",
+            source_name=subject.display_name,
+            source_identity_key=f"person-{index}",
+            external_subject=subject,
+        )
+    with CaptureQueriesContext(connection) as page_queries:
+        page = services.external_people(f.actor, limit=20)
+    assert page["count"] == len(page["items"]) == 20
+    assert all(row["can_manage"] for row in page["items"])
+    assert all(row["can_verify"] for row in page["items"])
+    assert all(row["can_merge"] is (not granular) for row in page["items"])
+    assert all(row["can_split"] is (not granular) for row in page["items"])
+    assert len(page_queries) <= len(first_queries) + 1, (len(first_queries), len(page_queries))
+
+
 def test_verify_requires_independent_permission_reason_and_version(registry):
     f = registry
     subject = models.ExternalWorkSubject.objects.get()

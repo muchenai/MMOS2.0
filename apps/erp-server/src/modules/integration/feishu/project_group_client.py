@@ -13,8 +13,8 @@ CHATS_URL = "https://open.feishu.cn/open-apis/im/v1/chats"
 
 
 class GroupClientError(Exception):
-    def __init__(self, code, *, uncertain=False):
-        self.code, self.uncertain = code, uncertain
+    def __init__(self, code, *, uncertain=False, retryable=False):
+        self.code, self.uncertain, self.retryable = code, uncertain, retryable
         super().__init__(code)
 
 
@@ -31,8 +31,10 @@ class FeishuProjectGroupClient:
         try:
             # Stream imposes an actual response byte bound before JSON parsing.
             with client.stream(method, url, **kwargs) as response:
-                if response.status_code >= 500:
-                    raise GroupClientError("upstream_unavailable", uncertain=creating)
+                if response.status_code >= 500 or response.status_code == 429:
+                    raise GroupClientError(
+                        "upstream_unavailable", uncertain=creating, retryable=not creating
+                    )
                 chunks, size = [], 0
                 for chunk in response.iter_bytes():
                     size += len(chunk)
@@ -51,8 +53,12 @@ class FeishuProjectGroupClient:
                 if response.status_code != 200:
                     raise GroupClientError("upstream_invalid", uncertain=creating)
                 return body
-        except (httpx.HTTPError, ValueError):
-            raise GroupClientError("upstream_unavailable", uncertain=creating) from None
+        except httpx.HTTPError:
+            raise GroupClientError(
+                "upstream_unavailable", uncertain=creating, retryable=not creating
+            ) from None
+        except ValueError:
+            raise GroupClientError("upstream_invalid", uncertain=creating) from None
 
     @sensitive_variables()
     def _headers(self, client):
@@ -91,8 +97,8 @@ class FeishuProjectGroupClient:
                     headers=self._headers(client),
                     params=[("user_id_type", "open_id"), *[("user_ids", oid) for oid in open_ids]],
                 )
-        except GroupClientError:
-            raise GroupClientError("member_status_unavailable") from None
+        except GroupClientError as error:
+            raise GroupClientError("member_status_unavailable", retryable=error.retryable) from None
         data = body.get("data")
         items = data.get("items") if isinstance(data, dict) else None
         if not isinstance(items, list):

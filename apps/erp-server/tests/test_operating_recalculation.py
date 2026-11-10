@@ -1,6 +1,8 @@
-from datetime import date, timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from django.db import close_old_connections, connections, transaction
 from django.utils import timezone
 
 from granular_helpers import create_ready_actor
@@ -309,3 +311,181 @@ def test_replacement_archives_previous_success_under_report_lock(report, monkeyp
     assert archived.result == {"profit": "80"}
     report.refresh_from_db()
     assert report.result == {"profit": "90"}
+
+
+def _published_snapshot(cutoff):
+    from modules.annotation.use_cases.operations.numeric_policy import BASELINE
+
+    return {
+        "baseline_version": BASELINE,
+        "calculation_detail": {"position_attendance": []},
+        "source_snapshot": {"cutoff": cutoff},
+        "output_value": "100",
+        "total_cost": "40",
+        "profit": "60",
+        "value_complete": True,
+        "cost_complete": True,
+        "profit_complete": True,
+    }
+
+
+def _published_report(report, week, cutoff):
+    return type(report).objects.create(
+        project=report.project,
+        week_start=week,
+        created_by=report.created_by,
+        first_submitted_at=report.first_submitted_at,
+        idempotency_key=f"cutoff:{week}",
+        request_digest="cutoff",
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        result=_published_snapshot(cutoff),
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "week,cutoff,now,required_cutoff",
+    [
+        (date(2026, 10, 23), "2026-10-28", datetime(2026, 10, 29, 16, tzinfo=UTC), "2026-10-29"),
+        (date(2026, 10, 16), "2026-10-21", datetime(2026, 10, 30, 1, tzinfo=UTC), "2026-10-22"),
+        (date(2026, 10, 23), "2026-10-27", datetime(2026, 10, 28, 1, tzinfo=UTC), "2026-10-28"),
+    ],
+)
+def test_cutoff_recovery_catches_up_exact_week_and_dispatches_once(
+    report, monkeypatch, django_capture_on_commit_callbacks, week, cutoff, now, required_cutoff
+):
+    from modules.annotation.tasks import recalculate_operating_report_task
+    from modules.annotation.use_cases.operations import dashboard
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    original = _published_snapshot(cutoff)
+    type(report).objects.filter(pk=report.pk).update(
+        week_start=week, calculation_status="SUCCEEDED", calculation_version=1, result=original
+    )
+    report.refresh_from_db()
+    completed = _published_report(report, date(2026, 10, 9), "2026-10-15")
+    period = DateRange(week, week + timedelta(days=6))
+    assert "stale:business_date" in dashboard._entry(report, period)["issues"]
+    dispatched = []
+    monkeypatch.setattr(
+        recalculate_operating_report_task,
+        "delay",
+        lambda pk, version: dispatched.append((pk, version)),
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.recover_operating_calculations() == 1
+
+    report.refresh_from_db()
+    completed.refresh_from_db()
+    assert (report.calculation_status, report.desired_version, report.calculation_version) == (
+        "PENDING",
+        2,
+        1,
+    )
+    assert report.result == original
+    assert report.checked_quantity == "1"
+    assert completed.calculation_status == "SUCCEEDED" and completed.desired_version == 1
+    assert dispatched == [(report.pk, 2)]
+
+    assert services.recalculate_operating_report(report.pk, 2) == "SUCCEEDED"
+    report.refresh_from_db()
+    assert report.result["source_snapshot"]["cutoff"] == required_cutoff
+    assert "stale:business_date" not in dashboard._entry(report, period)["issues"]
+    assert services.recover_operating_calculations() == 0
+    report.refresh_from_db()
+    assert report.desired_version == 2
+
+
+@pytest.mark.django_db
+def test_cutoff_recovery_filters_complete_history_before_batch_limit(report, monkeypatch):
+    from modules.annotation.tasks import recalculate_operating_report_task
+
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 30, 1, tzinfo=UTC))
+    type(report).objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        result=_published_snapshot("2026-10-29"),
+    )
+    for offset in range(1, 101):
+        week = report.week_start - timedelta(weeks=offset)
+        _published_report(report, week, (week + timedelta(days=6)).isoformat())
+    stale = _published_report(report, date(2024, 1, 5), "2024-01-10")
+    monkeypatch.setattr(recalculate_operating_report_task, "delay", lambda *_: None)
+
+    assert services.recover_operating_calculations() == 1
+    stale.refresh_from_db()
+    assert stale.calculation_status == "PENDING" and stale.desired_version == 2
+    assert (
+        type(report).objects.filter(calculation_status="SUCCEEDED", desired_version=1).count()
+        == 101
+    )
+
+
+@pytest.mark.django_db
+def test_cutoff_recovery_advances_bounded_batches_without_reinvalidating_pending(
+    report, monkeypatch
+):
+    from modules.annotation.tasks import recalculate_operating_report_task
+
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 30, 1, tzinfo=UTC))
+    type(report).objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        result=_published_snapshot("2026-10-28"),
+    )
+    for offset in range(1, 101):
+        week = report.week_start - timedelta(weeks=offset)
+        _published_report(report, week, (week + timedelta(days=5)).isoformat())
+    monkeypatch.setattr(recalculate_operating_report_task, "delay", lambda *_: None)
+
+    assert services.recover_operating_calculations() == 100
+    assert (
+        type(report).objects.filter(calculation_status="PENDING", desired_version=2).count() == 100
+    )
+    assert (
+        type(report).objects.filter(calculation_status="SUCCEEDED", desired_version=1).count() == 1
+    )
+    services.recover_operating_calculations()
+    assert (
+        type(report).objects.filter(calculation_status="PENDING", desired_version=2).count() == 101
+    )
+    services.recover_operating_calculations()
+    assert not type(report).objects.exclude(desired_version=2).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cutoff_recovery_skips_locked_report_and_catches_it_on_next_run(report, monkeypatch):
+    from modules.annotation.tasks import recalculate_operating_report_task
+
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 30, 1, tzinfo=UTC))
+    type(report).objects.filter(pk=report.pk).update(
+        calculation_status="SUCCEEDED",
+        calculation_version=1,
+        result=_published_snapshot("2026-10-28"),
+    )
+    other = _published_report(report, date(2026, 10, 16), "2026-10-21")
+    monkeypatch.setattr(recalculate_operating_report_task, "delay", lambda *_: None)
+
+    def recover():
+        close_old_connections()
+        try:
+            return services.recover_operating_calculations()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            type(report).objects.select_for_update().get(pk=report.pk)
+            assert pool.submit(recover).result(timeout=10) == 1
+            report.refresh_from_db()
+            other.refresh_from_db()
+            assert report.desired_version == 1 and report.calculation_status == "SUCCEEDED"
+            assert other.desired_version == 2 and other.calculation_status == "PENDING"
+        services.recover_operating_calculations()
+    report.refresh_from_db()
+    other.refresh_from_db()
+    assert report.desired_version == other.desired_version == 2
+    assert report.calculation_status == "PENDING"

@@ -41,6 +41,8 @@ REASONS = {
     "internal_error": "建群执行未能完成，结果待核实",
     "invalid_request": "建群参数校验失败",
     "member_status_unavailable": "无法读取完整的飞书成员状态，请检查通讯录权限与可见范围",
+    "member_status_retry_pending": "飞书成员状态暂时不可用，等待自动重试，尚未发起建群",
+    "member_status_retry_exhausted": "飞书成员状态读取已达到重试上限，尚未发起建群，请人工核实",
     "no_active_members": "所有拟入群成员均已离职或冻结，未创建群",
 }
 
@@ -53,9 +55,16 @@ def enqueue_project_group(request_id):
         row = ProjectGroupRequest.objects.select_for_update().get(pk=request_id)
         if row.state != "PENDING" or row.attempt_started_at or row.delivery_attempts >= 3:
             return
+        if (
+            row.reason_code == "member_status_retry_pending"
+            and row.delivery_at
+            and row.delivery_at > now - timedelta(minutes=5)
+        ):
+            return
         row.delivery_attempts += 1
         row.delivery_at = now
-        row.save(update_fields=["delivery_attempts", "delivery_at", "updated_at"])
+        row.reason_code = ""
+        row.save(update_fields=["delivery_attempts", "delivery_at", "reason_code", "updated_at"])
     try:
         execute_project_group_task.delay(str(request_id))
     except Exception:
@@ -159,7 +168,7 @@ def resume_disabled_project_group_creation(request_id):
 
 @transaction.atomic
 def resume_project_group_creation(request_id, *, allow_confirmed_rejection=False):
-    """Privileged server maintenance only: resume a request blocked before any external call.
+    """Privileged maintenance: resume pre-create failure or an explicitly confirmed rejection.
 
     Not exposed through an API or Assistant tool. Never recover an uncertain create.
     """
@@ -169,7 +178,7 @@ def resume_project_group_creation(request_id, *, allow_confirmed_rejection=False
     rejected = allow_confirmed_rejection and row.reason_code == "upstream_rejected"
     if (
         row.state != "FAILED"
-        or not (row.reason_code == "execution_disabled" or rejected)
+        or not (row.reason_code in {"execution_disabled", "member_status_unavailable"} or rejected)
         or row.chat_id
         or (row.attempt_started_at and not rejected)
         or row.delivery_attempts >= 3
@@ -220,6 +229,10 @@ def execute_project_group_creation(request_id):
         row = ProjectGroupRequest.objects.select_for_update().get(pk=request_id)
         if row.state in {"SUCCEEDED", "FAILED"} or row.lease_until and row.lease_until > now:
             return row.state
+        # Only the durable dispatcher releases a queued member-read retry. A
+        # duplicate worker delivery must not bypass its delay or consume no budget.
+        if row.state == "PENDING" and row.reason_code == "member_status_retry_pending":
+            return row.state
         if row.attempt_started_at and not row.chat_id:
             row.state, row.reason_code, row.lease_until = "UNKNOWN", "attempt_interrupted", None
             row.save(update_fields=["state", "reason_code", "lease_until", "updated_at"])
@@ -234,9 +247,32 @@ def execute_project_group_creation(request_id):
             row.save(update_fields=["state", "reason_code", "updated_at"])
             return row.state
         creating = row.attempt_started_at is None
+        if creating and (
+            row.delivery_attempts == 0 or row.delivery_at is None or row.state == "RUNNING"
+        ):
+            # Direct/resumed execution and an expired pre-create lease need a
+            # new slot when the dispatcher has not already counted this attempt.
+            if row.delivery_attempts >= 3:
+                row.state, row.reason_code, row.lease_until = (
+                    "FAILED",
+                    "member_status_retry_exhausted",
+                    None,
+                )
+                row.save(update_fields=["state", "reason_code", "lease_until", "updated_at"])
+                return row.state
+            row.delivery_attempts += 1
+            row.delivery_at = now
         row.state, row.fence, row.lease_until = "RUNNING", fence, now + timedelta(minutes=5)
         row.save(
-            update_fields=["state", "fence", "lease_until", "attempt_started_at", "updated_at"]
+            update_fields=[
+                "state",
+                "fence",
+                "lease_until",
+                "attempt_started_at",
+                "delivery_attempts",
+                "delivery_at",
+                "updated_at",
+            ]
         )
     client = group_client()
     audience = row.snapshot["audience"]
@@ -302,6 +338,18 @@ def execute_project_group_creation(request_id):
     except GroupClientError as error:
         state = "UNKNOWN" if row.chat_id or error.uncertain else "FAILED"
         reason, verified = error.code, []
+        if (
+            creating
+            and not row.chat_id
+            and not error.uncertain
+            and error.code == "member_status_unavailable"
+            and error.retryable
+        ):
+            state, reason = (
+                ("PENDING", "member_status_retry_pending")
+                if row.delivery_attempts < 3
+                else ("FAILED", "member_status_retry_exhausted")
+            )
     except Exception:
         state, reason, verified = "UNKNOWN", "internal_error", []
         logger.warning("Project group execution interrupted request=%s", request_id)

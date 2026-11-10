@@ -6,7 +6,7 @@ import json
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Max, Min, Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -112,49 +112,86 @@ def _visible_subjects(projects):
     ).exclude(identity_status="MERGED")
 
 
-def _summary(actor, subject, visible):
-    all_projects = _subject_projects([subject.pk])
-    projects = list(visible.filter(pk__in=all_projects).order_by("pk"))
-    history = ProjectOutputParticipation.objects.filter(
-        external_subject=subject, project__in=visible
-    )
-    first = list(history.values_list("first_work_date", flat=True))
-    last = list(history.values_list("last_work_date", flat=True))
-    return dict(
-        id=subject.pk,
-        subject_code=subject.subject_code,
-        display_name=subject.display_name,
-        identity_status=subject.identity_status,
-        version=subject.version,
-        projects=[
-            dict(project_id=p.pk, project_code=p.project_code, project_name=p.project_name)
-            for p in projects
-        ],
-        first_work_date=min(first) if first else None,
-        last_work_date=max(last) if last else None,
-        **{
-            key: _manage(actor, operation)
-            and all_projects <= {p.pk for p in projects}
-            and not ProjectMember.objects.filter(external_subject=subject).exists()
-            for key, operation in (
-                ("can_verify", "verify_external_person"),
-                ("can_merge", "merge_external_people"),
-                ("can_split", "split_external_person"),
-            )
-        },
-        can_manage=any(
-            _manage(actor, code)
-            for code in ("verify_external_person", "merge_external_people", "split_external_person")
+def _summary_permissions(actor):
+    return {
+        key: _manage(actor, operation)
+        for key, operation in (
+            ("can_verify", "verify_external_person"),
+            ("can_merge", "merge_external_people"),
+            ("can_split", "split_external_person"),
         )
-        and all_projects <= {p.pk for p in projects}
-        and not ProjectMember.objects.filter(external_subject=subject).exists(),
-    )
+    }
+
+
+def _summary(actor, subject, visible):
+    return _summaries([subject], visible, permissions=_summary_permissions(actor))[0]
+
+
+def _summaries(subjects, visible, *, permissions):
+    """Batch a page's relationships; hidden projects still prevent whole-subject writes."""
+    if not subjects:
+        return []
+    project_ids = {subject.pk: set() for subject in subjects}
+    formal_members = set()
+    for model in (
+        ExternalSourceIdentity,
+        ProjectOutputFact,
+        ProjectOutputParticipation,
+        ProjectMember,
+    ):
+        for subject_id, project_id in (
+            model.objects.filter(external_subject_id__in=project_ids)
+            .values_list("external_subject_id", "project_id")
+            .distinct()
+        ):
+            project_ids[subject_id].add(project_id)
+            if model is ProjectMember:
+                formal_members.add(subject_id)
+    visible_rows = {
+        p.pk: dict(project_id=p.pk, project_code=p.project_code, project_name=p.project_name)
+        for p in visible.filter(pk__in=set().union(*project_ids.values())).only(
+            "project_id", "project_code", "project_name"
+        )
+    }
+    dates = {
+        row["external_subject_id"]: row
+        for row in ProjectOutputParticipation.objects.filter(
+            external_subject_id__in=project_ids, project__in=visible
+        )
+        .values("external_subject_id")
+        .annotate(first=Min("first_work_date"), last=Max("last_work_date"))
+    }
+    return [
+        dict(
+            id=subject.pk,
+            subject_code=subject.subject_code,
+            display_name=subject.display_name,
+            identity_status=subject.identity_status,
+            version=subject.version,
+            projects=[
+                visible_rows[pk] for pk in sorted(project_ids[subject.pk]) if pk in visible_rows
+            ],
+            first_work_date=dates.get(subject.pk, {}).get("first"),
+            last_work_date=dates.get(subject.pk, {}).get("last"),
+            **{
+                key: allowed
+                and project_ids[subject.pk] <= visible_rows.keys()
+                and subject.pk not in formal_members
+                for key, allowed in permissions.items()
+            },
+            can_manage=any(permissions.values())
+            and project_ids[subject.pk] <= visible_rows.keys()
+            and subject.pk not in formal_members,
+        )
+        for subject in subjects
+    ]
 
 
 def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
     actor = _actor(actor)
     _page(offset, limit)
-    visible = _view_projects(actor)
+    all_visible = _view_projects(actor)
+    visible = all_visible
     if project_id is not None:
         project_for_actor(actor, project_id)
         visible = visible.filter(pk=project_id)
@@ -165,10 +202,11 @@ def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
         )
     return dict(
         count=subjects.count(),
-        items=[
-            _summary(actor, row, _view_projects(actor))
-            for row in subjects.order_by("subject_code", "pk")[offset : offset + limit]
-        ],
+        items=_summaries(
+            list(subjects.order_by("subject_code", "pk")[offset : offset + limit]),
+            all_visible,
+            permissions=_summary_permissions(actor),
+        ),
     )
 
 
