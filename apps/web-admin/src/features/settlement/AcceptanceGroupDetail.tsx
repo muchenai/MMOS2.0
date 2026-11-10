@@ -1,3 +1,4 @@
+import { reasonTextAreaProps } from "@mmos/ui";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Space, Table } from "antd";
@@ -46,6 +47,6 @@ export function AcceptanceGroupDetail({ groupId, finance = false, onDenied, onCh
     {finance && group.invoice_facts?.map(member => <InvoiceWorkFacts key={member.billing_request_id} member={member} />)}
     <Space wrap>{finance && group.can_create_invoice && <GroupInvoiceEditor groupId={group.id} onChanged={changed} onDenied={error => { state.deny(error); onDenied?.(error); }} />}{group.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => groupApi.retry(group.id, retryKey.current), changed)}>补推财务交接</Button>}{finance && group.can_complete_zero && <Button onClick={() => setZero(true)}>确认全组无需开票</Button>}</Space>
     <Table aria-label="财务交接记录" rowKey="id" size="small" pagination={false} dataSource={group.history} columns={[{ title: "交接结果", dataIndex: "status", render: value => handoffLabels[value] ?? value }, { title: "失败原因", render: (_, row) => row.error_code ? handoffFailureMessage(row.error_code, "财务交接未完成") : "—" }, { title: "时间", dataIndex: "attempted_at", render: formatDateTime }]} />
-    <Modal title="确认全组无需开票" open={zero} onCancel={() => setZero(false)} onOk={() => form.submit()} confirmLoading={mutation.pending} destroyOnHidden><Form form={form} layout="vertical" onFinish={values => void mutation.run(() => groupApi.completeZero(group.id, values.reason.trim()), changed)}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea maxLength={1000} /></Form.Item></Form></Modal>
+    <Modal title="确认全组无需开票" open={zero} onCancel={() => setZero(false)} onOk={() => form.submit()} confirmLoading={mutation.pending} destroyOnHidden><Form form={form} layout="vertical" onFinish={values => void mutation.run(() => groupApi.completeZero(group.id, values.reason.trim()), changed)}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea {...reasonTextAreaProps} /></Form.Item></Form></Modal>
   </Space>;
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import { PilotNavigationProvider } from "./PilotNavigationProvider";
 import { usePilotFilters, useProjectListReturn } from "./pilotNavigation";
+import { initialPilotFilters } from "./pilotNavigation";
 import { BEFORE_NAVIGATE, canLeavePage } from "../navigationGuard";
 
 function List() {
@@ -10,6 +11,24 @@ function List() {
   return <><output>{JSON.stringify(filters)}</output><button onClick={() => setFilters({ stage: "SUCCEEDED", search: "private customer", page: 3 })}>Filter</button></>;
 }
 function Detail() { return <output>{useProjectListReturn(12)}</output>; }
+it("provides bounded acceptance and HR filter slots", () => {
+  expect(initialPilotFilters).toMatchObject({
+    acceptances: { search: "", stage: "ALL", page: 1 },
+    hrProbation: { q: "", offset: 0, limit: 20 },
+    hrTransfer: { q: "", offset: 0, limit: 20 },
+    hrResignation: { q: "", offset: 0, limit: 20 },
+  });
+  expect(Object.keys(initialPilotFilters)).toHaveLength(6);
+});
+it("preserves acceptance origin through same-project sections and clears unrelated navigation", () => {
+  const view = render(<PilotNavigationProvider path="/acceptances"><Detail /></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/projects/12"><Detail /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("/acceptances");
+  view.rerender(<PilotNavigationProvider path="/projects/12/outputs"><Detail /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("/acceptances");
+  view.rerender(<PilotNavigationProvider path="/projects/13"><Detail /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("/projects");
+});
 function Harness({ account = "a" }: { account?: string }) {
   const [path, setPath] = useState("/quotations");
   return <PilotNavigationProvider key={account} path={path}>

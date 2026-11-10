@@ -365,12 +365,12 @@ it("opens document maintenance from project metrics without losing the project c
   expect(await screen.findByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/manage");
 });
 
-it("returns project overview to its committed quotation origin", async () => {
+it.each([["/quotations", "返回报价列表"], ["/acceptances", "返回验收列表"]])("returns project overview to its committed %s origin", async (origin, label) => {
   const navigate = vi.fn();
-  const view = render(<PilotNavigationProvider path="/quotations"><div>Quotation list</div></PilotNavigationProvider>);
+  const view = render(<PilotNavigationProvider path={origin}><div>List</div></PilotNavigationProvider>);
   view.rerender(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
-  fireEvent.click(await screen.findByRole("button", { name: "返回报价列表" }));
-  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations");
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(origin);
 });
 it("uses the project list for a direct project overview entry", async () => {
   const navigate = vi.fn();

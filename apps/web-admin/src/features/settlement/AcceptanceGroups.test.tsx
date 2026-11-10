@@ -10,6 +10,16 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const rows = [1, 2].map(id => ({ acceptance_id: id, project_id: id, project_code: `P${id}`, project_name: `项目${id}`, workflow_version: 2, flow_revision: 7, version: 3, title: `验收${id}`, amount: id === 1 ? "100.25" : "50.10", status: "SUBMITTED", sequence: 1, submission_number: 1, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "一百条", evidence_file_id: id + 30, acceptance_no: `261000000${id}`, is_final: id === 2, can_approve: true, can_review: true, can_return: true, source: { customer_id: 7, customer_name: "同客户" }, revisions: [] }) as unknown as Acceptance);
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 2, items: rows })); post.mockResolvedValue(ok({ id: 10 })); });
 
+it("counts and clips merged review reasons by Unicode code points", async () => {
+  render(<AppProviders><AcceptancePage canCreate={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "合并审核" }));
+  const reason = await screen.findByLabelText("合并审核意见");
+  fireEvent.change(reason, { target: { value: "中😀e\u0301" } });
+  expect(screen.getByText("4 / 1000")).toBeInTheDocument();
+  fireEvent.change(reason, { target: { value: "😀".repeat(1001) } });
+  expect(reason).toHaveValue("😀".repeat(1000));
+});
+
 it("previews exact member amounts and submits original IDs and versions as one group", async () => {
   const navigate = vi.fn();
   render(<AppProviders><AcceptancePage canCreate={false} navigate={navigate} /></AppProviders>);

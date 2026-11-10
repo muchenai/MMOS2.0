@@ -90,7 +90,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
       <DetailPageHeader title={project.project_name} status={<EnumTag domain="project" value={project.status} />}
-        back={{ label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
+        back={{ label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : listReturn === "/acceptances" ? "返回验收列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
         actions={
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}

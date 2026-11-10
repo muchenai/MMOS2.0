@@ -1,0 +1,138 @@
+import { useState } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
+import { AcceptanceActions } from "./AcceptanceActions";
+import { AcceptanceReview } from "./AcceptanceReview";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import type { Acceptance } from "./api";
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
+const name = "超长验收项目".repeat(25) + "完整末尾";
+const batch: Acceptance = { acceptance_id: 5, project_id: 12, project_name: name, project_code: "P12", workflow_version: 1, version: 3, title: "待验收批次", delivery_scope: "受保护交付资料", amount: "120.00", status: "SUBMITTED", sequence: 1, submission_number: 1, material_url: "", evidence_url: "", can_return: true, can_edit: true, revisions: [],
+  flow_revision: 1, project_status: "ACCEPTING", is_final: false, confirmed_on: null,
+  recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "",
+  created_at: "2026-11-06T00:00:00Z", updated_at: "2026-11-06T00:00:00Z",
+  can_submit: false, can_review: false, can_approve: false, can_customer_return: false,
+  can_view_history: true, can_confirm: false, can_void: false, acceptance_url: "", billing_error_code: "",
+  can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "",
+  invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE",
+};
+const ok = (data: unknown) => ({ data, response: new Response() });
+beforeEach(() => {
+  vi.clearAllMocks();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/acceptances") ? { count: 45, items: [batch], summary: {} } : { count: 1, items: [{ project_id: 12, project_code: "P12", project_name: "筛选项目" }] })));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("expands and copies the full project name without triggering either navigation", async () => {
+  const navigate = vi.fn(); const select = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<AcceptanceTable items={[batch]} navigate={navigate} onSelect={select} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "查看项目全名" }));
+  const panel = await screen.findByRole("region", { name: "项目全名" });
+  expect(panel).toHaveTextContent(name);
+  fireEvent.click(within(panel).getByRole("button", { name: /复制/ }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(name));
+  expect(select).not.toHaveBeenCalled(); expect(navigate).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("preserves independent project and detail entry behavior (legacy=%s)", legacy => {
+  const navigate = vi.fn(); const select = vi.fn();
+  render(<AcceptanceTable items={[batch]} navigate={navigate} onSelect={legacy ? select : undefined} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name }));
+  if (legacy) expect(select).toHaveBeenCalledExactlyOnceWith(5);
+  else expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects/12");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  select.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  if (legacy) expect(select).toHaveBeenCalledExactlyOnceWith(5);
+  else expect(screen.getByRole("dialog")).toHaveTextContent("受保护交付资料");
+});
+
+it("opens the row with Enter and ignores selected text", () => {
+  const select = vi.fn();
+  render(<AcceptanceTable items={[batch]} navigate={vi.fn()} onSelect={select} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  const row = screen.getByText("待验收批次").closest("tr")!;
+  fireEvent.keyDown(row, { key: "Enter" });
+  expect(select).toHaveBeenCalledExactlyOnceWith(5);
+  select.mockClear();
+  const selection = window.getSelection()!; const range = document.createRange();
+  range.selectNodeContents(screen.getByText("待验收批次")); selection.addRange(range);
+  fireEvent.click(row); expect(select).not.toHaveBeenCalled(); selection.removeAllRanges();
+});
+
+function ReturnHarness() {
+  const [away, setAway] = useState(false);
+  return <PilotNavigationProvider path={away ? "/projects/12" : "/acceptances"}>
+    <button onClick={() => setAway(value => !value)}>{away ? "返回验收列表" : "离开列表"}</button>
+    {!away && <AcceptancePage canCreate={false} navigate={() => setAway(true)} />}
+  </PilotNavigationProvider>;
+}
+it("restores search, project, status and page after the list really unmounts", async () => {
+  render(<ReturnHarness />);
+  await screen.findByText("待验收批次");
+  const search = screen.getByPlaceholderText("搜索验收编号、项目、客户、PM");
+  fireEvent.change(search, { target: { value: "批次" } }); fireEvent.keyDown(search, { key: "Enter" });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("P12 · 筛选项目"));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "验收状态" }));
+  fireEvent.click(await screen.findByText("已退回"));
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", project_id: 12, status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } })));
+  fireEvent.click(screen.getByText("离开列表")); expect(screen.queryByText("待验收批次")).not.toBeInTheDocument();
+  get.mockClear(); fireEvent.click(screen.getByText("返回验收列表"));
+  await screen.findByText("待验收批次");
+  expect(screen.getByPlaceholderText("搜索验收编号、项目、客户、PM")).toHaveValue("批次");
+  expect(screen.getByText("P12 · 筛选项目")).toBeInTheDocument();
+  expect(screen.getByText("已退回")).toBeInTheDocument();
+  expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+  expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", project_id: 12, status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } }));
+});
+
+it.each(["查看详情", "编辑批次"])("clears %s and list data on permission refresh denial without retry loops", async action => {
+  render(<AcceptancePage canCreate={false} capabilities={{ permissions_mode: "GRANULAR", operations: { "annotation.edit_acceptance": true } } as never} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: action }));
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText("待验收批次")).not.toBeInTheDocument();
+  const count = get.mock.calls.length;
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(get).toHaveBeenCalledTimes(count);
+});
+
+it.each([false, true])("counts acceptance reasons in Unicode code points (review=%s)", review => {
+  render(review ? <AcceptanceReview batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptanceActions batch={batch} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: review ? "审核验收" : "内部审核退回" }));
+  const reason = screen.getByLabelText(review ? "审核意见" : "说明 / 退回原因");
+  fireEvent.change(reason, { target: { value: "中😀e\u0301" } });
+  expect(screen.getByText("4 / 1000")).toBeInTheDocument();
+  fireEvent.change(reason, { target: { value: "😀".repeat(1001) } });
+  expect(reason).toHaveValue("😀".repeat(1000));
+});
+
+it("closes create-only overlays and removes their private inputs after a denied save", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/project-options")
+    ? { count: 1, items: [{ id: 12, label: "创建项目" }] }
+    : path.endsWith("/projects") ? { count: 0, items: [] }
+    : { project_id: 12, commercial_workflow_version: 1, can_create_acceptance: true })));
+  post.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
+  render(<AcceptancePage canView={false} canCreate capabilities={{ permissions_mode: "GRANULAR", operations: { "annotation.create_acceptance": true } } as never} navigate={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  const chooser = screen.getByRole("dialog");
+  fireEvent.mouseDown(within(chooser).getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("创建项目"));
+  fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
+  fireEvent.change(screen.getByLabelText("批次名称"), { target: { value: "私有批次资料" } });
+  fireEvent.change(screen.getByLabelText("交付范围"), { target: { value: "私有范围" } });
+  fireEvent.change(screen.getByLabelText("验收金额（CNY）"), { target: { value: "120" } });
+  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByDisplayValue("私有批次资料")).not.toBeInTheDocument();
+});

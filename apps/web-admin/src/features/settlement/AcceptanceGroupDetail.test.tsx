@@ -9,6 +9,17 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const group = { id: 7, customer_id: 1, customer_name: "同客户", total_amount: "150.35", current_target_amount: null, approved_at: "2026-10-08T00:00:00Z", handoff_status: "FAILED", error_code: "HANDOFF_FAILED", attempts: 1, can_retry: true, can_create_invoice: false, can_complete_zero: false, finance_status: null, members: [{ batch_id: 1, project_id: 1, project_code: "P1", project_name: "项目1", acceptance_no: "2610000001", amount: "100.25", period_start: "2026-10-01", period_end: "2026-10-07", is_final: false }], history: [] };
 beforeEach(() => { window.history.replaceState(null, "", "/"); vi.clearAllMocks(); get.mockResolvedValue(ok(group)); post.mockResolvedValue(ok(group)); });
 
+it("counts group completion reasons by Unicode code points", async () => {
+  get.mockResolvedValue(ok({ ...group, can_complete_zero: true, total_amount: "0.00", current_target_amount: "0.00" }));
+  render(<AppProviders><AcceptanceGroupDetail groupId={7} finance /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "确认全组无需开票" }));
+  const reason = screen.getByLabelText("处理原因");
+  fireEvent.change(reason, { target: { value: "中😀e\u0301" } });
+  expect(screen.getByText("4 / 1000")).toBeInTheDocument();
+  fireEvent.change(reason, { target: { value: "😀".repeat(1001) } });
+  expect(reason).toHaveValue("😀".repeat(1000));
+});
+
 it("shows approval facts and retries the same group without financial editing controls", async () => {
   render(<AppProviders><AcceptanceGroupDetail groupId={7} /></AppProviders>);
   await screen.findByText("150.35");
