@@ -22,6 +22,7 @@ from .attendance_month import (
     AttendanceMonthRow,
     AttendanceResponsibility,
 )
+from .attendance_test_clock import AttendanceTestClock
 from .billing_requests import AcceptanceBillingRequest
 from .cash_journal import (
     CashJournalAllocation,
@@ -146,6 +147,7 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "AttendanceTestClock",
     "ContractReadRecord",
     "ExternalSourceIdentity",
     "ProjectOutputParticipation",

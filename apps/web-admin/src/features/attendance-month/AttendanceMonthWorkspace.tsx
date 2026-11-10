@@ -28,6 +28,7 @@ import { MonthTabs } from "./MonthTabs";
 import "../output-attendance/workspace.css";
 import "../attendance/attendance.css";
 import "./attendance-month.css";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 
 function SelectedMonth({
   ownerId,
@@ -47,8 +48,9 @@ function SelectedMonth({
       (signal: AbortSignal) => monthApi.months(ownerId, month, 0, signal),
       [ownerId, month],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(state.reload);
   const [tab, setTab] = useState(
     capabilities.can_read ? "effective" : "history",
   );

@@ -1860,3 +1860,28 @@ __all__ += [
     "project_finance_groups",
     "project_finance_group_detail",
 ]
+
+
+def attendance_test_clock_status(actor):
+    from .attendance_clock import attendance_test_clock_status as query
+
+    return query(actor)
+
+
+def set_attendance_test_clock(actor, data):
+    from .attendance_clock import set_attendance_test_clock as execute
+
+    return execute(actor, data)
+
+
+def reset_attendance_test_clock(actor, data):
+    from .attendance_clock import reset_attendance_test_clock as execute
+
+    return execute(actor, data)
+
+
+__all__ += [
+    "attendance_test_clock_status",
+    "set_attendance_test_clock",
+    "reset_attendance_test_clock",
+]

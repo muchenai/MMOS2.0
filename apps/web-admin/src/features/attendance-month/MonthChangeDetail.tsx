@@ -14,6 +14,7 @@ import {
 } from "antd";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ResourceState } from "../projects/ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -406,8 +407,9 @@ export function MonthChangeDetail({
 }) {
   const state = useResource(
     useCallback((signal: AbortSignal) => monthApi.change(id, signal), [id]),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(state.reload);
   const polls = useRef(0);
   const reload = state.reload;
   useEffect(() => {

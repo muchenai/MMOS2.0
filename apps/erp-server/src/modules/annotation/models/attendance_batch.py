@@ -5,6 +5,7 @@ class AttendanceBatch(models.Model):
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     month = models.DateField()
     created_at = models.DateTimeField()
+    business_submitted_at = models.DateTimeField(null=True, blank=True)
     confirmed_at = models.DateTimeField(null=True)
     idempotency_key = models.UUIDField(unique=True)
     intent = models.JSONField()

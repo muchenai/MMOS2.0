@@ -15,6 +15,33 @@ const api = vi.hoisted(() => ({
   fill: vi.fn(),
 }));
 vi.mock("./api", () => ({ monthApi: api }));
+it("rechecks roster eligibility on clock change while preserving typed values", async () => {
+  api.targets.mockResolvedValue({ total: 1, items: [{ target_type: "DEPARTMENT", target_id: 13, name: "交付线甲" }] });
+  api.ensure.mockResolvedValue({ id: 11 });
+  const person = { person_id: 5, person_key: "p5", employee_no: "E5", name: "员工甲", eligible: true, roles: [], reason: "" };
+  api.roster.mockResolvedValue({ items: [person] });
+  render(<AppProviders><MonthRosterFill ownerId={3} month="2026-10" onCreated={() => {}} onDenied={() => {}} /></AppProviders>);
+  fireEvent.mouseDown(await screen.findByLabelText("填补归集对象"));
+  fireEvent.click(await screen.findByText("部门 · 交付线甲", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: "载入对象人员名单" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "填补 员工甲" }));
+  fireEvent.change(screen.getByLabelText("员工甲 出勤天数"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览所选人员" }));
+  api.roster.mockResolvedValue({ items: [{ ...person, eligible: false, reason: "inactive" }] });
+  fireEvent(window, new Event("mmos:attendance-clock-changed"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认提交出勤" })).toBeDisabled());
+  expect(screen.getByText("部分已选人员已不可填报，请返回修改并重新核对名单。")).toBeVisible();
+  api.roster.mockResolvedValue({ items: [person] });
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认提交出勤" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
+  expect(screen.getByLabelText("员工甲 出勤天数")).toHaveValue("5");
+  api.roster.mockResolvedValue({ items: [] });
+  fireEvent(window, new Event("mmos:attendance-clock-changed"));
+  fireEvent.click(await screen.findByRole("button", { name: "移除失效选择" }));
+  expect(screen.queryByText("部分已选人员已不可填报，请返回修改并重新核对名单。")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "预览所选人员" })).toBeDisabled();
+});
 it("fills selected people only within the chosen stable target while preserving selections across searches", async () => {
   api.targets.mockResolvedValue({
     total: 1,

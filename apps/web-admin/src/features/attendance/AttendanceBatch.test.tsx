@@ -111,6 +111,15 @@ function confirmChoices() {
   fireEvent.click(screen.getByLabelText("确认 P12 名称差异"));
   fireEvent.click(screen.getByLabelText("确认排除异常行并保留原有效值"));
 }
+it("preserves batch inputs but blocks parsing after its month closes", async () => {
+  render(<AppProviders><AttendanceBatchSubmit {...props()} /></AppProviders>);
+  fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), { target: { value: batch.source.url } });
+  api.capabilities.mockResolvedValue({ can_submit: true, can_read: true, selectable_months: ["2026-12"] });
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "解析出勤表" })).toBeDisabled());
+  expect(screen.getByLabelText("飞书出勤表格链接")).toHaveValue(batch.source.url);
+  expect(screen.getByLabelText("提报月份")).toHaveValue("2026-10");
+});
 it("requires explicit name and error exclusions and uses server person count without exposing payroll", async () => {
   await open();
   expect(

@@ -8,11 +8,11 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 
 from modules.hr.models import EmploymentAssignment, Person
 
 from .attendance_access import SUBMIT, VIEW
+from .attendance_clock import attendance_now
 from .attendance_month_access import (
     MANAGE_SCOPE,
     RECONCILE,
@@ -142,7 +142,7 @@ def month_roster(actor, params):
     key = (params["target_type"], params["target_id"])
     if key not in targets:
         raise PermissionDenied
-    items = target_roster(key[0], targets[key], month, timezone.now())
+    items = target_roster(key[0], targets[key], month, attendance_now())
     return dict(
         items=items,
         owner_pm_id=params["owner_pm_id"],

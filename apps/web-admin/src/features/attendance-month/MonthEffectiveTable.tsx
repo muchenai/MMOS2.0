@@ -47,6 +47,7 @@ export function MonthEffectiveTable({
   const attempt = useRef<{ content: string; key: string } | undefined>(
     undefined,
   );
+  if (!writable && editing) setEditing(undefined);
   return (
     <>
       <div className="attendance-month-filters">
@@ -60,6 +61,7 @@ export function MonthEffectiveTable({
           }}
         />
         <Select
+          id={`attendance-effective-target-${monthId}`}
           aria-label="出勤归集类型"
           value={targetType}
           options={[
@@ -142,7 +144,7 @@ export function MonthEffectiveTable({
           ]}
         />
       )}
-      {editing && state.data && (
+      {writable && editing && state.data && (
         <Modal
           title="修改本月有效出勤"
           open
