@@ -12,6 +12,7 @@ RESOURCE_LABELS = {
     "customer": "客户",
     "cash": "日记账",
     "cash_overview": "财务概览",
+    "cash_balance": "公司总余额",
     "invoice": "发票及开票事项",
     "receipt": "回款",
     "receivable": "应收",
@@ -111,9 +112,46 @@ selected_category_amount|选定类别金额|
 allocation_status|关联状态|
 balance|余额|
 balance_status|余额状态|
+balance_before|发生前余额|
+inclusion_state|资金计入状态|
+recorded_actor|登记人|
+purpose|资金用途|e
+evidence_reference|资金依据|e
+transaction_reference|交易参考号|e
+reference_scope|交易来源范围|e
+original_entry_id|原资金流水|
+refundable_amount|可退金额|
+repayable_amount|可归还金额|
 source_kind|流水来源|
-reason|历史操作原因|
+reason|历史操作原因|e
 history_actor|历史操作人|
+""",
+    ),
+    "cash_balance": _fields(
+        "cash_balance",
+        """
+opening_date|开账日期|e
+opening_amount|期初金额|e
+current_balance|当前余额|
+period_opening|期间期初|
+period_income|期间流入|
+period_expense|期间流出|
+period_closing|期间期末|
+readiness|余额状态|
+pending_count|待核对数|
+date_from|期间开始|
+date_to|期间结束|
+currency|币种|
+reason|操作原因|e
+evidence_reference|依据|e
+source_count|来源数量|
+source_income|来源收入|
+source_expense|来源支出|
+trend|日末余额趋势|
+as_of_date|核对日期|e
+actual_balance|实际汇总余额|e
+system_balance|核对系统余额|
+difference|核对差额|
 """,
     ),
     "cash_overview": _fields(
@@ -201,8 +239,8 @@ amount|回款及分配金额|e
 currency|币种|
 status|回款状态|
 evidence_url|回款证据链接|x
-reason|更正原因|
-reversal_evidence_url|更正证据链接|x
+reason|更正原因|e
+reversal_evidence_url|更正证据链接|ex
 cash_amount|流水金额|
 source_kind|回款来源|
 reference|回款凭据号|
@@ -372,6 +410,16 @@ def _depend(resource, field, *dependencies):
 
 
 # Derived values and unstructured content must not reveal a hidden input.
+
+_depend("cash_balance", "system_balance", "current_balance")
+_depend("cash_balance", "difference", "actual_balance", "system_balance")
+_depend("cash", "refundable_amount", "income", "expense")
+_depend("cash", "repayable_amount", "income", "expense")
+
+_depend("cash_balance", "current_balance", "opening_date", "opening_amount")
+for _key in ("period_opening", "period_closing"):
+    _depend("cash_balance", _key, "current_balance")
+_depend("cash_balance", "trend", "current_balance", "date_from", "date_to")
 _depend("cash_overview", "net", "income", "expense")
 for _key in ("category_amount", "payer_amount", "exclusion_reason", "source_note"):
     _depend("cash_overview", _key, "income", "expense")
@@ -385,6 +433,9 @@ for _key in (
     "allocation_status",
 ):
     _depend("cash", _key, "income", "expense", "allocation_amount")
+_depend("cash", "balance", "income", "expense", "allocation_amount", "business_date")
+_depend("cash", "recorded_actor", "history_actor")
+_depend("cash", "balance_before", "balance")
 for _key in ("allocated_amount", "selected_category_amount"):
     _depend("cash", _key, "allocation_amount")
 for _key in ("unit_price", "unit_price_source", "net_amount", "tax_amount"):

@@ -3,6 +3,48 @@
 # Keep this plain metadata: migrations freeze their own registration definitions.
 REFINED_DEFINITIONS = (
     (
+        "annotation.view_cash_balance",
+        "查看公司总余额",
+        "cash_balance",
+        "view_cash_balance",
+        ("all",),
+    ),
+    (
+        "annotation.confirm_cash_opening",
+        "确认公司资金期初",
+        "cash_balance",
+        "confirm_cash_opening",
+        ("all",),
+    ),
+    (
+        "annotation.correct_cash_opening",
+        "更正公司资金期初",
+        "cash_balance",
+        "correct_cash_opening",
+        ("all",),
+    ),
+    (
+        "annotation.review_cash_history",
+        "核对历史资金流水",
+        "cash_balance",
+        "review_cash_history",
+        ("all",),
+    ),
+    (
+        "annotation.correct_cash_entry",
+        "更正资金流水",
+        "cash_balance",
+        "correct_cash_entry",
+        ("all",),
+    ),
+    (
+        "annotation.reconcile_cash_balance",
+        "核对公司资金余额",
+        "cash_balance",
+        "reconcile_cash_balance",
+        ("all",),
+    ),
+    (
         "annotation.view_operating_value",
         "查看经营产值",
         "operating_amount",

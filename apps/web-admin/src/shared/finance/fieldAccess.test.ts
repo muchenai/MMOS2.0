@@ -2,6 +2,10 @@ import { expect, it } from "vitest";
 import { financeValue, canEditField, canOpenOriginal, editablePayload, projectFinancialResponse, permittedCashQuery } from "./fieldAccess";
 
 const full = { read: "full" as const, editable: true, exportable: true };
+it("projects history review impact using both source amount decisions, not an invented grant", () => {
+  expect(projectFinancialResponse("cash", { impact: "20.00", field_access: { income: full, expense: full } }).impact).toBe("20.00");
+  expect(projectFinancialResponse("cash", { impact: "20.00", field_access: { income: full } }).impact).toBeNull();
+});
 it("maps handoff history status only to the event's own handoff decision", () => {
   for (const field_access of [{}, { status: full }, { handoff_status: full }]) {
     const result = projectFinancialResponse('invoice', { field_access: { handoff_status: full, status: full }, history: [{ status: 'READY', field_access }] });

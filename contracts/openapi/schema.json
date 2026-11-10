@@ -11360,6 +11360,228 @@
         "title": "CashAllocationOut",
         "type": "object"
       },
+      "CashBalanceOut": {
+        "properties": {
+          "can_confirm_opening": {
+            "default": false,
+            "title": "Can Confirm Opening",
+            "type": "boolean"
+          },
+          "can_correct_opening": {
+            "default": false,
+            "title": "Can Correct Opening",
+            "type": "boolean"
+          },
+          "can_reconcile_balance": {
+            "default": false,
+            "title": "Can Reconcile Balance",
+            "type": "boolean"
+          },
+          "can_review_history": {
+            "default": false,
+            "title": "Can Review History",
+            "type": "boolean"
+          },
+          "can_view_reconciliations": {
+            "default": false,
+            "title": "Can View Reconciliations",
+            "type": "boolean"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "current_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Balance"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "opening_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Amount"
+          },
+          "opening_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Date"
+          },
+          "opening_version": {
+            "title": "Opening Version",
+            "type": "integer"
+          },
+          "pending_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Count"
+          },
+          "period_closing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Closing"
+          },
+          "period_expense": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Expense"
+          },
+          "period_income": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Income"
+          },
+          "period_opening": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Opening"
+          },
+          "readiness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readiness"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/CashBalanceTrendPoint"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "trend_truncated": {
+            "default": false,
+            "title": "Trend Truncated",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "opening_version"
+        ],
+        "title": "CashBalanceOut",
+        "type": "object"
+      },
+      "CashBalanceTrendPoint": {
+        "properties": {
+          "balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "title": "CashBalanceTrendPoint",
+        "type": "object"
+      },
       "CashCategory": {
         "properties": {
           "amount": {
@@ -11395,6 +11617,52 @@
         "title": "CashCategory",
         "type": "object"
       },
+      "CashCorrectionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_reference": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "replacement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashEntryCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "evidence_reference",
+          "idempotency_key"
+        ],
+        "title": "CashCorrectionInput",
+        "type": "object"
+      },
       "CashEntryCreate": {
         "additionalProperties": false,
         "properties": {
@@ -11409,6 +11677,16 @@
           "business_date": {
             "format": "date",
             "title": "Business Date",
+            "type": "string"
+          },
+          "currency": {
+            "const": "CNY",
+            "title": "Currency",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "maxLength": 1000,
+            "title": "Evidence Reference",
             "type": "string"
           },
           "expense": {
@@ -11456,6 +11734,28 @@
             "title": "Payer",
             "type": "string"
           },
+          "purpose": {
+            "enum": [
+              "BUSINESS",
+              "SALARY",
+              "BONUS",
+              "SOCIAL_INSURANCE",
+              "BANK_FEE",
+              "INTEREST_INCOME",
+              "OTHER_INCOME",
+              "OTHER_EXPENSE",
+              "EMPLOYEE_LOAN",
+              "COMPANY_LOAN_RECEIVED",
+              "COMPANY_LOAN_REPAID"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "reference_scope": {
+            "maxLength": 200,
+            "title": "Reference Scope",
+            "type": "string"
+          },
           "remarks": {
             "maxLength": 10000,
             "title": "Remarks",
@@ -11465,6 +11765,11 @@
             "maxLength": 1000,
             "minLength": 1,
             "title": "Summary",
+            "type": "string"
+          },
+          "transaction_reference": {
+            "maxLength": 200,
+            "title": "Transaction Reference",
             "type": "string"
           }
         },
@@ -11518,6 +11823,17 @@
             ],
             "title": "Balance"
           },
+          "balance_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Before"
+          },
           "balance_status": {
             "anyOf": [
               {
@@ -11541,10 +11857,41 @@
             ],
             "title": "Business Date"
           },
+          "can_correct": {
+            "default": false,
+            "title": "Can Correct",
+            "type": "boolean"
+          },
+          "can_refund": {
+            "default": false,
+            "title": "Can Refund",
+            "type": "boolean"
+          },
+          "can_repay": {
+            "default": false,
+            "title": "Can Repay",
+            "type": "boolean"
+          },
+          "can_review_history": {
+            "default": false,
+            "title": "Can Review History",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "evidence_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Reference"
           },
           "expense": {
             "anyOf": [
@@ -11575,6 +11922,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "inclusion_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inclusion State"
+          },
           "income": {
             "anyOf": [
               {
@@ -11597,6 +11955,17 @@
             ],
             "title": "Is Opening"
           },
+          "original_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Entry Id"
+          },
           "payer": {
             "anyOf": [
               {
@@ -11608,6 +11977,61 @@
             ],
             "title": "Payer"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "recorded_actor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Actor"
+          },
+          "recorded_actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Actor Name"
+          },
+          "reference_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Scope"
+          },
+          "refundable_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refundable Amount"
+          },
           "remarks": {
             "anyOf": [
               {
@@ -11618,6 +12042,28 @@
               }
             ],
             "title": "Remarks"
+          },
+          "repayable_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repayable Amount"
+          },
+          "replacement_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Entry Id"
           },
           "selected_category_amount": {
             "anyOf": [
@@ -11666,6 +12112,17 @@
               }
             ],
             "title": "Summary"
+          },
+          "transaction_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Reference"
           },
           "unallocated_amount": {
             "anyOf": [
@@ -11913,6 +12370,275 @@
         "title": "CashExclusion",
         "type": "object"
       },
+      "CashOpeningConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "preview_token": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Preview Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview_token",
+          "idempotency_key"
+        ],
+        "title": "CashOpeningConfirmInput",
+        "type": "object"
+      },
+      "CashOpeningHistoryItem": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "book_version": {
+            "title": "Book Version",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Reference"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "opening_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Amount"
+          },
+          "opening_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Date"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "book_version",
+          "created_at"
+        ],
+        "title": "CashOpeningHistoryItem",
+        "type": "object"
+      },
+      "CashOpeningHistoryPage": {
+        "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashOpeningHistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CashOpeningHistoryPage",
+        "type": "object"
+      },
+      "CashOpeningPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_reference": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "opening_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "max_digits": 18,
+            "title": "Opening Amount"
+          },
+          "opening_date": {
+            "format": "date",
+            "title": "Opening Date",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "opening_date",
+          "opening_amount",
+          "evidence_reference",
+          "version"
+        ],
+        "title": "CashOpeningPreviewInput",
+        "type": "object"
+      },
+      "CashOpeningPreviewOut": {
+        "properties": {
+          "evidence_reference": {
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "opening_amount": {
+            "title": "Opening Amount",
+            "type": "string"
+          },
+          "opening_date": {
+            "format": "date",
+            "title": "Opening Date",
+            "type": "string"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_count": {
+            "title": "Source Count",
+            "type": "integer"
+          },
+          "source_expense": {
+            "title": "Source Expense",
+            "type": "string"
+          },
+          "source_income": {
+            "title": "Source Income",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preview_token",
+          "version",
+          "opening_date",
+          "opening_amount",
+          "reason",
+          "evidence_reference",
+          "source_count",
+          "source_income",
+          "source_expense",
+          "pending_count"
+        ],
+        "title": "CashOpeningPreviewOut",
+        "type": "object"
+      },
       "CashOverviewOut": {
         "properties": {
           "composition": {
@@ -12084,6 +12810,418 @@
         "title": "CashPayer",
         "type": "object"
       },
+      "CashReconciliationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "max_digits": 18,
+            "title": "Actual Balance"
+          },
+          "as_of_date": {
+            "format": "date",
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of_date",
+          "actual_balance",
+          "reason",
+          "evidence_reference",
+          "idempotency_key"
+        ],
+        "title": "CashReconciliationInput",
+        "type": "object"
+      },
+      "CashReconciliationOut": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actual_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Balance"
+          },
+          "as_of_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Date"
+          },
+          "book_version": {
+            "title": "Book Version",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_book_version": {
+            "title": "Current Book Version",
+            "type": "integer"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "evidence_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Reference"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_stale": {
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "system_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Balance"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "book_version",
+          "current_book_version",
+          "is_stale"
+        ],
+        "title": "CashReconciliationOut",
+        "type": "object"
+      },
+      "CashReconciliationPage": {
+        "properties": {
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashReconciliationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CashReconciliationPage",
+        "type": "object"
+      },
+      "CashRefundInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "ge": 0,
+            "max_digits": 18,
+            "title": "Amount"
+          },
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "REFUND",
+              "LOAN_REPAYMENT"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "return_allocations": {
+            "items": {
+              "$ref": "#/components/schemas/CashReturnAllocationInput"
+            },
+            "maxItems": 200,
+            "title": "Return Allocations",
+            "type": "array"
+          },
+          "summary": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "kind",
+          "business_date",
+          "amount",
+          "summary",
+          "reason",
+          "evidence_reference",
+          "idempotency_key"
+        ],
+        "title": "CashRefundInput",
+        "type": "object"
+      },
+      "CashReturnAllocationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "ge": 0,
+            "max_digits": 18,
+            "title": "Amount"
+          },
+          "original_allocation_id": {
+            "format": "uuid",
+            "title": "Original Allocation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "original_allocation_id",
+          "amount"
+        ],
+        "title": "CashReturnAllocationInput",
+        "type": "object"
+      },
+      "CashReviewPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "POSTED",
+              "EXCLUDED"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "evidence_reference": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "reason",
+          "evidence_reference"
+        ],
+        "title": "CashReviewPreviewInput",
+        "type": "object"
+      },
+      "CashReviewPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "POSTED",
+              "EXCLUDED"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "detected_source_effects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Detected Source Effects",
+            "type": "array"
+          },
+          "evidence_reference": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "impact": {
+            "title": "Impact",
+            "type": "string"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "reason",
+          "evidence_reference",
+          "preview_token",
+          "impact",
+          "detected_source_effects"
+        ],
+        "title": "CashReviewPreviewOut",
+        "type": "object"
+      },
       "CashRevisionOut": {
         "properties": {
           "action": {
@@ -12105,6 +13243,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "evidence_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Reference"
           },
           "field_access": {
             "additionalProperties": {
@@ -12162,6 +13311,17 @@
             ],
             "title": "Business Date"
           },
+          "evidence_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Reference"
+          },
           "expense": {
             "anyOf": [
               {
@@ -12206,6 +13366,17 @@
             ],
             "title": "Is Opening"
           },
+          "original_entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Entry Id"
+          },
           "payer": {
             "anyOf": [
               {
@@ -12216,6 +13387,28 @@
               }
             ],
             "title": "Payer"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "reference_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Scope"
           },
           "remarks": {
             "anyOf": [
@@ -12253,6 +13446,17 @@
               }
             ],
             "title": "Summary"
+          },
+          "transaction_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Reference"
           },
           "version": {
             "title": "Version",
@@ -23809,6 +25013,11 @@
           },
           "can_view_cash": {
             "title": "Can View Cash",
+            "type": "boolean"
+          },
+          "can_view_cash_balance": {
+            "default": false,
+            "title": "Can View Cash Balance",
             "type": "boolean"
           },
           "current_week_end": {
@@ -38202,6 +39411,18 @@
               }
             ],
             "title": "Amount"
+          },
+          "business_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Date"
           },
           "evidence_url": {
             "maxLength": 2000,
@@ -56637,6 +57858,585 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/cash-balance": {
+      "get": {
+        "operationId": "modules_annotation_cash_api_balance",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashBalanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Balance",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-balance/opening/confirm": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_opening_confirm",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashOpeningConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashBalanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Opening Confirm",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-balance/opening/history": {
+      "get": {
+        "operationId": "modules_annotation_cash_api_opening_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashOpeningHistoryPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Opening History",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-balance/opening/preview": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_opening_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashOpeningPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashOpeningPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Opening Preview",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-balance/reconciliations": {
+      "get": {
+        "operationId": "modules_annotation_cash_api_reconciliation_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashReconciliationPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reconciliation History",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      },
+      "post": {
+        "operationId": "modules_annotation_cash_api_reconciliation_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashReconciliationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashReconciliationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reconciliation Create",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/cash-journal": {
       "get": {
         "operationId": "modules_annotation_cash_api_entries",
@@ -56721,6 +58521,27 @@
                 }
               ],
               "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inclusion_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING_REVIEW",
+                    "POSTED",
+                    "EXCLUDED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Inclusion State"
             }
           },
           {
@@ -57321,6 +59142,402 @@
           }
         ],
         "summary": "Append Allocations",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/correct": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_correct",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashCorrectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashEntryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Correct",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/refund": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_refund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashRefundInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashEntryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Refund",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/review/confirm": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_history_confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashOpeningConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashEntryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "History Confirm",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/review/preview": {
+      "post": {
+        "operationId": "modules_annotation_cash_api_history_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashReviewPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashReviewPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "History Preview",
         "tags": [
           "annotation-projects",
           "annotation-cash"

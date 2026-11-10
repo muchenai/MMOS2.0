@@ -21,6 +21,7 @@ from .finance_approval_access import (
 )
 
 PAYMENT_TYPES = (
+    FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT,
     FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM,
     FinanceApprovalRecord.ApprovalType.CORPORATE_PAYMENT,
     FinanceApprovalRecord.ApprovalType.LOAN_REQUEST,
@@ -105,6 +106,18 @@ def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
         raise HttpError(409, "审批来源配置已变化，请核对后重新读取")
     if row.currency != "CNY":
         raise HttpError(422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
+    from modules.iam.services import require_finance_fields
+
+    require_finance_fields(
+        actor,
+        "finance_approval",
+        ("approved_amount", "currency", "conclusion", "paid_amount", "approval_type"),
+        action="view",
+    )
+    if row.approval_type == FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT and (
+        row.conclusion != "APPROVED" or row.approved_amount is None or row.approved_amount <= ZERO
+    ):
+        raise HttpError(409, "项目付款必须已有明确人民币批准金额和通过结论")
     paid = finance_payment_totals([row.pk]).get(row.pk, ZERO)
     return _target_out(row, paid)
 

@@ -113,6 +113,20 @@ from .use_cases.monthly_attendance import (
     submit_monthly_attendance,
 )
 from .use_cases.operations.access import capabilities as operating_capabilities
+from .use_cases.operations.cash_adjustments import (
+    cash_correct_entry,
+    cash_reconcile_balance,
+    cash_reconciliations,
+    cash_refund_entry,
+    confirm_cash_history,
+    preview_cash_history,
+)
+from .use_cases.operations.cash_balance import (
+    cash_balance,
+    cash_opening_history,
+    confirm_cash_opening,
+    preview_cash_opening,
+)
 from .use_cases.operations.cash_business_links import cash_targets, finance_approval_cash_totals
 from .use_cases.operations.cash_commands import (
     cash_append_allocations,
@@ -286,6 +300,12 @@ __all__ = [
     "operating_supervision_managers",
     "operating_supervision_business_todos",
     "cash_create_entry",
+    "cash_correct_entry",
+    "cash_refund_entry",
+    "preview_cash_history",
+    "confirm_cash_history",
+    "cash_reconcile_balance",
+    "cash_reconciliations",
     "register_invoice_receipt",
     "cash_append_allocations",
     "cash_targets",
@@ -295,6 +315,10 @@ __all__ = [
     "cash_entries",
     "cash_entry",
     "cash_overview",
+    "cash_balance",
+    "cash_opening_history",
+    "preview_cash_opening",
+    "confirm_cash_opening",
     "list_operating_sources",
     "save_operating_external_rate",
     "save_operating_month_days",

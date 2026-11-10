@@ -6,6 +6,22 @@ from ninja import Router
 from erp_server.business import ERRORS, PositiveId
 
 from . import services
+from .cash_adjustment_schemas import (
+    CashCorrectionInput,
+    CashReconciliationInput,
+    CashReconciliationOut,
+    CashReconciliationPage,
+    CashRefundInput,
+    CashReviewPreviewInput,
+    CashReviewPreviewOut,
+)
+from .cash_balance_schemas import (
+    CashBalanceOut,
+    CashOpeningConfirmInput,
+    CashOpeningHistoryPage,
+    CashOpeningPreviewInput,
+    CashOpeningPreviewOut,
+)
 from .cash_schemas import (
     CashAllocationAppend,
     CashEntryCreate,
@@ -42,6 +58,7 @@ def entries(
     payer: str | None = None,
     direction: Literal["all", "income", "expense", "net"] = "all",
     category: str | None = None,
+    inclusion_state: Literal["PENDING_REVIEW", "POSTED", "EXCLUDED"] | None = None,
     effective_only: bool = False,
     offset: Offset = 0,
     limit: Limit = 50,
@@ -53,6 +70,7 @@ def entries(
         payer=payer,
         direction=direction,
         category=category,
+        inclusion_state=inclusion_state,
         effective_only=effective_only,
         offset=offset,
         limit=limit,
@@ -99,3 +117,57 @@ def update(request, entry_id: PositiveId, payload: CashEntryUpdate):
 @router.post("cash-journal/{entry_id}/void", response={200: CashEntryOut, **ERRORS})
 def void(request, entry_id: PositiveId, payload: CashEntryVoid):
     return services.cash_void_entry(request.auth, entry_id, payload.model_dump(exclude_unset=True))
+
+
+@router.get("cash-balance", response={200: CashBalanceOut, **ERRORS})
+def balance(request, date_from: date | None = None, date_to: date | None = None):
+    return services.cash_balance(request.auth, date_from=date_from, date_to=date_to)
+
+
+@router.post("cash-balance/opening/preview", response={200: CashOpeningPreviewOut, **ERRORS})
+def opening_preview(request, payload: CashOpeningPreviewInput):
+    return services.preview_cash_opening(request.auth, payload.model_dump())
+
+
+@router.post("cash-balance/opening/confirm", response={200: CashBalanceOut, **ERRORS})
+def opening_confirm(request, payload: CashOpeningConfirmInput):
+    return services.confirm_cash_opening(request.auth, payload.model_dump())
+
+
+@router.get("cash-balance/opening/history", response={200: CashOpeningHistoryPage, **ERRORS})
+def opening_history(request, offset: Offset = 0, limit: Limit = 50):
+    return services.cash_opening_history(request.auth, offset=offset, limit=limit)
+
+
+@router.post("cash-journal/{entry_id}/refund", response={200: CashEntryOut, **ERRORS})
+def refund(request, entry_id: PositiveId, payload: CashRefundInput):
+    return services.cash_refund_entry(request.auth, entry_id, payload.model_dump())
+
+
+@router.post("cash-journal/{entry_id}/correct", response={200: CashEntryOut, **ERRORS})
+def correct(request, entry_id: PositiveId, payload: CashCorrectionInput):
+    return services.cash_correct_entry(
+        request.auth, entry_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "cash-journal/{entry_id}/review/preview", response={200: CashReviewPreviewOut, **ERRORS}
+)
+def history_preview(request, entry_id: PositiveId, payload: CashReviewPreviewInput):
+    return services.preview_cash_history(request.auth, entry_id, payload.model_dump())
+
+
+@router.post("cash-journal/{entry_id}/review/confirm", response={200: CashEntryOut, **ERRORS})
+def history_confirm(request, entry_id: PositiveId, payload: CashOpeningConfirmInput):
+    return services.confirm_cash_history(request.auth, entry_id, payload.model_dump())
+
+
+@router.post("cash-balance/reconciliations", response={200: CashReconciliationOut, **ERRORS})
+def reconciliation_create(request, payload: CashReconciliationInput):
+    return services.cash_reconcile_balance(request.auth, payload.model_dump())
+
+
+@router.get("cash-balance/reconciliations", response={200: CashReconciliationPage, **ERRORS})
+def reconciliation_history(request, offset: Offset = 0, limit: Limit = 50):
+    return services.cash_reconciliations(request.auth, offset=offset, limit=limit)

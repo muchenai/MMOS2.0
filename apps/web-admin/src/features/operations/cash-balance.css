@@ -1,0 +1,11 @@
+.cash-balance-panel { display: grid; gap: 14px; min-width: 0; }
+.cash-balance-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.cash-balance-heading .ant-typography { margin: 0; }
+.cash-balance-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.cash-balance-metric { display: grid; align-content: start; gap: 8px; padding: 18px; border: 1px solid var(--mmos-border, #e3e9f2); border-radius: 10px; background: white; min-width: 0; }
+.cash-balance-metric--current { background: linear-gradient(125deg, #f4f9ff, #edfaff); border-color: #b9d9f4; }
+.cash-balance-metric > span, .cash-balance-metric small { color: #65758b; font-size: 12px; }
+.cash-balance-metric strong { color: #192a46; font-variant-numeric: tabular-nums; font-size: clamp(20px, 1.8vw, 28px); overflow-wrap: anywhere; }
+.cash-opening-preview { margin-bottom: 16px; }
+@media (max-width: 1100px) { .cash-balance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cash-balance-metric--current { grid-column: 1 / -1; } }
+@media (max-width: 540px) { .cash-balance-metrics { grid-template-columns: 1fr; } }

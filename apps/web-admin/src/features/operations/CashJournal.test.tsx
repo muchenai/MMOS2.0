@@ -14,7 +14,7 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 vi.mock("@mmos/ui", async importOriginal => ({ ...await importOriginal<typeof import("@mmos/ui")>(), DateInput: ({ value, onChange, ...props }: { value?: string; onChange?: (value: string) => void }) => <input {...props} value={value ?? ""} onChange={event => onChange?.(event.target.value)} /> }));
 const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash"), response: new Response() });
 const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", project_name: "甲项目", invoice_id: 10, invoice_no: "INV-A", currency: "CNY", available_amount: "10000.00", approval_type: "" };
-const entry: CashEntry = { id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
+const entry: CashEntry = { can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); });
 
 it("distinguishes hidden cash fields from authorized zero and false", async () => {
@@ -74,7 +74,7 @@ it("preserves a failed append and its idempotency key while guarding duplicate c
 
 it("shows dates, balances and append in a centered detail while preserving cash facts", async () => {
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
-  expect(await screen.findByText("期初待确认")).toBeInTheDocument();
+  expect(await screen.findAllByText("期初未确认")).toHaveLength(2);
   expect(screen.getByRole("dialog", { name: "日记账 #1" }).closest(".ant-modal-wrap")).toHaveClass("ant-modal-centered");
   expect(screen.getByText("2026-10-25")).toBeInTheDocument();
   expect(screen.getByText("登记时间")).toBeInTheDocument();
@@ -108,7 +108,7 @@ it.each(["返回列表", "关闭"])("closes the detail through %s without writin
   const close = vi.fn();
   const changed = vi.fn();
   render(<AppProviders><CashDetail entryId={1} canManage onClose={close} onChanged={changed} /></AppProviders>);
-  await screen.findByText("期初待确认");
+  await screen.findAllByText("期初未确认");
   const detail = screen.getByRole("dialog", { name: "日记账 #1" });
   fireEvent.click(within(detail).getByRole("button", { name: action }));
   expect(close).toHaveBeenCalledTimes(1);
@@ -119,7 +119,7 @@ it.each(["返回列表", "关闭"])("closes the detail through %s without writin
 it("keeps legacy cash read only while its historical source is unverified", async () => {
   get.mockResolvedValue(ok({ ...entry, source_kind: "LEGACY" }));
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
-  expect(await screen.findByText("历史来源尚待核对，本轮仅查看")).toBeInTheDocument();
+  expect(await screen.findByText("历史来源待核对")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "追加业务关联" })).not.toBeInTheDocument();
   expect(screen.getByText("10000.00")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();

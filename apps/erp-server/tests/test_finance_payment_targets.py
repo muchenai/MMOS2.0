@@ -54,6 +54,7 @@ def record(config, kind="EXPENSE_CLAIM", **changes):
 
 def cash(actor, row, *, amount="30.00", status="ACTIVE", opening=False):
     entry = CashJournalEntry.objects.create(
+        inclusion_state="POSTED",
         business_date="2026-10-25",
         payer="合成付款对象",
         summary="合成付款记录",
@@ -75,20 +76,20 @@ def cash(actor, row, *, amount="30.00", status="ACTIVE", opening=False):
     return entry
 
 
-def test_candidates_include_only_controlled_three_cny_successful_sources(config, actor):
+def test_candidates_include_controlled_cny_successful_sources(config, actor):
     expense = record(config)
     record(config, "CORPORATE_PAYMENT", currency="USD")
-    record(config, "PROJECT_PAYMENT")
+    project = record(config, "PROJECT_PAYMENT")
     record(config, "LOAN_REQUEST", last_success_at=None)
     page = services.list_finance_payment_targets(actor)
-    assert [item["id"] for item in page["items"]] == [expense.pk]
-    assert page["total"] == 1 and page["items"][0]["paid_amount"] == "0.00"
+    assert [item["id"] for item in page["items"]] == [project.pk, expense.pk]
+    assert page["total"] == 2 and page["items"][0]["paid_amount"] == "0.00"
 
 
 @pytest.mark.parametrize(
     "kind,changes,message",
     [
-        ("PROJECT_PAYMENT", {}, "兼职结算"),
+        ("PROJECT_PAYMENT", {"conclusion": "PENDING"}, "通过结论"),
         ("CORPORATE_PAYMENT", {"currency": "USD"}, "外币"),
         ("EXPENSE_CLAIM", {"last_success_at": None}, "成功读取"),
         ("LOAN_REQUEST", {"source_approval_code": "untrusted"}, "来源配置"),

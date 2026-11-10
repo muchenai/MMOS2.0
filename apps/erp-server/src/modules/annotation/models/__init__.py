@@ -24,6 +24,7 @@ from .attendance_month import (
 )
 from .attendance_test_clock import AttendanceTestClock
 from .billing_requests import AcceptanceBillingRequest
+from .cash_balance import CashBook, CashOpeningRevision, CashReconciliation
 from .cash_journal import (
     CashJournalAllocation,
     CashJournalEntry,
@@ -331,4 +332,5 @@ __all__ += ["ApplicationCustomerCompanyReference"]
 
 __all__ += ["CompanyHistoricalReview", "CompanyHistoricalAttribution", "CustomerSourceAlias"]
 
-__all__ += ["CompanyFinanceSync"]
+
+__all__ += ["CompanyFinanceSync", "CashBook", "CashReconciliation", "CashOpeningRevision"]

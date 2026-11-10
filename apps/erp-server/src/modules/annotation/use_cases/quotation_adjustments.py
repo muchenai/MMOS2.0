@@ -219,7 +219,7 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
         field_access=field_access,
         available_methods=["RECONCILE"]
         + (
-            ["REFUND"]
+            (["REFUND"] if _can_create_refund(actor) else [])
             + (
                 ["TRANSFER_ADVANCE"]
                 if field_access["resolution_target_project"]["editable"] and transferable
@@ -259,7 +259,12 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
 def quotation_adjustment_resolve(actor, adjustment_id, data):
     require_finance_workspace(actor)
     lock_structure_mutation()
+    from .operations.cash_balance import lock_cash_book
+
+    lock_cash_book()
     payload = validated(QuotationAdjustmentResolve, data)
+    if payload["business_date"] is not None and payload["method"] != "REFUND":
+        raise HttpError(422, "仅真实退款填写实际资金日期")
     pointer = get_object_or_404(QuotationAdjustment, pk=adjustment_id)
     # Cross-project transfers lock both projects in the same ascending order.
     target_id = payload["target_project_id"]
@@ -361,6 +366,11 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
             raise HttpError(422, "退款不可指定转入项目")
         receipt.version += 1
         receipt.save(update_fields=["version"])
+    cash_entry_id = None
+    if payload["method"] == "REFUND":
+        from .operations.cash_adjustments import quotation_refund_cash
+
+        cash_entry_id = quotation_refund_cash(actor, receipt, payload, digest)
     resolution = QuotationAdjustmentResolution.objects.create(
         adjustment=row,
         method=payload["method"],
@@ -375,6 +385,7 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
         request_hash=digest,
         facts=serializable(
             dict(
+                cash_entry_id=cash_entry_id,
                 invoiced_amount=invoice,
                 received_amount=received,
                 target_amount=row.target_amount,
@@ -408,3 +419,18 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
     return finance_adjustment_out(
         adjustment_out(actor, row, finance_context=finance_context), field_access
     )
+
+
+def _can_create_refund(actor):
+    from ..use_cases.finance_projection import FinanceProjection
+    from .operations.cash_queries import _authorize
+
+    try:
+        _authorize(actor, write=True, operation="create")
+        fields = FinanceProjection(actor).access("cash")
+        return all(
+            fields[k]["editable"]
+            for k in ("business_date", "payer", "summary", "expense", "evidence_reference")
+        )
+    except PermissionDenied:
+        return False

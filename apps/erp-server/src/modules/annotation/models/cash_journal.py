@@ -7,6 +7,13 @@ from django.db import models
 
 
 class CashJournalEntry(models.Model):
+    purpose = models.CharField(max_length=32, default="BUSINESS")
+    evidence_reference = models.CharField(max_length=1000, blank=True)
+    transaction_reference = models.CharField(max_length=200, blank=True)
+    reference_scope = models.CharField(max_length=200, blank=True)
+    original_entry = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="returns"
+    )
     business_date = models.DateField(db_index=True)
     payer = models.CharField(max_length=200, blank=True)
     summary = models.CharField(max_length=1000)
@@ -24,9 +31,19 @@ class CashJournalEntry(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     source_kind = models.CharField(max_length=24, default="LEGACY")
+    inclusion_state = models.CharField(max_length=16, default="PENDING_REVIEW", db_index=True)
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=["reference_scope", "transaction_reference"],
+                condition=~models.Q(transaction_reference="") & models.Q(status="ACTIVE"),
+                name="cash_transaction_reference_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(inclusion_state__in=["PENDING_REVIEW", "POSTED", "EXCLUDED"]),
+                name="cash_journal_inclusion",
+            ),
             models.UniqueConstraint(
                 fields=["created_by", "idempotency_key"], name="cash_journal_actor_key_uq"
             ),
@@ -47,6 +64,9 @@ class CashJournalEntry(models.Model):
 
 
 class CashJournalAllocation(models.Model):
+    return_of = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="cash_returns"
+    )
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     entry = models.ForeignKey(
         CashJournalEntry, on_delete=models.PROTECT, related_name="allocations"

@@ -1236,6 +1236,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/cash-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balance */
+        get: operations["modules_annotation_cash_api_balance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-balance/opening/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opening Confirm */
+        post: operations["modules_annotation_cash_api_opening_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-balance/opening/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opening History */
+        get: operations["modules_annotation_cash_api_opening_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-balance/opening/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opening Preview */
+        post: operations["modules_annotation_cash_api_opening_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-balance/reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconciliation History */
+        get: operations["modules_annotation_cash_api_reconciliation_history"];
+        put?: never;
+        /** Reconciliation Create */
+        post: operations["modules_annotation_cash_api_reconciliation_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/cash-journal": {
         parameters: {
             query?: never;
@@ -1300,6 +1386,74 @@ export interface paths {
         put?: never;
         /** Append Allocations */
         post: operations["modules_annotation_cash_api_append_allocations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct */
+        post: operations["modules_annotation_cash_api_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refund */
+        post: operations["modules_annotation_cash_api_refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/review/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** History Confirm */
+        post: operations["modules_annotation_cash_api_history_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/review/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** History Preview */
+        post: operations["modules_annotation_cash_api_history_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10869,6 +11023,83 @@ export interface components {
             /** Receivable Id */
             receivable_id?: number | null;
         };
+        /** CashBalanceOut */
+        CashBalanceOut: {
+            /**
+             * Can Confirm Opening
+             * @default false
+             */
+            can_confirm_opening: boolean;
+            /**
+             * Can Correct Opening
+             * @default false
+             */
+            can_correct_opening: boolean;
+            /**
+             * Can Reconcile Balance
+             * @default false
+             */
+            can_reconcile_balance: boolean;
+            /**
+             * Can Review History
+             * @default false
+             */
+            can_review_history: boolean;
+            /**
+             * Can View Reconciliations
+             * @default false
+             */
+            can_view_reconciliations: boolean;
+            /** Currency */
+            currency?: string | null;
+            /** Current Balance */
+            current_balance?: string | null;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Opening Amount */
+            opening_amount?: string | null;
+            /** Opening Date */
+            opening_date?: string | null;
+            /** Opening Version */
+            opening_version: number;
+            /** Pending Count */
+            pending_count?: number | null;
+            /** Period Closing */
+            period_closing?: string | null;
+            /** Period Expense */
+            period_expense?: string | null;
+            /** Period Income */
+            period_income?: string | null;
+            /** Period Opening */
+            period_opening?: string | null;
+            /** Readiness */
+            readiness?: string | null;
+            /** Trend */
+            trend?: components["schemas"]["CashBalanceTrendPoint"][];
+            /**
+             * Trend Truncated
+             * @default false
+             */
+            trend_truncated: boolean;
+            /** Version */
+            version: number;
+        };
+        /** CashBalanceTrendPoint */
+        CashBalanceTrendPoint: {
+            /** Balance */
+            balance?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+        };
         /** CashCategory */
         CashCategory: {
             /** Amount */
@@ -10880,6 +11111,18 @@ export interface components {
                 [key: string]: components["schemas"]["FinanceFieldAccess"];
             };
         };
+        /** CashCorrectionInput */
+        CashCorrectionInput: {
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            replacement?: components["schemas"]["CashEntryCreate"] | null;
+            /** Version */
+            version: number;
+        };
         /** CashEntryCreate */
         CashEntryCreate: {
             /** Allocations */
@@ -10889,6 +11132,13 @@ export interface components {
              * Format: date
              */
             business_date: string;
+            /**
+             * Currency
+             * @constant
+             */
+            currency?: "CNY";
+            /** Evidence Reference */
+            evidence_reference?: string;
             /** Expense */
             expense?: number | string;
             /** Idempotency Key */
@@ -10899,10 +11149,19 @@ export interface components {
             is_opening?: boolean;
             /** Payer */
             payer?: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose?: "BUSINESS" | "SALARY" | "BONUS" | "SOCIAL_INSURANCE" | "BANK_FEE" | "INTEREST_INCOME" | "OTHER_INCOME" | "OTHER_EXPENSE" | "EMPLOYEE_LOAN" | "COMPANY_LOAN_RECEIVED" | "COMPANY_LOAN_REPAID";
+            /** Reference Scope */
+            reference_scope?: string;
             /** Remarks */
             remarks?: string;
             /** Summary */
             summary: string;
+            /** Transaction Reference */
+            transaction_reference?: string;
         };
         /** CashEntryOut */
         CashEntryOut: {
@@ -10914,15 +11173,39 @@ export interface components {
             allocations: components["schemas"]["CashAllocationOut"][];
             /** Balance */
             balance?: string | null;
+            /** Balance Before */
+            balance_before?: string | null;
             /** Balance Status */
             balance_status?: string | null;
             /** Business Date */
             business_date?: string | null;
             /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /**
+             * Can Refund
+             * @default false
+             */
+            can_refund: boolean;
+            /**
+             * Can Repay
+             * @default false
+             */
+            can_repay: boolean;
+            /**
+             * Can Review History
+             * @default false
+             */
+            can_review_history: boolean;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
             /** Expense */
             expense?: string | null;
             /** Field Access */
@@ -10933,14 +11216,32 @@ export interface components {
             history?: components["schemas"]["CashRevisionOut"][];
             /** Id */
             id: number;
+            /** Inclusion State */
+            inclusion_state?: string | null;
             /** Income */
             income?: string | null;
             /** Is Opening */
             is_opening?: boolean | null;
+            /** Original Entry Id */
+            original_entry_id?: number | null;
             /** Payer */
             payer?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Recorded Actor */
+            recorded_actor?: number | null;
+            /** Recorded Actor Name */
+            recorded_actor_name?: string | null;
+            /** Reference Scope */
+            reference_scope?: string | null;
+            /** Refundable Amount */
+            refundable_amount?: string | null;
             /** Remarks */
             remarks?: string | null;
+            /** Repayable Amount */
+            repayable_amount?: string | null;
+            /** Replacement Entry Id */
+            replacement_entry_id?: number | null;
             /** Selected Category Amount */
             selected_category_amount?: string | null;
             /** Source Kind */
@@ -10949,6 +11250,8 @@ export interface components {
             status?: ("ACTIVE" | "VOIDED") | null;
             /** Summary */
             summary?: string | null;
+            /** Transaction Reference */
+            transaction_reference?: string | null;
             /** Unallocated Amount */
             unallocated_amount?: string | null;
             /**
@@ -11009,6 +11312,103 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** CashOpeningConfirmInput */
+        CashOpeningConfirmInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** CashOpeningHistoryItem */
+        CashOpeningHistoryItem: {
+            /** Actor Id */
+            actor_id?: number | null;
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Book Version */
+            book_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Opening Amount */
+            opening_amount?: string | null;
+            /** Opening Date */
+            opening_date?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** CashOpeningHistoryPage */
+        CashOpeningHistoryPage: {
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["CashOpeningHistoryItem"][];
+            /** Total */
+            total: number;
+        };
+        /** CashOpeningPreviewInput */
+        CashOpeningPreviewInput: {
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Opening Amount */
+            opening_amount: number | string;
+            /**
+             * Opening Date
+             * Format: date
+             */
+            opening_date: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** CashOpeningPreviewOut */
+        CashOpeningPreviewOut: {
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Opening Amount */
+            opening_amount: string;
+            /**
+             * Opening Date
+             * Format: date
+             */
+            opening_date: string;
+            /** Pending Count */
+            pending_count: number;
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Source Count */
+            source_count: number;
+            /** Source Expense */
+            source_expense: string;
+            /** Source Income */
+            source_income: string;
+            /** Version */
+            version: number;
+        };
         /** CashOverviewOut */
         CashOverviewOut: {
             /** Composition */
@@ -11051,6 +11451,142 @@ export interface components {
             /** Payer */
             payer?: string | null;
         };
+        /** CashReconciliationInput */
+        CashReconciliationInput: {
+            /** Actual Balance */
+            actual_balance: number | string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+        };
+        /** CashReconciliationOut */
+        CashReconciliationOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Actual Balance */
+            actual_balance?: string | null;
+            /** As Of Date */
+            as_of_date?: string | null;
+            /** Book Version */
+            book_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current Book Version */
+            current_book_version: number;
+            /** Difference */
+            difference?: string | null;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Is Stale */
+            is_stale: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** System Balance */
+            system_balance?: string | null;
+        };
+        /** CashReconciliationPage */
+        CashReconciliationPage: {
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["CashReconciliationOut"][];
+            /** Total */
+            total: number;
+        };
+        /** CashRefundInput */
+        CashRefundInput: {
+            /** Amount */
+            amount: number | string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "REFUND" | "LOAN_REPAYMENT";
+            /** Reason */
+            reason: string;
+            /** Return Allocations */
+            return_allocations?: components["schemas"]["CashReturnAllocationInput"][];
+            /** Summary */
+            summary: string;
+            /** Version */
+            version: number;
+        };
+        /** CashReturnAllocationInput */
+        CashReturnAllocationInput: {
+            /** Amount */
+            amount: number | string;
+            /**
+             * Original Allocation Id
+             * Format: uuid
+             */
+            original_allocation_id: string;
+        };
+        /** CashReviewPreviewInput */
+        CashReviewPreviewInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "POSTED" | "EXCLUDED";
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** CashReviewPreviewOut */
+        CashReviewPreviewOut: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "POSTED" | "EXCLUDED";
+            /** Detected Source Effects */
+            detected_source_effects: string[];
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Impact */
+            impact: string;
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
         /** CashRevisionOut */
         CashRevisionOut: {
             /** Action */
@@ -11062,6 +11598,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
             /** Field Access */
             field_access?: {
                 [key: string]: components["schemas"]["FinanceFieldAccess"];
@@ -11078,6 +11616,8 @@ export interface components {
             allocations: components["schemas"]["CashAllocationOut"][];
             /** Business Date */
             business_date?: string | null;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
             /** Expense */
             expense?: string | null;
             /** Field Access */
@@ -11090,14 +11630,22 @@ export interface components {
             income?: string | null;
             /** Is Opening */
             is_opening?: boolean | null;
+            /** Original Entry Id */
+            original_entry_id?: number | null;
             /** Payer */
             payer?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Reference Scope */
+            reference_scope?: string | null;
             /** Remarks */
             remarks?: string | null;
             /** Status */
             status?: ("ACTIVE" | "VOIDED") | null;
             /** Summary */
             summary?: string | null;
+            /** Transaction Reference */
+            transaction_reference?: string | null;
             /** Version */
             version: number;
         };
@@ -14717,6 +15265,11 @@ export interface components {
             can_view: boolean;
             /** Can View Cash */
             can_view_cash: boolean;
+            /**
+             * Can View Cash Balance
+             * @default false
+             */
+            can_view_cash_balance: boolean;
             /**
              * Current Week End
              * Format: date
@@ -19689,6 +20242,8 @@ export interface components {
         QuotationAdjustmentResolve: {
             /** Amount */
             amount: number | string;
+            /** Business Date */
+            business_date?: string | null;
             /** Evidence Url */
             evidence_url: string;
             /** Idempotency Key */
@@ -28685,6 +29240,417 @@ export interface operations {
             };
         };
     };
+    modules_annotation_cash_api_balance: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBalanceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_opening_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOpeningConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBalanceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_opening_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOpeningHistoryPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_opening_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOpeningPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOpeningPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_reconciliation_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashReconciliationPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_reconciliation_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashReconciliationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashReconciliationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_cash_api_entries: {
         parameters: {
             query?: {
@@ -28693,6 +29659,7 @@ export interface operations {
                 payer?: string | null;
                 direction?: "all" | "income" | "expense" | "net";
                 category?: string | null;
+                inclusion_state?: ("PENDING_REVIEW" | "POSTED" | "EXCLUDED") | null;
                 effective_only?: boolean;
                 offset?: number;
                 limit?: number;
@@ -29058,6 +30025,290 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_refund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashRefundInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_history_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOpeningConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_history_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashReviewPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashReviewPreviewOut"];
                 };
             };
             /** @description Unauthorized */

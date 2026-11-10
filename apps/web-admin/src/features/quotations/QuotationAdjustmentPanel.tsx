@@ -1,4 +1,4 @@
-import { reasonTextAreaProps } from "@mmos/ui";
+import { DateInput, reasonTextAreaProps } from "@mmos/ui";
 import { canEditField } from "../../shared/finance/fieldAccess";
 import type { FinancialResolutionContext } from "./resolutionContext";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -64,18 +64,19 @@ function ResolutionForm({ context, loading, onChanged, onDenied, refresh, onCanc
     if (!active.current || !availableMethods.includes(fields.method)) return;
     if (fields.method !== "RECONCILE" && (!canEditField(context.field_access, "resolution_receipt") || !context.receipts.some(option => option.id === fields.receipt_id && canEditField(option.field_access, "resolution_receipt")))) return;
     const [whole, fraction = ""] = String(fields.amount).split(".");
-    const body = { ...fields, version: row.version, amount: method === "RECONCILE" ? "0.00" : `${whole}.${fraction.padEnd(2, "0")}`, receipt_id: method === "RECONCILE" ? null : fields.receipt_id, target_project_id: method === "TRANSFER_ADVANCE" ? fields.target_project_id : null, reason: fields.reason.trim(), reference: fields.reference.trim(), evidence_url: fields.evidence_url.trim() };
+    const body = { ...fields, business_date: method === "REFUND" ? fields.business_date : undefined, version: row.version, amount: method === "RECONCILE" ? "0.00" : `${whole}.${fraction.padEnd(2, "0")}`, receipt_id: method === "RECONCILE" ? null : fields.receipt_id, target_project_id: method === "TRANSFER_ADVANCE" ? fields.target_project_id : null, reason: fields.reason.trim(), reference: fields.reference.trim(), evidence_url: fields.evidence_url.trim() };
     const content = JSON.stringify(body);
     if (retry.current?.content !== content) retry.current = { content, key: createIdempotencyKey() };
     const key = retry.current.key;
     void mutation.run(async () => { try { return await amendmentApi.resolve(row.id, { ...body, idempotency_key: key }); } catch (e) { if (e instanceof ApiError && e.status === 409) refresh(); throw e; } }, onChanged);
   };
   if (!row.can_resolve || !availableMethods.length || !["resolution_method", "resolution_reference", "resolution_reason", "resolution_evidence_url"].every(key => canEditField(context.field_access, key))) return <Alert type="info" title="当前不可登记处理，请刷新差额列表。" />;
-  return <>{mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}<Form form={form} layout="vertical" initialValues={{ method: availableMethods[0] }} disabled={mutation.pending || loading}>
+  return <>{mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}<Form form={form} layout="vertical" initialValues={{ method: availableMethods[0], business_date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date()) }} disabled={mutation.pending || loading}>
     <Form.Item name="method" label="处理方式"><Select options={Object.entries(methods).filter(([value]) => availableMethods.includes(value as keyof typeof methods)).map(([value, label]) => ({ value, label }))} /></Form.Item>
     {method !== "RECONCILE" && <><p>可处理上限 {context.max_outgoing_amount ?? "无权限"} CNY；所选流水原始金额 {available?.amount ?? "—"} CNY，当前可用 {available?.available_amount ?? "—"} CNY。实际额度取两者较小值，服务器最终校验。</p>{search}<div className="quotation-form-grid">
       <Form.Item name="receipt_id" label="原收款流水" rules={[{ required: true, message: "请选择原收款流水" }]}><Select optionFilterProp="label" options={[...(receipt && !context.receipts.some(r => r.id === receipt.id) ? [receipt] : []), ...context.receipts].map(r => ({ value: r.id, label: `${r.reference} · 可用 ${r.available_amount} CNY` }))} onChange={id => setReceipt(context.receipts.find(r => r.id === id))} /></Form.Item>
       <Form.Item name="amount" label="处理金额（CNY）" rules={[{ validator: (_, value: unknown) => /^\d{1,16}(?:\.\d{1,2})?$/.test(String(value)) && /[1-9]/.test(String(value)) ? Promise.resolve() : Promise.reject(new Error("金额须大于零，最多两位小数")) }]}><InputNumber stringMode controls={false} style={{ width: "100%" }} /></Form.Item>
+      {method === "REFUND" && <Form.Item name="business_date" label="实际退款日期" rules={[{ required: true, message: "请选择实际退款日期" }]}><DateInput /></Form.Item>}
       {method === "TRANSFER_ADVANCE" && <Form.Item name="target_project_id" label="同客户目标项目" rules={[{ required: true, message: "请选择目标项目" }]}><Select options={[...(project && !context.transfer_projects.some(p => p.id === project.id) ? [project] : []), ...context.transfer_projects].map(p => ({ value: p.id, label: `${p.project_code} · ${p.project_name}` }))} onChange={id => setProject(context.transfer_projects.find(p => p.id === id))} /></Form.Item>}
     </div></>}
     {method === "RECONCILE" && <p>仅核实当前发票、收款分配与目标一致且无剩余预收；处理金额固定为 0.00 CNY。</p>}

@@ -8,13 +8,23 @@ import { canQueryCashEntries } from "./cashQueryAccess";
 import { CashFilters } from "./CashFilters";
 import { cashPeriodDates, initialCashQuery } from "./cashDates";
 import { CashRecords } from "./CashRecords";
+import { CashBalancePanel } from "./CashBalancePanel";
 import { OperatingChart } from "./OperatingChart";
 import { useCashResource } from "./useCashResource";
 import "./cash.css";
 
-const exclusionLabels: Record<string, string> = { opening: "期初", zero: "零收支", invalid_date: "日期无效", invalid_amount: "金额无效", negative_amount: "负金额", both_directions: "同时有收入与支出", voided: "已作废" };
+const exclusionLabels: Record<string, string> = { opening: "期初", zero: "零收支", invalid_date: "日期无效", invalid_amount: "金额无效", negative_amount: "负金额", both_directions: "同时有收入与支出", voided: "已作废", pending_review: "待核对", excluded: "不计入资金" };
 
-export function CashOverview({ cashAccess, overviewAccess, canManage, canAllocate = false, navigate }: { cashAccess?: FieldAccessMap; overviewAccess?: FieldAccessMap; canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void }) {
+type CashOverviewProps = { cashAccess?: FieldAccessMap; overviewAccess?: FieldAccessMap; balanceAccess?: FieldAccessMap; canViewBalance?: boolean; canViewJournal?: boolean; canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void };
+export function CashOverview(props: CashOverviewProps) {
+  return props.canViewJournal === false ? <BalanceOnlyOverview access={props.balanceAccess} enabled={props.canViewBalance === true} /> : <LoadedCashOverview {...props} />;
+}
+function BalanceOnlyOverview({ access, enabled }: { access?: FieldAccessMap; enabled: boolean }) {
+  const [query, setQuery] = useState(initialCashQuery);
+  const dates = canReadField(access, "date_from") && canReadField(access, "date_to");
+  return <section className="cash-overview" aria-label="财务概览"><CashFilters canFilterDates={dates} canFilterPayer={false} value={query} onChange={setQuery} showGrain={false} /><CashBalancePanel enabled={enabled} dateFrom={dates ? query.date_from : undefined} dateTo={dates ? query.date_to : undefined} /></section>;
+}
+function LoadedCashOverview({ cashAccess, overviewAccess, canViewBalance = false, canManage, canAllocate = false, navigate }: CashOverviewProps) {
   const [query, setQuery] = useState(initialCashQuery);
   const [drill, setDrill] = useState<{ title: string; query: CashEntriesQuery }>();
   const effectiveQuery = useMemo(() => permittedCashQuery(query, cashAccess, overviewAccess ?? {}), [query, cashAccess, overviewAccess]);
@@ -46,7 +56,8 @@ export function CashOverview({ cashAccess, overviewAccess, canManage, canAllocat
   const payers: EChartsOption = { tooltip: { trigger: "axis", renderMode: "richText" }, grid: { left: 110, right: 28, bottom: 35, top: 15 }, xAxis: { type: "value", name: "元" }, yAxis: { type: "category", inverse: true, axisLabel: { width: 90, overflow: "truncate" }, data: data?.payers.map((item) => item.label ?? "") ?? [] }, series: [{ type: "bar", barMaxWidth: 32, itemStyle: { color: "#3579F6" }, data: data?.payers.filter(item => item.amount != null && item.label != null).map((item) => Number(item.amount)) ?? [] }] };
   return <section aria-label="财务概览" className="cash-overview">
     <CashFilters canFilterDates={canFilterDates} canFilterPayer={canFilterPayer} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate("/workbench/cash")}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
-    <Typography.Paragraph type="secondary">汇总范围：{effectiveQuery.date_from || effectiveQuery.date_to ? `${effectiveQuery.date_from || "最早登记"} 至 ${effectiveQuery.date_to || "最新登记"}` : "全部日期"} · {effectiveQuery.payer ?? "全部收付款人"}</Typography.Paragraph>
+    <CashBalancePanel onReviewHistory={date => navigate(`/workbench/cash?state=PENDING_REVIEW${date ? `&from=${encodeURIComponent(date)}` : ""}`)} enabled={canViewBalance} dateFrom={effectiveQuery.date_from} dateTo={effectiveQuery.date_to} />
+    <Typography.Paragraph type="secondary">当前筛选收支：{effectiveQuery.date_from || effectiveQuery.date_to ? `${effectiveQuery.date_from || "最早登记"} 至 ${effectiveQuery.date_to || "最新登记"}` : "全部日期"} · {effectiveQuery.payer ?? "全部收付款人"}</Typography.Paragraph>
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? `保留上次成功数据，更新时间 ${new Date(data.computed_at ?? "").toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}。` : "财务数据尚未成功读取。"} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <Spin aria-label="正在读取财务概览" />}
     {data && <>

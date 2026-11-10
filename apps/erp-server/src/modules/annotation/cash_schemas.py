@@ -35,7 +35,27 @@ class CashAllocationInput(StrictSchema):
     finance_approval_id: int | None = Field(default=None, gt=0)
 
 
+CashPurpose = Literal[
+    "BUSINESS",
+    "SALARY",
+    "BONUS",
+    "SOCIAL_INSURANCE",
+    "BANK_FEE",
+    "INTEREST_INCOME",
+    "OTHER_INCOME",
+    "OTHER_EXPENSE",
+    "EMPLOYEE_LOAN",
+    "COMPANY_LOAN_RECEIVED",
+    "COMPANY_LOAN_REPAID",
+]
+
+
 class CashEntryCreate(StrictSchema):
+    purpose: CashPurpose = Field(default_factory=lambda: "BUSINESS")
+    evidence_reference: str = Field(default_factory=str, max_length=1000)
+    transaction_reference: str = Field(default_factory=str, max_length=200)
+    reference_scope: str = Field(default_factory=str, max_length=200)
+    currency: Literal["CNY"] = Field(default_factory=lambda: "CNY")
     business_date: date
     payer: str = Field(default_factory=str, max_length=200)
     summary: str = Field(min_length=1, max_length=1000)
@@ -54,8 +74,17 @@ class CashEntryCreate(StrictSchema):
             raise ValueError("收付款人和摘要不能为空")
         if self.is_opening:
             raise ValueError("期初资料待确认，不能人工登记期初记录")
-        if not self.allocations:
+        if self.purpose == "COMPANY_LOAN_REPAID":
+            raise ValueError("借款归还必须选择原流水办理实际归还")
+        if self.purpose == "BUSINESS" and not self.allocations:
             raise ValueError("首次登记至少关联一条有效业务")
+        if self.purpose != "BUSINESS" and not self.evidence_reference.strip():
+            raise ValueError("实际收付必须填写依据")
+        incoming = {"INTEREST_INCOME", "OTHER_INCOME", "COMPANY_LOAN_RECEIVED"}
+        if self.purpose != "BUSINESS" and bool(self.income) != (self.purpose in incoming):
+            raise ValueError("资金用途与方向不一致")
+        if bool(self.transaction_reference.strip()) != bool(self.reference_scope.strip()):
+            raise ValueError("交易参考号与来源范围必须同时填写")
         if not self.idempotency_key.strip():
             raise ValueError("请求标识不能为空")
         return self
@@ -132,6 +161,11 @@ class CashAllocationOut(Schema):
 
 
 class CashSnapshot(Schema):
+    purpose: str | None = None
+    evidence_reference: str | None = None
+    transaction_reference: str | None = None
+    reference_scope: str | None = None
+    original_entry_id: int | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
     version: int
@@ -147,6 +181,7 @@ class CashSnapshot(Schema):
 
 
 class CashRevisionOut(Schema):
+    evidence_reference: str | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     version: int
     actor_id: int | None = None
@@ -157,6 +192,13 @@ class CashRevisionOut(Schema):
 
 
 class CashEntryOut(CashSnapshot):
+    replacement_entry_id: int | None = None
+    can_correct: bool = False
+    can_refund: bool = False
+    can_repay: bool = False
+    can_review_history: bool = False
+    refundable_amount: str | None = None
+    repayable_amount: str | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     source_kind: str | None = None
     created_at: datetime
@@ -168,6 +210,10 @@ class CashEntryOut(CashSnapshot):
     unallocated_amount: str | None = None
     balance: str | None = None
     balance_status: str | None = None
+    balance_before: str | None = None
+    inclusion_state: str | None = None
+    recorded_actor: int | None = None
+    recorded_actor_name: str | None = None
 
 
 class CashEntryPage(Schema):

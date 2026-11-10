@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -127,6 +127,7 @@ class QuotationHistoryCandidatePage(Schema):
 
 
 class QuotationAdjustmentResolve(StrictSchema):
+    business_date: date | None = None
     version: PositiveId
     method: Literal["RECONCILE", "REFUND", "TRANSFER_ADVANCE"]
     amount: Money

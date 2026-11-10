@@ -189,6 +189,14 @@ def resolve_links(actor, lines, *, income, lock=True):
         keys.add(key)
         if receivable_id:
             row = get_object_or_404(_income_rows(actor), pk=receivable_id)
+            from ..finance_projection import require_payload
+
+            require_payload(
+                actor,
+                "receipt",
+                {"amount": line["amount"], "received_on": None},
+                owners=(row.project.pm_id,),
+            )
             invoice_ids.add(row.invoice_allocation.invoice_id)
             targets.append((line, row))
         else:
@@ -218,6 +226,10 @@ def write_links(actor, entry, targets):
         if amount <= ZERO:
             raise HttpError(422, "关联金额必须大于零")
         if isinstance(target, dict):
+            if target["approval_type"] == "PROJECT_PAYMENT" and amount > Decimal(
+                target["unpaid_amount"]
+            ):
+                raise HttpError(409, "项目实际付款不得超过审批剩余可付金额")
             CashJournalAllocation.objects.create(
                 entry=entry,
                 finance_approval_id=target["id"],
@@ -273,6 +285,7 @@ def finance_approval_cash_totals(record_ids):
         for row in CashJournalAllocation.objects.filter(
             finance_approval_id__in=record_ids,
             entry__status="ACTIVE",
+            entry__inclusion_state="POSTED",
             entry__is_opening=False,
             entry__expense__gt=0,
         )

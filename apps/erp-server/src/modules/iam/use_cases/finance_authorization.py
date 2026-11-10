@@ -93,9 +93,24 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
     context = _context(actor, context)
     definitions = FINANCE_FIELDS.get(resource, {})
     workspace = finance_workspace_allowed(actor, context=context)
+    manual_fields = resource == "cash_balance"
+    current = User.objects.filter(pk=context.actor_id).first() if not context.granular else None
+
+    def legacy_allowed(field, action="view"):
+        manual = manual_fields or (
+            resource == "cash"
+            and field.key in {"balance_before", "inclusion_state", "recorded_actor"}
+        )
+        return not manual or bool(current and current.has_perm(field.code(action)))
+
     full_grants = {
         key: workspace
-        and (not context.granular or _scope_allows(context, field.code(), owner_person_id))
+        and (
+            not context.granular
+            and legacy_allowed(field)
+            or context.granular
+            and _scope_allows(context, field.code(), owner_person_id)
+        )
         for key, field in definitions.items()
     }
     reads = {}
@@ -107,7 +122,12 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
         result = "hidden"
         if workspace:
             if not context.granular:
-                result = "full"
+                result = (
+                    "full"
+                    if legacy_allowed(field)
+                    and all(read(dependency) == "full" for dependency in field.dependencies)
+                    else "hidden"
+                )
             elif all(read(dependency) == "full" for dependency in field.dependencies):
                 if full_grants[key] and all(
                     full_grants[dependency] for dependency in field.full_grant_dependencies
@@ -125,7 +145,10 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
             action in field.actions
             and read(field.key) == "full"
             and (
-                not context.granular or _scope_allows(context, field.code(action), owner_person_id)
+                not context.granular
+                and legacy_allowed(field, action)
+                or context.granular
+                and _scope_allows(context, field.code(action), owner_person_id)
             )
         )
 

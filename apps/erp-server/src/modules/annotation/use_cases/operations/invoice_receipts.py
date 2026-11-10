@@ -26,6 +26,9 @@ ZERO = Decimal("0.00")
 @transaction.atomic
 def register_invoice_receipt(actor, invoice_id, data):
     lock_structure_mutation()
+    from .cash_balance import lock_cash_book
+
+    lock_cash_book()
     actor = _authorize(actor, write=True, lock=True, operation="create")
     supplied = data
     data = validated(InvoiceReceiptRegister, data)

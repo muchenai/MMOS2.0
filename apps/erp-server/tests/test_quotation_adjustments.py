@@ -43,6 +43,22 @@ def financial_project(*, paid=True):
         pmo, "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment"
     )
     actor = User.objects.get(pk=pmo.session["_auth_user_id"])
+    from modules.annotation.models import CustomerCompany
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    company = CustomerCompany.objects.create(
+        customer=project.customer,
+        company_code=f"QUOTE-CASH-{project.pk}",
+        short_name="合成主体",
+        full_name="合成主体有限公司",
+        taxpayer_id=f"QUOTE-CASH-TAX-{project.pk}",
+    )
+    project.company = company
+    project.save(update_fields=["company"])
+    snapshot = basic_company_snapshot(company)
+    actor.user_permissions.add(
+        *Permission.objects.filter(codename__in=["view_cash_journal", "manage_cash_journal"])
+    )
     project.test_invoice_actor = actor
     project.test_invoice_files = {}
     customer = project.customer
@@ -55,6 +71,8 @@ def financial_project(*, paid=True):
         )
     )
     batch = AcceptanceBatch.objects.create(
+        company=company,
+        company_snapshot=snapshot,
         project=project,
         sequence=1,
         title="已通过",
@@ -69,6 +87,8 @@ def financial_project(*, paid=True):
         batch=batch, action="APPROVE", after={"amount": "100.00"}, recorded_by=actor
     )
     request = AcceptanceBillingRequest.objects.create(
+        company=company,
+        company_snapshot=snapshot,
         batch=batch,
         project=project,
         customer=project.customer,
@@ -205,6 +225,11 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     assert response.status_code == 200, response.content
     assert post(pmo, path, refund).status_code == 200
     assert row.resolutions.count() == 1
+    from modules.annotation.models.cash_journal import CashJournalEntry
+
+    cash = CashJournalEntry.objects.get(source_kind="QUOTATION_REFUND")
+    assert cash.expense == Decimal("20.00")
+    assert row.resolutions.get().facts["cash_entry_id"] == cash.pk
     assert (
         ledger.settlement_receipts(actor, project_id=project.pk)["items"][0]["unallocated_amount"]
         == "0.00"
@@ -343,6 +368,9 @@ def test_transfer_creates_usable_same_customer_advance_and_no_fake_bank_receipt(
     assert result["amount"] == "20.00"
     assert result["unallocated_amount"] == "20.00"
     assert result["source_kind"] == "INTERNAL_TRANSFER"
+    from modules.annotation.models.cash_journal import CashJournalEntry
+
+    assert not CashJournalEntry.objects.exists()
     assert result["can_reverse"] is False
     # Current cash authority still exposes no independent receipt-reversal
     # command. These remain real denial checks, not historical fixture writes.

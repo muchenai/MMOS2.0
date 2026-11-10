@@ -30,6 +30,13 @@ CUSTOMER_FIELDS = [
     "requires_quotation_signing",
 ]
 CASH_FIELDS = [
+    "purpose",
+    "evidence_reference",
+    "transaction_reference",
+    "reference_scope",
+    "original_entry_id",
+    "refundable_amount",
+    "repayable_amount",
     "business_date",
     "payer",
     "summary",
@@ -58,6 +65,9 @@ CASH_FIELDS = [
     "allocation_status",
     "balance",
     "balance_status",
+    "balance_before",
+    "inclusion_state",
+    "recorded_actor",
     "source_kind",
     "reason",
     "history_actor",
@@ -156,9 +166,40 @@ OVERVIEW_FIELDS = [
     "source_note",
 ]
 MAPS = {
+    "cash_balance": {
+        key: key
+        for key in [
+            "as_of_date",
+            "actual_balance",
+            "system_balance",
+            "difference",
+            "opening_date",
+            "opening_amount",
+            "current_balance",
+            "period_opening",
+            "period_income",
+            "period_expense",
+            "period_closing",
+            "readiness",
+            "pending_count",
+            "date_from",
+            "date_to",
+            "currency",
+            "reason",
+            "evidence_reference",
+            "source_count",
+            "source_income",
+            "source_expense",
+        ]
+    },
     "customer": {key: key for key in CUSTOMER_FIELDS},
     "cash": {key: key for key in CASH_FIELDS}
-    | {"amount": "allocation_amount", "label": "business_label", "actor_id": "history_actor"},
+    | {
+        "amount": "allocation_amount",
+        "label": "business_label",
+        "actor_id": "history_actor",
+        "recorded_actor_name": "recorded_actor",
+    },
     "invoice": {key: key for key in INVOICE_FIELDS}
     | {
         "invoice_file_id": "invoice_file",
@@ -205,6 +246,11 @@ TECHNICAL = frozenset(
         "sync_error",
         "sync_pending",
         "can_view_receipts",
+        "replacement_entry_id",
+        "can_correct",
+        "can_refund",
+        "can_repay",
+        "can_review_history",
     ]
 )
 ORIGINAL_FIELDS = frozenset(
@@ -347,6 +393,25 @@ class FinanceProjection:
                     "editable": all(item["editable"] for item in values),
                     "exportable": all(item["exportable"] for item in values),
                 }
+            if resource == "cash":
+                from .operations.cash_balance import balance_capabilities
+
+                balance_access = self.access("cash_balance")
+                if not hasattr(self, "_balance_allowed"):
+                    self._balance_allowed = balance_capabilities(self.actor, context=self.context)[
+                        "can_view_balance"
+                    ] and all(
+                        balance_access[k]["read"] == "full"
+                        for k in ("opening_date", "opening_amount", "current_balance")
+                    )
+                if not self._balance_allowed:
+                    access = dict(access)
+                    for balance_key in ("balance", "balance_before", "balance_status"):
+                        access[balance_key] = {
+                            "read": "hidden",
+                            "editable": False,
+                            "exportable": False,
+                        }
             self._access[key] = access
         return self._access[key]
 

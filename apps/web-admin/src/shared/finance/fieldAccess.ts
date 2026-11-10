@@ -22,7 +22,7 @@ export function permittedCashQuery<T extends { date_from?: string; date_to?: str
 }
 
 const aliases: Partial<Record<FinanceResource, Record<string, string>>> = {
-  cash: { amount: "allocation_amount", label: "business_label", actor_id: "history_actor" },
+  cash: { amount: "allocation_amount", label: "business_label", actor_id: "history_actor", impact: "income" },
   invoice: { invoice_file_id: "invoice_file", invoice_file_name: "invoice_file", evidence_file_id: "evidence_file", acceptance_file_id: "acceptance_file", total_amount: "amount", current_target_amount: "amount", current_target_total_amount: "amount", invoice_status: "status", title: "batch_title", sequence: "batch_title" },
   receipt: { cash_entry_id: "cash_amount" },
   cash_overview: { exclusion_reason: "exclusion_reason", label: "payer" },
@@ -48,6 +48,7 @@ export function projectFinancialResponse<T>(resource: FinanceResource, value: T)
     const output: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(row)) {
       if (key === "field_access") { output[key] = item; continue; }
+      if (resource === "cash" && key === "impact" && !["income", "expense"].every(name => access?.[name]?.read === "full")) { output[key] = null; continue; }
       if (key.startsWith("can_") && !Object.keys(access ?? {}).length) { output[key] = false; continue; }
       if (resource === "finance_approval" && key === "fields") continue;
       if (resource === "contract" && (key === "values" || key === "field_status")) {

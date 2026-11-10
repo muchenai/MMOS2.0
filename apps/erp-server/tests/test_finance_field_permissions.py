@@ -268,6 +268,7 @@ def test_registry_metadata_registration_and_contract_slots_are_complete():
         "customer",
         "cash",
         "cash_overview",
+        "cash_balance",
         "invoice",
         "receipt",
         "receivable",
@@ -317,7 +318,11 @@ def test_frozen_registration_is_additive_without_granting_sources(actor_pair):
         ("fin_receipt_resolution_evidence_url_export", "回款 · 差额处理证据链接 · 原件访问")
     }
     merged = import_module("modules.iam.migrations.0035_merge_finance_and_diagnostics")
-    assert list(RoleProfile._meta.permissions) == merged.PERMISSIONS
+    latest = import_module("modules.iam.migrations.0039_cash_receipt_correction_fields")
+    assert (
+        list(RoleProfile._meta.permissions) == latest.Migration.operations[0].options["permissions"]
+    )
+    assert set(merged.PERMISSIONS) <= set(RoleProfile._meta.permissions)
     assert set(merged.PERMISSIONS) - set(migration.PERMISSIONS) == {
         ("view_system_status", "查看系统运行状态"),
         ("diagnose_object_permissions", "诊断对象操作权限（仅超级管理员）"),
@@ -469,7 +474,7 @@ def test_masking_returns_sanitized_value_without_mutating_or_retaining_raw():
 def test_read_only_source_fields_do_not_advertise_edits_and_banks_have_safe_mask():
     from modules.iam.finance_field_catalog import FINANCE_FIELDS, mask_finance_value
 
-    for key in ("category", "object_key", "is_opening", "reason"):
+    for key in ("category", "object_key", "is_opening"):
         assert "edit" not in FINANCE_FIELDS["cash"][key].actions
     assert "edit" in FINANCE_FIELDS["cash"]["receivable_id"].actions
     assert "mask" in FINANCE_FIELDS["contract"]["party_a_bank"].actions

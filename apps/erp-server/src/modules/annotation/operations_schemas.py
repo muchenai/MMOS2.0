@@ -96,6 +96,7 @@ class OperatingCapabilities(Schema):
     can_comment: bool
     is_finance: bool
     can_manage_sources: bool
+    can_view_cash_balance: bool = False
     can_view_cash: bool
     can_manage_cash: bool
     can_create_cash: bool = False

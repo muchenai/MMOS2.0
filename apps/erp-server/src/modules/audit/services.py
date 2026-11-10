@@ -30,6 +30,7 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "cash_book": {"version", "opening_version"},
     "attendance_test_clock": {"frozen_at", "expires_at", "revision"},
     "output_person_type": {
         "code",
@@ -381,6 +382,7 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "cash_balance.opening_confirmed",
     "attendance.test_clock_set",
     "attendance.test_clock_reset",
     "output_person_type.saved",
@@ -395,6 +397,10 @@ BUSINESS_ACTIONS = {
     "company_calendar.saved",
     "company_calendar.annual_applied",
     "company_calendar.sync_policy_saved",
+    "cash_journal.returned",
+    "cash_journal.corrected",
+    "cash_journal.history_review",
+    "cash_balance.reconciled",
     "cash_journal.created",
     "cash_journal.updated",
     "cash_journal.allocated",

@@ -14,6 +14,12 @@ from ...models import Project
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 OPERATING_CODES = (
+    "view_cash_balance",
+    "confirm_cash_opening",
+    "correct_cash_opening",
+    "review_cash_history",
+    "correct_cash_entry",
+    "reconcile_cash_balance",
     "view_operating_reports",
     "submit_operating_reports",
     "comment_operating_reports",
@@ -192,7 +198,7 @@ def cash_operation_capabilities(scopes, *, granular=True):
     )
     return {
         "annotation.view_cash_journal": view,
-        "annotation.create_cash_entry": create and allocate,
+        "annotation.create_cash_entry": create,
         "annotation.allocate_cash_entry": allocate,
         # Aggregate navigation only; never authorize a mutation using this flag.
         "annotation.manage_cash_journal": allocate,

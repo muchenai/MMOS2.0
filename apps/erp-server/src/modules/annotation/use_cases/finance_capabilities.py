@@ -7,7 +7,7 @@ from modules.iam.services import (
     finance_workspace_allowed,
 )
 
-CASH_CREATE_FIELDS = ("business_date", "payer", "summary", "allocation_amount")
+CASH_CREATE_FIELDS = ("business_date", "payer", "summary")
 
 
 def finance_capabilities(actor, result, *, scopes=None):
@@ -19,6 +19,7 @@ def finance_capabilities(actor, result, *, scopes=None):
             "customer",
             "cash",
             "cash_overview",
+            "cash_balance",
             "contract",
             "finance_approval",
             "position_cost",
@@ -109,7 +110,22 @@ def finance_capabilities(actor, result, *, scopes=None):
     if "manage_customers" in result and "annotation.manage_customers" in operations:
         result["manage_customers"] &= operations["annotation.manage_customers"]
     if allowed:
+        from .operations.cash_balance import balance_capabilities
+
+        balance = balance_capabilities(actor, context=context)
+        if not balance["can_view_balance"] or any(
+            fields["cash_balance"][k]["read"] != "full"
+            for k in ("opening_date", "opening_amount", "current_balance")
+        ):
+            for field in ("balance", "balance_before", "balance_status"):
+                fields["cash"][field] = {"read": "hidden", "editable": False, "exportable": False}
+        result["can_view_cash_balance"] = balance["can_view_balance"]
+        operations["annotation.view_cash_balance"] = balance["can_view_balance"]
+        operations["annotation.confirm_cash_opening"] = balance["can_confirm_opening"]
+        operations["annotation.correct_cash_opening"] = balance["can_correct_opening"]
         _settlement_actions(actor, operations, context)
+    else:
+        result["can_view_cash_balance"] = False
     for namespace in ("contracts", "position_costs"):
         if namespace in result:
             result[namespace] = {key: value and allowed for key, value in result[namespace].items()}
