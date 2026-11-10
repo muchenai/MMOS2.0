@@ -216,7 +216,7 @@ def test_extra_fields_cannot_override_identity_or_system_values(review_fixture, 
     assert not ProjectInitiationRequest.objects.exists()
 
 
-def test_rejects_ineligible_selected_role_but_allows_inactive_customer(review_fixture):
+def test_rejects_ineligible_selected_role_and_inactive_customer(review_fixture):
     f = review_fixture
     with pytest.raises(HttpError) as error:
         f.draft(project_fields={"qa_lead_ids": [f.person.pk]})
@@ -224,8 +224,10 @@ def test_rejects_ineligible_selected_role_but_allows_inactive_customer(review_fi
     customer = Customer.objects.create(
         customer_code="OFF", customer_name="停用客户", project_prefix="OFF", status="INACTIVE"
     )
-    draft = f.draft(project_fields={"customer_id": customer.pk})
-    assert draft["snapshot"]["customer_id"] == customer.pk
+    with pytest.raises(HttpError, match="客户已停用") as error:
+        f.draft(project_fields={"customer_id": customer.pk})
+    assert error.value.status_code == 409
+    assert not ProjectInitiationRequest.objects.exists()
 
 
 def test_new_child_cannot_copy_departed_parent_but_saved_child_can_keep_and_remove_pa(
