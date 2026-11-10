@@ -57,11 +57,8 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     const detail = currentPath.includes("/records/");
     return [root, { label: "财务" }, { label: "财务审批", href: "/finance/approvals" }, ...(section ? [{ label: section.label, ...(detail ? { href: financeApprovalSectionPath(section.type) } : {}) }] : []), ...(detail ? [{ label: "审批详情" }] : [])];
   }
-  if (currentPath === "/finance/customers" && currentLabel) {
-    return [root, { label: "财务" }, { label: currentLabel }];
-  }
   if (/^\/finance\/customers\/\d+$/.test(currentPath) && labels.has("/finance/customers")) {
-    return [root, { label: "财务" }, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
+    return [root, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
   if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=requests" }, { label: "开票事项详情" }];
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);

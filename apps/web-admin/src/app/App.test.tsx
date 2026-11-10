@@ -1,4 +1,5 @@
 import { legacyCapabilities } from "../test/fixtures";
+import { withFinanceFields } from "../test/financeFixtures";
 import { invoiceWorkFixture } from "../test/invoiceWorkFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -338,7 +339,7 @@ describe("App", () => {
   });
 });
 
-it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens customer management under finance from %s", async (path) => {
+it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens top-level customer management from %s", async (path) => {
   window.history.replaceState(null, "", path);
   get.mockImplementation((endpoint: string) => Promise.resolve({
     response: new Response(),
@@ -353,7 +354,8 @@ it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens custom
     expect(window.location.search).toBe("?source=bookmark");
     expect(window.location.hash).toBe("#list");
   }
-  expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("财务");
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).not.toContain("财务");
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("客户管理");
   await waitFor(() => expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(true));
 });
 
@@ -369,17 +371,18 @@ it("denies the finance customer route without customer or project-summary permis
   expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(false);
 });
 
-it("opens a customer detail deep link and returns through the finance breadcrumb", async () => {
+it("opens a customer detail deep link and returns through its top-level breadcrumb", async () => {
   window.history.replaceState(null, "", "/finance/customers/7");
   get.mockImplementation((endpoint: string) => Promise.resolve({ response: new Response(), data:
     endpoint.endsWith("/session") ? authorized
       : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, manage_customers: true }
-      : endpoint.endsWith("/customers/{customer_id}") ? { customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, status: "ACTIVE" }
+      : endpoint.endsWith("/customers/{customer_id}") ? withFinanceFields({ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, status: "ACTIVE" }, "customer")
       : { count: 0, items: [] },
   }));
   renderApp();
   expect(await screen.findByRole("heading", { name: "详情客户" })).toBeVisible();
   expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("客户详情");
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).not.toContain("财务");
   fireEvent.click(within(document.querySelector(".erp-breadcrumbs") as HTMLElement).getByRole("link", { name: "客户管理" }));
   await waitFor(() => expect(window.location.pathname).toBe("/finance/customers"));
 });
