@@ -1,8 +1,8 @@
+import { withFinanceFields } from "../../test/financeFixtures";
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
-import { fillDateInput } from "../../test/dateInput";
 import { projectFixture } from "../../test/fixtures";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import { EMPTY_CAPABILITIES } from "../projects/permissions";
@@ -54,7 +54,7 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
     if (path.endsWith("/invoice-options")) return ok({ count: 1, items: [{ id: 8, sequence: 1, title: "最终批次", available_amount: "10.00" }] });
     if (path.endsWith("/billing-requests")) return ok({ count: 1, summary: { PENDING: 1 }, items: [{ ...request, amount: billingAmount, can_complete_zero: billingAmount === "0.00" }] });
     if (path.endsWith("/quotation-adjustments")) return ok({ count: 1, items: [adjustment] });
-    if (path.endsWith("/resolution-context")) return ok({ adjustment, max_outgoing_amount: "0.00", receipts: [], receipt_count: 0, transfer_projects: [], transfer_project_count: 0 });
+    if (path.endsWith("/resolution-context")) return ok(withFinanceFields({ adjustment, available_methods: ["RECONCILE"], max_outgoing_amount: "0.00", receipts: [], receipt_count: 0, transfer_projects: [], transfer_project_count: 0 }, "receipt"));
     throw new Error(`Unexpected request: ${path}`);
   });
   post.mockImplementation(async (path: string) => {
@@ -64,11 +64,11 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
     return ok({});
   });
   const capabilities: Capabilities = {
-    ...EMPTY_CAPABILITIES, operations: {
+    ...EMPTY_CAPABILITIES, finance_access: true, operations: {
       "annotation.view_project": true, "annotation.create_acceptance": true,
       "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true,
       "annotation.create_settlement_invoice": true, "annotation.reverse_settlement_invoice": true,
-      "annotation.create_settlement_receipt": true,
+      "annotation.create_settlement_receipt": true, "annotation.create_cash_entry": true,
       "annotation.view_quotation": withAdjustment,
     },
   };
@@ -76,52 +76,37 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
   function Harness() {
     const [path, setPath] = useState("/projects/7/finance");
     const navigate = (next: string) => { window.history.replaceState({}, "", next); setPath(next); };
-    return path.startsWith("/invoices/")
-      ? <InvoiceRecordPage id={9} capabilities={capabilities} navigate={navigate} />
+    return path.startsWith("/invoices/") || path.startsWith("/projects/7/finance/invoices/")
+      ? <InvoiceRecordPage id={9} projectId={7} capabilities={capabilities} navigate={navigate} />
       : <ProjectDetail id={7} section="finance" manageAll={false} navigate={navigate} capabilities={capabilities} />;
   }
   render(<AppProviders><Harness /></AppProviders>);
 }
 
-it("refreshes the project end state after explicit zero-amount billing completion", async () => {
+it("does not complete historical zero items outside a PMO application", async () => {
   mount("DELIVERY_COMPLETED");
   fireEvent.click(await screen.findByRole("tab", { name: "待开票事项" }));
-  fireEvent.click(await screen.findByRole("button", { name: "确认无需开票" }));
-  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "零金额无需开票" } });
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^确\s*定$/ }));
-  expect(await screen.findByText("项目结束")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "发起验收" })).not.toBeInTheDocument();
+  await screen.findByText("2610000001");
+  expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
-it("refreshes the closed project to delivery completed after invoice reversal", async () => {
+it("keeps historical project invoice details read-only without reopening a closed project", async () => {
   mount("CLOSED");
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(await screen.findByRole("heading", { name: "发票详情 · I9" })).toBeVisible();
-  fireEvent.click(await screen.findByRole("button", { name: /^冲\s*销$/ }));
-  fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "发票错误" } });
-  fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认冲销" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/reverse"), expect.objectContaining({ body: expect.objectContaining({ reason: "发票错误" }) })));
+  expect(screen.queryByRole("button", { name: /^冲\s*销$/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "返回项目财务" }));
-  expect(await screen.findByText("业务交付完成")).toBeVisible();
-  expect(screen.queryByText("项目结束")).not.toBeInTheDocument();
+  expect(await screen.findByText("项目结束")).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
 });
 
-it("allows finance to invoice from the pending billing request and refreshes project closure", async () => {
+it("does not invoice historical project requests without a PMO application", async () => {
   mount("DELIVERY_COMPLETED", "10.00");
   fireEvent.click(await screen.findByRole("tab", { name: "待开票事项" }));
-  fireEvent.click(await screen.findByRole("button", { name: "登记发票" }));
-  fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "INV7" } });
-  fillDateInput(screen.getByLabelText("开票日期"), "2026-10-22");
-  fireEvent.change(screen.getByLabelText("发票金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["invoice"], "invoice.pdf", { type: "application/pdf" })] } });
-  await screen.findByText("invoice.pdf");
-  fireEvent.click(screen.getByRole("button", { name: "添加分配" }));
-  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "验收批次" }));
-  fireEvent.click(await screen.findByText("第 1 批 · 最终批次 · CNY 10.00"));
-  fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  expect(await screen.findByText("项目结束")).toBeVisible();
+  await screen.findByText("2610000001");
+  expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("keeps the unified cash entry available after a V2 project has ended", async () => {

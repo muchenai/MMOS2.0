@@ -45,18 +45,15 @@ it.each(["PENDING", "COMPLETED"])("does not turn hidden group status %s into a p
   expect(screen.getByText("无权限")).toBeVisible();
 });
 
-it("counts group completion reasons by Unicode code points", async () => {
+it("keeps historical zero groups read-only", async () => {
   get.mockResolvedValue(ok({ ...group, can_complete_zero: true, total_amount: "0.00", current_target_amount: "0.00" }));
   render(<AppProviders><AcceptanceGroupDetail groupId={7} finance /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "确认全组无需开票" }));
-  const reason = screen.getByLabelText("处理原因");
-  fireEvent.change(reason, { target: { value: "中😀e\u0301" } });
-  expect(screen.getByText("4 / 1000")).toBeInTheDocument();
-  fireEvent.change(reason, { target: { value: "😀".repeat(1001) } });
-  expect(reason).toHaveValue("😀".repeat(1000));
+  await screen.findByText("合并组");
+  expect(screen.queryByRole("button", { name: "确认全组无需开票" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
-it("shows approval facts and retries the same group without financial editing controls", async () => {
+it("shows approval facts without historical retry or financial editing controls", async () => {
   get.mockResolvedValue({ data: group, response: new Response() });
   render(<AppProviders><AcceptanceGroupDetail groupId={7} /></AppProviders>);
   await screen.findByText("150.35");
@@ -66,8 +63,8 @@ it("shows approval facts and retries the same group without financial editing co
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/acceptance-groups/{group_id}", expect.objectContaining({ params: { path: { group_id: 7 } } }));
   expect(screen.queryByText("当前开票合计（CNY）")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "补推财务交接" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/acceptance-groups/{group_id}/retry", expect.objectContaining({ params: { path: { group_id: 7 } }, body: { idempotency_key: expect.any(String) } })));
+  expect(screen.queryByRole("button", { name: "补推财务交接" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 it("keeps the financial member table closed when the financial DTO has no field map", async () => {
   get.mockResolvedValue({ data: group, response: new Response() });
@@ -78,11 +75,11 @@ it("keeps the financial member table closed when the financial DTO has no field 
   expect(screen.queryByText("100.25")).not.toBeInTheDocument();
 });
 
-it("explains an inactive customer's failed handoff and keeps retry available", async () => {
+it("explains an inactive customer's failed handoff without reopening historical retry", async () => {
   get.mockResolvedValue(ok({ ...group, error_code: "CUSTOMER_INACTIVE" }));
   render(<AppProviders><AcceptanceGroupDetail groupId={7} /></AppProviders>);
   expect(await screen.findByText("客户已停用，请启用后重试财务交接")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "补推财务交接" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "补推财务交接" })).not.toBeInTheDocument();
 });
 
 it("shows one finance item and navigates its row to a group-scoped detail route", async () => {

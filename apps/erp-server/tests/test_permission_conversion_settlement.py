@@ -303,7 +303,7 @@ def test_lawful_nullable_legacy_project_stays_outside_public_summary_in_both_mod
 
 
 @pytest.mark.parametrize("phase", ["legacy", "converted"])
-def test_real_finance_write_requires_accepted_invoice_without_implicit_cash_authority(
+def test_converted_roles_read_historical_invoices_without_reviving_old_writes_or_cash_authority(
     admin, ctx, phase, settings, tmp_path
 ):
     from django.core.files.uploadedfile import SimpleUploadedFile
@@ -326,6 +326,10 @@ def test_real_finance_write_requires_accepted_invoice_without_implicit_cash_auth
     )
     if phase == "converted":
         apply(admin, preview(admin))
+        # Workspace and field grants are independent prerequisites, not role conversion outputs.
+        from finance_test_helpers import grant_finance
+
+        grant_finance(ctx.person, "invoice")
     ctx.project.status = "QUOTING"
     ctx.project.save(update_fields=["status"])
     ctx.invoice_file_id = file_services.upload_file(
@@ -342,9 +346,14 @@ def test_real_finance_write_requires_accepted_invoice_without_implicit_cash_auth
     assert error.value.status_code == 409
     ctx.batch.status = "ACCEPTED"
     ctx.batch.save(update_fields=["status"])
-    assert annotation.settlement_create_invoice(ctx.actor, invoice_data(ctx))["status"] == "ISSUED"
+    with pytest.raises(HttpError) as retired:
+        annotation.settlement_create_invoice(ctx.actor, invoice_data(ctx))
+    assert retired.value.status_code == 409
+    from tests.legacy_invoice_helpers import seed_invoice
+
+    assert seed_invoice(ctx.actor, invoice_data(ctx))["status"] == "ISSUED"
     # The converted historical receipt role does not grant the independent cash
-    # journal authority. Invoice authorization remains the original test scope.
+    # journal authority; the retired invoice write remains blocked in both modes.
     with pytest.raises(PermissionDenied):
         annotation.settlement_create_receipt(ctx.actor, receipt_data(ctx))
 

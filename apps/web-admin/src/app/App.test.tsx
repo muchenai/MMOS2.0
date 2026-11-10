@@ -1,5 +1,5 @@
 import { legacyCapabilities } from "../test/fixtures";
-import { withFinanceFields } from "../test/financeFixtures";
+import { fullFinanceAccess, withFinanceFields } from "../test/financeFixtures";
 import { invoiceWorkFixture } from "../test/invoiceWorkFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +32,26 @@ const pmCapabilities = {
   manage_person_links: false,
   person_id: 7,
 };
+
+it.each([true, false])("requires the explicit PMO billing operation for application routes (%s)", async allowed => {
+  // This verifies route authorization, not cold Vite chunk transformation time.
+  await import("../features/settlement/BillingApplications");
+  window.history.replaceState(null, "", "/billing-applications/9");
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === "/api/v1/iam/session" ? authorized
+      : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.approve_acceptance": true, "annotation.manage_billing_applications": allowed } }
+      : path.endsWith("/billing-applications/{application_id}") ? { id: 9, version: 1, status: "SUBMITTED", total_amount: "10.00", customer_name: "客户", members: [], application_history: [] }
+      : { count: 0, items: [] },
+    response: new Response(),
+  }));
+  renderApp();
+  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" })).toBeInTheDocument();
+  else {
+    await screen.findByText("对象不存在或当前账号无权访问");
+    expect(screen.queryByRole("heading", { name: "开票申请 #9" })).not.toBeInTheDocument();
+    expect(get.mock.calls.some(([path]) => path.includes("/billing-applications/"))).toBe(false);
+  }
+});
 
 function renderApp() {
   return render(
@@ -163,13 +183,13 @@ describe("App", () => {
 
   it.each([
     ["/acceptances", "验收管理", "/api/v1/annotation-projects/acceptances"],
-    ["/invoices", "开票管理", "/api/v1/annotation-projects/billing-requests"],
+    ["/invoices", "待开票申请", "/api/v1/annotation-projects/finance/billing-applications"],
     ["/receipts", "收款台账", "/api/v1/annotation-projects/settlement/receipts"],
   ])("loads a real paginated ledger at %s", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
     get.mockImplementation((requestPath: string) => Promise.resolve({
       data: requestPath === "/api/v1/iam/session" ? authorized
-        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true }
+        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true, finance_fields: { invoice: fullFinanceAccess("invoice") } }
           : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
     }));
@@ -262,7 +282,7 @@ describe("App", () => {
     window.history.replaceState(null, "", "/quotations");
     get.mockImplementation((requestPath: string) => Promise.resolve({
       data: requestPath === "/api/v1/iam/session" ? authorized
-        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true }
+        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true, finance_fields: { invoice: fullFinanceAccess("invoice") } }
           : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
     }));
@@ -271,7 +291,7 @@ describe("App", () => {
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);
-    expect(await screen.findByRole("heading", { name: "开票管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "待开票申请" })).toBeInTheDocument();
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
     expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
 
@@ -401,7 +421,7 @@ it("navigates from an actual finance todo click to its billing request", async (
     data: path === "/api/v1/iam/session" ? authorized
       : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true } }
       : path.endsWith("/project-work-items") ? { count: 1, items: [row] }
-      : path.endsWith("/billing-requests") ? { count: 1, items: [request] }
+      : path.endsWith("/billing-requests") ? withFinanceFields({ count: 1, items: [request] }, "invoice")
       : { count: 0, items: [] },
     response: new Response(null, { status: 200 }),
   }));

@@ -14,6 +14,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from tests.billing_application_helpers import INVOICE_URL, arranged_invoice_payload
 from tests.test_acceptance_v2 import setup_v2
 from tests.test_controlled_files import PNG
 from tests.test_quotations import post
@@ -261,7 +262,8 @@ def test_customer_edit_syncs_pending_request_but_never_a_confirmed_invoice():
     assert request.taxpayer_id == "NEW-TAX-999"
 
     # Confirm the invoice, then edit the customer again.
-    assert post(pmo, GROUP_URL, body).status_code == 200
+    body = arranged_invoice_payload(pmo, body)
+    assert post(pmo, INVOICE_URL, body).status_code == 200
     request.refresh_from_db()
     assert request.status == "COMPLETED"
     issued_tax = request.taxpayer_id
@@ -285,9 +287,10 @@ def test_pm_and_pmo_only_see_three_customer_fields():
 
 def test_confirming_invoice_creates_no_receipt_and_no_allocation():
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    body = arranged_invoice_payload(pmo, body)
     assert SettlementReceipt.objects.count() == 0
 
-    response = post(pmo, GROUP_URL, body)
+    response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 200, response.content
 
     # The delivery gate: confirmation is not money.
@@ -301,14 +304,20 @@ def test_confirming_invoice_creates_no_receipt_and_no_allocation():
     request.refresh_from_db()
     work.refresh_from_db()
     assert request.status == "COMPLETED"
-    assert work.status == "DONE"
+    assert work.status == "RETIRED"
+    from modules.annotation.models import BillingApplication
+
+    assert (
+        BillingApplication.objects.get(pk=body["application_id"]).finance_work_item.status == "DONE"
+    )
 
 
 def test_confirming_invoice_updates_project_master_invoice_status():
     from modules.annotation.use_cases.delivery import project_progress
 
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
-    assert post(pmo, GROUP_URL, body).status_code == 200
+    body = arranged_invoice_payload(pmo, body)
+    assert post(pmo, INVOICE_URL, body).status_code == 200
     project.refresh_from_db()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     progress = project_progress(actor, project)
@@ -322,58 +331,57 @@ def test_confirming_invoice_updates_project_master_invoice_status():
 
 def test_confirmation_is_idempotent_and_creates_one_invoice():
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
-    first = post(pmo, GROUP_URL, body)
+    body = arranged_invoice_payload(pmo, body)
+    first = post(pmo, INVOICE_URL, body)
     assert first.status_code == 200
-    second = post(pmo, GROUP_URL, body)
+    second = post(pmo, INVOICE_URL, body)
     assert second.status_code == 200
     assert first.json()["id"] == second.json()["id"]
     assert SettlementInvoice.objects.count() == 1
     assert SettlementReceipt.objects.count() == 0
 
 
-def test_single_invoice_override_freezes_buyer_without_changing_customer_or_request():
-    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
-    body["allocations"][0].update(
-        customer_full_name="实际购买方",
-        taxpayer_id="REAL-TAX",
-        invoice_project_name="实际项目名称",
-        tax_classification_code="REAL-CODE",
-    )
+def test_finance_cannot_override_pmo_buyer_identity():
+    pmo, _, project, _, _, request, _, body = one_acceptance_project()
+    payload = arranged_invoice_payload(pmo, body)
     before_customer = Customer.objects.get(pk=project.customer_id)
-    invalid = dict(body)
-    invalid["allocations"] = [body["allocations"][0] | {"taxpayer_id": " "}]
-    assert post(pmo, GROUP_URL, invalid).status_code == 422
+    for override in (
+        {"taxpayer_id": "OVERRIDE"},
+        {"customer_full_name": "Override"},
+        {"allocations": body["allocations"]},
+    ):
+        response = post(pmo, INVOICE_URL, payload | override)
+        assert response.status_code == 422, response.content
     assert not SettlementInvoice.objects.exists()
-    response = post(pmo, GROUP_URL, body)
+    response = post(pmo, INVOICE_URL, payload)
     assert response.status_code == 200, response.content
-    line = response.json()["allocations"][0]
-    assert line["customer_full_name"] == "实际购买方"
-    assert line["taxpayer_id"] == "REAL-TAX"
-    assert line["invoice_project_name"] == "实际项目名称"
-    assert line["tax_classification_code"] == "REAL-CODE"
+    assert response.json()["allocations"][0]["taxpayer_id"] == before_customer.taxpayer_id
     request.refresh_from_db()
     project.customer.refresh_from_db()
     assert request.customer_full_name == before_customer.customer_full_name
     assert project.customer.taxpayer_id == before_customer.taxpayer_id
-    work.refresh_from_db()
-    assert work.evidence["members"][0]["customer_full_name"] == "实际购买方"
-    assert work.evidence["members"][0]["taxpayer_id"] == "REAL-TAX"
 
 
-def test_missing_historical_buyer_requires_correction_before_confirmation():
-    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
-    AcceptanceBillingRequest.objects.filter(pk=request.pk).update(
-        customer_full_name="", taxpayer_id=""
-    )
-    assert post(pmo, GROUP_URL, body).status_code == 422
+def test_missing_buyer_requires_pmo_correction_before_application():
+    pmo, _, project, _, _, _, _, body = one_acceptance_project()
+    Customer.objects.filter(pk=project.customer_id).update(customer_full_name="", taxpayer_id="")
+    from ninja.errors import HttpError
+
+    with pytest.raises(HttpError) as missing:
+        arranged_invoice_payload(pmo, body)
+    assert missing.value.status_code == 409
     assert not SettlementInvoice.objects.exists()
-    body["allocations"][0].update(customer_full_name="实际购买方", taxpayer_id="ACTUAL-TAX")
-    assert post(pmo, GROUP_URL, body).status_code == 200
+    Customer.objects.filter(pk=project.customer_id).update(
+        customer_full_name="Corrected buyer", taxpayer_id="CORRECTED-TAX"
+    )
+    response = post(pmo, INVOICE_URL, arranged_invoice_payload(pmo, body))
+    assert response.status_code == 200, response.content
+    assert response.json()["allocations"][0]["taxpayer_id"] == "CORRECTED-TAX"
 
 
 @pytest.mark.parametrize("legacy", [False, True])
 def test_invoice_file_cannot_be_reused_by_another_active_invoice(legacy):
-    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    pmo, _, project, _, _, _, _, body = one_acceptance_project()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     SettlementInvoice.objects.create(
         project=project,
@@ -388,28 +396,17 @@ def test_invoice_file_cannot_be_reused_by_another_active_invoice(legacy):
     )
     if legacy:
         type(project).objects.filter(pk=project.pk).update(flow_revision=6)
-        url = "/api/v1/annotation-projects/settlement/invoices"
-        body = {
-            "project_id": project.pk,
-            "invoice_no": "NEW-ISSUED",
-            "issued_on": "2026-10-20",
-            "amount": "100.00",
-            "idempotency_key": "new-issued",
-            "invoice_file_id": body["invoice_file_id"],
-            "allocations": [{"batch_id": batch.pk, "amount": "100.00"}],
-        }
-    else:
-        url = GROUP_URL
-    assert post(pmo, url, body).status_code == 409
+    response = post(pmo, INVOICE_URL, arranged_invoice_payload(pmo, body))
+    assert response.status_code == 409, response.content
+    assert "发票文件" in response.json()["detail"]
     assert SettlementInvoice.objects.count() == 1
 
 
-def test_old_invoice_entry_requires_real_file_and_effective_full_acceptance():
-    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
-    Project = type(project)
-    Project.objects.filter(pk=project.pk).update(flow_revision=6)
+def test_old_invoice_entry_is_retired_even_for_accepted_batches_with_valid_files():
+    pmo, _, project, batch, _, _, _, body = one_acceptance_project()
+    type(project).objects.filter(pk=project.pk).update(flow_revision=6)
     url = "/api/v1/annotation-projects/settlement/invoices"
-    legacy = {
+    payload = {
         "project_id": project.pk,
         "invoice_no": "OLD-FLOW-1",
         "issued_on": body["issued_on"],
@@ -418,73 +415,49 @@ def test_old_invoice_entry_requires_real_file_and_effective_full_acceptance():
         "idempotency_key": "old-flow-1",
         "allocations": [{"batch_id": batch.pk, "amount": "100.00"}],
     }
-    missing = {key: value for key, value in legacy.items() if key != "invoice_file_id"}
-    assert post(pmo, url, missing).status_code == 422
-    unsupported = dict(legacy)
-    unsupported["allocations"] = [legacy["allocations"][0] | {"taxpayer_id": "IGNORED"}]
-    assert post(pmo, url, unsupported).status_code == 422
-    AcceptanceBillingRequest.objects.filter(pk=request.pk).update(taxpayer_id="")
-    assert post(pmo, url, legacy).status_code == 422
-    AcceptanceBillingRequest.objects.filter(pk=request.pk).update(taxpayer_id="TEST-TAX-001")
-    batch.status = "DRAFT"
-    batch.save(update_fields=["status"])
-    assert post(pmo, url, legacy).status_code == 409
-    batch.status = "ACCEPTED"
-    batch.save(update_fields=["status"])
-    partial = legacy | {
-        "amount": "50.00",
-        "allocations": [{"batch_id": batch.pk, "amount": "50.00"}],
-    }
-    assert post(pmo, url, partial).status_code == 409
-    first = post(pmo, url, legacy)
-    assert first.status_code == 200, first.content
-    assert first.json()["invoice_file_id"] == body["invoice_file_id"]
-    assert post(pmo, url, legacy).json()["id"] == first.json()["id"]
+    assert (
+        post(
+            pmo, url, {key: value for key, value in payload.items() if key != "invoice_file_id"}
+        ).status_code
+        == 422
+    )
+    for amount in ("50.00", "100.00"):
+        response = post(
+            pmo,
+            url,
+            payload | {"amount": amount, "allocations": [{"batch_id": batch.pk, "amount": amount}]},
+        )
+        assert response.status_code == 409, response.content
+    assert not SettlementInvoice.objects.exists()
     assert not CashJournalEntry.objects.exists()
     assert not SettlementReceipt.objects.exists()
 
 
 @pytest.mark.parametrize("target", ["80.00", "120.00"])
-def test_legacy_invoice_uses_adjusted_target_and_rejects_second_invoice(target):
-    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+def test_application_on_old_project_uses_adjusted_target_without_finance_amount_selection(target):
+    pmo, _, project, _, _, request, _, body = one_acceptance_project()
     type(project).objects.filter(pk=project.pk).update(flow_revision=6)
     AcceptanceBillingRequest.objects.filter(pk=request.pk).update(current_target_amount=target)
-    url = "/api/v1/annotation-projects/settlement/invoices"
-    payload = {
-        "project_id": project.pk,
-        "invoice_no": "TARGET-INVOICE",
-        "issued_on": body["issued_on"],
-        "amount": target,
-        "invoice_file_id": body["invoice_file_id"],
-        "idempotency_key": "target-invoice",
-        "allocations": [{"batch_id": batch.pk, "amount": target}],
-    }
-    options = pmo.get(
-        "/api/v1/annotation-projects/settlement/invoice-options", {"project_id": project.pk}
-    )
-    assert options.status_code == 200, options.content
-    assert options.json()["items"][0]["available_amount"] == target
-    wrong = payload | {
-        "amount": "100.00",
-        "allocations": [{"batch_id": batch.pk, "amount": "100.00"}],
-    }
-    assert post(pmo, url, wrong).status_code == 409
-    response = post(pmo, url, payload)
+    payload = arranged_invoice_payload(pmo, body)
+    assert post(pmo, INVOICE_URL, payload | {"amount": "100.00"}).status_code == 422
+    response = post(pmo, INVOICE_URL, payload)
     assert response.status_code == 200, response.content
-    assert post(pmo, url, payload).json()["id"] == response.json()["id"]
+    assert response.json()["amount"] == target
+    assert post(pmo, INVOICE_URL, payload).json()["id"] == response.json()["id"]
     assert (
-        pmo.get(
-            "/api/v1/annotation-projects/settlement/invoice-options", {"project_id": project.pk}
-        ).json()["items"]
-        == []
+        post(
+            pmo, INVOICE_URL, payload | {"invoice_no": "SECOND", "idempotency_key": "second"}
+        ).status_code
+        == 409
     )
     assert not SettlementReceipt.objects.exists()
 
 
 def test_inactive_customer_blocks_new_invoice_but_keeps_history():
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    body = arranged_invoice_payload(pmo, body)
     Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
-    response = post(pmo, GROUP_URL, body)
+    response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 409
     assert SettlementInvoice.objects.count() == 0
     assert SettlementReceipt.objects.count() == 0
@@ -512,10 +485,11 @@ def test_tax_split_matches_the_requirement_example():
 
 def test_missing_invoice_file_is_rejected_and_rate_remains_unknown():
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    body = arranged_invoice_payload(pmo, body)
     missing = {key: value for key, value in body.items() if key != "invoice_file_id"}
-    assert post(pmo, GROUP_URL, missing).status_code == 422
+    assert post(pmo, INVOICE_URL, missing).status_code == 422
     assert not SettlementInvoice.objects.exists()
-    response = post(pmo, GROUP_URL, body)
+    response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 200, response.content
     row = response.json()
     assert row["invoice_file_id"] == body["invoice_file_id"]
@@ -530,14 +504,15 @@ def test_missing_stored_invoice_or_wrong_purpose_does_not_confirm():
     from modules.integration.models import FileObject
 
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    body = arranged_invoice_payload(pmo, body)
     file = FileObject.objects.get(pk=body["invoice_file_id"])
     file.purpose = "EVIDENCE"
     file.save(update_fields=["purpose"])
-    assert post(pmo, GROUP_URL, body).status_code == 422
+    assert post(pmo, INVOICE_URL, body).status_code == 422
     file.purpose = "INVOICE"
     file.save(update_fields=["purpose"])
     default_storage.delete(file.storage_key)
-    assert post(pmo, GROUP_URL, body).status_code == 422
+    assert post(pmo, INVOICE_URL, body).status_code == 422
     assert not SettlementInvoice.objects.exists()
     assert not SettlementReceipt.objects.exists()
 
@@ -548,7 +523,8 @@ def test_invoice_due_date_uses_customer_terms_not_input(terms, expected):
     Customer.objects.filter(pk=project.customer_id).update(payment_terms_days=terms)
     body.pop("evidence_url")
     body["allocations"][0].pop("due_date")
-    response = post(pmo, GROUP_URL, body)
+    body = arranged_invoice_payload(pmo, body)
+    response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 200, response.content
     assert response.json()["allocations"][0]["due_date"] == expected
     assert pmo.get("/api/v1/annotation-projects/settlement/receivables").status_code == 200
@@ -568,8 +544,9 @@ def test_invoice_price_derivation_requires_known_inclusive_basis(
     quantity, inclusive, unit_price, source
 ):
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    body = arranged_invoice_payload(pmo, body)
     body.update(quantity=quantity, is_tax_inclusive=inclusive, invoice_serial_number="serial-1")
-    response = post(pmo, GROUP_URL, body)
+    response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 200, response.content
     result = response.json()
     assert result["invoice_serial_number"] == "serial-1"
@@ -609,9 +586,9 @@ def test_pm_never_sees_finance_invoice_todos():
     assert "ACCEPTANCE_GROUP_FINANCE" not in kinds
 
 
-def test_single_acceptance_handoff_creates_its_own_finance_todo():
-    """A standalone acceptance uses the same finance to-do, not a parallel mechanism."""
-    from modules.annotation.use_cases.acceptance_billing import handoff_batch, try_handoff
+def test_historical_single_handoff_preserves_snapshot_without_finance_todo():
+    """Migrating approval facts does not independently authorize a finance instruction."""
+    from modules.annotation.use_cases.acceptance_billing import handoff_batch
 
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
     # Approval facts are immutable, so build the standalone case instead of unpicking one:
@@ -655,28 +632,17 @@ def test_single_acceptance_handoff_creates_its_own_finance_todo():
 
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
-    try_handoff(actor, standalone.pk)
-    standalone.refresh_from_db()
-    assert standalone.status == "PROCESSING"
-    assert standalone.billing_error_code == "CUSTOMER_INACTIVE"
-    assert not AcceptanceBillingRequest.objects.filter(batch=standalone).exists()
-    Customer.objects.filter(pk=project.customer_id).update(status="ACTIVE")
     fresh = handoff_batch(actor, standalone.pk)
+    standalone.refresh_from_db()
+    assert standalone.status == "ACCEPTED"
+    assert standalone.billing_error_code == ""
     assert fresh.status == "PENDING"
     detail = pmo.get(
         "/api/v1/annotation-projects/billing-requests", {"billing_request_id": fresh.pk}
     ).json()["items"][0]
     assert detail["invoice_facts"]["acceptance_no"] == fresh.acceptance_no
     assert detail["invoice_facts"]["taxpayer_id"] == fresh.taxpayer_id
-    todo = ProjectWorkItem.objects.get(kind="ACCEPTANCE_BILLING_FINANCE")
-    assert todo.status == "OPEN"
-    assert todo.audience == "FINANCE"
-    # The snapshot reaches the to-do, so finance sees buyer data without a second lookup.
-    member = todo.evidence["members"][0]
-    assert member["billing_request_id"] == fresh.pk
-    assert member["taxpayer_id"] == fresh.taxpayer_id
-    assert member["invoice_project_name"] == fresh.invoice_project_name
-    assert member["acceptance_no"] == standalone.acceptance_no
+    assert not ProjectWorkItem.objects.filter(kind="ACCEPTANCE_BILLING_FINANCE").exists()
     Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
     assert handoff_batch(actor, standalone.pk).pk == fresh.pk
     assert AcceptanceBillingRequest.objects.filter(batch=standalone).count() == 1

@@ -194,6 +194,17 @@ def test_v2_independent_withdraw_and_billing(settings, operation, status):
         else acceptance_retry_billing_v2
     )
     command = dict(version=ctx.batch.version)
+    if operation == "retry_acceptance_billing":
+        from ninja.errors import HttpError
+
+        for granted in (False, True):
+            if granted:
+                grant_operation(ctx.person, "annotation." + operation)
+            assert not annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_retry_billing"]
+            with pytest.raises(HttpError) as retired:
+                fn(ctx.actor, ctx.batch.pk, command)
+            assert retired.value.status_code == 409
+        return
     with pytest.raises(PermissionDenied):
         fn(ctx.actor, ctx.batch.pk, command)
     grant_operation(ctx.person, "annotation." + operation)

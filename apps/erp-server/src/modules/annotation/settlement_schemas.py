@@ -86,6 +86,21 @@ class SettlementGroupInvoiceCreate(StrictSchema):
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
 
 
+class BillingApplicationInvoiceCreate(StrictSchema):
+    application_id: PositiveId
+    version: PositiveId
+    invoice_no: SettlementText
+    issued_on: date
+    invoice_file_id: PositiveId
+    idempotency_key: SettlementText
+    invoice_type: str = Field(default_factory=str, max_length=32)
+    invoice_serial_number: str = Field(default_factory=str, max_length=128)
+    quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    is_tax_inclusive: bool | None = None
+    tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+
+
 class SettlementReceiptCreate(StrictSchema):
     project_id: PositiveId
     received_on: date
@@ -182,6 +197,7 @@ class SettlementDocumentOut(Schema):
 
 
 class SettlementInvoiceOut(SettlementDocumentOut):
+    billing_application_id: int | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     project_id: int | None = None
     group_id: int | None = None

@@ -1,7 +1,9 @@
 """Unknown tax basis must not turn into a claimed historical fact."""
 
 import pytest
-from tests.test_customer_billing_and_confirmation import GROUP_URL, one_acceptance_project, post
+from tests.billing_application_helpers import INVOICE_URL, arranged_invoice_payload
+from tests.legacy_invoice_helpers import seed_client_invoice
+from tests.test_customer_billing_and_confirmation import one_acceptance_project, post
 
 from modules.annotation.models import SettlementInvoice
 
@@ -24,22 +26,11 @@ def test_new_invoice_tax_basis_requires_explicit_input(legacy, value):
     client, _, project, batch, _, _, _, body = one_acceptance_project()
     if legacy:
         type(project).objects.filter(pk=project.pk).update(flow_revision=6)
-        url = "/api/v1/annotation-projects/settlement/invoices"
-        body = {
-            "project_id": project.pk,
-            "invoice_no": "TAX-BASIS-LEGACY",
-            "issued_on": "2026-10-20",
-            "amount": "100.00",
-            "invoice_file_id": body["invoice_file_id"],
-            "idempotency_key": "tax-basis-legacy",
-            "allocations": [{"batch_id": batch.pk, "amount": "100.00"}],
-        }
-    else:
-        url = GROUP_URL
+    body = arranged_invoice_payload(client, body)
     if value != "omitted":
         body["is_tax_inclusive"] = value
 
-    response = post(client, url, body)
+    response = post(client, INVOICE_URL, body)
     assert response.status_code == 200, response.content
     expected = None if value == "omitted" else value
     assert response.json()["is_tax_inclusive"] is expected
@@ -51,9 +42,7 @@ def test_new_invoice_tax_basis_requires_explicit_input(legacy, value):
 def test_unverified_historical_value_is_hidden_without_changing_it():
     client, _, _, _, _, _, _, body = one_acceptance_project()
     body["is_tax_inclusive"] = True
-    response = post(client, GROUP_URL, body)
-    assert response.status_code == 200, response.content
-    invoice_id = response.json()["id"]
+    invoice_id = seed_client_invoice(client, body)["id"]
     # Equivalent to an earlier record whose True was populated by migration 0084.
     SettlementInvoice.objects.filter(pk=invoice_id).update(is_tax_inclusive_verified=False)
     response = client.get("/api/v1/annotation-projects/settlement/invoices")

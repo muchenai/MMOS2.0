@@ -1,8 +1,9 @@
 import pytest
 from django.core.exceptions import PermissionDenied
+from tests.billing_application_helpers import INVOICE_URL, arranged_invoice_payload
 from tests.test_acceptance_v2 import action
 from tests.test_rev7_acceptance import ready
-from tests.test_rev7_group_invoices import URL, approved_group, configure, post  # noqa: F401
+from tests.test_rev7_group_invoices import approved_group, configure, post  # noqa: F401
 from tests.test_rev7_maintenance import maintain, operating
 
 from modules.annotation.models import AcceptanceBillingRequest, Project, ProjectStatusHistory
@@ -27,14 +28,15 @@ def test_stage_approval_enters_stage_acceptance():
 def test_invoice_completion_resumes_only_stage_projects(status):
     pmo, _, first, second, _, _, body = approved_group()
     Project.objects.filter(pk__in=[first.pk, second.pk]).update(status=status)
-    response = post(pmo, URL, body)
+    body = arranged_invoice_payload(pmo, body)
+    response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 200, response.content
     first.refresh_from_db()
     second.refresh_from_db()
     expected = "OPERATING" if status == "STAGE_DELIVERED" else status
     assert first.status == second.status == expected
     version = first.version
-    assert post(pmo, URL, body).status_code == 200
+    assert post(pmo, INVOICE_URL, body).status_code == 200
     first.refresh_from_db()
     assert first.version == version
     invoice = response.json()

@@ -398,7 +398,7 @@ def test_invisible_write_target_does_not_disclose_existence(settings, kind, targ
     assert counts() == before
 
 
-def test_invoice_requires_accepted_batch_and_exact_capability_without_other_reads(
+def test_retired_invoice_entry_and_historical_invoice_read_without_other_capabilities(
     settings, tmp_path
 ):
     from django.core.files.uploadedfile import SimpleUploadedFile
@@ -426,10 +426,14 @@ def test_invoice_requires_accepted_batch_and_exact_capability_without_other_read
     assert not SettlementInvoice.objects.exists()
     ctx.batch.status = "ACCEPTED"
     ctx.batch.save(update_fields=["status"])
-    invoice = services.settlement_create_invoice(ctx.actor, invoice_data(ctx))
+    from tests.legacy_invoice_helpers import seed_invoice
+
+    with pytest.raises(HttpError) as retired:
+        services.settlement_create_invoice(ctx.actor, invoice_data(ctx))
+    assert retired.value.status_code == 409
+    invoice = seed_invoice(ctx.actor, invoice_data(ctx))
     assert invoice["can_reverse"] is False
     assert invoice["allocations"][0]["batch_id"] == ctx.batch.pk
-    assert services.settlement_create_invoice(ctx.actor, invoice_data(ctx))["id"] == invoice["id"]
     assert SettlementInvoice.objects.count() == 1
 
 
@@ -525,8 +529,12 @@ def test_write_denial_overrides_old_finance_sources_and_preserves_facts(settings
             Permission.objects.get(codename=code, content_type__app_label="annotation")
         )
     before = (SettlementInvoice.objects.count(), *counts())
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(
+        HttpError if action == "create_settlement_invoice" else PermissionDenied
+    ) as denied:
         getattr(services, method)(
             ctx.actor, invoice_data(ctx) if action.endswith("invoice") else receipt_data(ctx)
         )
+    if action == "create_settlement_invoice":
+        assert denied.value.status_code == 409
     assert before == (SettlementInvoice.objects.count(), *counts())

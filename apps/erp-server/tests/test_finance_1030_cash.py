@@ -11,6 +11,7 @@ from django.db import close_old_connections, connection, connections
 from django.db.models import Sum
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_rev7_group_invoices import configure as configure
 
 from finance_test_helpers import grant_finance
@@ -306,15 +307,13 @@ def test_ordinary_pm_cannot_read_targets_or_cash(finance, debts):
 
 def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
     from tests.test_quotations import post
-    from tests.test_rev7_group_invoices import URL, approved_group
+    from tests.test_rev7_group_invoices import approved_group
 
     client, _, first, second, _, _, body = approved_group()
     actor = User.objects.get(pk=client.session["_auth_user_id"])
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
-    response = post(client, URL, body)
-    assert response.status_code == 200, response.content
-    invoice = response.json()
+    invoice = seed_client_invoice(client, body)
     assert invoice["can_record_receipt"]
     assert not CashJournalEntry.objects.exists()
     base = "/api/v1/annotation-projects/"
@@ -364,7 +363,7 @@ def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
 def test_income_targets_and_http_writes_require_whole_invoice_visibility(settings, hidden):
     from django.test import Client
     from tests.test_quotations import post
-    from tests.test_rev7_group_invoices import URL, approved_group
+    from tests.test_rev7_group_invoices import approved_group
 
     from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 
@@ -372,9 +371,7 @@ def test_income_targets_and_http_writes_require_whole_invoice_visibility(setting
     original_actor = User.objects.get(pk=client.session["_auth_user_id"])
     original_actor.is_superuser = True
     original_actor.save(update_fields=["is_superuser"])
-    result = post(client, URL, body)
-    assert result.status_code == 200, result.content
-    invoice = result.json()
+    invoice = seed_client_invoice(client, body)
     if hidden == "legacy":
         first.is_legacy = True
         first.save(update_fields=["is_legacy"])

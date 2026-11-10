@@ -5,6 +5,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 from tests.legacy_cash_helpers import seed_allocation, seed_receipt, seed_reversed_allocation
+from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_quotation_amendments import BASE, approved, grant, plan, post, preview, submit
 from tests.test_settlements import reverse_payload
 
@@ -87,9 +88,7 @@ def financial_project(*, paid=True):
         source_event=event,
         created_by=actor,
     )
-    invoice = ledger.settlement_create_invoice(
-        actor, invoice_data(project, batch, "100.00", "first")
-    )
+    invoice = seed_invoice(actor, invoice_data(project, batch, "100.00", "first"))
     if not paid:
         return pmo, pm, actor, project, quote, batch, request, invoice, None
     receipt = seed_receipt(
@@ -174,9 +173,7 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     assert resolve(pmo, row).status_code == 409
     seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
-    replacement = ledger.settlement_create_invoice(
-        actor, invoice_data(project, batch, "80.00", "replacement")
-    )
+    replacement = seed_invoice(actor, invoice_data(project, batch, "80.00", "replacement"))
     receipt_row = SettlementReceipt.objects.get(pk=receipt["id"])
     seed_allocation(
         actor,
@@ -466,7 +463,7 @@ def correct_invoice_and_reallocate(
 ):
     seed_reversed_allocation(actor, allocation_id, reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
-    replacement = ledger.settlement_create_invoice(actor, invoice_data(project, batch, target, key))
+    replacement = seed_invoice(actor, invoice_data(project, batch, target, key))
     receipt = SettlementReceipt.objects.get(pk=receipt_id)
     seed_allocation(
         actor,
@@ -507,9 +504,7 @@ def test_shared_receipt_refund_is_attributed_only_to_its_own_batch():
         status="ACCEPTED",
         recorded_by=actor,
     )
-    invoice_b = ledger.settlement_create_invoice(
-        actor, invoice_data(project, batch_b, "100.00", "second")
-    )
+    invoice_b = seed_invoice(actor, invoice_data(project, batch_b, "100.00", "second"))
     receipt = seed_receipt(
         actor,
         dict(
@@ -836,11 +831,7 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
     assert SettlementInvoice.objects.get(pk=invoice["id"]).amount == Decimal("100.00")
     response = post(pmo, f"{BASE}/settlement/invoices/{invoice['id']}/reverse", reverse_payload())
     assert response.status_code == 200, response.content
-    response = post(
-        pmo, f"{BASE}/settlement/invoices", invoice_data(project, batch, "50.00", "split-reissue")
-    )
-    assert response.status_code == 200, response.content
-    replacement = response.json()
+    replacement = seed_invoice(actor, invoice_data(project, batch, "50.00", "split-reissue"))
     seed_allocation(
         actor,
         receipt["id"],
@@ -863,11 +854,7 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
         status="ACCEPTED",
         recorded_by=actor,
     )
-    response = post(
-        pmo, f"{BASE}/settlement/invoices", invoice_data(project, batch_b, "100.00", "advance-b")
-    )
-    assert response.status_code == 200, response.content
-    invoice_b = response.json()
+    invoice_b = seed_invoice(actor, invoice_data(project, batch_b, "100.00", "advance-b"))
     seed_allocation(
         actor,
         receipt["id"],

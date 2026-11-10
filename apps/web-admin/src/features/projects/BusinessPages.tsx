@@ -38,6 +38,7 @@ const SubprojectCreate = lazy(() => import("./SubprojectApplication").then(modul
 const ApplicationList = lazy(() => import("./ApplicationList").then((module) => ({ default: module.ApplicationList })));
 const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
 const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
+const BillingApplicationDetail = lazy(() => import("../settlement/BillingApplications").then(module => ({ default: module.BillingApplicationDetail })));
 const AcceptanceGroupDetail = lazy(() => import("../settlement/AcceptanceGroupDetail").then(module => ({ default: module.AcceptanceGroupDetail })));
 const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((module) => ({ default: module.AcceptancePage })));
 const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
@@ -135,6 +136,16 @@ function BusinessRoute({
   if (childCreation && can("annotation.create_subproject") && ((capabilities.flow_revision ?? 1) >= 7 || capabilities.operations?.["annotation.assign_application_pm"] === true)) return <SubprojectCreate key={path} parentId={childCreation[1] ? Number(childCreation[1]) : undefined} navigate={navigate} />;
   if (path === "/trials" && can("annotation.view_trial"))
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
+  if (path === "/acceptances" && capabilities.operations?.["annotation.manage_billing_applications"] === true)
+    return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
+  const billingApplication = /^\/(finance\/)?billing-applications\/([1-9]\d*)$/.exec(path);
+  if (billingApplication) {
+    const isFinance = Boolean(billingApplication[1]);
+    const pmo = capabilities.operations?.["annotation.manage_billing_applications"] === true;
+    if (isFinance ? finance && can("annotation.view_settlement_invoice") : pmo)
+      return <BillingApplicationDetail key={path} id={Number(billingApplication[2])} finance={isFinance} canManage={isFinance ? can("annotation.create_settlement_invoice") : pmo} navigate={navigate} />;
+    return <PageState state="forbidden" />;
+  }
   const acceptanceGroup = /^\/(acceptance-groups|finance-groups)\/(\d+)$/.exec(path);
   if (acceptanceGroup && can("annotation.view_project") && can(acceptanceGroup[1] === "finance-groups" ? "annotation.view_settlement_invoice" : "annotation.view_acceptance")) {
     if (acceptanceGroup[1] === "finance-groups") {

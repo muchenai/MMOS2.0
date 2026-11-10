@@ -61,6 +61,11 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
   if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=requests" }, { label: "开票事项详情" }];
+  const billingApplication = /^\/(finance\/)?billing-applications\/[1-9]\d*$/.exec(currentPath);
+  if (billingApplication) {
+    const parent = billingApplication[1] ? "/invoices" : "/acceptances";
+    if (labels.has(parent)) return [root, { label: labels.get(parent)!, href: parent }, { label: "开票申请详情" }];
+  }
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
   if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "收款详情" }];
   if (currentLabel) return [root, { label: currentLabel }];

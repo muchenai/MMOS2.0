@@ -1,7 +1,6 @@
 """Immutable billing handover and finance-only completion of V2 requests."""
 
 import logging
-from datetime import date, datetime
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
@@ -11,17 +10,15 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import business_permissions_enabled, require_finance_workspace
+from modules.iam.services import business_permissions_enabled
 
-from ..acceptance_schemas import AcceptanceZeroComplete
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
 from ..models.billing_requests import AcceptanceBillingRequest
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation
 from .access import project_for_actor, visible_projects
 from .billing_closure import sync_project_billing_closure
-from .finance_projection import FinanceProjection, finance_read, require_payload, require_search
+from .finance_projection import finance_read, require_search
 from .project_read_authorization import ProjectReadAuthorization
 
 logger = logging.getLogger(__name__)
@@ -133,6 +130,8 @@ def sync_billing_completion(batch):
 
 
 def _sync_group_finance_work(batch):
+    if batch.billing_application_members.exists():
+        return
     from ..models.acceptance_groups import AcceptanceApprovalMember
     from .group_invoices import sync_group_invoice_work
 
@@ -199,34 +198,20 @@ def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
 
 
 def ensure_single_billing_work(request):
-    """A standalone acceptance needs the same finance to-do the group path creates."""
-    from ..models import ProjectWorkItem
-    from ..models.acceptance_groups import AcceptanceApprovalMember
-
-    if AcceptanceApprovalMember.objects.filter(batch_id=request.batch_id).exists():
-        return None
-    work, _ = ProjectWorkItem.objects.get_or_create(
-        source_key=f"billing-request:{request.pk}:finance",
-        defaults={
-            "project_id": request.project_id,
-            "assignee_id": None,
-            "kind": "ACCEPTANCE_BILLING_FINANCE",
-            "audience": "FINANCE",
-            "title": f"验收开票 · {request.acceptance_no}",
-            "evidence": single_billing_work_evidence(request),
-        },
-    )
-    return work
+    # Kept for legacy callers; only a submitted BillingApplication creates finance work.
+    return None
 
 
 def sync_single_billing_work(request):
     """Synchronize a completed invoice or confirmed zero-amount disposition."""
+    if request.batch.billing_application_members.exists():
+        return None
     from ..models import ProjectWorkItem
 
     work = ProjectWorkItem.objects.filter(
         source_key=f"billing-request:{request.pk}:finance"
     ).first()
-    if work is None:
+    if work is None or work.status == "RETIRED":
         return None
     target = "DONE" if request.status == "COMPLETED" else "OPEN"
     if work.status != target:
@@ -249,6 +234,10 @@ def handoff_batch(actor, batch_id):
     batch = get_object_or_404(
         AcceptanceBatch.objects.select_for_update(), pk=batch_id, project=project
     )
+    if batch.workflow_version == 1 and batch.status == AcceptanceStatus.ACCEPTED:
+        from .billing_applications import ensure_billing_snapshot
+
+        return ensure_billing_snapshot(actor, batch)
     if batch.workflow_version != 2 or batch.status not in {
         AcceptanceStatus.PROCESSING,
         AcceptanceStatus.ACCEPTED,
@@ -257,40 +246,13 @@ def handoff_batch(actor, batch_id):
     event = batch.events.filter(action="APPROVE").order_by("-id").first()
     if not event or not batch.approved_at or not batch.acceptance_no:
         raise HttpError(409, "验收审核事实不完整")
-    snapshot = event.after.get("billing_snapshot")
-    if not snapshot:
-        raise HttpError(409, "验收审核快照不完整")
-    from ..models import Customer
+    if event.after.get("billing_application_required"):
+        from .billing_applications import ensure_billing_snapshot
 
-    if (
-        not AcceptanceBillingRequest.objects.filter(batch=batch).exists()
-        and Customer.objects.get(pk=snapshot["customer_id"]).status != "ACTIVE"
-    ):
-        raise InactiveBillingCustomer
-    request, _ = AcceptanceBillingRequest.objects.get_or_create(
-        batch=batch,
-        defaults={
-            "project": project,
-            "customer_id": snapshot["customer_id"],
-            "pm_id": snapshot["pm_id"],
-            "project_code": snapshot["project_code"],
-            "project_name": snapshot["project_name"],
-            "customer_name": snapshot["customer_name"],
-            **_customer_billing_snapshot(snapshot["customer_id"]),
-            "pm_name": snapshot["pm_name"],
-            "acceptance_no": snapshot["acceptance_no"],
-            "amount": Decimal(snapshot["amount"]),
-            "is_final": snapshot["is_final"],
-            "period_start": date.fromisoformat(snapshot["period_start"]),
-            "period_end": date.fromisoformat(snapshot["period_end"]),
-            "approved_at": datetime.fromisoformat(snapshot["approved_at"]),
-            "evidence_file_id": snapshot["evidence_file_id"],
-            "source_event": event,
-            "created_by": actor,
-        },
-    )
-    request = sync_billing_completion(batch) or request
-    ensure_single_billing_work(request)
+        return ensure_billing_snapshot(actor, batch)
+    from .billing_applications import ensure_billing_snapshot
+
+    request = ensure_billing_snapshot(actor, batch)
     if batch.billing_error_code:
         batch.billing_error_code = ""
         batch.save(update_fields=["billing_error_code"])
@@ -435,9 +397,6 @@ def billing_request_out(
 ):
     from .settlement_access import operation_allowed
 
-    can_manage = operation_allowed(
-        actor, row.project, "annotation.create_settlement_invoice", authorization=authorization
-    )
     invoice_status, receipt_status = batch_finance_status(
         row.batch, row, amounts=amounts, adjustment_pending=getattr(row, "adjustment_pending", None)
     )
@@ -481,10 +440,7 @@ def billing_request_out(
         "status": row.status,
         "invoice_status": invoice_status,
         "receipt_status": receipt_status,
-        "can_complete_zero": can_manage
-        and target_amount == 0
-        and row.status == "PENDING"
-        and invoice_status != "ADJUSTMENT_PENDING",
+        "can_complete_zero": False,
         "created_at": row.created_at,
         "completed_at": row.completed_at,
     }
@@ -521,29 +477,7 @@ def _complete_zero_request(actor, row, *, project, reason):
 
 @transaction.atomic
 def complete_zero_request(actor, request_id, data):
-    from modules.iam.services import require_finance_fields
-
-    require_finance_workspace(actor)
-    payload = validated(AcceptanceZeroComplete, data)
-    reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
-    project = project_for_actor(actor, reference.project_id, lock=True)
-    from .settlement_access import require_operation
-
-    require_operation(actor, project, "annotation.create_settlement_invoice")
-    row = get_object_or_404(
-        AcceptanceBillingRequest.objects.select_for_update().select_related("customer", "batch"),
-        pk=request_id,
-    )
-    context = require_finance_workspace(actor)
-    require_payload(actor, "invoice", data, owners=(project.pm_id,), context=context)
-    require_finance_fields(
-        actor, "invoice", ("amount",), action="view", owner_person_id=project.pm_id, context=context
-    )
-    if hasattr(row.batch, "approval_group_member"):
-        raise HttpError(409, "合并组分项须通过整组开票事项处理")
-    _complete_zero_request(actor, row, project=project, reason=payload["reason"])
-    value = billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))
-    return FinanceProjection(actor, context=context, value=value).result("invoice", value)
+    raise HttpError(409, "请通过 PMO 开票申请确认无需开票")
 
 
 @finance_read("invoice")

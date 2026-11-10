@@ -10,9 +10,19 @@ from ..models.settlement import InvoiceAllocation
 
 
 def invoice_todo_evidence(page):
+    from ..models import BillingApplication
     from .acceptance_billing import single_billing_work_evidence
     from .acceptance_group_handoff import group_work_evidence
+    from .billing_applications import application_work_evidence
 
+    applications = {
+        app.finance_work_item_id: application_work_evidence(app)
+        for app in BillingApplication.objects.filter(
+            finance_work_item_id__in=[
+                row.pk for row in page if row.kind == "BILLING_APPLICATION_FINANCE"
+            ]
+        )
+    }
     groups = {
         handoff.finance_work_item_id: handoff.group
         for handoff in AcceptanceGroupHandoff.objects.filter(
@@ -29,7 +39,7 @@ def invoice_todo_evidence(page):
         if identifier.isdecimal():
             singles[row.pk] = int(identifier)
     if not groups and not singles:
-        return {}
+        return applications
     requests = list(
         AcceptanceBillingRequest.objects.filter(
             Q(batch__approval_group_member__group_id__in=[group.pk for group in groups.values()])
@@ -61,4 +71,4 @@ def invoice_todo_evidence(page):
             evidence[work_id] = single_billing_work_evidence(
                 request, allocation=confirmed.get(request.batch_id)
             )
-    return evidence
+    return evidence | applications

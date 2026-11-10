@@ -23,7 +23,7 @@ export function permittedCashQuery<T extends { date_from?: string; date_to?: str
 
 const aliases: Partial<Record<FinanceResource, Record<string, string>>> = {
   cash: { amount: "allocation_amount", label: "business_label", actor_id: "history_actor" },
-  invoice: { invoice_file_id: "invoice_file", invoice_file_name: "invoice_file", evidence_file_id: "evidence_file", acceptance_file_id: "acceptance_file", total_amount: "amount", current_target_amount: "amount", current_target_total_amount: "amount", invoice_status: "status", title: "batch_title", sequence: "batch_title" },
+  invoice: { invoice_file_id: "invoice_file", invoice_file_name: "invoice_file", evidence_file_id: "evidence_file", acceptance_file_id: "acceptance_file", total_amount: "amount", target_amount: "amount", closed_reason: "reason", current_target_amount: "amount", current_target_total_amount: "amount", invoice_status: "status", title: "batch_title", sequence: "batch_title" },
   receipt: { cash_entry_id: "cash_amount" },
   cash_overview: { exclusion_reason: "exclusion_reason", label: "payer" },
   position_cost: { month: "effective_month", hourly_cost_display: "hourly_cost", original_file_id: "original_file", original_name: "original_file", submitted_file_id: "submitted_file", submitted_name: "submitted_file", actor_id: "actor_name", position_id: "position_name", start: "interval_start", end: "interval_end" },

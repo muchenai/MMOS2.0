@@ -10,11 +10,12 @@ import { clickableRow, EntityListPage } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Invoice, type Receipt, type Receivable } from "./api";
-import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./FinanceEditor";
 import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { ProjectSelect } from "./ProjectSelect";
 import { BillingRequests } from "./BillingRequests";
+import { BillingApplications } from "./BillingApplications";
 import { billingRequestIdFromLocation } from "./billingLocation";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 type ScopeProps = { projectId?: number; capabilities?: Capabilities; onChanged?: () => void; onDenied?: (error: Error) => void; navigate?: (path: string) => void };
@@ -45,7 +46,7 @@ function openLedger(kind: "invoices" | "receipts", id: number, projectId: number
 }
 const status = (value: string) => <Tag>{value === "POSTED" ? "已登记" : value === "ISSUED" ? "已开票" : value === "REVERSED" ? "已冲销" : value}</Tag>;
 export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded?: boolean }) {
-  const [activeKey, setActiveKey] = useState(() => new URLSearchParams(window.location.search).get("invoice_tab") === "requests" ? "requests" : new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : billingRequestIdFromLocation() ? "requests" : props.capabilities?.permissions_mode === "GRANULAR" ? "invoices" : "requests");
+  const [activeKey, setActiveKey] = useState(() => new URLSearchParams(window.location.search).get("invoice_tab") === "requests" ? "requests" : new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : billingRequestIdFromLocation() ? "requests" : "applications");
   useEffect(() => {
     const onPopState = () => { if (billingRequestIdFromLocation()) setActiveKey("requests"); };
     window.addEventListener("popstate", onPopState);
@@ -53,11 +54,12 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
   }, []);
   if (props.embedded) return <InvoiceRecords {...props} />;
   return <Tabs activeKey={activeKey} onChange={key => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); }} destroyOnHidden items={[
-    { key: "requests", label: "开票事项", children: <BillingRequests canManage={props.canManage} navigate={props.navigate} /> },
+    { key: "applications", label: "待开票申请", children: <BillingApplications finance navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} /> },
+    { key: "requests", label: "历史开票事项", children: <BillingRequests canManage={props.canManage} navigate={props.navigate} /> },
     { key: "invoices", label: "真实发票", children: <EntityListPage title="真实发票" description="分批开票、分配与冲销均保留真实单据。"><InvoiceRecords {...props} /></EntityListPage> },
   ]} />;
 }
-function InvoiceRecords({ canManage, capabilities, projectId, onChanged, onDenied, navigate }: ScopeProps & { canManage: boolean }) {
+function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate }: ScopeProps & { canManage: boolean }) {
   const filter = useFilters(projectId, "invoice");
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     try {
@@ -73,7 +75,7 @@ function InvoiceRecords({ canManage, capabilities, projectId, onChanged, onDenie
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const changed = () => { state.reload(); onChanged?.(); };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  const content = <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button>{canManage && financeAllowed(capabilities) && state.data && <FinanceEditor allowed={canManage} projectId={projectId} kind="invoice" onChanged={changed} onDenied={deny} />}</Space>
+  const content = <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button></Space>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate)}>查看详情</Button>{financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },

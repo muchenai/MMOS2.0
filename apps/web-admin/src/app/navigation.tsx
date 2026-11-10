@@ -51,7 +51,7 @@ export function buildNavigation({
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
     ...((capabilities.permissions_mode === "LEGACY" ? can("annotation.view_project") : can("annotation.view_quotation")) ? [{ key: "/quotations", label: "报价管理" }] : []),
     ...(outputAttendance.output || outputAttendance.attendance ? [{ key: "/output-attendance", label: "产出出勤" }] : []),
-    ...(can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")) ? [{ key: "/acceptances", label: "验收管理" }] : []),
+    ...((capabilities.operations?.["annotation.manage_billing_applications"] === true || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
   ];
   if (management.length) projectItems.push({
       key: "project-management",

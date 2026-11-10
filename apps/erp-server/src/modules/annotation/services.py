@@ -793,13 +793,21 @@ def confirm_quotation_signing(actor, quote_id, data):
 __all__ += ["confirm_quotation_signing"]
 
 
+def create_billing_application_invoice(actor, data):
+    from .use_cases.billing_application_invoices import (
+        create_billing_application_invoice as execute,
+    )
+
+    return execute(actor, data)
+
+
 def create_group_invoice(actor, data):
     from .use_cases.group_invoices import create_group_invoice as execute
 
     return execute(actor, data)
 
 
-__all__ += ["create_group_invoice"]
+__all__ += ["create_group_invoice", "create_billing_application_invoice"]
 __all__ += [
     "create_attendance_batch",
     "read_attendance_batch",
@@ -1885,3 +1893,51 @@ __all__ += [
     "set_attendance_test_clock",
     "reset_attendance_test_clock",
 ]
+
+
+def billing_application_candidates(*args, **kwargs):
+    from .use_cases.billing_applications import billing_application_candidates as execute
+
+    return execute(*args, **kwargs)
+
+
+def billing_applications(*args, **kwargs):
+    from .use_cases.billing_applications import billing_applications as execute
+
+    return execute(*args, **kwargs)
+
+
+def billing_application_create(*args, **kwargs):
+    from .use_cases.billing_applications import billing_application_create as execute
+
+    return execute(*args, **kwargs)
+
+
+def billing_application_detail(*args, **kwargs):
+    from .use_cases.billing_applications import billing_application_detail as execute
+
+    return execute(*args, **kwargs)
+
+
+def billing_application_action(*args, **kwargs):
+    from .use_cases.billing_applications import billing_application_action as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "billing_application_candidates",
+    "billing_applications",
+    "billing_application_create",
+    "billing_application_detail",
+    "billing_application_action",
+]
+
+
+def reconcile_billing_applications(actor, *, apply=False):
+    from .use_cases.billing_application_migration import reconcile_billing_applications as execute
+
+    return execute(actor, apply=apply)
+
+
+__all__ += ["reconcile_billing_applications"]
