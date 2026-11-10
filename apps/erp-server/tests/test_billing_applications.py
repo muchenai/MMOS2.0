@@ -20,10 +20,10 @@ def configure(settings):
 
 def accepted_pair():
     pmo, pm, project, other, first, second, _ = ready_group()
-    from modules.annotation.models import Customer
+    from modules.annotation.models import CustomerCompany
 
-    Customer.objects.filter(pk=project.customer_id).update(
-        customer_full_name="测试客户有限公司", taxpayer_id="TEST-BUYER-001"
+    CustomerCompany.objects.filter(pk=project.company_id).update(
+        full_name="测试客户有限公司", taxpayer_id="TEST-BUYER-001"
     )
     approved = []
     for row in (first, second):
@@ -125,10 +125,10 @@ def test_legacy_combined_approval_is_retired_without_mutating_acceptances():
 
 
 def test_positive_application_rejects_missing_buyer_identity():
-    from modules.annotation.models import Customer
+    from modules.annotation.models import CustomerCompany
 
     pmo, _, project, _, rows = accepted_pair()
-    Customer.objects.filter(pk=project.customer_id).update(taxpayer_id="")
+    CustomerCompany.objects.filter(pk=project.company_id).update(full_name="")
     response = post(pmo, BASE, application_payload(rows))
     assert response.status_code == 409, response.content
 
@@ -226,8 +226,12 @@ def test_legacy_reconciliation_is_dry_run_and_preserves_membership():
     pmo, _, project, _, rows = accepted_pair()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     batches = list(AcceptanceBatch.objects.filter(pk__in=[r["acceptance_id"] for r in rows]))
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
     group = AcceptanceApprovalGroup.objects.create(
         customer_id=project.customer_id,
+        company_id=project.company_id,
+        company_snapshot=basic_company_snapshot(project.company),
         total_amount="150.35",
         approved_by=actor,
         approved_at=batches[0].approved_at,

@@ -45,7 +45,7 @@ def invoice_todo_evidence(page):
             Q(batch__approval_group_member__group_id__in=[group.pk for group in groups.values()])
             | Q(pk__in=singles.values())
         )
-        .select_related("customer", "batch__approval_group_member")
+        .select_related("customer", "company", "batch__approval_group_member")
         .order_by("batch_id")
     )
     confirmed = {

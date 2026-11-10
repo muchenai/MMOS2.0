@@ -1870,6 +1870,72 @@ __all__ += [
 ]
 
 
+from .use_cases.customer_companies import (  # noqa: E402
+    company_for_customer,
+    company_snapshot,
+    customer_companies,
+    customer_company_detail,
+    customer_company_options,
+    delete_customer_company,
+    save_customer_company,
+)
+
+__all__ += [
+    "company_for_customer",
+    "company_snapshot",
+    "customer_companies",
+    "customer_company_detail",
+    "customer_company_options",
+    "delete_customer_company",
+    "save_customer_company",
+]
+
+
+def project_company_information(*args, **kwargs):
+    from .use_cases.customer_contacts import project_company_information as execute
+
+    return execute(*args, **kwargs)
+
+
+def change_project_company(*args, **kwargs):
+    from .use_cases.customer_contacts import change_project_company as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["project_company_information", "change_project_company"]
+
+
+def process_company_finance_sync(*args, **kwargs):
+    from .use_cases.company_finance_sync import process_company_finance_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_company_finance_sync(*args, **kwargs):
+    from .use_cases.company_finance_sync import retry_company_finance_sync as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["process_company_finance_sync", "retry_company_finance_sync"]
+
+
+def customer_company_preflight(actor, *, sources=None):
+    from .use_cases.company_history import customer_company_preflight as execute
+
+    return execute(actor, sources=sources)
+
+
+def reconcile_customer_companies(actor, manifest, *, apply=False):
+    from .use_cases.company_history import reconcile_customer_companies as execute
+
+    return execute(actor, manifest, apply=apply)
+
+
+__all__ += ["customer_company_preflight", "reconcile_customer_companies"]
+
+
 def attendance_test_clock_status(actor):
     from .attendance_clock import attendance_test_clock_status as query
 

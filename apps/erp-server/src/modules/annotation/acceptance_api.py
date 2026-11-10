@@ -175,12 +175,18 @@ def billing_request_complete_zero(request, request_id: PositiveId, payload: Acce
 def acceptance_group_candidates(
     request,
     customer_id: PositiveId | None = None,
+    company_id: PositiveId | None = None,
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
 ):
     return services.acceptance_group_candidates(
-        request.auth, customer_id=customer_id, search=search, offset=offset, limit=limit
+        request.auth,
+        customer_id=customer_id,
+        company_id=company_id,
+        search=search,
+        offset=offset,
+        limit=limit,
     )
 
 

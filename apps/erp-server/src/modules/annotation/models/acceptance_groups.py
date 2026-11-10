@@ -24,6 +24,11 @@ class ImmutableApprovalFact(models.Model):
 
 
 class AcceptanceApprovalGroup(ImmutableApprovalFact):
+    company = models.ForeignKey(
+        "annotation.CustomerCompany", null=True, blank=True, on_delete=models.PROTECT
+    )
+    company_snapshot = models.JSONField(default=dict, blank=True)
+
     customer = models.ForeignKey("annotation.Customer", on_delete=models.PROTECT)
     total_amount = models.DecimalField(max_digits=18, decimal_places=2)
     approved_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)

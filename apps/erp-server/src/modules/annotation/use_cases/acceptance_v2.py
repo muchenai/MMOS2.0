@@ -34,10 +34,17 @@ from ..acceptance_schemas import (
 from ..models.acceptance import AcceptanceBatch
 from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_billing import _allocated
+from .acceptance_company import (
+    freeze_company,
+    project_company,
+    require_frozen_company,
+    resolved_company_facts,
+)
 from .acceptance_eligibility import REV7_CREATION_STATES, creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
+from .customer_companies import basic_company_snapshot
 from .quotations import fingerprint, lock_idempotency
 from .settlement_access import operation_rows, require_operation
 
@@ -261,6 +268,7 @@ def acceptance_create_v2(actor, data):
         .exists()
     ):
         raise HttpError(409, "项目已有最终验收批次")
+    company = project_company(project)
     _validate(data)
     _files(actor, project.pk, data)
     sequence = (
@@ -271,6 +279,8 @@ def acceptance_create_v2(actor, data):
     data["material_url"] = data["material_url"] or ""
     batch = AcceptanceBatch.objects.create(
         project=project,
+        company=company,
+        company_snapshot=basic_company_snapshot(company),
         sequence=sequence,
         workflow_version=2,
         recorded_by=actor,
@@ -318,6 +328,7 @@ def acceptance_submit_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
     batch = _locked(actor, acceptance_id, payload["version"], operation="submit_acceptance")
+    freeze_company(batch)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可提交")
     if batch.project.status == "DELIVERY_COMPLETED" and batch.is_final:
@@ -413,6 +424,7 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
         _validate({"period_start": start, "period_end": end})
         before = _snapshot(batch)
         if payload["approve"]:
+            approved_company = require_frozen_company(batch, batch.project)
             batch.period_start = start
             batch.period_end = end
             batch.approved_by = actor
@@ -436,6 +448,8 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             billing_snapshot = {
                 "project_id": batch.project_id,
                 "customer_id": batch.project.customer_id,
+                "company_id": approved_company.pk,
+                "company_snapshot": resolved_company_facts(batch)[1],
                 "pm_id": batch.project.pm_id,
                 "project_code": batch.project.project_code,
                 "project_name": batch.project.project_name,

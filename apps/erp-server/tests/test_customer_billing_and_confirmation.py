@@ -20,7 +20,12 @@ from tests.test_controlled_files import PNG
 from tests.test_quotations import post
 
 from modules.annotation.invoice_money import split_gross
-from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest, Customer
+from modules.annotation.models import (
+    AcceptanceBatch,
+    AcceptanceBillingRequest,
+    Customer,
+    CustomerCompany,
+)
 from modules.annotation.models.acceptance import AcceptanceEvent
 from modules.annotation.models.acceptance_groups import (
     AcceptanceApprovalGroup,
@@ -57,6 +62,12 @@ def one_acceptance_project(*, customer=None, amount="100.00"):
     project.customer.customer_full_name = "示例客户有限公司"
     project.customer.taxpayer_id = "TEST-TAX-001"
     project.customer.save(update_fields=["customer_full_name", "taxpayer_id"])
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    project.company.full_name = "示例客户有限公司"
+    project.company.taxpayer_id = "TEST-TAX-001"
+    project.company.save(update_fields=["full_name", "taxpayer_id"])
+    subject = basic_company_snapshot(project.company)
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     project.flow_revision = 7
     project.status = "CLOSED"
@@ -93,6 +104,8 @@ def one_acceptance_project(*, customer=None, amount="100.00"):
     # A one-member group is how the existing rev7 path represents a single acceptance.
     group = AcceptanceApprovalGroup.objects.create(
         customer=project.customer,
+        company=project.company,
+        company_snapshot=subject,
         total_amount=batch.amount,
         approved_by=actor,
         approved_at=at,
@@ -104,16 +117,18 @@ def one_acceptance_project(*, customer=None, amount="100.00"):
     )
     request = AcceptanceBillingRequest.objects.create(
         batch=batch,
+        company=project.company,
+        company_snapshot=subject,
         project=project,
         customer=project.customer,
         pm=project.pm,
         project_code=project.project_code,
         project_name=project.project_name,
         customer_name=project.customer.customer_name,
-        customer_full_name=project.customer.customer_full_name,
-        taxpayer_id=project.customer.taxpayer_id,
-        invoice_project_name=project.customer.invoice_project_name,
-        tax_classification_code=project.customer.tax_classification_code,
+        customer_full_name=project.company.full_name,
+        taxpayer_id=project.company.taxpayer_id,
+        invoice_project_name=project.company.invoice_project_name,
+        tax_classification_code=project.company.tax_classification_code,
         pm_name=project.pm.name,
         acceptance_no=batch.acceptance_no,
         amount=batch.amount,
@@ -146,7 +161,7 @@ def one_acceptance_project(*, customer=None, amount="100.00"):
                     "taxpayer_id": request.taxpayer_id,
                     "invoice_project_name": request.invoice_project_name,
                     "tax_classification_code": request.tax_classification_code,
-                    "payment_terms_days": project.customer.payment_terms_days,
+                    "payment_terms_days": project.company.payment_terms_days,
                     "pm_name": request.pm_name,
                     "status": "PENDING",
                 }
@@ -207,7 +222,6 @@ def test_customer_code_is_generated_and_never_reused_on_rename():
         f"/api/v1/annotation-projects/customers/{project.customer_id}",
         {
             "customer_name": "改名后的客户",
-            "customer_full_name": "改名后的客户有限公司",
             "version": project.customer.version,
         },
         content_type="application/json",
@@ -250,25 +264,34 @@ def test_stale_version_is_rejected_instead_of_overwriting():
     assert Customer.objects.get(pk=customer.pk).customer_name == "并发客户甲"
 
 
-def test_customer_edit_syncs_pending_request_but_never_a_confirmed_invoice():
-    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+def test_company_edit_syncs_pending_request_but_never_a_confirmed_invoice():
+    from modules.annotation.models import CompanyFinanceSync
+    from modules.annotation.use_cases.company_finance_sync import (
+        process_company_finance_sync,
+        schedule_company_finance_sync,
+    )
+
+    pmo, _, project, _, group, request, _, body = one_acceptance_project()
     before_tax = request.taxpayer_id
-    Customer.objects.filter(pk=project.customer_id).update(taxpayer_id="NEW-TAX-999")
 
-    from modules.annotation.use_cases.catalog import sync_pending_billing_customer
+    def change_tax(value):
+        company = CustomerCompany.objects.get(pk=project.company_id)
+        company.taxpayer_id = value
+        company.version += 1
+        company.save(update_fields=["taxpayer_id", "version"])
+        schedule_company_finance_sync(group.approved_by, company, recalculate_dates=False)
+        for job in CompanyFinanceSync.objects.filter(company=company):
+            assert process_company_finance_sync(job.pk)
 
-    sync_pending_billing_customer(Customer.objects.get(pk=project.customer_id))
+    change_tax("NEW-TAX-999")
     request.refresh_from_db()
     assert request.taxpayer_id == "NEW-TAX-999"
-
-    # Confirm the invoice, then edit the customer again.
     body = arranged_invoice_payload(pmo, body)
     assert post(pmo, INVOICE_URL, body).status_code == 200
     request.refresh_from_db()
     assert request.status == "COMPLETED"
     issued_tax = request.taxpayer_id
-    Customer.objects.filter(pk=project.customer_id).update(taxpayer_id="LATER-TAX-000")
-    sync_pending_billing_customer(Customer.objects.get(pk=project.customer_id))
+    change_tax("LATER-TAX-000")
     request.refresh_from_db()
     assert request.taxpayer_id == issued_tax
     assert before_tax != issued_tax
@@ -344,7 +367,7 @@ def test_confirmation_is_idempotent_and_creates_one_invoice():
 def test_finance_cannot_override_pmo_buyer_identity():
     pmo, _, project, _, _, request, _, body = one_acceptance_project()
     payload = arranged_invoice_payload(pmo, body)
-    before_customer = Customer.objects.get(pk=project.customer_id)
+    before_company = CustomerCompany.objects.get(pk=project.company_id)
     for override in (
         {"taxpayer_id": "OVERRIDE"},
         {"customer_full_name": "Override"},
@@ -355,24 +378,24 @@ def test_finance_cannot_override_pmo_buyer_identity():
     assert not SettlementInvoice.objects.exists()
     response = post(pmo, INVOICE_URL, payload)
     assert response.status_code == 200, response.content
-    assert response.json()["allocations"][0]["taxpayer_id"] == before_customer.taxpayer_id
+    assert response.json()["allocations"][0]["taxpayer_id"] == before_company.taxpayer_id
     request.refresh_from_db()
-    project.customer.refresh_from_db()
-    assert request.customer_full_name == before_customer.customer_full_name
-    assert project.customer.taxpayer_id == before_customer.taxpayer_id
+    project.company.refresh_from_db()
+    assert request.customer_full_name == before_company.full_name
+    assert project.company.taxpayer_id == before_company.taxpayer_id
 
 
 def test_missing_buyer_requires_pmo_correction_before_application():
     pmo, _, project, _, _, _, _, body = one_acceptance_project()
-    Customer.objects.filter(pk=project.customer_id).update(customer_full_name="", taxpayer_id="")
+    CustomerCompany.objects.filter(pk=project.company_id).update(full_name="")
     from ninja.errors import HttpError
 
     with pytest.raises(HttpError) as missing:
         arranged_invoice_payload(pmo, body)
     assert missing.value.status_code == 409
     assert not SettlementInvoice.objects.exists()
-    Customer.objects.filter(pk=project.customer_id).update(
-        customer_full_name="Corrected buyer", taxpayer_id="CORRECTED-TAX"
+    CustomerCompany.objects.filter(pk=project.company_id).update(
+        full_name="Corrected buyer", taxpayer_id="CORRECTED-TAX"
     )
     response = post(pmo, INVOICE_URL, arranged_invoice_payload(pmo, body))
     assert response.status_code == 200, response.content
@@ -453,10 +476,10 @@ def test_application_on_old_project_uses_adjusted_target_without_finance_amount_
     assert not SettlementReceipt.objects.exists()
 
 
-def test_inactive_customer_blocks_new_invoice_but_keeps_history():
+def test_inactive_company_blocks_new_invoice_but_keeps_history():
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
     body = arranged_invoice_payload(pmo, body)
-    Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
+    CustomerCompany.objects.filter(pk=project.company_id).update(status="INACTIVE")
     response = post(pmo, INVOICE_URL, body)
     assert response.status_code == 409
     assert SettlementInvoice.objects.count() == 0
@@ -520,7 +543,7 @@ def test_missing_stored_invoice_or_wrong_purpose_does_not_confirm():
 @pytest.mark.parametrize("terms,expected", [(None, None), (30, "2026-11-19")])
 def test_invoice_due_date_uses_customer_terms_not_input(terms, expected):
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
-    Customer.objects.filter(pk=project.customer_id).update(payment_terms_days=terms)
+    CustomerCompany.objects.filter(pk=project.company_id).update(payment_terms_days=terms)
     body.pop("evidence_url")
     body["allocations"][0].pop("due_date")
     body = arranged_invoice_payload(pmo, body)
@@ -593,8 +616,12 @@ def test_historical_single_handoff_preserves_snapshot_without_finance_todo():
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
     # Approval facts are immutable, so build the standalone case instead of unpicking one:
     # a second acceptance on the same project that never joined a group.
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
     standalone = AcceptanceBatch.objects.create(
         project=project,
+        company=project.company,
+        company_snapshot=basic_company_snapshot(project.company),
         sequence=2,
         title="独立验收",
         amount=Decimal("80.00"),

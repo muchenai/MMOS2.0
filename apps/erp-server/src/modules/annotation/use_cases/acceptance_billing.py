@@ -24,33 +24,6 @@ from .project_read_authorization import ProjectReadAuthorization
 logger = logging.getLogger(__name__)
 
 
-class InactiveBillingCustomer(HttpError):
-    def __init__(self):
-        super().__init__(409, "客户已停用，请启用后重试财务交接")
-
-
-def _customer_billing_snapshot(customer_id):
-    """Freeze the buyer tax data at handoff time; missing values stay empty."""
-    from ..models import Customer
-
-    # Serialize handoff with customer edits. Otherwise a handoff can capture old
-    # details after an edit has already synchronized the then-existing requests.
-    customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
-    if customer is None:
-        return {
-            "customer_full_name": "",
-            "taxpayer_id": "",
-            "invoice_project_name": "",
-            "tax_classification_code": "",
-        }
-    return {
-        "customer_full_name": customer.customer_full_name,
-        "taxpayer_id": customer.taxpayer_id,
-        "invoice_project_name": customer.invoice_project_name,
-        "tax_classification_code": customer.tax_classification_code,
-    }
-
-
 def _allocated(batch):
     return InvoiceAllocation.objects.filter(batch=batch, invoice__status="ISSUED").aggregate(
         total=Sum("amount")
@@ -150,9 +123,10 @@ _UNFETCHED_ALLOCATION = object()
 def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
     """Same invoice facts as the group work item, for one acceptance."""
     from ..models.settlement import InvoiceAllocation
+    from .acceptance_company import resolved_company_facts
     from .invoice_details import invoice_work_values
 
-    customer = request.customer
+    customer, company_snapshot = resolved_company_facts(request)
     if allocation is _UNFETCHED_ALLOCATION:
         allocation = (
             InvoiceAllocation.objects.filter(batch_id=request.batch_id, invoice__status="ISSUED")
@@ -173,6 +147,9 @@ def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
         "members": [
             {
                 **invoice_work_values(allocation.invoice if allocation else None),
+                "company_id": customer.pk if customer else None,
+                "company_snapshot": company_snapshot,
+                "company_current_status": customer.status if customer else None,
                 "billing_request_id": request.pk,
                 "batch_id": request.batch_id,
                 "project_code": request.project_code,
@@ -189,7 +166,9 @@ def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
                 "taxpayer_id": buyer.taxpayer_id,
                 "invoice_project_name": buyer.invoice_project_name,
                 "tax_classification_code": buyer.tax_classification_code,
-                "payment_terms_days": getattr(customer, "payment_terms_days", None),
+                "payment_terms_days": allocation.invoice.company_snapshot.get("payment_terms_days")
+                if allocation
+                else getattr(customer, "payment_terms_days", None),
                 "pm_name": request.pm_name,
                 "status": request.status,
             }
@@ -291,7 +270,13 @@ def try_handoff(actor, batch_id):
         handoff_batch(actor, batch_id)
     except Exception as exc:
         # Store only a safe category; exception text may contain sensitive data.
-        code = "CUSTOMER_INACTIVE" if isinstance(exc, InactiveBillingCustomer) else "HANDOFF_FAILED"
+        from .acceptance_company import CompanySubjectConflict
+
+        code = (
+            "COMPANY_REVIEW_REQUIRED"
+            if isinstance(exc, CompanySubjectConflict)
+            else "HANDOFF_FAILED"
+        )
         logger.warning("acceptance_handoff_failed batch_id=%s code=%s", batch_id, code)
         AcceptanceBatch.objects.filter(pk=batch_id).filter(
             Q(status=AcceptanceStatus.PROCESSING) | Q(status=AcceptanceStatus.ACCEPTED)
@@ -395,8 +380,10 @@ def _read_billing_requests(
 def billing_request_out(
     row, actor, *, authorization=None, amounts=None, include_invoice_facts=False
 ):
+    from .acceptance_company import resolved_company_facts
     from .settlement_access import operation_allowed
 
+    company, _ = resolved_company_facts(row)
     invoice_status, receipt_status = batch_finance_status(
         row.batch, row, amounts=amounts, adjustment_pending=getattr(row, "adjustment_pending", None)
     )
@@ -425,7 +412,7 @@ def billing_request_out(
         "taxpayer_id": row.taxpayer_id,
         "invoice_project_name": row.invoice_project_name,
         "tax_classification_code": row.tax_classification_code,
-        "payment_terms_days": getattr(row.customer, "payment_terms_days", None),
+        "payment_terms_days": company.payment_terms_days if company else None,
         "pm_name": row.pm_name,
         "project_code": row.project_code,
         "project_name": row.project_name,

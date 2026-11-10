@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { fullFinanceAccess } from "../../test/financeFixtures";
@@ -8,8 +8,9 @@ import { EMPTY_CAPABILITIES } from "../projects/permissions";
 import { InvoiceLedger } from "./FinanceLedgers";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const members = [1, 2, 3].map(id => ({ batch_id: id, acceptance_id: id, version: 2, project_id: id === 3 ? 11 : 10, project_name: id === 3 ? "乙项目" : "甲项目", project_code: `P${id}`, acceptance_no: `A${id}`, amount: "0.10", target_amount: "0.10", customer_id: 7, customer_name: "同一客户", customer_full_name: "同一购买方", taxpayer_id: "TAX", field_access: fullFinanceAccess("invoice") }));
-const application = { id: 9, version: 4, status: "SUBMITTED", customer_name: "同一客户", total_amount: "0.30", members, application_history: [], can_return: true, can_create_invoice: true, can_cancel: true, field_access: fullFinanceAccess("invoice") };
+const company = { company_id: 31, short_name: "开票主体甲", full_name: "甲公司有限公司" };
+const members = [1, 2, 3].map(id => ({ batch_id: id, acceptance_id: id, version: 2, project_id: id === 3 ? 11 : 10, project_name: id === 3 ? "乙项目" : "甲项目", project_code: `P${id}`, acceptance_no: `A${id}`, amount: "0.10", target_amount: "0.10", customer_id: 7, company_id: 31, company_snapshot: company, customer_name: "同一客户", customer_full_name: "同一购买方", taxpayer_id: "TAX", field_access: fullFinanceAccess("invoice") }));
+const application = { id: 9, version: 4, status: "SUBMITTED", company_id: 31, company_snapshot: company, customer_name: "同一客户", total_amount: "0.30", members, application_history: [], can_return: true, can_create_invoice: true, can_cancel: true, field_access: fullFinanceAccess("invoice") };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); window.history.replaceState(null, "", "/invoices"); get.mockResolvedValue(ok(application)); post.mockResolvedValue(ok({ id: 20 })); });
 it("submits three accepted batches as one previewed PMO application", async () => {
@@ -18,6 +19,7 @@ it("submits three accepted batches as one previewed PMO application", async () =
   await screen.findByText("A3");
   fireEvent.click(screen.getAllByRole("checkbox")[0]);
   fireEvent.click(screen.getByRole("button", { name: "预览开票申请" }));
+  expect(within(screen.getByRole("dialog")).getByText("开票主体甲 · 甲公司有限公司")).toBeInTheDocument();
   expect(screen.getByText("合计 CNY 0.30 · 3 个验收批次" )).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "确认提交申请" }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
@@ -63,8 +65,22 @@ it("blocks mixed customer selection before creating an application", async () =>
   await screen.findByText("A3");
   fireEvent.click(screen.getAllByRole("checkbox")[0]);
   expect(screen.getByRole("button", { name: "预览开票申请" })).toBeDisabled();
-  expect(screen.getByText("只能合并同一客户且购买方名称、税号一致的验收批次")).toBeInTheDocument();
+  expect(screen.getByText("只能合并同一客户、同一公司主体且购买方名称、税号一致的验收批次；缺少主体时请先完成归属核对")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+it.each([99, null])("blocks a different or missing company (%s) even when the customer and buyer snapshot match", async companyId => {
+  get.mockResolvedValue(ok({ count: 3, items: members.map((row, index) => ({ ...row, company_id: index === 2 ? companyId : 31 })) }));
+  render(<AppProviders><BillingCandidates allowed navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText("A3");
+  fireEvent.click(screen.getAllByRole("checkbox")[0]);
+  expect(screen.getByRole("button", { name: "预览开票申请" })).toBeDisabled();
+  expect(screen.getByText("只能合并同一客户、同一公司主体且购买方名称、税号一致的验收批次；缺少主体时请先完成归属核对")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+it("shows the frozen company identity in application details without a finance company selector", async () => {
+  render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  expect((await screen.findAllByText("开票主体甲 · 甲公司有限公司")).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("combobox", { name: "公司主体" })).not.toBeInTheDocument();
 });
 it("requires a real invoice file even when all invoice fields are entered", async () => {
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);

@@ -9,11 +9,13 @@ from ninja.errors import HttpError
 
 from modules.iam.services import require_finance_workspace
 
+from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models import (
     AcceptanceApprovalGroup,
     AcceptanceApprovalMember,
     AcceptanceBatch,
 )
+from .acceptance_company import resolved_company_facts
 from .acceptance_v2 import _actor
 from .access import visible_projects
 from .finance_projection import FinanceProjection, require_search
@@ -55,6 +57,8 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
     members = group_members(group, finance=finance)
     require_group_access(actor, members, finance=finance)
     handoff = group.handoff
+    company, company_snapshot = resolved_company_facts(group)
+    company_status = company.status if company else None
     active_invoice = finance and group.invoices.filter(status="ISSUED").exists()
     output = []
     target = Decimal("0.00")
@@ -70,7 +74,7 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
         completed = completed and request is not None and request.status == "COMPLETED"
         output.append(
             {
-                **member.snapshot,
+                **public_company_snapshots(member.snapshot),
                 "batch_id": member.batch_id,
                 "amount": member.amount,
                 "source_event_id": member.source_event_id,
@@ -104,6 +108,9 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
         invoice_facts = group_work_evidence(group)["members"]
     return {
         "id": group.pk,
+        "company_current_status": company_status,
+        "company_id": company.pk if company else None,
+        "company_snapshot": basic_company_display(company_snapshot),
         "customer_id": group.customer_id,
         "customer_name": members[0].snapshot["customer_name"],
         "total_amount": group.total_amount,
@@ -128,7 +135,7 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
 def _read_acceptance_group_detail(actor, group_id, *, finance=False):
     actor = _actor(actor)
     group = get_object_or_404(
-        AcceptanceApprovalGroup.objects.select_related("handoff"), pk=group_id
+        AcceptanceApprovalGroup.objects.select_related("handoff", "company"), pk=group_id
     )
     return group_out(actor, group, finance=finance, include_invoice_facts=finance)
 
@@ -155,7 +162,7 @@ def _read_acceptance_groups(
     actor, *, finance=False, project_id=None, search="", offset=0, limit=20
 ):
     actor = _actor(actor)
-    rows = scoped_group_rows(actor, finance=finance).select_related("handoff")
+    rows = scoped_group_rows(actor, finance=finance).select_related("handoff", "company")
     if finance:
         rows = rows.filter(handoff__status="READY")
     if project_id is not None:
@@ -174,7 +181,9 @@ def _read_acceptance_groups(
     }
 
 
-def acceptance_group_candidates(actor, *, customer_id=None, search="", offset=0, limit=50):
+def acceptance_group_candidates(
+    actor, *, customer_id=None, company_id=None, search="", offset=0, limit=50
+):
     from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
     from .acceptances import _result
 
@@ -196,6 +205,10 @@ def acceptance_group_candidates(actor, *, customer_id=None, search="", offset=0,
     ).exclude(submitted_by=actor)
     if customer_id is not None:
         rows = rows.filter(project__customer_id=customer_id)
+    if company_id is not None:
+        from .company_history import attributed_company_filter
+
+        rows = rows.filter(attributed_company_filter(AcceptanceBatch, company_id))
     if search.strip():
         term = search.strip()
         rows = rows.filter(

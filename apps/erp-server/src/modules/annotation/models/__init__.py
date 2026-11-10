@@ -35,8 +35,14 @@ from .cash_journal import (
     CashJournalOperation,
     CashJournalRevision,
 )
+from .company_history import (
+    CompanyHistoricalAttribution,
+    CompanyHistoricalReview,
+    CustomerSourceAlias,
+)
 from .contract_read import ContractReadRecord
 from .customer_contacts import (
+    ApplicationCustomerCompanyReference,
     ApplicationCustomerContactReference,
     CustomerContact,
     CustomerContactCommand,
@@ -47,6 +53,7 @@ from .customer_contacts import (
     ProjectCustomerProfile,
 )
 from .customer_finance_sync import (
+    CompanyFinanceSync,
     CustomerFinanceSync,
     CustomerMutation,
 )
@@ -103,6 +110,10 @@ from .output_person_types import (
 )
 from .partners import (
     Customer,
+    CustomerCompany,
+    CustomerCompanyCodeReservation,
+    CustomerCompanyMutation,
+    CustomerCompanyNumberSequence,
     CustomerNumberSequence,
     Supplier,
 )
@@ -317,3 +328,13 @@ __all__ += [
 ]
 
 __all__ += ["BillingApplication", "BillingApplicationMember", "BillingApplicationEvent"]
+__all__ += ["CustomerCompany", "CustomerCompanyNumberSequence", "CustomerCompanyMutation"]
+
+__all__ += ["CustomerCompanyCodeReservation"]
+
+__all__ += ["ApplicationCustomerCompanyReference"]
+
+
+__all__ += ["CompanyHistoricalReview", "CompanyHistoricalAttribution", "CustomerSourceAlias"]
+
+__all__ += ["CompanyFinanceSync"]

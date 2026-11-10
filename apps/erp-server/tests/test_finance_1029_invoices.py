@@ -92,6 +92,7 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
             project_code=f"F1029-{uuid4().hex[:10]}",
             project_name="另一独立开票项目",
             customer=project.customer,
+            company=project.company,
             pm=project.pm,
             flow_revision=7,
             project_type="SUBPROJECT",
@@ -100,9 +101,14 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
             status="PAUSED",
             is_legacy=False,
         )
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    subject = basic_company_snapshot(project.company)
     at = timezone.now()
     batch = AcceptanceBatch.objects.create(
         project=project,
+        company=project.company,
+        company_snapshot=subject,
         sequence=project.acceptance_batches.count() + 1,
         title="另一独立验收",
         amount=Decimal("30.00"),
@@ -138,6 +144,8 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
     )
     group = AcceptanceApprovalGroup.objects.create(
         customer=project.customer,
+        company=project.company,
+        company_snapshot=subject,
         total_amount=Decimal("30.00"),
         approved_by=actor,
         approved_at=at,
@@ -153,6 +161,8 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
     )
     AcceptanceBillingRequest.objects.create(
         batch=batch,
+        company=project.company,
+        company_snapshot=subject,
         project=project,
         customer=project.customer,
         pm=project.pm,
@@ -160,10 +170,10 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
         project_name=project.project_name,
         customer_name=project.customer.customer_name,
         pm_name=project.pm.name,
-        customer_full_name=project.customer.customer_full_name,
-        taxpayer_id=project.customer.taxpayer_id,
-        invoice_project_name=project.customer.invoice_project_name,
-        tax_classification_code=project.customer.tax_classification_code,
+        customer_full_name=project.company.full_name,
+        taxpayer_id=project.company.taxpayer_id,
+        invoice_project_name=project.company.invoice_project_name,
+        tax_classification_code=project.company.tax_classification_code,
         acceptance_no=batch.acceptance_no,
         amount=batch.amount,
         approved_at=at,
@@ -507,7 +517,7 @@ def application_invoice_payload(client, legacy_payload):
     from django.contrib.auth.models import Permission
 
     from modules.annotation import services
-    from modules.annotation.models import Customer
+    from modules.annotation.models import CustomerCompany
 
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
     actor.user_permissions.add(
@@ -516,8 +526,8 @@ def application_invoice_payload(client, legacy_payload):
         )
     )
     group = AcceptanceApprovalGroup.objects.get(pk=legacy_payload["group_id"])
-    Customer.objects.filter(pk=group.customer_id).update(
-        customer_full_name="Synthetic Buyer Ltd", taxpayer_id="SYNTHETIC-BUYER-TAX"
+    CustomerCompany.objects.filter(pk=group.company_id).update(
+        full_name="Synthetic Buyer Ltd", taxpayer_id="SYNTHETIC-BUYER-TAX"
     )
     application = services.billing_application_create(
         actor,

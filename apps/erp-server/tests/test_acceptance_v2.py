@@ -42,6 +42,9 @@ def post(client, path, data):
 
 def setup_v2(*, amount="100.00", final=False):
     pmo, pm, project, _ = _approved_trial(commercial_workflow_version=2)
+    from tests.finance_test_helpers import attach_company
+
+    attach_company(project)
     project.status = "OPERATING"
     project.save(update_fields=["status"])
     file = FileObject.objects.create(

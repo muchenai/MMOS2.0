@@ -1477,6 +1477,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/customer-companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Companies */
+        get: operations["modules_annotation_customer_companies_api_customer_companies"];
+        put?: never;
+        /** Create Customer Company */
+        post: operations["modules_annotation_customer_companies_api_create_customer_company"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/customer-companies/{company_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Company Detail */
+        get: operations["modules_annotation_customer_companies_api_customer_company_detail"];
+        put?: never;
+        post?: never;
+        /** Delete Customer Company */
+        delete: operations["modules_annotation_customer_companies_api_delete_customer_company"];
+        options?: never;
+        head?: never;
+        /** Update Customer Company */
+        patch: operations["modules_annotation_customer_companies_api_update_customer_company"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/customer-companies/{company_id}/sync/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Company Finance Sync */
+        post: operations["modules_annotation_customer_companies_api_retry_company_finance_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/customer-company-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Company Options */
+        get: operations["modules_annotation_customer_companies_api_customer_company_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/customer-contact-options": {
         parameters: {
             query?: never;
@@ -2951,6 +3022,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/company": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Company Information */
+        get: operations["modules_annotation_customer_contacts_api_project_company_information"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Project Company */
+        patch: operations["modules_annotation_customer_contacts_api_change_project_company"];
         trace?: never;
     };
     "/api/v1/annotation-projects/projects/{project_id}/cost-profit": {
@@ -7230,6 +7319,14 @@ export interface components {
             can_create_invoice: boolean;
             /** Can Retry */
             can_retry: boolean;
+            /** Company Current Status */
+            company_current_status?: string | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Current Target Amount */
             current_target_amount?: string | null;
             /** Customer Id */
@@ -7334,6 +7431,12 @@ export interface components {
              * @default false
              */
             can_withdraw: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Confirmed On */
             confirmed_on: string | null;
             /**
@@ -7752,6 +7855,8 @@ export interface components {
         };
         /** ApplicationUpdate */
         ApplicationUpdate: {
+            /** Company Id */
+            company_id?: number | null;
             /** Customer Id */
             customer_id?: number | null;
             /** Customer Pm Ids */
@@ -10332,6 +10437,12 @@ export interface components {
              * @default false
              */
             can_withdraw: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Confirmed On */
             confirmed_on: string | null;
             /**
@@ -10502,6 +10613,12 @@ export interface components {
              * @default false
              */
             can_withdraw: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Confirmed On */
             confirmed_on: string | null;
             /**
@@ -10697,6 +10814,12 @@ export interface components {
             batch_id?: number | null;
             /** Billing Request Id */
             billing_request_id?: number | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Current Target Amount */
             current_target_amount?: string | null;
             /** Customer Full Name */
@@ -10752,6 +10875,14 @@ export interface components {
             can_return: boolean;
             /** Closed Reason */
             closed_reason?: string | null;
+            /** Company Current Status */
+            company_current_status?: string | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Customer Id */
             customer_id?: number | null;
             /** Customer Name */
@@ -12353,6 +12484,157 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CustomerCompanyBasic */
+        CustomerCompanyBasic: {
+            /** Company Code */
+            company_code: string;
+            /** Company Id */
+            company_id: number;
+            /** Customer Code */
+            customer_code: string;
+            /** Customer Id */
+            customer_id: number;
+            /** Customer Name */
+            customer_name: string;
+            /** Full Name */
+            full_name: string;
+            /** Short Name */
+            short_name: string;
+            /** Status */
+            status: string;
+        };
+        /** CustomerCompanyCreate */
+        CustomerCompanyCreate: {
+            /** Customer Id */
+            customer_id: number;
+            /** Full Name */
+            full_name: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /**
+             * Invoice Project Name
+             * @default
+             */
+            invoice_project_name: string;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
+            /** Short Name */
+            short_name: string;
+            /**
+             * Tax Classification Code
+             * @default
+             */
+            tax_classification_code: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
+        };
+        /** CustomerCompanyDeleteOut */
+        CustomerCompanyDeleteOut: {
+            /** Company Id */
+            company_id: number;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /** CustomerCompanyOptions */
+        CustomerCompanyOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["CustomerCompanyBasic"][];
+        };
+        /** CustomerCompanyOut */
+        CustomerCompanyOut: {
+            /**
+             * Can Retry Sync
+             * @default false
+             */
+            can_retry_sync: boolean;
+            /** Company Code */
+            company_code?: string | null;
+            /** Company Id */
+            company_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Code */
+            customer_code?: string | null;
+            /** Customer Id */
+            customer_id: number;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Field Access */
+            field_access: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Full Name */
+            full_name?: string | null;
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
+            /** Short Name */
+            short_name?: string | null;
+            /** Status */
+            status?: string | null;
+            /**
+             * Sync Error
+             * @default
+             */
+            sync_error: string;
+            /**
+             * Sync Status
+             * @default COMPLETE
+             */
+            sync_status: string;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** CustomerCompanyPage */
+        CustomerCompanyPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["CustomerCompanyOut"][];
+        };
+        /** CustomerCompanyUpdate */
+        CustomerCompanyUpdate: {
+            /** Customer Id */
+            customer_id?: number | null;
+            /** Full Name */
+            full_name?: string | null;
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
+            /** Short Name */
+            short_name?: string | null;
+            /** Status */
+            status?: ("ACTIVE" | "INACTIVE") | null;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** CustomerCompanyVersion */
+        CustomerCompanyVersion: {
+            /** Version */
+            version: number;
+        };
         /** CustomerContactCapabilities */
         CustomerContactCapabilities: {
             /** Can Manage */
@@ -12368,8 +12650,8 @@ export interface components {
         };
         /** CustomerContactCreate */
         CustomerContactCreate: {
-            /** Customer Id */
-            customer_id: number;
+            /** Company Id */
+            company_id: number;
             /** Idempotency Key */
             idempotency_key: string;
             /** Name */
@@ -12395,6 +12677,12 @@ export interface components {
             can_edit: boolean;
             /** Can View Visits */
             can_view_visits: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            } | null;
             /** Customer Id */
             customer_id: number;
             /** Customer Name */
@@ -12442,8 +12730,8 @@ export interface components {
         };
         /** CustomerContactUpdate */
         CustomerContactUpdate: {
-            /** Customer Id */
-            customer_id: number;
+            /** Company Id */
+            company_id: number;
             /** Name */
             name: string;
             /** Version */
@@ -12452,7 +12740,7 @@ export interface components {
         /** CustomerCreate */
         CustomerCreate: {
             /** Customer Full Name */
-            customer_full_name: string;
+            customer_full_name?: string;
             /** Customer Name */
             customer_name: string;
             /** Idempotency Key */
@@ -12471,7 +12759,12 @@ export interface components {
             /** Tax Classification Code */
             tax_classification_code?: string;
             /** Taxpayer Id */
-            taxpayer_id: string;
+            taxpayer_id?: string;
+        };
+        /** CustomerDeleteInput */
+        CustomerDeleteInput: {
+            /** Version */
+            version: number;
         };
         /** CustomerDeleteOut */
         CustomerDeleteOut: {
@@ -12563,8 +12856,18 @@ export interface components {
         };
         /** CustomerProjectOut */
         CustomerProjectOut: {
+            /** Can Change Company */
+            can_change_company: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can View Information */
+            can_view_information: boolean;
+            /** Company Id */
+            company_id: number | null;
+            /** Company Snapshot */
+            company_snapshot: {
+                [key: string]: unknown;
+            } | null;
             /** Customer Pm */
             customer_pm: components["schemas"]["CustomerContactOption"][];
             /** Customer Pm Ids */
@@ -12581,6 +12884,8 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string;
+            /** Project Version */
+            project_version: number;
             /** Resource Bp */
             resource_bp: components["schemas"]["CustomerContactOption"][];
             /** Resource Bp Ids */
@@ -12674,6 +12979,12 @@ export interface components {
         CustomerVisitOut: {
             /** Actor Name */
             actor_name: string;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Contact Id */
             contact_id: number;
             /** Content */
@@ -12683,6 +12994,14 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Current Company Snapshot */
+            current_company_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Customer Snapshot */
+            customer_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Id */
             id: number;
             /**
@@ -14431,6 +14750,14 @@ export interface components {
             batch_id?: number | null;
             /** Billing Request Id */
             billing_request_id: number;
+            /** Company Current Status */
+            company_current_status?: string | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Current Target Amount */
             current_target_amount?: string | null;
             /** Customer Full Name */
@@ -18347,6 +18674,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectChildOut"][];
         };
+        /** ProjectCompanyUpdate */
+        ProjectCompanyUpdate: {
+            /** Company Id */
+            company_id: number | null;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
         /** ProjectCostIssue */
         ProjectCostIssue: {
             /** Code */
@@ -18512,8 +18848,16 @@ export interface components {
         };
         /** ProjectCustomerInformation */
         ProjectCustomerInformation: {
+            /** Can Change Company */
+            can_change_company: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Company Id */
+            company_id: number | null;
+            /** Company Snapshot */
+            company_snapshot: {
+                [key: string]: unknown;
+            } | null;
             /** Customer Pm */
             customer_pm: components["schemas"]["CustomerContactOption"][];
             /** Customer Pm Ids */
@@ -18526,6 +18870,8 @@ export interface components {
             customer_type?: ("DIRECT" | "RESELL") | null;
             /** Project Id */
             project_id: number;
+            /** Project Version */
+            project_version: number;
             /** Resource Bp */
             resource_bp: components["schemas"]["CustomerContactOption"][];
             /** Resource Bp Ids */
@@ -18968,6 +19314,12 @@ export interface components {
             can_void: boolean;
             /** Commercial Workflow Version */
             commercial_workflow_version: number;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            } | null;
             /** Confidentiality Level */
             confidentiality_level: string;
             /**
@@ -22066,6 +22418,12 @@ export interface components {
              * @default false
              */
             can_view_receipts: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Confirmed At */
             confirmed_at?: string | null;
             /** Confirmed By Name */
@@ -22475,6 +22833,8 @@ export interface components {
         };
         /** SubprojectProjectFields */
         SubprojectProjectFields: {
+            /** Company Id */
+            company_id?: number | null;
             /** Customer Id */
             customer_id?: number | null;
             /** Customer Pm Ids */
@@ -23506,6 +23866,7 @@ export interface operations {
         parameters: {
             query?: {
                 customer_id?: number | null;
+                company_id?: number | null;
                 search?: string;
                 offset?: number;
                 limit?: number;
@@ -30049,10 +30410,499 @@ export interface operations {
             };
         };
     };
+    modules_annotation_customer_companies_api_customer_companies: {
+        parameters: {
+            query?: {
+                customer_id?: number | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_companies_api_create_customer_company: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCompanyCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_companies_api_customer_company_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_companies_api_delete_customer_company: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCompanyVersion"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyDeleteOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_companies_api_update_customer_company: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCompanyUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_companies_api_retry_company_finance_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_companies_api_customer_company_options: {
+        parameters: {
+            query: {
+                customer_id: number;
+                application_id?: number | null;
+                project_id?: number | null;
+                for_application?: boolean;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCompanyOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_customer_contacts_api_customer_contact_options: {
         parameters: {
             query: {
                 customer_id: number;
+                company_id: number;
                 application_id?: number | null;
                 project_id?: number | null;
                 search?: string;
@@ -30125,6 +30975,7 @@ export interface operations {
         parameters: {
             query?: {
                 customer_id?: number | null;
+                company_id?: number | null;
                 search?: string;
                 offset?: number;
                 limit?: number;
@@ -30745,6 +31596,7 @@ export interface operations {
         parameters: {
             query: {
                 customer_id: number;
+                company_id?: number | null;
                 search?: string;
                 offset?: number;
                 limit?: number;
@@ -31235,7 +32087,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerDeleteInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -36749,6 +37605,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectChildPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_contacts_api_project_company_information: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCustomerInformation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_contacts_api_change_project_company: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCompanyUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCustomerInformation"];
                 };
             };
             /** @description Unauthorized */

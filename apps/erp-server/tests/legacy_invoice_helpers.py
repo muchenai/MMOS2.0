@@ -13,7 +13,11 @@ from django.utils import timezone
 
 from erp_server.business import validated
 from modules.annotation.invoice_money import invoice_detail_values
-from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest
+from modules.annotation.models import (
+    AcceptanceApprovalGroup,
+    AcceptanceBatch,
+    AcceptanceBillingRequest,
+)
 from modules.annotation.models.settlement import (
     InvoiceAllocation,
     SettlementInvoice,
@@ -30,7 +34,17 @@ from modules.annotation.use_cases.settlements import _audit, _hash, _invoice_wri
 def seed_invoice(actor, data):
     grouped = "group_id" in data
     data = validated(SettlementGroupInvoiceCreate if grouped else SettlementInvoiceCreate, data)
+    source = (
+        AcceptanceApprovalGroup.objects.get(pk=data["group_id"])
+        if grouped
+        else AcceptanceBatch.objects.get(pk=data["allocations"][0]["batch_id"])
+    )
+    company = source.company if source.company_id else None
+    from modules.annotation.use_cases.customer_companies import company_snapshot
+
     invoice = SettlementInvoice.objects.create(
+        company=company,
+        company_snapshot=company_snapshot(company) if company else {},
         project_id=None if grouped else data["project_id"],
         group_id=data["group_id"] if grouped else None,
         actor=actor,
@@ -62,7 +76,7 @@ def seed_invoice(actor, data):
                 )
             },
         )
-        terms = batch.project.customer.payment_terms_days
+        terms = company.payment_terms_days if company else batch.project.customer.payment_terms_days
         SettlementReceivable.objects.create(
             project=batch.project,
             batch=batch,

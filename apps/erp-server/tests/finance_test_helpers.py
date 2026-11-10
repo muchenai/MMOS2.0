@@ -22,9 +22,47 @@ def business_values(value):
 
 
 def saved_customer_model(actor, data, **kwargs):
-    """Fixture helper: execute the public DTO command, then inspect persisted facts."""
+    """Create unified identity, then install explicit historical source facts for tests."""
     from modules.annotation import services
     from modules.annotation.models import Customer
 
-    result = services.save_customer(actor, data, **kwargs)
-    return Customer.objects.get(pk=result["customer_id"])
+    historical_fields = {
+        "customer_full_name",
+        "taxpayer_id",
+        "invoice_project_name",
+        "tax_classification_code",
+        "payment_terms_days",
+        "status",
+    }
+    result = services.save_customer(
+        actor, {key: value for key, value in data.items() if key not in historical_fields}, **kwargs
+    )
+    customer = Customer.objects.get(pk=result["customer_id"])
+    supplied = historical_fields & data.keys()
+    for field in supplied:
+        setattr(customer, field, data[field])
+    if supplied:
+        customer.save(update_fields=supplied)
+    return customer
+
+
+def attach_company(project):
+    from modules.annotation.models import CustomerCompany
+
+    if project.company_id:
+        return project.company
+    company, _ = CustomerCompany.objects.get_or_create(
+        customer=project.customer,
+        taxpayer_id=project.customer.taxpayer_id or f"TEST-TAX-{project.customer_id}",
+        defaults={
+            "company_code": f"TEST-COMPANY-{project.customer_id}",
+            "short_name": "测试主体",
+            "full_name": project.customer.customer_full_name or "测试公司",
+            "invoice_project_name": project.customer.invoice_project_name,
+            "tax_classification_code": project.customer.tax_classification_code,
+            "payment_terms_days": project.customer.payment_terms_days,
+        },
+    )
+    project.company = company
+    project.save(update_fields=["company"])
+    return company

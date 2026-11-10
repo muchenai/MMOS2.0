@@ -11,6 +11,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 import { ProjectCustomerInformation } from "./ProjectCustomerInformation";
 import { customerContactsApi } from "./customerContactsApi";
+import { customerCompaniesApi } from "./customerCompaniesApi";
 import type { Schema } from "./api";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
@@ -35,6 +36,10 @@ const capabilities: Schema["CustomerContactCapabilities"] = {
 };
 const information: Schema["ProjectCustomerInformation"] = {
   project_id: 5,
+  project_version: 3,
+  can_change_company: false,
+  company_id: 12,
+  company_snapshot: { company_id: 12, short_name: "主体甲", full_name: "主体甲有限公司" },
   version: 3,
   customer_type: "DIRECT",
   customer_poc_ids: [11, 12],
@@ -84,6 +89,21 @@ beforeEach(() => {
     count: 2,
     items: information.customer_poc,
   });
+  vi.spyOn(customerCompaniesApi, "options").mockResolvedValue({ count: 1, items: [{ company_id: 12, company_code: "ZT12", customer_id: 7, customer_code: "KH7", customer_name: "客户甲", short_name: "主体甲", full_name: "主体甲有限公司", status: "ACTIVE" }] });
+});
+it("creates contact with explicit company identity rather than business customer identity", async () => {
+  vi.mocked(customerContactsApi.capabilities).mockResolvedValue({ ...capabilities, can_manage: true });
+  vi.spyOn(customerContactsApi, "customerOptions").mockResolvedValue({ count: 1, items: [{ id: 7, label: "客户甲" }] });
+  const create = vi.spyOn(customerContactsApi, "create").mockResolvedValue(contact);
+  render(<AppProviders><CustomerContacts customerId={7} customerName="客户甲" /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增联系人" }));
+  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "新联系人" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存联系人" }));
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "所属公司主体" }));
+  fireEvent.click(await screen.findByText("主体甲 · 主体甲有限公司"));
+  fireEvent.click(screen.getByRole("button", { name: "保存联系人" }));
+  await waitFor(() => expect(create).toHaveBeenCalledWith({ company_id: 12, name: "新联系人", idempotency_key: expect.any(String) }));
 });
 it("does not request visit data or show editing controls to contact readers", async () => {
   render(
@@ -231,7 +251,7 @@ it("saves optional customer roles through the dedicated versioned endpoint", asy
 it("offers a thin project list without requesting a full project", async () => {
   vi.spyOn(customerContactsApi, "customerProjects").mockResolvedValue({
     count: 1,
-    items: [{ ...information, project_code: "PR5", project_name: "客户项目" }],
+    items: [{ ...information, can_view_information: true, project_code: "PR5", project_name: "客户项目" }],
   });
   render(
     <AppProviders>
@@ -248,4 +268,17 @@ it("offers a thin project list without requesting a full project", async () => {
       screen.getByRole("button", { name: "配置项目客户信息" }),
     ).toBeVisible(),
   );
+});
+
+
+it("carries the current company when creating a contact from subject detail", async () => {
+  vi.spyOn(customerContactsApi, "capabilities").mockResolvedValue({ ...capabilities, can_manage: true });
+  vi.spyOn(customerContactsApi, "list").mockResolvedValue({ count: 0, items: [] });
+  vi.spyOn(customerCompaniesApi, "options").mockResolvedValue({ count: 1, items: [{ company_id: 12, customer_id: 7, company_code: "ZT12", customer_code: "KH7", customer_name: "客户甲", short_name: "主体甲", full_name: "主体甲有限公司", status: "ACTIVE" }] });
+  const create = vi.spyOn(customerContactsApi, "create").mockResolvedValue(contact);
+  render(<AppProviders><CustomerContacts customerId={7} customerName="客户甲" companyId={12} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增联系人" }));
+  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "新联系人" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存联系人" }));
+  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ company_id: 12, name: "新联系人" })));
 });

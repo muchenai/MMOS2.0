@@ -41,7 +41,10 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
         },
     )
     pk, code, prefix = customer.pk, customer.customer_code, customer.project_prefix
-    assert services.delete_customer(user, pk) == {"customer_id": pk, "deleted": True}
+    assert services.delete_customer(user, pk, version=customer.version) == {
+        "customer_id": pk,
+        "deleted": True,
+    }
     assert not Customer.objects.filter(pk=pk).exists()
     audit = BusinessOperation.objects.get(action="customer.deleted")
     assert audit.before == {
@@ -52,7 +55,10 @@ def test_delete_unused_customer_audits_and_does_not_reuse_numbers(actor, granula
         "requires_quotation_signing": False,
     }
     assert audit.after == {}
-    assert services.delete_customer(user, pk) == {"customer_id": pk, "deleted": True}
+    assert services.delete_customer(user, pk, version=customer.version) == {
+        "customer_id": pk,
+        "deleted": True,
+    }
     following = saved_customer_model(
         user,
         {
@@ -73,7 +79,7 @@ def test_delete_requires_customer_permission(actor, granular):
         activate_granular_permissions()
     customer = Customer.objects.create(customer_code="deny", customer_name="无权限")
     with pytest.raises(PermissionDenied):
-        services.delete_customer(user, customer.pk)
+        services.delete_customer(user, customer.pk, version=customer.version)
     assert Customer.objects.filter(pk=customer.pk).exists()
 
 
@@ -103,9 +109,9 @@ def test_historical_application_reference_blocks_delete(actor, field, key, as_st
     payload = {key: {"customer_id": value} if key == "snapshot" else value}
     application = ProjectInitiationRequest.objects.create(status=status, **{field: payload})
     with pytest.raises(HttpError) as error:
-        services.delete_customer(user, customer.pk)
+        services.delete_customer(user, customer.pk, version=customer.version)
     assert error.value.status_code == 409
-    assert "停用" in str(error.value)
+    assert "不能删除" in str(error.value)
     assert Customer.objects.filter(pk=customer.pk).exists()
     assert ProjectInitiationRequest.objects.filter(pk=application.pk).exists()
     assert not BusinessOperation.objects.filter(action="customer.deleted").exists()
@@ -131,7 +137,7 @@ def test_direct_references_block_delete(actor, kind):
     else:
         row = CollectionRecord.objects.create(customer=customer, received_on="2026-10-20", amount=1)
     with pytest.raises(HttpError) as error:
-        services.delete_customer(user, customer.pk)
+        services.delete_customer(user, customer.pk, version=customer.version)
     assert error.value.status_code == 409
     assert type(row).objects.filter(pk=row.pk).exists()
 
@@ -154,7 +160,7 @@ def test_audit_failure_rolls_back_deletion(actor, monkeypatch):
 
     monkeypatch.setattr(catalog, "record_business_operation", failed_audit)
     with pytest.raises(RuntimeError, match="audit unavailable"):
-        services.delete_customer(user, customer.pk)
+        services.delete_customer(user, customer.pk, version=customer.version)
     assert Customer.objects.filter(pk=customer.pk).exists()
 
 
@@ -169,4 +175,4 @@ def test_unrelated_snapshot_does_not_block_delete(actor):
         },
     )
     ProjectInitiationRequest.objects.create(snapshot={"customer_id": customer.pk + 1})
-    assert services.delete_customer(user, customer.pk)["deleted"] is True
+    assert services.delete_customer(user, customer.pk, version=customer.version)["deleted"] is True

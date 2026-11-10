@@ -52,12 +52,13 @@ def group_work_evidence(group, *, requests=None, confirmed=None):
     acceptance case uses exactly this path instead of a parallel one.
     """
     from ..models.settlement import InvoiceAllocation
+    from .acceptance_company import resolved_company_facts
     from .invoice_details import invoice_work_values
 
     if requests is None:
         requests = list(
             AcceptanceBillingRequest.objects.filter(batch__approval_group_member__group=group)
-            .select_related("customer")
+            .select_related("customer", "company")
             .order_by("batch_id")
         )
     if confirmed is None:
@@ -67,11 +68,16 @@ def group_work_evidence(group, *, requests=None, confirmed=None):
                 batch_id__in=[row.batch_id for row in requests], invoice__status="ISSUED"
             ).select_related("invoice")
         }
+    group_company, group_snapshot = resolved_company_facts(group)
+    subjects = {row.pk: resolved_company_facts(row) for row in requests}
     entries = [
         {
             **invoice_work_values(
                 confirmed[row.batch_id].invoice if row.batch_id in confirmed else None
             ),
+            "company_id": subjects[row.pk][0].pk if subjects[row.pk][0] else None,
+            "company_snapshot": subjects[row.pk][1],
+            "company_current_status": subjects[row.pk][0].status if subjects[row.pk][0] else None,
             "billing_request_id": row.pk,
             "batch_id": row.batch_id,
             "project_code": row.project_code,
@@ -86,13 +92,21 @@ def group_work_evidence(group, *, requests=None, confirmed=None):
             "taxpayer_id": confirmed.get(row.batch_id, row).taxpayer_id,
             "invoice_project_name": confirmed.get(row.batch_id, row).invoice_project_name,
             "tax_classification_code": confirmed.get(row.batch_id, row).tax_classification_code,
-            "payment_terms_days": getattr(row.customer, "payment_terms_days", None),
+            "payment_terms_days": (
+                confirmed[row.batch_id].invoice.company_snapshot.get("payment_terms_days")
+                if row.batch_id in confirmed
+                else subjects[row.pk][0].payment_terms_days
+                if subjects[row.pk][0]
+                else None
+            ),
             "pm_name": row.pm_name,
             "status": row.status,
         }
         for row in requests
     ]
     return {
+        "company_id": group_company.pk if group_company else None,
+        "company_snapshot": group_snapshot,
         "approval_group_id": group.pk,
         "customer_id": group.customer_id,
         "total_amount": str(group.total_amount),

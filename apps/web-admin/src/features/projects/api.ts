@@ -347,8 +347,8 @@ export const api = {
     ), "customer"),
   customer: (customer_id: number, signal: AbortSignal) =>
     financialResponse(result(erpApi.GET("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, signal })), "customer"),
-  deleteCustomer: (customer_id: number) =>
-    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } } })),
+  deleteCustomer: (customer_id: number, version: number) =>
+    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, body: { version } })),
   createCustomer: (body: Schema["CustomerCreate"]) =>
     financialResponse(result(erpApi.POST("/api/v1/annotation-projects/customers", { body })), "customer"),
   updateCustomer: (customer_id: number, body: Schema["CustomerInput"]) =>

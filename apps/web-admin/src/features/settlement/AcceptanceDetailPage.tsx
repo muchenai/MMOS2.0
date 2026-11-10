@@ -12,6 +12,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { safeLink } from "../projects/fieldDefinitions";
 import { handoffFailureMessage } from "./handoffMessage";
 import { settlementApi } from "./api";
+import { companyLabel } from "../projects/customerContactDefinitions";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
 
@@ -27,6 +28,7 @@ export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { i
   return <CommercialDetail title="验收详情" onBack={onBack}>{!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "project", label: "项目名称", children: row.project_name }, { key: "code", label: "项目编号", children: row.project_code }, { key: "no", label: "验收编号", children: row.acceptance_no || `第 ${row.sequence} 批` },
+      { key: "company", label: "公司主体", children: companyLabel(row.company_snapshot) },
       { key: "creator", label: "创建人", children: row.recorded_by_name?.trim() && row.recorded_by_name !== "姓名未维护" ? row.recorded_by_name : "未知" },
       { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <EnumTag domain="acceptance" value={row.status} /> },
       { key: "period", label: "验收周期", children: `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（CNY）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },

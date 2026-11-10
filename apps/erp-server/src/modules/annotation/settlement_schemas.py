@@ -198,6 +198,8 @@ class SettlementDocumentOut(Schema):
 
 class SettlementInvoiceOut(SettlementDocumentOut):
     billing_application_id: int | None = None
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     project_id: int | None = None
     group_id: int | None = None

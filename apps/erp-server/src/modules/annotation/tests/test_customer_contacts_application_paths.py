@@ -20,8 +20,17 @@ def test_child_contact_lists_freeze_on_both_effective_paths(rev7, direct):
     f = rev7
     if not direct:
         foundation.pm_only(f)
+    company = models.CustomerCompany.objects.create(
+        customer=f.customer,
+        company_code="CH1",
+        short_name="CH1",
+        full_name="CH1",
+        taxpayer_id="CH1",
+    )
     contacts = [
-        models.CustomerContact.objects.create(customer=f.customer, name=f"联系人{i}")
+        models.CustomerContact.objects.create(
+            customer=f.customer, company=company, name=f"联系人{i}"
+        )
         for i in range(3)
     ]
     ids = [row.pk for row in contacts]
@@ -29,6 +38,7 @@ def test_child_contact_lists_freeze_on_both_effective_paths(rev7, direct):
         project_name="联系人子项目",
         quotation=None,
         project_fields={
+            "company_id": company.pk,
             "customer_type": "RESELL",
             "customer_poc_ids": ids,
             "customer_pm_ids": [ids[0]],
@@ -62,18 +72,32 @@ def test_child_customer_switch_candidates_validate_full_saved_selection(rev7):
     from ninja.errors import HttpError
 
     f = rev7
-    contact = models.CustomerContact.objects.create(customer=f.customer, name="原客户联系人")
+    company = models.CustomerCompany.objects.create(
+        customer=f.customer,
+        company_code="CH1",
+        short_name="CH1",
+        full_name="CH1",
+        taxpayer_id="CH1",
+    )
+    contact = models.CustomerContact.objects.create(
+        customer=f.customer, company=company, name="原客户联系人"
+    )
     draft = f.save(
         project_name="换客户子项目",
         quotation=None,
-        project_fields={"customer_poc_ids": [contact.pk]},
+        project_fields={"company_id": company.pk, "customer_poc_ids": [contact.pk]},
     )
     other = models.Customer.objects.create(
         customer_code="CONTACT-OTHER", customer_name="新客户", project_prefix="CONTACTOTHER"
     )
-    other_contact = models.CustomerContact.objects.create(customer=other, name="新客户联系人")
+    other_company = models.CustomerCompany.objects.create(
+        customer=other, company_code="CH2", short_name="CH2", full_name="CH2", taxpayer_id="CH2"
+    )
+    other_contact = models.CustomerContact.objects.create(
+        customer=other, company=other_company, name="新客户联系人"
+    )
     candidates = services.customer_contact_options(
-        f.creator, customer_id=other.pk, application_id=draft["id"]
+        f.creator, customer_id=other.pk, company_id=other_company.pk, application_id=draft["id"]
     )
     assert candidates["items"] == [{"id": other_contact.pk, "name": other_contact.name}]
     data = {
@@ -86,7 +110,12 @@ def test_child_customer_switch_candidates_validate_full_saved_selection(rev7):
     with pytest.raises(HttpError):
         f.save(**data, project_fields={"customer_id": other.pk})
     changed = f.save(
-        **data, project_fields={"customer_id": other.pk, "customer_poc_ids": [other_contact.pk]}
+        **data,
+        project_fields={
+            "customer_id": other.pk,
+            "company_id": other_company.pk,
+            "customer_poc_ids": [other_contact.pk],
+        },
     )
     assert changed["snapshot"]["customer_id"] == other.pk
     assert changed["snapshot"]["customer_poc_ids"] == [other_contact.pk]

@@ -105,7 +105,9 @@ def test_delete_replay_has_audit_and_no_duplicate_effect(customer_actor):
     from modules.audit.models import BusinessOperation
 
     row = create(customer_actor)
-    assert delete_customer(customer_actor, row.pk) == delete_customer(customer_actor, row.pk)
+    assert delete_customer(customer_actor, row.pk, version=row.version) == delete_customer(
+        customer_actor, row.pk, version=row.version
+    )
     assert BusinessOperation.objects.filter(action="customer.deleted").count() == 1
     assert BusinessOperation.objects.filter(action="customer.delete_replayed").count() == 1
 

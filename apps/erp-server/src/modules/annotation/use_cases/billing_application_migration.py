@@ -5,11 +5,13 @@ from ninja.errors import HttpError
 
 from ..models import AcceptanceApprovalGroup, AcceptanceBatch, AcceptanceEvent, BillingApplication
 from .acceptance_billing import _allocated, handoff_batch
+from .acceptance_company import resolved_company_facts
 from .access import project_for_actor
 from .billing_applications import (
     MANAGE,
     _retire_legacy_work,
     billing_application_create,
+    billing_company_matches,
     current_target,
     legacy_confirmation_source,
 )
@@ -64,19 +66,20 @@ def _describe(batches, *, legacy_group_id=None, explicit_group=False):
     reserved = any(
         batch.billing_application_members.filter(active=True).exists() for batch in batches
     )
+    needs_review = not _reviewed_company_ready(batches, legacy_group_id=legacy_group_id) or any(
+        batch.workflow_version == 1 and legacy_confirmation_source(batch) is None
+        for batch in batches
+    )
     return {
         "legacy_group_id": legacy_group_id,
         "batch_ids": [batch.pk for batch in batches],
         "issued_amounts": issued,
-        "disposition": "REVIEW_REQUIRED"
-        if any(
-            batch.workflow_version == 1 and legacy_confirmation_source(batch) is None
-            for batch in batches
-        )
-        else "ALREADY_RESERVED"
+        "disposition": "ALREADY_RESERVED"
         if reserved
         else "KEEP_INVOICED"
         if complete
+        else "REVIEW_REQUIRED"
+        if needs_review
         else "MANUAL_REMAINDER"
         if any(issued_values.values())
         else "READY"
@@ -84,6 +87,38 @@ def _describe(batches, *, legacy_group_id=None, explicit_group=False):
         else "WAIT_PMO",
         "application_id": None,
     }
+
+
+def _reviewed_company_ready(batches, *, legacy_group_id=None):
+    company_ids = set()
+    for batch in batches:
+        company, snapshot = resolved_company_facts(batch)
+        if (
+            company is None
+            or company.status != "ACTIVE"
+            or snapshot.get("company_id") != company.pk
+            or snapshot.get("customer_id") != company.customer_id
+            or batch.project.company_id != company.pk
+            or batch.project.customer_id != company.customer_id
+        ):
+            return False
+        company_ids.add(company.pk)
+        request = getattr(batch, "billing_request", None)
+        if request is not None and not billing_company_matches(request, company):
+            return False
+    if len(company_ids) != 1:
+        return False
+    if legacy_group_id is not None:
+        group = AcceptanceApprovalGroup.objects.get(pk=legacy_group_id)
+        company, snapshot = resolved_company_facts(group)
+        if (
+            company is None
+            or company.pk not in company_ids
+            or snapshot.get("company_id") != company.pk
+            or snapshot.get("customer_id") != company.customer_id
+        ):
+            return False
+    return True
 
 
 @transaction.atomic

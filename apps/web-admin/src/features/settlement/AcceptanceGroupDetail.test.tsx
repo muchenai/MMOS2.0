@@ -10,6 +10,16 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const ok = (data: unknown) => ({ data: withFinanceFields(data, "invoice"), response: new Response() });
 const group = { id: 7, customer_id: 1, customer_name: "同客户", total_amount: "150.35", current_target_amount: null, approved_at: "2026-10-08T00:00:00Z", handoff_status: "FAILED", error_code: "HANDOFF_FAILED", attempts: 1, can_retry: true, can_create_invoice: false, can_complete_zero: false, finance_status: null, members: [{ batch_id: 1, project_id: 1, project_code: "P1", project_name: "项目1", acceptance_no: "2610000001", amount: "100.25", period_start: "2026-10-01", period_end: "2026-10-07", is_final: false }], history: [] };
 beforeEach(() => { window.history.replaceState(null, "", "/"); vi.clearAllMocks(); get.mockResolvedValue(ok(group)); post.mockResolvedValue(ok(group)); });
+it("retains company identity and inactive warning on the read-only historical group", async () => {
+  get.mockResolvedValue(ok({ ...group, company_snapshot: { short_name: "历史主体", full_name: "历史公司有限公司" }, company_current_status: "INACTIVE", can_create_invoice: true, can_complete_zero: true, can_retry: true }));
+  render(<AppProviders><AcceptanceGroupDetail groupId={7} finance /></AppProviders>);
+  expect(await screen.findByText("历史主体 · 历史公司有限公司")).toBeInTheDocument();
+  expect(screen.getByText("公司主体已停用，不能新开票；已有单据继续按原流程处理。")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记整组发票" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "补推财务交接" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "确认全组无需开票" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
 it.each(["full", "hidden", "missing"] as const)("uses the handoff event's own %s decision, independently of invoice status", async read => {
   get.mockResolvedValue({ data: { ...group, field_access: fullFinanceAccess("invoice"), history: [{ id: 91, status: read === "hidden" ? null : "READY", error_code: "", attempted_at: "2026-11-01T00:00:00Z", field_access: read === "missing" ? {} : { handoff_status: { read, editable: false, exportable: false } } }] }, response: new Response() });
   render(<AcceptanceGroupDetail groupId={7} finance />);

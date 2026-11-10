@@ -46,6 +46,7 @@ def approved_group(*, second_amount="50.00"):
         project_name="同客户第二项目",
         project_code="GROUP-SECOND",
         customer=first.customer,
+        company=first.company,
         project_type="SUBPROJECT",
         parent=first,
         pm=first.pm,
@@ -54,10 +55,15 @@ def approved_group(*, second_amount="50.00"):
         status="PAUSED",
         is_legacy=False,
     )
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    batches_snapshot = basic_company_snapshot(first.company)
     batches = [
         AcceptanceBatch.objects.get(pk=initial["acceptance_id"]),
         AcceptanceBatch.objects.create(
             project=second,
+            company=first.company,
+            company_snapshot=batches_snapshot,
             sequence=1,
             title="第二项目阶段",
             amount=Decimal(second_amount),
@@ -69,6 +75,8 @@ def approved_group(*, second_amount="50.00"):
     at = timezone.now()
     group = AcceptanceApprovalGroup.objects.create(
         customer=first.customer,
+        company=first.company,
+        company_snapshot=batches_snapshot,
         total_amount=sum((b.amount for b in batches), Decimal(0)),
         approved_by=actor,
         approved_at=at,
@@ -107,16 +115,18 @@ def approved_group(*, second_amount="50.00"):
         )
         AcceptanceBillingRequest.objects.create(
             batch=batch,
+            company=first.company,
+            company_snapshot=batches_snapshot,
             project=batch.project,
             customer=group.customer,
             pm=batch.project.pm,
             project_code=batch.project.project_code,
             project_name=batch.project.project_name,
             customer_name=group.customer.customer_name,
-            customer_full_name=group.customer.customer_full_name,
-            taxpayer_id=group.customer.taxpayer_id,
-            invoice_project_name=group.customer.invoice_project_name,
-            tax_classification_code=group.customer.tax_classification_code,
+            customer_full_name=first.company.full_name,
+            taxpayer_id=first.company.taxpayer_id,
+            invoice_project_name=first.company.invoice_project_name,
+            tax_classification_code=first.company.tax_classification_code,
             pm_name=batch.project.pm.name,
             acceptance_no=batch.acceptance_no,
             amount=batch.amount,
@@ -272,17 +282,24 @@ def test_partial_project_scope_hides_whole_invoice_but_keeps_own_receivable():
 
 
 def test_invoice_preserves_buyer_snapshot_after_reversal_and_customer_changes():
-    from modules.annotation.models import Customer
-    from modules.annotation.use_cases.catalog import sync_pending_billing_customer
+    from modules.annotation.models import CompanyFinanceSync, CustomerCompany
+    from modules.annotation.use_cases.company_finance_sync import (
+        process_company_finance_sync,
+        schedule_company_finance_sync,
+    )
 
     pmo, _, first, _, group, batches, body = approved_group()
-    customer = Customer.objects.get(pk=first.customer_id)
-    customer.customer_full_name = "确认时购买方"
+    customer = CustomerCompany.objects.get(pk=first.company_id)
+    customer.full_name = "确认时购买方"
     customer.taxpayer_id = "TAX-ORIGINAL"
     customer.invoice_project_name = "原开票项目"
     customer.tax_classification_code = "TAX-CODE-OLD"
     customer.save()
-    sync_pending_billing_customer(customer)
+    customer.version += 1
+    customer.save()
+    schedule_company_finance_sync(group.approved_by, customer, recalculate_dates=False)
+    for job in CompanyFinanceSync.objects.filter(company=customer):
+        assert process_company_finance_sync(job.pk)
     invoice = seed_client_invoice(pmo, body)
     invoice_id = invoice["id"]
     expected = {
@@ -298,12 +315,16 @@ def test_invoice_preserves_buyer_snapshot_after_reversal_and_customer_changes():
         {"version": 1, "reason": "更正", "evidence_url": "https://example.com/reverse"},
     )
     assert reverse.status_code == 200, reverse.content
-    customer.customer_full_name = "修改后的购买方"
+    customer.full_name = "修改后的购买方"
     customer.taxpayer_id = "TAX-NEW"
     customer.invoice_project_name = "新开票项目"
     customer.tax_classification_code = "TAX-CODE-NEW"
     customer.save()
-    sync_pending_billing_customer(customer)
+    customer.version += 1
+    customer.save()
+    schedule_company_finance_sync(group.approved_by, customer, recalculate_dates=False)
+    for job in CompanyFinanceSync.objects.filter(company=customer):
+        assert process_company_finance_sync(job.pk)
     assert AcceptanceBillingRequest.objects.get(batch=batches[0]).taxpayer_id == "TAX-NEW"
     invoices = pmo.get("/api/v1/annotation-projects/settlement/invoices").json()["items"]
     historical = next(item for item in invoices if item["id"] == invoice_id)

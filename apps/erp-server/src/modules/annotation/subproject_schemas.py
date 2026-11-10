@@ -24,6 +24,7 @@ class SubprojectParentQuery(StrictSchema):
 
 
 class SubprojectProjectFields(StrictSchema):
+    company_id: PositiveId | None = None
     customer_id: PositiveId | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)

@@ -36,7 +36,7 @@ def schedule_customer_finance_sync(actor, customer, *, recalculate_dates):
     targets = [
         ("BILLING", pk)
         for pk in AcceptanceBillingRequest.objects.filter(
-            customer=customer, status="PENDING"
+            customer=customer, company__isnull=True, status="PENDING"
         ).values_list("pk", flat=True)
     ]
     if recalculate_dates:
@@ -46,6 +46,7 @@ def schedule_customer_finance_sync(actor, customer, *, recalculate_dates):
                 Q(invoice_allocation__invoice__group__customer=customer)
                 | Q(invoice_allocation__invoice__group__isnull=True, project__customer=customer),
                 invoice_allocation__invoice__status="ISSUED",
+                invoice_allocation__invoice__company__isnull=True,
             ).values_list("pk", flat=True)
         )
     for kind, target_id in targets:
@@ -67,7 +68,7 @@ def _sync_billing(customer, target_id):
 
     request = (
         AcceptanceBillingRequest.objects.select_for_update()
-        .filter(pk=target_id, customer=customer, status="PENDING")
+        .filter(pk=target_id, customer=customer, company__isnull=True, status="PENDING")
         .first()
     )
     if request is None:

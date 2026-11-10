@@ -37,6 +37,8 @@ LEGACY_PMO_PERMISSIONS = (
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
     "annotation.manage_billing_applications",
+    "annotation.reconcile_customer_companies",
+    "annotation.change_project_company",
     "annotation.view_project_incentive_plans",
     "annotation.view_project_incentive_sensitive_attachments",
     "annotation.link_project_incentive_plans",

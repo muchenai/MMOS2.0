@@ -25,12 +25,15 @@ from ..acceptance_schemas import (
     AcceptanceUpdate,
     AcceptanceVoid,
 )
+from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from ..project_status import ProjectStatus
+from .acceptance_company import freeze_company, require_frozen_company
 from .acceptance_eligibility import creation_status_allowed
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
 from .access import check_url, project_for_actor, visible_projects
+from .company_history import historical_company_display
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
@@ -52,7 +55,10 @@ def _operable(batch):
 
 
 def _snapshot(batch):
+    company_id, company_snapshot = historical_company_display(batch)
     snapshot = {
+        "company_id": company_id,
+        "company_snapshot": basic_company_display(company_snapshot),
         "sequence": batch.sequence,
         "title": batch.title,
         "delivery_scope": batch.delivery_scope,
@@ -114,7 +120,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
     events = attach_user_names(
         [
             {
-                key: getattr(row, key)
+                key: public_company_snapshots(getattr(row, key))
                 for key in (
                     "id",
                     "action",
@@ -427,6 +433,7 @@ def acceptance_create(actor, data):
         raise HttpError(422, "验收金额必须大于零")
     check_url(data["material_url"])
     batch = AcceptanceBatch(project=project, recorded_by=actor, **data)
+    freeze_company(batch)
     if not creation_status_allowed(project):
         raise HttpError(409, "当前项目状态不可创建验收批次")
     batch.sequence = (
@@ -501,6 +508,7 @@ def acceptance_submit(actor, acceptance_id, data):
     actor = _actor(actor)
     data = validated(AcceptanceAction, data)
     batch = _locked(actor, acceptance_id, data["version"], operation="submit_acceptance")
+    freeze_company(batch)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可提交")
     before = _snapshot(batch)
@@ -528,6 +536,8 @@ def acceptance_review(actor, acceptance_id, data):
     if not data["approve"] and not data["reason"]:
         raise HttpError(422, "退回必须填写原因")
     before = _snapshot(batch)
+    if data["approve"]:
+        require_frozen_company(batch, batch.project)
     batch.status = S.INTERNAL_APPROVED if data["approve"] else S.NEEDS_CHANGES
     if not data["approve"] and batch.is_final:
         from .delivery import reopen_after_final_rejection

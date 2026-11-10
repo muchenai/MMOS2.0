@@ -72,8 +72,6 @@ def _ready(application, members, payload):
         raise HttpError(422, "零金额申请请确认无需开票")
     if application.invoices.filter(status="ISSUED").exists():
         raise HttpError(409, "该申请已登记有效发票")
-    if application.customer.status != "ACTIVE":
-        raise HttpError(409, "客户已停用，请退回 PMO 核对")
 
 
 def create_billing_application_invoice(actor, data):
@@ -102,6 +100,7 @@ def create_billing_application_invoice(actor, data):
 def _create(actor, data, *, prepared):
     from .acceptance_billing import _complete_zero_request, sync_billing_completion
     from .billing_applications import sync_application_completion
+    from .customer_companies import company_snapshot
     from .settlements import _actor, _audit, _hash, _invoice_write_result, _replay
     from .stage_invoice_lifecycle import sync_stage_invoice_status
 
@@ -132,6 +131,8 @@ def _create(actor, data, *, prepared):
         project=None,
         group=None,
         billing_application=application,
+        company=application.company,
+        company_snapshot=company_snapshot(application.company),
         actor=actor,
         amount=application.total_amount,
         invoice_no=payload["invoice_no"],
@@ -154,7 +155,7 @@ def _create(actor, data, *, prepared):
                     reason="同申请正金额批次开票完成，零金额批次无需开票",
                 )
             continue
-        terms = member.snapshot.get("payment_terms_days", application.customer.payment_terms_days)
+        terms = member.snapshot.get("payment_terms_days", application.company.payment_terms_days)
         try:
             due = payload["issued_on"] + timedelta(days=terms) if terms is not None else None
         except (OverflowError, TypeError):

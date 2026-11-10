@@ -81,7 +81,14 @@ def billing_scenario(db, settings, tmp_path, request):
 
 @pytest.mark.parametrize(
     "extra",
-    [{"allocations": []}, {"amount": "1"}, {"project_id": 7}, {"customer_full_name": "另一个买方"}],
+    [
+        {"allocations": []},
+        {"amount": "1"},
+        {"project_id": 7},
+        {"customer_full_name": "另一个买方"},
+        {"company_id": 7},
+        {"company_snapshot": {"taxpayer_id": "OVERRIDE"}},
+    ],
 )
 def test_invoice_contract_does_not_accept_finance_selection_or_amount(extra):
     from modules.annotation.settlement_schemas import BillingApplicationInvoiceCreate

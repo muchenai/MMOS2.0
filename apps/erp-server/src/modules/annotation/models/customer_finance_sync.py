@@ -41,3 +41,29 @@ class CustomerFinanceSync(models.Model):
 
     def __str__(self):
         return f"CustomerFinanceSync:{self.pk}"
+
+
+class CompanyFinanceSync(models.Model):
+    company = models.ForeignKey(
+        "annotation.CustomerCompany", on_delete=models.CASCADE, related_name="finance_syncs"
+    )
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    company_version = models.PositiveIntegerField()
+    target_type = models.CharField(max_length=16)
+    target_id = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=16, default="PENDING")
+    attempts = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "company_version", "target_type", "target_id"],
+                name="company_finance_sync_target_uq",
+            )
+        ]
+
+    def __str__(self):
+        return f"CompanyFinanceSync:{self.pk}"

@@ -43,6 +43,8 @@ class BillingApplicationCandidatePage(Schema):
 
 
 class BillingApplicationMemberOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     batch_id: int | None = None
     acceptance_id: int | None = None
@@ -74,6 +76,9 @@ class BillingApplicationHistoryOut(Schema):
 
 
 class BillingApplicationOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
+    company_current_status: str | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
     version: int

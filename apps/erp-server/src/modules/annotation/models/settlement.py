@@ -35,6 +35,11 @@ class SettlementInvoice(SettlementDocument):
         on_delete=models.PROTECT,
         related_name="invoices",
     )
+    company = models.ForeignKey(
+        "annotation.CustomerCompany", null=True, blank=True, on_delete=models.PROTECT
+    )
+    company_snapshot = models.JSONField(default=dict, blank=True)
+
     project = models.ForeignKey(
         "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
     )

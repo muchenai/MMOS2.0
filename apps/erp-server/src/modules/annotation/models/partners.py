@@ -2,7 +2,7 @@
 
 from django.db import models
 
-from ..customer_names import customer_name_key
+from ..customer_names import company_taxpayer_key, customer_name_key
 
 
 class Customer(models.Model):
@@ -53,6 +53,72 @@ class CustomerNumberSequence(models.Model):
 
     def __str__(self):
         return f"CustomerNumberSequence:{self.pk}"
+
+
+class CustomerCompany(models.Model):
+    company_id = models.BigAutoField(primary_key=True)
+    company_code = models.CharField(max_length=64, unique=True)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="companies")
+    short_name = models.CharField(max_length=200)
+    full_name = models.CharField(max_length=200)
+    taxpayer_id = models.CharField(max_length=64)
+    invoice_project_name = models.CharField(max_length=200, blank=True, default="")
+    tax_classification_code = models.CharField(max_length=64, blank=True, default="")
+    payment_terms_days = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=16, default="ACTIVE")
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "annotation_customer_company"
+        constraints = [
+            models.UniqueConstraint(
+                company_taxpayer_key("taxpayer_id"), name="company_taxpayer_normalized_uq"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(taxpayer_id__regex=r"^\s*$"), name="company_taxpayer_nonempty"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["ACTIVE", "INACTIVE"]), name="company_status_valid"
+            ),
+        ]
+        permissions = [("change_project_company", "补填及更正项目公司主体")]
+
+    def __str__(self):
+        return f"CustomerCompany:{self.pk}"
+
+
+class CustomerCompanyNumberSequence(models.Model):
+    key = models.CharField(max_length=16, primary_key=True)
+    value = models.PositiveBigIntegerField(default=0)
+
+    def __str__(self):
+        return f"CustomerCompanyNumberSequence:{self.pk}"
+
+
+class CustomerCompanyMutation(models.Model):
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    key = models.CharField(max_length=128)
+    payload_hash = models.CharField(max_length=64)
+    company_id = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["actor", "key"], name="company_mutation_actor_key_uq")
+        ]
+
+    def __str__(self):
+        return f"CustomerCompanyMutation:{self.pk}"
+
+
+class CustomerCompanyCodeReservation(models.Model):
+    code = models.CharField(max_length=64, primary_key=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"CustomerCompanyCodeReservation:{self.pk}"
 
 
 class Supplier(models.Model):

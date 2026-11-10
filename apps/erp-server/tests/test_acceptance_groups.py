@@ -103,7 +103,7 @@ def test_individual_reviews_keep_original_identity_and_close_only_final_project(
         assert task.status == "APPROVE"
     project.refresh_from_db()
     other.refresh_from_db()
-    assert project.status == "STAGE_DELIVERED" and other.status == "CLOSED"
+    assert project.status == "OPERATING" and other.status == "CLOSED"
     assert not AcceptanceApprovalGroup.objects.exists()
     assert not ProjectWorkItem.objects.filter(audience="FINANCE").exists()
 
@@ -251,3 +251,34 @@ def test_finance_can_download_only_frozen_group_evidence_with_all_member_scope(s
     invoice_scope.save(update_fields=["scope"])
     with pytest.raises(PermissionDenied):
         download_file(actor, file.pk)
+
+
+@pytest.mark.parametrize("disable_before_approval", [True, False])
+def test_inactive_subject_does_not_block_approval_or_create_finance_work(disable_before_approval):
+    from modules.annotation.models import (
+        AcceptanceBillingRequest,
+        Customer,
+        CustomerCompany,
+        ProjectWorkItem,
+    )
+
+    pmo, _, project, _, first, second, _ = ready_group()
+    if disable_before_approval:
+        CustomerCompany.objects.filter(pk=project.company_id).update(status="INACTIVE")
+    Customer.objects.filter(pk=project.customer_id).update(status="INACTIVE")
+    for batch in (first, second):
+        response = action(pmo, batch, "review", approve=True)
+        assert response.status_code == 200, response.content
+    CustomerCompany.objects.filter(pk=project.company_id).update(status="INACTIVE")
+    requests = AcceptanceBillingRequest.objects.filter(
+        batch_id__in=[first["acceptance_id"], second["acceptance_id"]]
+    )
+    assert requests.count() == 2
+    assert set(requests.values_list("company_id", flat=True)) == {project.company_id}
+    assert (
+        AcceptanceBatch.objects.filter(
+            pk__in=requests.values("batch_id"), status="ACCEPTED"
+        ).count()
+        == 2
+    )
+    assert not ProjectWorkItem.objects.filter(audience="FINANCE").exists()

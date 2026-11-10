@@ -178,7 +178,10 @@ def _editable(actor, row, permission_code, *, authorization=None):
 
 
 def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names=None):
+    from .company_history import historical_company_display
     from .group_invoices import can_reverse_group_invoice
+
+    company_id, company_snapshot = historical_company_display(row)
 
     authorization = authorization or ProjectReadAuthorization(actor)
     if lines is None:
@@ -186,6 +189,8 @@ def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names
     if paid is None:
         paid = any(line.detail_received_amount > ZERO for line in lines)
     return _document(row) | {
+        "company_id": company_id,
+        "company_snapshot": company_snapshot,
         "group_id": row.group_id,
         "billing_application_id": row.billing_application_id,
         "invoice_no": row.invoice_no,
