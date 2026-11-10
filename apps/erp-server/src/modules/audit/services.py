@@ -568,6 +568,17 @@ BUSINESS_FIELDS["person_identity_link"] = {
     "result",
     "error_code",
 }
+BUSINESS_FIELDS["permission_diagnosis"] = {
+    "evaluator_id",
+    "person_id",
+    "subject_user_id",
+    "object_type",
+    "object_id",
+    "operation",
+    "outcome",
+    "reason_codes",
+}
+BUSINESS_ACTIONS.add("authorization.diagnosed")
 
 
 def record_business_operation(

@@ -1,0 +1,51 @@
+"""Read-only field permissions; page access and cost calculation remain separate."""
+
+from dataclasses import dataclass
+
+from modules.payroll.services import can_manage_position_costs
+
+from ...decisions import ActionDecision
+from .amount_access import amount_permissions, permits_metric
+
+
+@dataclass(frozen=True)
+class CostVisibilityDecision:
+    cost: ActionDecision
+    value: ActionDecision
+    profit: ActionDecision
+    margin: ActionDecision
+    details: ActionDecision
+
+    @property
+    def amount_permissions(self) -> dict[str, bool]:
+        """Adapt to the existing amount-redaction contract without mutable state."""
+        return {key: getattr(self, key).allowed for key in ("value", "cost", "profit")}
+
+
+def cost_visibility_decision(actor, project, *, auth=None):
+    """Describe fields only, without reading amounts or authorizing page access.
+
+    Callers still enforce project_for_actor followed by require_project. A field
+    grant is not proof that those page guards passed, or that cost data exists.
+    """
+    permissions = amount_permissions(actor, project, auth=auth)
+    fields = {
+        key: ActionDecision(
+            allowed,
+            reason_codes=() if allowed else (f"permission.operating_{key}_not_allowed",),
+        )
+        for key, allowed in permissions.items()
+    }
+    detail_eligible = can_manage_position_costs(actor)
+    return CostVisibilityDecision(
+        **fields,
+        margin=ActionDecision(
+            permits_metric(permissions, "margin"),
+            reason_codes=fields["value"].reason_codes + fields["profit"].reason_codes,
+        ),
+        details=ActionDecision(
+            permissions["cost"] and detail_eligible,
+            reason_codes=fields["cost"].reason_codes
+            + (() if detail_eligible else ("permission.position_cost_management_required",)),
+        ),
+    )

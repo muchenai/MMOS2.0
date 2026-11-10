@@ -32,9 +32,9 @@ from ..quotation_schemas import (
 )
 from .access import check_url
 from .quotation_completion import apply_signing, establish_quoted_project
+from .quotation_decisions import quotation_eligibility_decision, quotation_eligibility_reason
 from .quotation_queries import (
     can_submit_directly,
-    eligibility,
     quotation_project,
     quotation_result,
     source_for_project,
@@ -137,9 +137,9 @@ def record_quote_event(actor, quote, action, *, before=None, reason=""):
 
 def require_eligible(project, *, review=False):
     source = source_for_project(project)
-    allowed, reason = eligibility(project, source, review=review)
-    if not allowed:
-        raise HttpError(409, reason)
+    decision = quotation_eligibility_decision(project, source, review=review)
+    if not decision.allowed:
+        raise HttpError(409, quotation_eligibility_reason(decision))
     return source
 
 

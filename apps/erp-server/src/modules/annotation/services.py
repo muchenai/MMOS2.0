@@ -1818,3 +1818,17 @@ def runtime_job_summary(actor):
     from .use_cases.runtime_job_summary import runtime_job_summary as execute
 
     return execute(actor)
+
+
+def permission_diagnosis_options(evaluator, *, object_type, search="", offset=0, limit=20):
+    from .use_cases.permission_diagnosis import permission_diagnosis_options as execute
+
+    return execute(evaluator, object_type=object_type, search=search, offset=offset, limit=limit)
+
+
+def permission_diagnosis_facts(evaluator, subject, *, object_type, object_id, operation):
+    from .use_cases.permission_diagnosis import permission_diagnosis_facts as execute
+
+    return execute(
+        evaluator, subject, object_type=object_type, object_id=object_id, operation=operation
+    )

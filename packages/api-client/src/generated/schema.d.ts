@@ -4823,6 +4823,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/authorization/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Permission Diagnosis */
+        post: operations["permission_diagnosis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/authorization/diagnosis/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Permission Diagnosis Options */
+        get: operations["permission_diagnosis_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/authorization/events": {
         parameters: {
             query?: never;
@@ -12075,6 +12109,102 @@ export interface components {
             /** Organization Id */
             organization_id?: number | null;
         };
+        /** DiagnosisCheck */
+        DiagnosisCheck: {
+            /**
+             * Blocking
+             * @default true
+             */
+            blocking: boolean;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "identity" | "permission" | "scope" | "business" | "input";
+            /** Reason Code */
+            reason_code: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pass" | "fail" | "pending";
+        };
+        /** DiagnosisField */
+        DiagnosisField: {
+            /** Allowed */
+            allowed: boolean;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Reason Codes */
+            reason_codes: string[];
+        };
+        /** DiagnosisOption */
+        DiagnosisOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+        };
+        /** DiagnosisPermission */
+        DiagnosisPermission: {
+            /** Allowed */
+            allowed: boolean;
+            /** Code */
+            code: string;
+            /** Effective Scope */
+            effective_scope: string;
+            /** Label */
+            label: string;
+            /** Sources */
+            sources: components["schemas"]["DiagnosisSource"][];
+        };
+        /** DiagnosisSource */
+        DiagnosisSource: {
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "allow" | "deny";
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Matches Object */
+            matches_object: boolean | null;
+            /** Reference */
+            reference: string;
+            /** Scope */
+            scope: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "effective" | "expired" | "not_started" | "inactive" | "not_applicable" | "legacy_ignored" | "unavailable";
+            /** Valid From */
+            valid_from: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+        };
+        /** DiagnosisVersion */
+        DiagnosisVersion: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Version */
+            version: number | null;
+        };
         /** DirectoryAccountCandidate */
         DirectoryAccountCandidate: {
             /** Employee No */
@@ -15958,6 +16088,90 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["PersonnelDirectoryEntry"][];
+        };
+        /** PermissionDiagnosisInput */
+        PermissionDiagnosisInput: {
+            /** Object Id */
+            object_id: number;
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "application" | "project";
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "application.approve" | "application.return" | "quotation.submit" | "project_cost.view";
+            /** Person Id */
+            person_id: number;
+        };
+        /** PermissionDiagnosisOptions */
+        PermissionDiagnosisOptions: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["DiagnosisOption"][];
+        };
+        /** PermissionDiagnosisOut */
+        PermissionDiagnosisOut: {
+            /** Authorization Revision */
+            authorization_revision: number | null;
+            /** Checks */
+            checks: components["schemas"]["DiagnosisCheck"][];
+            /** Entry */
+            entry: string | null;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            /** Evaluator Id */
+            evaluator_id: number;
+            /** Field Access */
+            field_access: components["schemas"]["DiagnosisField"][];
+            /** Object Id */
+            object_id: number;
+            /** Object Label */
+            object_label: string;
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "application" | "project";
+            /** Object Version */
+            object_version: number | null;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "application.approve" | "application.return" | "quotation.submit" | "project_cost.view";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "allowed" | "blocked" | "conditional";
+            /** Pending Checks */
+            pending_checks: string[];
+            /** Permissions */
+            permissions: components["schemas"]["DiagnosisPermission"][];
+            /**
+             * Permissions Mode
+             * @enum {string}
+             */
+            permissions_mode: "LEGACY" | "GRANULAR";
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Subject User Id */
+            subject_user_id: number | null;
+            /** Submission Mode */
+            submission_mode: ("direct" | "review") | null;
+            /** Suggestions */
+            suggestions: string[];
+            /** Versions */
+            versions: components["schemas"]["DiagnosisVersion"][];
         };
         /** PersonDetail */
         PersonDetail: {
@@ -44008,6 +44222,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorizationPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permission_diagnosis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionDiagnosisInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDiagnosisOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permission_diagnosis_options: {
+        parameters: {
+            query: {
+                object_type: "application" | "project";
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDiagnosisOptions"];
                 };
             };
             /** @description Unauthorized */

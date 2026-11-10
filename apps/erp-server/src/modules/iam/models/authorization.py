@@ -13,6 +13,7 @@ class RoleProfile(models.Model):
         permissions = [
             ("view_permission_management", "查看权限配置及历史授权"),
             ("view_system_status", "查看系统运行状态"),
+            ("diagnose_object_permissions", "诊断对象操作权限（仅超级管理员）"),
         ]
 
     def __str__(self):

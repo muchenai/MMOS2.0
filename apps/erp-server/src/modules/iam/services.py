@@ -66,6 +66,10 @@ from .use_cases.company_qualification import (
 from .use_cases.department_authorization import (
     department_write_authorization as department_write_authorization,
 )
+from .use_cases.diagnosis_authorization import (  # noqa: F401
+    can_diagnose_object_permissions,
+    require_permission_diagnosis,
+)
 from .use_cases.directory_access import (
     revoke_directory_person_access as revoke_directory_person_access,
 )
@@ -135,6 +139,18 @@ from .use_cases.system_status_authorization import (  # noqa: F401
 
 class LoginRejected(Exception):
     pass
+
+
+def permission_diagnosis(evaluator, data):
+    from .use_cases.permission_diagnosis import diagnose
+
+    return diagnose(evaluator, data)
+
+
+def permission_diagnosis_options(evaluator, *, object_type, search="", offset=0, limit=20):
+    from .use_cases.permission_diagnosis import options
+
+    return options(evaluator, object_type=object_type, search=search, offset=offset, limit=limit)
 
 
 # 错误类型是公开登录契约；路由不需要了解外部适配器路径。

@@ -15675,6 +15675,265 @@
         "title": "DepartmentResolution",
         "type": "object"
       },
+      "DiagnosisCheck": {
+        "properties": {
+          "blocking": {
+            "default": true,
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "layer": {
+            "enum": [
+              "identity",
+              "permission",
+              "scope",
+              "business",
+              "input"
+            ],
+            "title": "Layer",
+            "type": "string"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pass",
+              "fail",
+              "pending"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "layer",
+          "state",
+          "reason_code",
+          "label"
+        ],
+        "title": "DiagnosisCheck",
+        "type": "object"
+      },
+      "DiagnosisField": {
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "allowed",
+          "reason_codes"
+        ],
+        "title": "DiagnosisField",
+        "type": "object"
+      },
+      "DiagnosisOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "DiagnosisOption",
+        "type": "object"
+      },
+      "DiagnosisPermission": {
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "effective_scope": {
+            "title": "Effective Scope",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "effective_scope",
+          "allowed",
+          "sources"
+        ],
+        "title": "DiagnosisPermission",
+        "type": "object"
+      },
+      "DiagnosisSource": {
+        "properties": {
+          "effect": {
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "matches_object": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matches Object"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "effective",
+              "expired",
+              "not_started",
+              "inactive",
+              "not_applicable",
+              "legacy_ignored",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "reference",
+          "kind",
+          "label",
+          "effect",
+          "scope",
+          "state",
+          "matches_object",
+          "valid_from",
+          "valid_until"
+        ],
+        "title": "DiagnosisSource",
+        "type": "object"
+      },
+      "DiagnosisVersion": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "version"
+        ],
+        "title": "DiagnosisVersion",
+        "type": "object"
+      },
       "DirectoryAccountCandidate": {
         "additionalProperties": false,
         "properties": {
@@ -26415,6 +26674,258 @@
           "count"
         ],
         "title": "PeoplePage",
+        "type": "object"
+      },
+      "PermissionDiagnosisInput": {
+        "additionalProperties": false,
+        "properties": {
+          "object_id": {
+            "exclusiveMinimum": 0,
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "object_type": {
+            "enum": [
+              "application",
+              "project"
+            ],
+            "title": "Object Type",
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "application.approve",
+              "application.return",
+              "quotation.submit",
+              "project_cost.view"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "object_type",
+          "object_id",
+          "operation"
+        ],
+        "title": "PermissionDiagnosisInput",
+        "type": "object"
+      },
+      "PermissionDiagnosisOptions": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisOption"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "PermissionDiagnosisOptions",
+        "type": "object"
+      },
+      "PermissionDiagnosisOut": {
+        "properties": {
+          "authorization_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization Revision"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "title": "Evaluated At",
+            "type": "string"
+          },
+          "evaluator_id": {
+            "title": "Evaluator Id",
+            "type": "integer"
+          },
+          "field_access": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisField"
+            },
+            "title": "Field Access",
+            "type": "array"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "object_label": {
+            "title": "Object Label",
+            "type": "string"
+          },
+          "object_type": {
+            "enum": [
+              "application",
+              "project"
+            ],
+            "title": "Object Type",
+            "type": "string"
+          },
+          "object_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Version"
+          },
+          "operation": {
+            "enum": [
+              "application.approve",
+              "application.return",
+              "quotation.submit",
+              "project_cost.view"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "allowed",
+              "blocked",
+              "conditional"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "pending_checks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pending Checks",
+            "type": "array"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisPermission"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "permissions_mode": {
+            "enum": [
+              "LEGACY",
+              "GRANULAR"
+            ],
+            "title": "Permissions Mode",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "subject_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject User Id"
+          },
+          "submission_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "direct",
+                  "review"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Mode"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "evaluated_at",
+          "evaluator_id",
+          "person_id",
+          "person_name",
+          "subject_user_id",
+          "permissions_mode",
+          "authorization_revision",
+          "object_type",
+          "object_id",
+          "object_label",
+          "object_version",
+          "operation",
+          "outcome",
+          "entry",
+          "submission_mode",
+          "checks",
+          "permissions",
+          "versions",
+          "field_access",
+          "pending_checks",
+          "suggestions"
+        ],
+        "title": "PermissionDiagnosisOut",
         "type": "object"
       },
       "PersonDetail": {
@@ -77341,6 +77852,218 @@
           }
         ],
         "summary": "Authorization Delete Preview",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/authorization/diagnosis": {
+      "post": {
+        "operationId": "permission_diagnosis",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionDiagnosisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDiagnosisOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Permission Diagnosis",
+        "tags": [
+          "iam"
+        ]
+      }
+    },
+    "/api/v1/iam/authorization/diagnosis/options": {
+      "get": {
+        "operationId": "permission_diagnosis_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "object_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "application",
+                "project"
+              ],
+              "title": "Object Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDiagnosisOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Permission Diagnosis Options",
         "tags": [
           "iam"
         ]

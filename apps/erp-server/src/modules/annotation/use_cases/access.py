@@ -506,6 +506,9 @@ def capabilities(actor):
         actor, authorization=authorization, person_id=person_id
     )
     result["operations"]["iam.view_system_status"] = can_view_system_status(actor)
+    from modules.iam.services import can_diagnose_object_permissions
+
+    result["operations"]["iam.diagnose_object_permissions"] = can_diagnose_object_permissions(actor)
     from .project_signing_management import can_manage_project_signing, signing_scope_owners
 
     signing_auth = ProjectReadAuthorization(

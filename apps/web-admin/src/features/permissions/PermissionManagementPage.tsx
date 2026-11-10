@@ -15,6 +15,7 @@ import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
 import { RoleWorkspace } from "./RoleWorkspace";
 import { permissionIsReadOnly } from "./permissionAvailability";
+import { OperationDiagnosis } from "./OperationDiagnosis";
 
 function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
   if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
@@ -58,7 +59,7 @@ function PersonQuery({ data }: { data: State }) {
   </Space>;
 }
 
-export function PermissionManagementPage({ canManage }: { canManage: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
+export function PermissionManagementPage({ canManage, canDiagnose = false }: { canManage: boolean; canDiagnose?: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [deletion, setDeletion] = useState<State["bindings"][number]>();
@@ -67,6 +68,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean; pe
   const [event, setEvent] = useState<State["events"][number]>();
   if (editor && !canManage) setEditor(undefined);
   if (deletion && !canManage) setDeletion(undefined);
+  if (activeTab === "diagnosis" && !canDiagnose) setActiveTab("roles");
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
@@ -80,6 +82,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean; pe
         <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} onDelete={setDeletion} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
+      ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} /> }] : []),
       { key: "catalog", label: "权限目录", children: <>
         <Alert type="info" showIcon title="先配置角色权限，再分配角色与数据范围" description="人员授权支持一次多选。编辑角色时，可勾选“同步新增权限到已有授权”并设置新增权限的数据范围。拟生效配置仅保留授权意图，是否实际生效以业务接入状态为准。" style={{ marginBottom: 16 }} />
         <PermissionCatalog permissions={data.catalog} />
