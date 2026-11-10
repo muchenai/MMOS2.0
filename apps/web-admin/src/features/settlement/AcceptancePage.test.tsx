@@ -27,14 +27,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("expands and copies the full project name without triggering either navigation", async () => {
+it("copies the full project name directly without triggering either navigation", async () => {
   const navigate = vi.fn(); const select = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
   render(<AcceptanceTable items={[batch]} navigate={navigate} onSelect={select} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "查看项目全名" }));
-  const panel = await screen.findByRole("region", { name: "项目全名" });
-  expect(panel).toHaveTextContent(name);
-  fireEvent.click(within(panel).getByRole("button", { name: /复制/ }));
+  fireEvent.click(screen.getByRole("button", { name: "复制项目名称" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(name));
   expect(select).not.toHaveBeenCalled(); expect(navigate).not.toHaveBeenCalled();
 });

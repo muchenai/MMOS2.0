@@ -58,14 +58,16 @@ for (const width of [1440, 390]) {
     expect(geometry.ellipsis).toBe("ellipsis");
     expect(geometry.color).toBe(geometry.normalColor);
     expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewport + 1);
-    await row.getByRole("button", { name: "查看项目全名" }).click();
-    const fullName = page.getByRole("region", { name: "项目全名" });
-    await expect(fullName).toContainText(projectName);
-    await expect(page).toHaveURL(/\/output-attendance$/);
+    await row.locator(".commercial-project-link").hover();
+    await expect(page.getByRole("tooltip")).toContainText(projectName);
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await fullName.getByRole("button", { name: /复制/ }).click();
+    // LAN HTTP has no Clipboard API; exercise the real browser copy fallback.
+    if (width === 390) await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }));
+    await row.getByRole("button", { name: "复制项目名称" }).click();
+    await expect(row.getByRole("status")).toHaveText("已复制");
+    if (width === 390) await page.evaluate(() => Reflect.deleteProperty(navigator, "clipboard"));
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(projectName);
-    await fullName.getByRole("button", { name: "关闭全文" }).click();
+    await expect(page.getByRole("region", { name: "项目全名" })).toHaveCount(0);
     const search = page.getByRole("searchbox", { name: "产出项目搜索" });
     await search.fill("合成搜索");
     await search.press("Enter");
