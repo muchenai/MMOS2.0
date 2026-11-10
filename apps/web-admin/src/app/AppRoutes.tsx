@@ -1,3 +1,4 @@
+import { financeAllowed } from "../shared/finance/fieldAccess";
 import { lazy, type ReactNode } from "react";
 import { PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
@@ -45,13 +46,13 @@ export function AppRoutes({
 }: AppRoutesProps): ReactNode {
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
-    return canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
+    return financeAllowed(capabilities) && canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
     canManageSigning={capabilities?.can_manage_project_signing === true}
-    canViewInvoiceTasks={Boolean(capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
-    canProcessInvoices={Boolean(capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
+    canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
+    canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
   />;
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
   if (path === '/company-calendar') {
@@ -60,11 +61,11 @@ export function AppRoutes({
   }
   if (path === '/contracts') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`} capabilities={capabilities} />;
+    return financeAllowed(capabilities) ? <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true) ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return financeAllowed(capabilities) && (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true) ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

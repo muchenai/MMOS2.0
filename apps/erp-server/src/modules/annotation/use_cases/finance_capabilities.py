@@ -1,0 +1,174 @@
+"""Finance menu/form capabilities intersect existing actions with field rights."""
+
+from modules.iam.services import (
+    business_permission_dependencies,
+    finance_authorization,
+    finance_field_access,
+    finance_workspace_allowed,
+)
+
+CASH_CREATE_FIELDS = ("business_date", "payer", "summary", "allocation_amount")
+
+
+def finance_capabilities(actor, result, *, scopes=None):
+    context = finance_authorization(actor)
+    allowed = finance_workspace_allowed(actor, context=context)
+    fields = {
+        resource: finance_field_access(actor, resource, context=context)
+        for resource in (
+            "customer",
+            "cash",
+            "cash_overview",
+            "contract",
+            "finance_approval",
+            "position_cost",
+        )
+    }
+    result["finance_access"] = allowed
+    result["finance_fields"] = fields
+    operations = result.get("operations", {})
+    prefixes = (
+        "annotation.create_settlement_",
+        "annotation.reverse_settlement_",
+        "annotation.allocate_settlement_",
+        "integration.view_finance_approval",
+        "integration.read_finance_approval",
+    )
+    customer_ops = (
+        "view_customers",
+        "create_customer",
+        "edit_customer",
+        "set_customer_status",
+        "delete_customer",
+        "manage_customers",
+    )
+    cash_ops = (
+        "view_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
+        "manage_cash_journal",
+    )
+    for code in operations:
+        if code.startswith(prefixes) or code in {
+            "annotation." + key
+            for key in (
+                *customer_ops,
+                *cash_ops,
+                "view_settlement_invoice",
+                "view_settlement_receipt",
+                "view_settlement_receivable",
+            )
+        }:
+            operations[code] &= allowed
+    edits = {
+        "annotation.create_customer": (
+            "customer",
+            ("customer_name", "customer_full_name", "taxpayer_id"),
+        ),
+        "annotation.set_customer_status": ("customer", ("status",)),
+        "annotation.allocate_cash_entry": ("cash", ("allocation_amount",)),
+        "annotation.manage_cash_journal": ("cash", ("allocation_amount",)),
+    }
+    for code, (resource, required) in edits.items():
+        if code in operations:
+            operations[code] &= all(fields[resource][key]["editable"] for key in required)
+    for code in ("annotation.edit_customer", "annotation.manage_customers"):
+        if code in operations:
+            operations[code] &= any(item["editable"] for item in fields["customer"].values())
+    cash_inputs = allowed and all(fields["cash"][key]["editable"] for key in CASH_CREATE_FIELDS)
+    cash_create = cash_inputs and any(
+        fields["cash"][key]["editable"] for key in ("income", "expense")
+    )
+    cash_receipt = (
+        cash_inputs
+        and fields["cash"]["income"]["editable"]
+        and fields["cash"]["receivable_id"]["editable"]
+    )
+    if "annotation.create_cash_entry" in operations:
+        operations["annotation.create_cash_entry"] &= cash_create
+    cash_allocate = allowed and fields["cash"]["allocation_amount"]["editable"]
+    for key in (
+        "can_create_cash",
+        "can_allocate_cash",
+        "can_manage_cash",
+        "can_view_cash",
+        "manage_customers",
+        "can_manage_settlement",
+        "can_record_receipt",
+    ):
+        if key in result:
+            result[key] &= (
+                cash_create
+                if key == "can_create_cash"
+                else cash_receipt
+                if key == "can_record_receipt"
+                else cash_allocate
+                if key in {"can_allocate_cash", "can_manage_cash"}
+                else allowed
+            )
+    if "manage_customers" in result and "annotation.manage_customers" in operations:
+        result["manage_customers"] &= operations["annotation.manage_customers"]
+    if allowed:
+        _settlement_actions(actor, operations, context)
+    for namespace in ("contracts", "position_costs"):
+        if namespace in result:
+            result[namespace] = {key: value and allowed for key, value in result[namespace].items()}
+    if "manage_position_costs" in result:
+        result["manage_position_costs"] &= allowed
+    return result
+
+
+def _scope_matches(scope, owner, person_id):
+    return (
+        scope == "all"
+        or owner is not None
+        and person_id is not None
+        and (
+            scope == "self"
+            and owner == person_id
+            or scope == "all_except_self"
+            and owner != person_id
+        )
+    )
+
+
+def _settlement_actions(actor, operations, context):
+    from ..models import Project
+
+    actions = {
+        "annotation.create_settlement_invoice": (
+            "invoice",
+            ("invoice_no", "issued_on", "amount", "invoice_file"),
+        ),
+        "annotation.reverse_settlement_invoice": ("invoice", ("reason", "reversal_evidence_url")),
+        "annotation.create_settlement_receipt": ("receipt", ("amount", "received_on")),
+        "annotation.allocate_settlement_receipt": ("receipt", ("amount",)),
+    }
+    if not any(operations.get(code) for code in actions):
+        return
+    owners = list(
+        Project.objects.filter(is_legacy=False)
+        .order_by()
+        .values_list("pm_id", flat=True)
+        .distinct()
+    )
+    access = {}
+    for code, (resource, required) in actions.items():
+        if not operations.get(code):
+            continue
+        possible = False
+        for owner in owners:
+            if context.granular and not all(
+                _scope_matches(context.scopes.get(dep), owner, context.person_id)
+                for dep in (code, *business_permission_dependencies(code))
+            ):
+                continue
+            key = (resource, owner)
+            if key not in access:
+                access[key] = finance_field_access(
+                    actor, resource, owner_person_id=owner, context=context
+                )
+            if all(access[key][field]["editable"] for field in required):
+                possible = True
+                break
+        operations[code] = possible

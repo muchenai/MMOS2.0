@@ -9,6 +9,7 @@ from ..models.acceptance import AcceptanceBatch
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation, SettlementReceivable
 from .access import visible_projects
 from .billing_closure import financial_status_filter
+from .finance_projection import FinanceProjection, require_search
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_rows
 from .settlements import ZERO, _actor
@@ -44,7 +45,13 @@ def _sequence(text):
 
 def settlement_invoice_options(actor, *, project_id, search="", offset=0, limit=50):
     actor = _actor(actor)
+    projection = FinanceProjection(actor)
     project = _project(actor, project_id, "create_settlement_invoice", offset, limit)
+    projection.project_owners[project.pk] = project.pm_id
+    if search.strip():
+        require_search(
+            actor, "invoice", ("batch_title",), project_id=project_id, context=projection.context
+        )
     rows = AcceptanceBatch.objects.filter(
         financial_status_filter("project__"), project=project, status="ACCEPTED"
     )
@@ -65,13 +72,18 @@ def settlement_invoice_options(actor, *, project_id, search="", offset=0, limit=
     rows = rows.order_by("sequence", "pk")
     return {
         "count": rows.count(),
+        "field_access": projection.access("invoice", (project.pm_id,)),
         "items": [
-            {
-                "id": row.pk,
-                "sequence": row.sequence,
-                "title": row.title,
-                "available_amount": str(row.target_amount),
-            }
+            projection.row(
+                "invoice",
+                {
+                    "id": row.pk,
+                    "sequence": row.sequence,
+                    "title": row.title,
+                    "available_amount": str(row.target_amount),
+                },
+                inherited=(project.pm_id,),
+            )
             for row in rows[offset : offset + limit]
         ],
     }
@@ -79,7 +91,17 @@ def settlement_invoice_options(actor, *, project_id, search="", offset=0, limit=
 
 def settlement_allocation_options(actor, *, project_id, search="", offset=0, limit=50):
     actor = _actor(actor)
+    projection = FinanceProjection(actor)
     project = _project(actor, project_id, "allocate_settlement_receipt", offset, limit)
+    projection.project_owners[project.pk] = project.pm_id
+    if search.strip():
+        require_search(
+            actor,
+            "receivable",
+            ("batch_title", "invoice_no"),
+            project_id=project_id,
+            context=projection.context,
+        )
     rows = SettlementReceivable.objects.filter(
         financial_status_filter("project__"),
         project=project,
@@ -100,16 +122,23 @@ def settlement_allocation_options(actor, *, project_id, search="", offset=0, lim
             query |= Q(batch__sequence=sequence)
         rows = rows.filter(query)
     rows = rows.order_by("pk")
+    access = projection.access("receivable", (project.pm_id,))
     return {
         "count": rows.count(),
+        "field_access": access,
         "items": [
             {
                 "id": row.pk,
+                "field_access": access,
                 "label": (
                     f"{row.invoice_allocation.invoice.invoice_no} · "
                     f"第{row.batch.sequence}期 {row.batch.title}"
-                ),
-                "outstanding_amount": str(row.amount - row.paid_amount),
+                )
+                if all(access[key]["read"] == "full" for key in ("invoice_no", "batch_title"))
+                else None,
+                "outstanding_amount": str(row.amount - row.paid_amount)
+                if access["outstanding_amount"]["read"] == "full"
+                else None,
             }
             for row in rows[offset : offset + limit]
         ],

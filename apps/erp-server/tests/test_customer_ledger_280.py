@@ -41,7 +41,7 @@ def customer_actor(settings):
 
 
 def create(actor, **overrides):
-    from modules.annotation.use_cases.catalog import save_customer
+    from finance_test_helpers import saved_customer_model as save_customer
 
     return save_customer(
         actor,
@@ -59,8 +59,8 @@ def create(actor, **overrides):
 def test_customer_create_replay_keeps_identifiers_and_rejects_changed_payload(customer_actor):
     from ninja.errors import HttpError
 
+    from finance_test_helpers import saved_customer_model as save_customer
     from modules.annotation.models import Customer, CustomerNumberSequence
-    from modules.annotation.use_cases.catalog import save_customer
     from modules.audit.models import BusinessOperation
 
     first = create(customer_actor)
@@ -84,7 +84,7 @@ def test_customer_create_replay_keeps_identifiers_and_rejects_changed_payload(cu
 def test_disable_replay_and_reenable_rejection(customer_actor):
     from ninja.errors import HttpError
 
-    from modules.annotation.use_cases.catalog import save_customer
+    from finance_test_helpers import saved_customer_model as save_customer
 
     row = create(customer_actor)
     data = {"customer_name": row.customer_name, "status": "INACTIVE", "version": row.version}
@@ -223,8 +223,8 @@ def test_concurrent_create_key_allocates_one_customer(customer_actor):
 @pytest.mark.django_db
 @pytest.mark.parametrize("stale", [False, True])
 def test_unchanged_active_customer_replay_keeps_version_and_sync_jobs(customer_actor, stale):
+    from finance_test_helpers import saved_customer_model as save_customer
     from modules.annotation.models.customer_finance_sync import CustomerFinanceSync
-    from modules.annotation.use_cases.catalog import save_customer
     from modules.audit.models import BusinessOperation
 
     customer = create(customer_actor)

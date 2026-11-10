@@ -86,6 +86,14 @@ def position_cost_reminder_company_scope(actor):
     for code in ("payroll.change_position_costs", "payroll.create_position_costs"):
         try:
             _, company_id = authorize(actor, "payroll.view_position_costs", code)
+            from .use_cases.position_cost_projection import require_cost_input
+
+            require_cost_input(
+                actor,
+                ("effective_month", "daily_cost")
+                if code == "payroll.change_position_costs"
+                else ("position_name", "effective_month", "daily_cost"),
+            )
             return {"allowed": True, "company_id": company_id}
         except PermissionDenied:
             continue

@@ -423,6 +423,7 @@ def disable_access(*, user_id, actor):
     record_security_event("access_disabled", actor=actor, target_user=user)
 
 
+from .finance_field_catalog import mask_finance_value  # noqa: E402, F401
 from .use_cases.application_authorization import (  # noqa: E402, F401
     application_authorization,
     application_entry_allowed,
@@ -430,6 +431,18 @@ from .use_cases.application_authorization import (  # noqa: E402, F401
     application_scope_allows,
     application_scope_filter,
     routing_identity_ready,
+)
+from .use_cases.finance_authorization import (  # noqa: E402, F401
+    FinanceAuthorization,
+    finance_authorization,
+    finance_field_access,
+    finance_workspace_allowed,
+    require_finance_fields,
+    require_finance_workspace,
+)
+from .use_cases.finance_permission_conversion import (  # noqa: E402, F401
+    apply_finance_field_permissions,
+    preview_finance_field_permissions,
 )
 from .use_cases.permission_refinement_conversion import (  # noqa: E402, F401
     apply_permission_refinements,

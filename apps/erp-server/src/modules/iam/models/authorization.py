@@ -1,6 +1,8 @@
 from django.db import models
 from django.db.models import Q
 
+from ..finance_field_catalog import FINANCE_MODEL_PERMISSIONS
+
 
 class RoleProfile(models.Model):
     group = models.OneToOneField("auth.Group", on_delete=models.PROTECT)
@@ -10,7 +12,10 @@ class RoleProfile(models.Model):
     version = models.PositiveIntegerField(default=1)
 
     class Meta:
-        permissions = [("view_permission_management", "查看权限配置及历史授权")]
+        permissions = [
+            ("view_permission_management", "查看权限配置及历史授权"),
+            *FINANCE_MODEL_PERMISSIONS,
+        ]
 
     def __str__(self):
         return str(self.group)

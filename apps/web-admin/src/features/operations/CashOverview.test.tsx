@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CashOverview } from "./CashOverview";
@@ -5,15 +6,48 @@ import { CashJournalEditor } from "./CashJournalEditor";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
-vi.mock("./OperatingChart", () => ({ OperatingChart: ({ title, onSelect }: { title: string; onSelect: (name: string, index: number) => void }) => <button onClick={() => onSelect(title === "支出业务构成" ? "工资" : "2026-10-01", 0)}>{title}</button> }));
-const ok = (data: unknown) => ({ data, response: new Response() });
+vi.mock("./OperatingChart", () => ({ OperatingChart: ({ title, onSelect }: { title: string; onSelect?: (name: string, index: number) => void }) => <button disabled={!onSelect} onClick={() => onSelect?.(title === "支出业务构成" ? "工资" : "2026-10-01", 0)}>{title}</button> }));
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash_overview"), response: new Response() });
 const overview = { income: "1000.10", expense: "200.05", net: "800.05", count: 2, coverage: "recorded", trend: [{ period: "2026-10-01", income: "1000.10", expense: "200.05", net: "800.05" }], composition: [{ category: "工资", amount: "100.00" }, { category: "未关联支出", amount: "100.05" }], payers: [{ payer: "甲", label: "甲", amount: "1000.10" }], exclusions: [], computed_at: "2026-10-26T10:00:00Z", source_note: "不自动导入旧回款记录" };
 const entry = { id: 1, version: 2, source_kind: "MANUAL", business_date: "2026-10-01", payer: "甲", summary: "测试流水", income: "0.00", expense: "200.05", is_opening: false, remarks: "原备注", status: "ACTIVE" as const, allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "工资", object_key: "工资/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.05", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
 
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("cash-overview") ? overview : { items: [entry], total: 1 })); });
 
+it.each(['income', 'expense', 'status', 'is_opening'])('preserves aggregates without forbidden initial details or drills when cash %s is hidden', async key => {
+  render(<CashOverview cashAccess={{ ...fullFinanceAccess('cash'), [key]: { read: 'hidden', editable: false, exportable: false } }} overviewAccess={fullFinanceAccess('cash_overview')} canManage={false} navigate={vi.fn()} />);
+  expect(await screen.findByText('800.05')).toBeVisible();
+  expect(get.mock.calls.filter(([path]) => path.endsWith('cash-journal'))).toHaveLength(0);
+  for (const name of [/实际收入/, /实际支出/, /收支净额/, '实际收支趋势', '支出业务构成', '付款人收入排行']) {
+    const button = screen.getByRole('button', { name });
+    expect(button).toBeDisabled(); fireEvent.click(button);
+  }
+  expect(get.mock.calls.filter(([path]) => path.endsWith('cash-journal'))).toHaveLength(0);
+  expect(screen.getByText('当前权限不能查看与汇总口径一致的有效交易明细。')).toBeVisible();
+});
+it.each(['business_date', 'payer', 'category', 'allocation_amount'])('intersects the exact cash %s query prerequisites for chart drills and controls', async key => {
+  const denied = { read: 'hidden' as const, editable: false, exportable: false };
+  render(<CashOverview cashAccess={{ ...fullFinanceAccess('cash'), [key]: denied }} overviewAccess={fullFinanceAccess('cash_overview')} canManage={false} navigate={vi.fn()} />);
+  await screen.findByText('800.05');
+  expect(screen.getByRole('button', { name: /收支净额/ })).toBeEnabled();
+  const title = key === 'business_date' ? '实际收支趋势' : key === 'payer' ? '付款人收入排行' : '支出业务构成';
+  expect(screen.getByRole('button', { name: title })).toBeDisabled();
+  if (key === 'business_date') { expect(screen.queryByLabelText('财务开始日期')).not.toBeInTheDocument(); expect(get.mock.calls[0][1].params.query.date_from).toBeUndefined(); }
+  if (key === 'payer') expect(screen.queryByRole('searchbox', { name: '筛选收付款人' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /收支净额/ }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining('cash-journal'), expect.objectContaining({ params: { query: expect.objectContaining({ direction: 'net', effective_only: true }) } })));
+});
+it('requires full overview dimension decisions for filter and drill actions', async () => {
+  const access = { ...fullFinanceAccess('cash_overview'), payer: { read: 'masked' as const, editable: false, exportable: false }, period: { read: 'hidden' as const, editable: false, exportable: false } };
+  get.mockImplementation(async path => ({ data: path.endsWith('cash-overview') ? { ...overview, field_access: access, trend: [], composition: [], payers: [] } : { items: [], total: 0 }, response: new Response() }));
+  render(<CashOverview cashAccess={fullFinanceAccess('cash')} overviewAccess={access} canManage={false} navigate={vi.fn()} />);
+  await screen.findByText('800.05');
+  expect(screen.queryByRole('searchbox', { name: '筛选收付款人' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('财务开始日期')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '付款人收入排行' })).toBeDisabled();
+});
+
 it("shows real cash values and drills net to both directions while preserving date/payer filters", async () => {
-  render(<CashOverview canManage={false} navigate={vi.fn()} />);
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
   expect(await screen.findByText("800.05")).toBeInTheDocument();
   expect(screen.queryByText("新增流水")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /收支净额/ }));
@@ -23,7 +57,7 @@ it("shows real cash values and drills net to both directions while preserving da
 
 it("category drilldown explains allocation amount versus the whole entry", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("cash-overview") ? overview : { items: [{ ...entry, selected_category_amount: "100.00" }], total: 1 }));
-  render(<CashOverview canManage={false} navigate={vi.fn()} />);
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "支出业务构成" }));
   const drawer = await screen.findByRole("dialog", { name: "工资明细" });
   expect(within(drawer).getByRole("alert")).toHaveTextContent("所选分类分配金额不等于整笔流水金额");
@@ -36,7 +70,7 @@ it("does not offer editing when finance permission is read only", () => {
 });
 
 it("keeps the last successful total on a read failure and clears it on permission loss", async () => {
-  render(<CashOverview canManage={false} navigate={vi.fn()} />);
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
   await screen.findByText("800.05");
   get.mockImplementation(async (path: string) => path.endsWith("cash-overview") ? { error: { detail: "暂时失败" }, response: new Response(null, { status: 503 }) } : ok({ items: [], total: 0 }));
   fireEvent.click(screen.getByRole("button", { name: "刷新财务数据" }));

@@ -257,11 +257,11 @@ def retry_finance_approval_read(actor, record_id, data):
         if existing:
             if existing.request_hash != fingerprint:
                 raise HttpError(409, "请求标识已用于不同读取内容")
-            return finance_job_out(existing)
+            return finance_job_out(existing, actor=actor)
         if record.version != payload["version"]:
             raise HttpError(409, "记录已更新，请重新读取后重试")
         return finance_job_out(
-            _create_job(record, config, key=key, request_hash=fingerprint, actor=actor)
+            _create_job(record, config, key=key, request_hash=fingerprint, actor=actor), actor=actor
         )
 
 

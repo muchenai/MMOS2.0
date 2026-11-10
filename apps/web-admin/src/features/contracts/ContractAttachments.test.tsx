@@ -1,3 +1,4 @@
+import { fullFinanceAccess } from "../../test/financeFixtures";
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
@@ -9,6 +10,7 @@ vi.mock('./api', () => ({ contractsApi: { retryAttachment: retry } }));
 beforeEach(() => { retry.mockReset(); });
 
 const attachment = {
+  field_key: "scan", field_access: fullFinanceAccess("contract"),
   id: 4, field: '合同扫描件', name: '合同.pdf', size: 2048, content_type: 'application/pdf',
   status: 'READY' as const, error_code: '', error_message: '', current: true, can_retry: false,
   download_url: '/api/v1/annotation-projects/contracts/1/attachments/4',

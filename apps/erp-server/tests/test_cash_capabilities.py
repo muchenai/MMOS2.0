@@ -4,6 +4,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 
+from finance_test_helpers import grant_finance
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
 from modules.iam.models import BusinessPermissionCutover, FeishuIdentity
@@ -42,6 +43,7 @@ def test_general_cash_capabilities_match_real_permission(
     BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
     actor, person = create_ready_actor(settings, suffix="cash-capability")
     if mode == "GRANULAR":
+        grant_finance(person, "cash", "cash_overview")
         codes = tuple(c for c in codes if c != MANAGE) + (
             ("annotation.create_cash_entry", "annotation.allocate_cash_entry")
             if MANAGE in codes

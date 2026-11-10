@@ -9,6 +9,7 @@ from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from finance_test_helpers import grant_finance
 from granular_helpers import grant_operation
 from granular_settlement_helpers import create_settlement_context
 from modules.annotation import services
@@ -48,7 +49,8 @@ def grant_cash(ctx):
         ctx,
         "view_settlement_receipt",
         "view_cash_journal",
-        "manage_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
         "view_settlement_invoice",
         "view_settlement_receivable",
         "create_settlement_receipt",
@@ -137,6 +139,7 @@ def reverse_data():
 
 def test_create_only_receipt_cannot_smuggle_allocation(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     grant(ctx, "view_settlement_receipt", "create_settlement_receipt")
     before = counts()
     data = receipt_data(ctx, allocations=[dict(receivable_id=999999, amount="10.00")])
@@ -158,6 +161,7 @@ READS = (
 @pytest.mark.parametrize("allowed,method", READS)
 def test_four_reads_are_independent(settings, allowed, method):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     facts(ctx)
     grant(ctx, allowed)
     for code, name in READS:
@@ -184,6 +188,7 @@ def test_four_reads_are_independent(settings, allowed, method):
 
 def test_summary_batch_history_requires_separate_read(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     grant(ctx, "view_settlement_summary", "view_acceptance")
     from modules.annotation.models.acceptance import AcceptanceEvent
 
@@ -197,10 +202,12 @@ def test_summary_batch_history_requires_separate_read(settings):
 
 def test_all_read_self_write_and_current_pm_recheck(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     grant(
         ctx,
         "view_cash_journal",
-        "manage_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
         "view_settlement_invoice",
         "view_settlement_receivable",
         "view_settlement_receipt",
@@ -218,11 +225,13 @@ def test_all_read_self_write_and_current_pm_recheck(settings):
 
 def test_invoice_receipt_button_requires_same_receivable_read_as_command(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     invoice, due, _, _ = facts(ctx)
     grant(
         ctx,
         "view_cash_journal",
-        "manage_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
         "view_settlement_invoice",
         "view_settlement_receipt",
         "create_settlement_receipt",
@@ -237,6 +246,7 @@ def test_invoice_receipt_button_requires_same_receivable_read_as_command(setting
 
 def test_all_except_self_filters_before_search_count_and_page(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     own = facts(ctx)[0]
     grant(ctx, "view_settlement_invoice")
     grant(ctx, "view_settlement_invoice", scope="self", effect="deny")
@@ -249,6 +259,7 @@ def test_all_except_self_filters_before_search_count_and_page(settings):
 @pytest.mark.parametrize("change", ["expired", "person", "user", "revoked"])
 def test_current_authorization_blocks_read_and_idempotent_replay(settings, change):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     grants = grant_cash(ctx)
     _, due, _, _ = facts(ctx)
     services.cash_create_entry(ctx.actor, cash_data(due))
@@ -274,6 +285,7 @@ def test_current_authorization_blocks_read_and_idempotent_replay(settings, chang
 @pytest.mark.parametrize("target", ["invoice", "receipt", "allocation"])
 def test_each_reversal_requires_its_exact_action(settings, target):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     invoice, _, receipt, allocation = facts(ctx)
     allocation.status = "REVERSED"
     allocation.save(update_fields=["status"])
@@ -295,6 +307,7 @@ def test_each_reversal_requires_its_exact_action(settings, target):
 
 def test_precise_flags_and_reversal_business_blockers(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     invoice, _, receipt, allocation = facts(ctx)
     grant(
         ctx,
@@ -305,7 +318,8 @@ def test_precise_flags_and_reversal_business_blockers(settings):
         "reverse_settlement_invoice",
         "reverse_settlement_receipt",
         "view_cash_journal",
-        "manage_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
     )
     assert services.settlement_invoices(ctx.actor)["items"][0]["can_reverse"] is False
     output = services.settlement_receipts(ctx.actor)["items"][0]
@@ -324,6 +338,7 @@ def test_precise_flags_and_reversal_business_blockers(settings):
 
 def test_nested_allocation_rolls_back_all_facts_and_audit(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     _, due, _, _ = facts(ctx)
     grant_cash(ctx)
     before = counts()
@@ -343,11 +358,13 @@ def test_nested_allocation_rolls_back_all_facts_and_audit(settings):
 
 def test_nested_replay_rechecks_allocate_grant_before_return(settings):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     _, due, _, _ = facts(ctx)
     grant(
         ctx,
         "view_cash_journal",
-        "manage_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
         "view_settlement_invoice",
         "view_settlement_receivable",
         "view_settlement_receipt",
@@ -369,6 +386,7 @@ def test_nested_replay_rechecks_allocate_grant_before_return(settings):
 @pytest.mark.parametrize("target", ["real", "absent"])
 def test_invisible_write_target_does_not_disclose_existence(settings, kind, target):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     invoice, _, receipt, allocation = facts(ctx)
     grant(ctx, "reverse_settlement_" + kind)
     row = dict(invoice=invoice, receipt=receipt, allocation=allocation)[kind]
@@ -391,6 +409,7 @@ def test_invoice_requires_accepted_batch_and_exact_capability_without_other_read
     settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
     settings.MEDIA_ROOT = tmp_path
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     grant(ctx, "view_settlement_invoice", "create_settlement_invoice")
     file = file_services.upload_file(
         ctx.actor,
@@ -423,6 +442,7 @@ def test_concurrent_allocations_serialize_receivable_balance(settings):
     from modules.iam.models import User
 
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     _, due, _, _ = facts(ctx)
     grant_cash(ctx)
     entries = [
@@ -474,6 +494,7 @@ def test_concurrent_allocations_serialize_receivable_balance(settings):
 )
 def test_receipt_flags_are_independent(settings, action, flag):
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     _, _, _, allocation = facts(ctx)
     if action == "reverse_settlement_receipt":
         allocation.status = "REVERSED"
@@ -496,6 +517,7 @@ def test_write_denial_overrides_old_finance_sources_and_preserves_facts(settings
     from django.contrib.auth.models import Permission
 
     ctx = create_settlement_context(settings)
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
     grant(ctx, "view_settlement_invoice", "view_settlement_receipt", action)
     grant(ctx, action, scope="self", effect="deny")
     for code in ("view_settlement", "manage_settlement", "record_receipt"):

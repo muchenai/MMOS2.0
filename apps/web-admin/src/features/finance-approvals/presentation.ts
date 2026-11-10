@@ -6,11 +6,14 @@ export const financeApprovalSections = [
 ] as const;
 export type FinanceApprovalType = typeof financeApprovalSections[number]["type"];
 export const financeApprovalBase = "/finance/approvals";
-export const financeApprovalSectionPath = (type: string) => `${financeApprovalBase}/${financeApprovalSections.find(section => section.type === type)?.slug ?? financeApprovalSections[0].slug}`;
+export const financeApprovalSectionPath = (type: string | null | undefined) => {
+  const section = financeApprovalSections.find(section => section.type === type);
+  return section ? `${financeApprovalBase}/${section.slug}` : financeApprovalBase;
+};
 export const financeApprovalSection = (path: string) => path === financeApprovalBase ? financeApprovalSections[0] : financeApprovalSections.find(section => path === `${financeApprovalBase}/${section.slug}`);
 export const financeApprovalNavigationSection = (path: string) => financeApprovalSection(path) ?? financeApprovalSections.find(section => new RegExp(`^${financeApprovalBase}/${section.slug}/records/[1-9]\\d*$`).test(path));
 export const readStatusLabels: Record<string, string> = { PENDING: "待读取", READ: "已读取", FAILED: "读取失败" };
-export const hasProjectFields = (type: string) => type === "PROJECT_PAYMENT" || type === "EXPENSE_CLAIM";
+export const hasProjectFields = (type: string | null | undefined) => type === "PROJECT_PAYMENT" || type === "EXPENSE_CLAIM";
 export const paymentStatusLabel = (status: string | null | undefined, loan = false) => {
   const labels: Record<string, string> = loan
     ? { UNPAID: "未放款", PARTIAL: "部分放款", PAID: "已放款", OVERPAID: "超额放款", UNKNOWN: "待核对" }
@@ -19,7 +22,7 @@ export const paymentStatusLabel = (status: string | null | undefined, loan = fal
 };
 export const conclusionLabels: Record<string, string> = { PENDING: "审批中", APPROVED: "审批通过", REJECTED: "审批拒绝", CANCELED: "已撤回", DELETED: "已删除", REVERTED: "审批已撤销" };
 export const projectMatchLabels: Record<string, string> = { MATCHED: "已匹配", UNMATCHED: "未匹配", NOT_APPLICABLE: "不适用" };
-export function sourceDiagnostic(reason: string) {
+export function sourceDiagnostic(reason: string | null | undefined) {
   const labels: Record<string, string> = {
     finance_approval_not_configured: "财务审批来源尚未完成配置。",
     finance_approval_rejected: "飞书审批接口拒绝访问，请核对财务应用的授权和可访问范围。",
@@ -38,5 +41,5 @@ export function sourceDiagnostic(reason: string) {
     finance_approval_currency_unconfirmed: "来源币种尚未确认。",
     finance_approval_attachment_unconfirmed: "来源附件结构尚未确认。",
   };
-  return labels[reason] || reason || "未提供";
+  return labels[reason ?? ""] || reason || "未提供";
 }

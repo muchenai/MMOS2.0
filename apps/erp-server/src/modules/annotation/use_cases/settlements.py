@@ -16,7 +16,11 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import business_permissions_enabled, user_display_names
+from modules.iam.services import (
+    business_permissions_enabled,
+    require_finance_workspace,
+    user_display_names,
+)
 from modules.organization.services import lock_structure_mutation
 
 from ..models.settlement import (
@@ -33,6 +37,7 @@ from ..settlement_schemas import (
 )
 from .access import check_url, project_for_actor, visible_projects
 from .billing_closure import financial_status_allowed, sync_project_billing_closure
+from .finance_projection import FinanceProjection, finance_read, require_payload, require_search
 from .invoice_details import invoice_detail_lines, invoice_read_facts
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
@@ -362,7 +367,7 @@ def _invoice_read_rows(actor, authorization, *, search="", project_id=None):
     )
 
 
-def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
+def _read_settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
     rows = _invoice_read_rows(actor, authorization, search=search, project_id=project_id)
@@ -385,7 +390,7 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
     }
 
 
-def settlement_invoice_detail(actor, invoice_id):
+def _read_settlement_invoice_detail(actor, invoice_id):
     """Deep links intersect the same project and invoice scopes as the ledger."""
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
@@ -434,7 +439,7 @@ def _receipt_read_out(actor, row, authorization):
     )
 
 
-def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+def _read_settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
     rows = _receipt_read_rows(actor, authorization, search=search, project_id=project_id)
@@ -446,7 +451,7 @@ def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50
     }
 
 
-def settlement_receipt_detail(actor, receipt_id):
+def _read_settlement_receipt_detail(actor, receipt_id):
     """Resolve one current receipt without introducing any cash-ledger side effect."""
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
@@ -454,7 +459,7 @@ def settlement_receipt_detail(actor, receipt_id):
     return _receipt_read_out(actor, row, authorization)
 
 
-def settlement_receivables(
+def _read_settlement_receivables(
     actor, *, search="", project_id=None, outstanding_only=False, offset=0, limit=50
 ):
     actor = _actor(actor)
@@ -492,9 +497,10 @@ def settlement_receivables(
     }
 
 
-def _invoice_write_result(actor, row):
+def _invoice_write_result(actor, row, *, finance_context=None):
     # Construct only after the locked authorization and mutation have completed.
-    return _invoice_out(actor, row, authorization=ProjectReadAuthorization(actor))
+    value = _invoice_out(actor, row, authorization=ProjectReadAuthorization(actor))
+    return FinanceProjection(actor, context=finance_context, value=value).result("invoice", value)
 
 
 def _receipt_write_result(actor, row):
@@ -522,6 +528,7 @@ def settlement_create_invoice(actor, data):
     from modules.integration.services import prepare_file_reference
 
     actor = _actor(actor)
+    require_finance_workspace(actor)
     payload = validated(SettlementInvoiceCreate, data)
     payload["invoice_no"] = payload["invoice_no"].strip()
     if not payload["invoice_no"] or not payload["idempotency_key"].strip():
@@ -530,6 +537,9 @@ def settlement_create_invoice(actor, data):
         raise HttpError(422, "开票日期不能晚于今天")
     with transaction.atomic():
         project = _project(actor, payload["project_id"], "annotation.create_settlement_invoice")
+        require_payload(
+            actor, "invoice", data, owners=(project.pm_id,), protocol=("project_id", "batch_id")
+        )
         if project.flow_revision >= 7:
             raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
         if payload["evidence_url"]:
@@ -551,6 +561,7 @@ def _settlement_create_invoice(actor, data, *, prepared):
     from ..models.acceptance import AcceptanceBatch
 
     actor = _actor(actor)
+    supplied = data
     data = validated(SettlementInvoiceCreate, data)
     data["invoice_no"] = data["invoice_no"].strip()
     if not data["invoice_no"] or not data["idempotency_key"].strip():
@@ -558,6 +569,9 @@ def _settlement_create_invoice(actor, data, *, prepared):
     if data["issued_on"] > timezone.localdate():
         raise HttpError(422, "开票日期不能晚于今天")
     project = _project(actor, data["project_id"], "annotation.create_settlement_invoice")
+    require_payload(
+        actor, "invoice", supplied, owners=(project.pm_id,), protocol=("project_id", "batch_id")
+    )
     if project.flow_revision >= 7:
         raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
     if data["evidence_url"]:
@@ -706,6 +720,8 @@ def _reverse_document(actor, row, data):
 @transaction.atomic
 def settlement_reverse_invoice(actor, invoice_id, data):
     actor = _actor(actor)
+    require_finance_workspace(actor)
+    supplied = data
     data = validated(SettlementReverse, data)
     if SettlementInvoice.objects.filter(pk=invoice_id, group__isnull=False).exists():
         from .group_invoices import reverse_group_invoice
@@ -714,7 +730,14 @@ def settlement_reverse_invoice(actor, invoice_id, data):
     reference = _write_reference(
         actor, SettlementInvoice, invoice_id, "annotation.view_settlement_invoice"
     )
-    _project(actor, reference.project_id, "annotation.reverse_settlement_invoice")
+    project = _project(actor, reference.project_id, "annotation.reverse_settlement_invoice")
+    require_payload(
+        actor,
+        "invoice",
+        supplied,
+        owners=(project.pm_id,),
+        aliases={"evidence_url": "reversal_evidence_url"},
+    )
     row = SettlementInvoice.objects.select_for_update().get(pk=invoice_id)
     if ReceiptAllocation.objects.filter(
         receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
@@ -802,3 +825,56 @@ def settlement_project_totals(project):
         ZERO,
     )
     return totals
+
+
+@finance_read("invoice")
+def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
+    if search.strip():
+        require_search(
+            actor,
+            "invoice",
+            ("project_name", "project_code", "invoice_no", "customer_name"),
+            project_id=project_id,
+        )
+    return _read_settlement_invoices(
+        actor, search=search, project_id=project_id, offset=offset, limit=limit
+    )
+
+
+@finance_read("invoice")
+def settlement_invoice_detail(actor, invoice_id):
+    return _read_settlement_invoice_detail(actor, invoice_id)
+
+
+@finance_read("receipt")
+def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+    if search.strip():
+        require_search(actor, "receipt", ("project_name", "reference"), project_id=project_id)
+        require_search(actor, "invoice", ("project_code",), project_id=project_id)
+    return _read_settlement_receipts(
+        actor, search=search, project_id=project_id, offset=offset, limit=limit
+    )
+
+
+@finance_read("receipt")
+def settlement_receipt_detail(actor, receipt_id):
+    return _read_settlement_receipt_detail(actor, receipt_id)
+
+
+@finance_read("receivable")
+def settlement_receivables(
+    actor, *, search="", project_id=None, outstanding_only=False, offset=0, limit=50
+):
+    if search.strip():
+        require_search(actor, "receivable", ("project_name", "invoice_no"), project_id=project_id)
+        require_search(actor, "invoice", ("project_code",), project_id=project_id)
+    if outstanding_only:
+        require_search(actor, "receivable", ("outstanding_amount",), project_id=project_id)
+    return _read_settlement_receivables(
+        actor,
+        search=search,
+        project_id=project_id,
+        outstanding_only=outstanding_only,
+        offset=offset,
+        limit=limit,
+    )

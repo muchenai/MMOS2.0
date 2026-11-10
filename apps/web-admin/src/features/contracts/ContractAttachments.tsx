@@ -1,3 +1,4 @@
+import { canOpenOriginal } from "../../shared/finance/fieldAccess";
 import { useEffect, useRef } from 'react';
 import { Button, Tag } from 'antd';
 import type { Schema } from '../projects/api';
@@ -30,11 +31,11 @@ function AttachmentRow({ contractId, attachment, reload, onDenied }: Omit<Props,
   const mutation = useMutation(onDenied);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const ready = attachment.status === 'READY';
+  const ready = attachment.status === 'READY' && canOpenOriginal(attachment.field_access, attachment.field_key);
   const download = ready ? fileLink(attachment.download_url, contractId, attachment.id) : undefined;
-  const preview = ready && previewTypes.has(attachment.content_type) ? fileLink(attachment.preview_url, contractId, attachment.id) : undefined;
+  const preview = ready && previewTypes.has(attachment.content_type ?? "") ? fileLink(attachment.preview_url, contractId, attachment.id) : undefined;
   return <li className="contract-attachment">
-    <div className="contract-attachment-heading"><span>{attachment.name}</span><Tag color={ready ? 'success' : attachment.status === 'FAILED' ? 'error' : 'default'}>{statusLabels[attachment.status] ?? attachment.status}</Tag></div>
+    <div className="contract-attachment-heading"><span>{attachment.name}</span><Tag color={ready ? 'success' : attachment.status === 'FAILED' ? 'error' : 'default'}>{statusLabels[attachment.status ?? ""] ?? attachment.status}</Tag></div>
     <div className="contract-attachment-actions"><span>{fileSize(attachment.size)}</span>
       {preview && <a href={preview} target="_blank" rel="noreferrer" aria-label={`查看 ${attachment.name}`}>查看</a>}
       {download && <a href={download} download aria-label={`下载 ${attachment.name}`}>下载</a>}
@@ -52,8 +53,8 @@ function AttachmentRow({ contractId, attachment, reload, onDenied }: Omit<Props,
 }
 
 export function ContractAttachments({ attachments, ...props }: Props) {
-  const current = attachments.filter(attachment => attachment.current);
-  const historical = attachments.filter(attachment => !attachment.current && attachment.status === 'READY');
+  const current = attachments.filter(attachment => attachment.current && canOpenOriginal(attachment.field_access, attachment.field_key));
+  const historical = attachments.filter(attachment => !attachment.current && canOpenOriginal(attachment.field_access, attachment.field_key) && attachment.status === 'READY');
   const rows = (items: Attachment[]) => <ul className="contract-attachments">{items.map(attachment => <AttachmentRow key={`${props.contractId}:${attachment.id}`} {...props} attachment={attachment} />)}</ul>;
   return <>{current.length > 0 && rows(current)}{historical.length > 0 && <details className="contract-attachment-history"><summary>历史附件（{historical.length}）</summary>{rows(historical)}</details>}</>;
 }

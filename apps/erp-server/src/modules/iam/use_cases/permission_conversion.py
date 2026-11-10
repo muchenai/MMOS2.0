@@ -24,6 +24,7 @@ from modules.hr.models import EmploymentAssignment, Person
 from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation
 
+from ..finance_field_catalog import FINANCE_PERMISSION_CODES
 from ..models import (
     AuthorizationBinding,
     AuthorizationRevision,
@@ -189,10 +190,11 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "permission-refinement-explicit-conversion.v17"
+CONVERTER_COVERAGE_VERSION = "finance-fields-manual-grants.v18"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
+    | FINANCE_PERMISSION_CODES
     | frozenset(
         {
             "annotation.view_project_incentive_plans",

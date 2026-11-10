@@ -153,6 +153,9 @@ def _import_position_cost_csv(
     actor, company_id = authorize(
         actor, "payroll.view_position_costs", "payroll.import_position_costs", lock=apply
     )
+    from .position_cost_projection import require_cost_input
+
+    require_cost_input(actor)
     if len(source_reference) > 255:
         raise ValueError("Source reference is too long")
     rows = parse_position_cost_csv(content)

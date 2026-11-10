@@ -319,6 +319,9 @@ def download_file(actor, file_id, *, preview=False):
         raise HttpError(404, "文件不存在，请联系管理员核查")
     stream = storage.open(row.storage_key, "rb")
     try:
+        current = _download_row(actor, file_id)
+        if _file_fingerprint(row) != _file_fingerprint(current):
+            raise HttpError(409, "文件已更新，请重新打开")
         _audit(actor, row, "file.downloaded")
         response = FileResponse(
             stream,

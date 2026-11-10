@@ -15,6 +15,14 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("denies finance entry while keeping the project and thin customer navigation", () => {
+  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", finance_access: false, operations: { "annotation.view_project": true, "annotation.view_customers": true, "annotation.view_settlement_invoice": true, "annotation.view_cash_journal": true } };
+  const items = buildNavigation({ capabilities, canReadAudit: false });
+  expect(items.some(item => item.key === "finance-management")).toBe(false);
+  expect(JSON.stringify(items)).toContain("/projects");
+  expect(JSON.stringify(items)).toContain("客户台账");
+});
+
 it.each(['integration.manage_project_incentive_sync', 'integration.retry_project_incentive_sync', 'annotation.link_project_incentive_plans'])('opens project settings for incentive operation %s alone', code => {
   const capabilities = { ...base, permissions_mode: 'GRANULAR' as const, operations: { [code]: true } };
   expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).toContain('/project-group-settings');
@@ -47,7 +55,7 @@ it.each(deniedCashOperations)("does not infer journal read access from project, 
 });
 
 it("places scoped external people under HR for project readers without granting full HR access", () => {
-  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }, canReadAudit: false });
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_external_people": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "hr-management")?.children).toContainEqual(expect.objectContaining({ key: "/external-people", label: "外部人员库" }));
   expect(JSON.stringify(items)).not.toContain('"key":"/people"');
   expect(findNavigationLabel(items, "/external-people/3")).toBe("外部人员库");

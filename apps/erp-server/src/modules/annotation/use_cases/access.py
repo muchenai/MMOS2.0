@@ -550,7 +550,9 @@ def capabilities(actor):
             "annotation.direct_create_project"
         ]
     result["can_direct_create_project"] &= new_flow_revision() < 7
-    return result
+    from .finance_capabilities import finance_capabilities
+
+    return finance_capabilities(actor, result, scopes=scopes)
 
 
 def visible_projects(actor, *, authorization=None):

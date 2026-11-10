@@ -14,6 +14,9 @@ from .settlement_access import operation_rows
 
 def single_billing_work_rows(actor):
     """Work item ids the actor may see for standalone invoice to-dos."""
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(actor)
     authorization = ProjectReadAuthorization(actor)
     projects = operation_rows(
         actor,
@@ -37,6 +40,9 @@ def single_billing_work_rows(actor):
 
 def require_single_billing_finance(actor, request):
     """Reject the direct-API path when the actor lacks finance invoice access."""
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(actor)
     authorization = ProjectReadAuthorization(actor)
     projects = operation_rows(
         actor,

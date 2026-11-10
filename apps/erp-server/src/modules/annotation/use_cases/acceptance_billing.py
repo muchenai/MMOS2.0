@@ -13,7 +13,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import business_permissions_enabled
+from modules.iam.services import business_permissions_enabled, require_finance_workspace
 
 from ..acceptance_schemas import AcceptanceZeroComplete
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent, AcceptanceStatus
@@ -21,6 +21,7 @@ from ..models.billing_requests import AcceptanceBillingRequest
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation
 from .access import project_for_actor, visible_projects
 from .billing_closure import sync_project_billing_closure
+from .finance_projection import FinanceProjection, finance_read, require_payload, require_search
 from .project_read_authorization import ProjectReadAuthorization
 
 logger = logging.getLogger(__name__)
@@ -335,7 +336,7 @@ def try_handoff(actor, batch_id):
         ).update(billing_error_code=code)
 
 
-def billing_requests(
+def _read_billing_requests(
     actor, *, project_id=None, billing_request_id=None, offset=0, limit=50, search="", status=None
 ):
     authorization = ProjectReadAuthorization(actor)
@@ -489,23 +490,16 @@ def billing_request_out(
     }
 
 
-@transaction.atomic
-def _complete_zero_request(actor, request_id, data):
-    payload = validated(AcceptanceZeroComplete, data)
-    reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
-    project = project_for_actor(actor, reference.project_id, lock=True)
-    from .settlement_access import require_operation
+def _complete_zero_request(actor, row, *, project, reason):
+    """Internal mutation on a locked request; callers authorize its locked project.
 
-    require_operation(actor, project, "annotation.create_settlement_invoice")
-    row = (
-        AcceptanceBillingRequest.objects.select_for_update()
-        .select_related("customer")
-        .get(pk=request_id)
-    )
+    Group callers discard the raw result. Only human entry points serialize a
+    response, once, after all member mutations have succeeded.
+    """
     target_amount = (
         row.current_target_amount if row.current_target_amount is not None else row.amount
     )
-    if target_amount != 0 or row.status != "PENDING" or _allocated(row.batch) != 0:
+    if target_amount != 0 or row.status != "PENDING" or _allocated(row.batch_id) != 0:
         raise HttpError(409, "仅待处理的零金额事项可确认无需开票")
     row.status = "COMPLETED"
     row.completed_by = actor
@@ -518,20 +512,59 @@ def _complete_zero_request(actor, request_id, data):
         object_id=row.pk,
         before={"status": "PENDING"},
         after={"status": "COMPLETED"},
-        reason=payload["reason"],
+        reason=reason,
     )
     sync_single_billing_work(row)
     sync_project_billing_closure(actor, project.pk)
-    return billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))
+    return row
 
 
 @transaction.atomic
 def complete_zero_request(actor, request_id, data):
+    from modules.iam.services import require_finance_fields
+
+    require_finance_workspace(actor)
+    payload = validated(AcceptanceZeroComplete, data)
     reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
     project = project_for_actor(actor, reference.project_id, lock=True)
     from .settlement_access import require_operation
 
     require_operation(actor, project, "annotation.create_settlement_invoice")
-    if hasattr(reference.batch, "approval_group_member"):
+    row = get_object_or_404(
+        AcceptanceBillingRequest.objects.select_for_update().select_related("customer", "batch"),
+        pk=request_id,
+    )
+    context = require_finance_workspace(actor)
+    require_payload(actor, "invoice", data, owners=(project.pm_id,), context=context)
+    require_finance_fields(
+        actor, "invoice", ("amount",), action="view", owner_person_id=project.pm_id, context=context
+    )
+    if hasattr(row.batch, "approval_group_member"):
         raise HttpError(409, "合并组分项须通过整组开票事项处理")
-    return _complete_zero_request(actor, request_id, data)
+    _complete_zero_request(actor, row, project=project, reason=payload["reason"])
+    value = billing_request_out(row, actor, authorization=ProjectReadAuthorization(actor))
+    return FinanceProjection(actor, context=context, value=value).result("invoice", value)
+
+
+@finance_read("invoice")
+def billing_requests(
+    actor, *, project_id=None, billing_request_id=None, offset=0, limit=50, search="", status=None
+):
+    if search.strip():
+        require_search(
+            actor,
+            "invoice",
+            ("project_code", "project_name", "customer_name", "pm_name", "acceptance_no"),
+            project_id=project_id,
+        )
+    if status is not None:
+        require_search(actor, "invoice", ("status",), project_id=project_id)
+    return _read_billing_requests(
+        actor,
+        project_id=project_id,
+        billing_request_id=billing_request_id,
+        offset=offset,
+        limit=limit,
+        search=search,
+        status=status,
+    )

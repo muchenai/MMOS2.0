@@ -272,17 +272,38 @@ def recover_acceptance_group_handoffs():
 def complete_zero_acceptance_group(actor, group_id, data):
     from ninja.errors import HttpError
 
-    from .acceptance_billing import _complete_zero_request
+    from modules.iam.services import require_finance_fields, require_finance_workspace
 
+    from .acceptance_billing import _complete_zero_request
+    from .acceptance_groups import _read_acceptance_group_detail
+    from .finance_projection import FinanceProjection, require_payload
+
+    require_finance_workspace(actor)
     actor = _actor(actor)
     payload = validated(AcceptanceZeroComplete, data)
     group = get_object_or_404(AcceptanceApprovalGroup, pk=group_id)
     lock_group_projects(group)
     members = group_members(group)
+    handoff = AcceptanceGroupHandoff.objects.select_for_update().get(group=group)
+    locked_requests = {
+        row.batch_id: row
+        for row in AcceptanceBillingRequest.objects.select_for_update()
+        .select_related("customer", "batch")
+        .filter(batch_id__in=[member.batch_id for member in members])
+        .order_by("pk")
+    }
+    # One fresh field context after mutation locks; project ownership comes from
+    # the actual locked members, not a per-member lookup or request snapshot.
+    context = require_finance_workspace(actor)
     require_group_access(actor, members, finance=True)
     require_group_access(actor, members, operation="annotation.create_settlement_invoice")
-    handoff = AcceptanceGroupHandoff.objects.select_for_update().get(group=group)
-    requests = [getattr(member.batch, "billing_request", None) for member in members]
+    owners = {member.batch.project.pm_id for member in members}
+    require_payload(actor, "invoice", data, owners=owners, context=context)
+    for owner in owners:
+        require_finance_fields(
+            actor, "invoice", ("amount",), action="view", owner_person_id=owner, context=context
+        )
+    requests = [locked_requests.get(member.batch_id) for member in members]
     if handoff.status != "READY" or any(
         request is None
         or (
@@ -294,10 +315,13 @@ def complete_zero_acceptance_group(actor, group_id, data):
         for request in requests
     ):
         raise HttpError(409, "仅全组零金额事项可确认无需开票")
-    for request in requests:
+    for member, request in zip(members, requests, strict=True):
         if request.status != "COMPLETED":
-            _complete_zero_request(actor, request.pk, payload)
+            _complete_zero_request(
+                actor, request, project=member.batch.project, reason=payload["reason"]
+            )
     from .group_invoices import sync_group_invoice_work
 
     sync_group_invoice_work(group_id)
-    return acceptance_group_detail(actor, group_id, finance=True)
+    value = _read_acceptance_group_detail(actor, group_id, finance=True)
+    return FinanceProjection(actor, context=context, value=value).result("invoice", value)

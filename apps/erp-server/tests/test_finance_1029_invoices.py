@@ -323,6 +323,9 @@ def test_invoice_only_reader_does_not_receive_receivable_amounts(settings):
     assert post(client, URL, body).status_code == 200
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="invoice-detail-scope")
+    from finance_test_helpers import grant_finance
+
+    grant_finance(person, "invoice")
     grant_operation(person, "annotation.view_project", "all")
     grant_operation(person, "annotation.view_settlement_invoice", "all")
     row = services.settlement_invoices(actor)["items"][0]

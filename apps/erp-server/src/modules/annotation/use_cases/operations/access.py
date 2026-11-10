@@ -249,7 +249,7 @@ def capabilities(actor, *, auth=None):
     start, end = current_week()
     cash_operations = cash_operation_capabilities(auth["scopes"], granular=auth["granular"])
     source_operations = source_operation_capabilities(auth)
-    return {
+    result = {
         **source_operations,
         "can_create_cash": cash_operations["annotation.create_cash_entry"],
         "can_allocate_cash": cash_operations["annotation.allocate_cash_entry"],
@@ -265,3 +265,6 @@ def capabilities(actor, *, auth=None):
         "current_week_start": start,
         "current_week_end": end,
     }
+    from ..finance_capabilities import finance_capabilities
+
+    return finance_capabilities(actor, result, scopes=auth["scopes"])

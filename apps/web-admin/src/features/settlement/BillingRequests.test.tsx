@@ -1,12 +1,48 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { BillingRequestRecordPage, BillingRequests } from "./BillingRequests";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
-const ok = (data: unknown) => ({ data, response: new Response() });
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "invoice"), response: new Response() });
 const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", evidence_file_id: 31, status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
 beforeEach(() => { window.history.replaceState(null, "", "/"); vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 1, items: [request] })); post.mockResolvedValue(ok({})); });
+it.each([true, false])("does not invent a pending invoice or acceptance type for hidden fields (%s)", async final => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...request, is_final: final, invoice_status: "COMPLETED", field_access: { ...fullFinanceAccess("invoice"), status: { read: "hidden", editable: false, exportable: false }, is_final: { read: "hidden", editable: false, exportable: false } } }] }));
+  render(<BillingRequestRecordPage id={7} navigate={vi.fn()} />);
+  await screen.findByText("2610000001");
+  expect(screen.queryByText("阶段验收")).not.toBeInTheDocument();
+  expect(screen.queryByText("最终验收")).not.toBeInTheDocument();
+  expect(screen.queryByText("已开票")).not.toBeInTheDocument();
+  expect(screen.getAllByText("无权限").length).toBeGreaterThanOrEqual(2);
+});
+
+it.each([["period_start", true], ["period_end", true], ["period_start", false], ["period_end", false]] as const)("renders each billing period date independently when %s is hidden (detail %s)", async (hidden, detail) => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...request, field_access: { ...fullFinanceAccess("invoice"), [hidden]: { read: "hidden", editable: false, exportable: false } } }] }));
+  render(detail ? <BillingRequestRecordPage id={7} navigate={vi.fn()} /> : <BillingRequests />);
+  await screen.findByText("2610000001");
+  expect(screen.getByText(hidden === "period_start" ? "无权限 至 2026-10-07" : "2026-10-01 至 无权限")).toBeVisible();
+  expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+});
+
+it("denies financial billing period dates when field metadata is absent", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [request] }, response: new Response() });
+  render(<BillingRequestRecordPage id={7} navigate={vi.fn()} />);
+  expect(await screen.findByText("无权限 至 无权限")).toBeVisible();
+  expect(screen.queryByText(/2026-10-01|2026-10-07/)).not.toBeInTheDocument();
+});
+
+it("preserves both real billing period dates for full financial access", async () => {
+  render(<BillingRequestRecordPage id={7} navigate={vi.fn()} />);
+  expect(await screen.findByText("2026-10-01 至 2026-10-07")).toBeVisible();
+});
+
+it("preserves both billing period dates on the independent map-free project response", async () => {
+  get.mockResolvedValue({ data: request, response: new Response() });
+  render(<BillingRequestRecordPage id={7} projectId={12} navigate={vi.fn()} />);
+  expect(await screen.findByText("2026-10-01 至 2026-10-07")).toBeVisible();
+});
 
 it("uses server billing counts, filters and navigates to an immutable detail route", async () => {
   get.mockResolvedValue(ok({ count: 1, summary: { ALL: 20, PENDING: 12, COMPLETED: 8 }, items: [{ ...request, invoice_status: "PENDING", receipt_status: "UNPAID" }] }));
@@ -27,9 +63,9 @@ it("uses server billing counts, filters and navigates to an immutable detail rou
 });
 
 it("shows the frozen billing snapshot and records zero amount disposition", async () => {
-  render(<BillingRequests projectId={12} />);
+  render(<BillingRequests />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
-  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: { project_id: 12, offset: 0, limit: 20 } } }));
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } }));
   fireEvent.click(screen.getByRole("button", { name: "确认无需开票" }));
   expect(screen.queryByRole("region", { name: "开票事项详情" })).not.toBeInTheDocument();
   fireEvent.click((await screen.findByRole("dialog")).querySelector(".ant-modal-footer .ant-btn-primary")!);
@@ -47,7 +83,7 @@ it("shows the billing request to a read-only finance viewer without a completion
 });
 it("uses the amended zero target rather than original handover when offering invoice entry", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ ...request, amount: "100.00", current_target_amount: "0.00", can_complete_zero: true }] }));
-  render(<BillingRequests projectId={12} canManage />);
+  render(<BillingRequests canManage />);
   await screen.findByText("2610000001");
   expect(screen.getByRole("button", { name: "确认无需开票" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
@@ -69,7 +105,7 @@ it("allows returning to the list if a targeted request is unavailable", async ()
   fireEvent.click(screen.getByRole("button", { name: "返回开票事项" }));
   expect(new URLSearchParams(window.location.search).has("billing_request_id")).toBe(false);
   expect(new URLSearchParams(window.location.search).get("billing_mode")).toBe("single");
-  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ params: { query: { search: "", status: undefined, offset: 0, limit: 20 } } })));
 });
 
 it("updates the targeted request when browser history changes its query", async () => {

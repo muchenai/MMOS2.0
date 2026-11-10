@@ -15,6 +15,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
+from modules.iam.finance_field_catalog import CONTRACT_FIELD_KEYS
 
 from ..feishu.contract_client import ContractClient, ContractClientError
 from ..models import ContractAttachment, ContractSource
@@ -252,12 +253,24 @@ def _authorized_rows(actor, contract_id):
     ), identity
 
 
-def _metadata(row, contract_id, can_retry):
+def _original_access(actor, row, *, access=None):
+    from modules.iam.services import finance_field_access
+
+    access = access if access is not None else finance_field_access(actor, "contract")
+    key = CONTRACT_FIELD_KEYS.get(row.field)
+    if key is None or not access[key]["exportable"]:
+        raise PermissionDenied
+    return access
+
+
+def _metadata(row, contract_id, can_retry, access):
     prefix = f"/api/v1/annotation-projects/contracts/{contract_id}/attachments/{row.pk}"
     ready = row.status == "READY" and bool(row.storage_key)
-    return {
+    result = {
         "id": row.pk,
         "field": row.field,
+        "field_key": CONTRACT_FIELD_KEYS[row.field],
+        "field_access": access,
         "name": row.name,
         "size": row.size if row.size is not None else row.expected_size,
         "content_type": row.content_type,
@@ -269,9 +282,24 @@ def _metadata(row, contract_id, can_retry):
         "preview_url": prefix + "?preview=true" if ready and row.preview_safe else None,
         "can_retry": can_retry and row.status == "FAILED",
     }
+    if not access[CONTRACT_FIELD_KEYS[row.field]]["exportable"]:
+        for key in (
+            "name",
+            "size",
+            "content_type",
+            "status",
+            "error_code",
+            "error_message",
+            "download_url",
+            "preview_url",
+        ):
+            result[key] = None
+    return result
 
 
 def contract_attachment_metadata(actor, contract_id):
+    from modules.iam.services import finance_field_access
+
     rows, identity = _authorized_rows(actor, contract_id)
     can_retry = False
     try:
@@ -279,11 +307,13 @@ def contract_attachment_metadata(actor, contract_id):
         can_retry = company is None or company == identity["company_id"]
     except PermissionDenied:
         pass
+    access = finance_field_access(actor, "contract")
     return [
-        _metadata(row, contract_id, can_retry)
+        _metadata(row, contract_id, can_retry, access)
         for row in rows.filter(Q(current=True) | Q(status="READY")).order_by(
             "field", "-current", "pk"
         )
+        if row.field in CONTRACT_FIELD_KEYS and access[CONTRACT_FIELD_KEYS[row.field]]["exportable"]
     ]
 
 
@@ -292,6 +322,7 @@ def download_contract_attachment(actor, contract_id, attachment_id, *, preview=F
     row = rows.filter(pk=attachment_id, status="READY").first()
     if row is None:
         raise HttpError(404, "合同附件不存在或尚未归档")
+    _original_access(actor, row)
     if preview and not row.preview_safe:
         raise HttpError(422, "此文件仅支持下载")
     try:
@@ -301,6 +332,7 @@ def download_contract_attachment(actor, contract_id, attachment_id, *, preview=F
         raise HttpError(409, "附件存储暂不可用，请稍后重试") from None
     try:
         current_rows, current_identity = _authorized_rows(actor, contract_id)
+        _original_access(actor, row)
         if (
             identity != current_identity
             or not current_rows.filter(
@@ -351,7 +383,9 @@ def retry_contract_attachment(actor, contract_id, attachment_id, *, enqueue=True
         )
         if enqueue:
             transaction.on_commit(lambda: _dispatch(row.pk))
-    return _metadata(row, contract_id, True)
+    from modules.iam.services import finance_field_access
+
+    return _metadata(row, contract_id, True, finance_field_access(actor, "contract"))
 
 
 def backfill_contract_attachments(actor, *, source_id, limit=1000, after_id=0, execute=False):

@@ -510,6 +510,9 @@ def granular_actor(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="finance-approvals")
     attach_company_fixture(person)
+    from finance_test_helpers import grant_finance
+
+    grant_finance(person, "finance_approval")
     settings.FEISHU_ALLOWED_TENANT_KEYS = [TENANT, "test-tenant"]
     return actor, person
 
@@ -717,7 +720,9 @@ def test_pausing_source_reads_preserves_authorized_finance_history(
     assert page["items"][0]["can_retry"] is False
     assert page["connection"]["state"] == "NOT_CONFIGURED"
     detail = services.finance_approval_detail(actor, row.pk)
-    assert detail["application"] == facts()["application"]
+    assert detail["application"]["reason"] == facts()["application"]["reason"]
+    assert detail["application"]["source_fields_status"] == "unavailable"
+    assert "fields" not in detail["application"]
     assert detail["attachments"][0]["source_reference"] == "opaque-file-token"
     with pytest.raises(HttpError, match="来源身份或读取配置"):
         services.retry_finance_approval_read(
@@ -727,33 +732,13 @@ def test_pausing_source_reads_preserves_authorized_finance_history(
     no_money()
 
 
-def test_attachment_download_reauthorizes_without_mutating_facts(config, actor, monkeypatch):
-    from dataclasses import replace
-
-    from tests.test_finance_approval_normalization import source
-
-    from modules.integration.feishu.finance_approval_attachments import attachment_reference
+def test_attachment_download_reauthorizes_without_mutating_facts(
+    config, actor, settings, monkeypatch
+):
     from modules.integration.use_cases import finance_approval_downloads as downloads
+    from test_finance_source_review import normalized_record
 
-    url = "https://files.feishu.cn/original.pdf?signature=secret"
-    row = FinanceApprovalRecord.objects.create(
-        config=config,
-        app_id=APP,
-        tenant_key=TENANT,
-        approval_type="EXPENSE_CLAIM",
-        source_approval_code=DEFINITIONS["EXPENSE_CLAIM"],
-        source_instance_code="download-instance",
-        attachments=[
-            {
-                "status": "CONTROLLED",
-                "source_field_id": "files",
-                "source_reference": attachment_reference(url),
-            }
-        ],
-    )
-    src = replace(
-        source(), form_json=json.dumps([{"id": "files", "type": "attachmentV2", "value": [url]}])
-    )
+    row, src = normalized_record(settings, config)
     monkeypatch.setattr(downloads.FeishuFinanceApprovalClient, "fetch_instance", lambda *args: src)
     monkeypatch.setattr(downloads, "download_attachment_bytes", lambda value: b"test-file")
     response = downloads.finance_approval_attachment(actor, row.pk, 0)
@@ -767,25 +752,12 @@ def test_attachment_download_reauthorizes_without_mutating_facts(config, actor, 
     assert row.read_status == "PENDING" and row.version == 1
 
 
-def test_attachment_source_failure_preserves_saved_record(config, actor, monkeypatch):
+def test_attachment_source_failure_preserves_saved_record(config, actor, settings, monkeypatch):
     from modules.integration.use_cases import finance_approval_downloads as downloads
+    from test_finance_source_review import normalized_record
 
-    row = FinanceApprovalRecord.objects.create(
-        config=config,
-        app_id=APP,
-        tenant_key=TENANT,
-        approval_type="EXPENSE_CLAIM",
-        source_approval_code=DEFINITIONS["EXPENSE_CLAIM"],
-        source_instance_code="failed-download",
-        attachments=[
-            {
-                "status": "CONTROLLED",
-                "source_field_id": "files",
-                "source_reference": "urlsha256-original",
-            }
-        ],
-        application={"reason": "previous facts"},
-    )
+    row, _ = normalized_record(settings, config)
+    before = row.application
 
     def unavailable(*args):
         raise FinanceApprovalSourceError("finance_approval_rejected")
@@ -794,37 +766,17 @@ def test_attachment_source_failure_preserves_saved_record(config, actor, monkeyp
     with pytest.raises(HttpError, match="暂不可下载"):
         downloads.finance_approval_attachment(actor, row.pk, 0)
     row.refresh_from_db()
-    assert row.application == {"reason": "previous facts"} and row.version == 1
+    assert row.application == before and row.version == 1
 
 
 @pytest.mark.parametrize("change", ["permission", "config", "version"])
 def test_download_discards_bytes_if_access_changes_during_source_request(
-    config, actor, monkeypatch, change
+    config, actor, settings, monkeypatch, change
 ):
-    from types import SimpleNamespace
-
-    from modules.integration.feishu.finance_approval_attachments import attachment_reference
     from modules.integration.use_cases import finance_approval_downloads as downloads
+    from test_finance_source_review import normalized_record
 
-    url = "https://files.feishu.cn/original.pdf?signature=secret"
-    row = FinanceApprovalRecord.objects.create(
-        config=config,
-        app_id=APP,
-        tenant_key=TENANT,
-        approval_type="EXPENSE_CLAIM",
-        source_approval_code=DEFINITIONS["EXPENSE_CLAIM"],
-        source_instance_code="slow-download",
-        attachments=[
-            {
-                "status": "CONTROLLED",
-                "source_field_id": "files",
-                "source_reference": attachment_reference(url),
-            }
-        ],
-    )
-    src = SimpleNamespace(
-        form_json=json.dumps([{"id": "files", "type": "attachmentV2", "value": [url]}])
-    )
+    row, src = normalized_record(settings, config)
     monkeypatch.setattr(downloads.FeishuFinanceApprovalClient, "fetch_instance", lambda *args: src)
 
     def fetch(value):

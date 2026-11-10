@@ -64,6 +64,7 @@ const descriptions: Record<string, { category: Category; description: string }> 
 };
 
 export function permissionInfo(permission: CatalogPermission) {
+  if (permission.finance_resource || permission.code === "iam.access_finance") return { category: "finance" as const, description: "财务模块与逐字段授权。页面、动作、范围及依赖分别校验，配置不自动补授前置权限。" };
   const moduleCategory: Record<string, Category> = { annotation: "projects", hr: "hr", organization: "organization", iam: "iam", audit: "audit" };
   if (permission.module === "annotation" && permission.object === "acceptance") return {
     category: "acceptances" as const,

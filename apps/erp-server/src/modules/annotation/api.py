@@ -164,7 +164,7 @@ def customer_summary_fields(request, search: str = "", offset: Offset = 0, limit
 
 @router.post("customers", response={200: CustomerOut, **ERRORS})
 def create_customer(request, payload: CustomerCreate):
-    return services.save_customer(request.auth, payload.model_dump())
+    return services.save_customer(request.auth, payload.model_dump(exclude_unset=True))
 
 
 @router.delete("customers/{customer_id}", response={200: CustomerDeleteOut, **ERRORS})

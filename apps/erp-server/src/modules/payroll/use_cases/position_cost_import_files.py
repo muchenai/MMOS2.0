@@ -15,6 +15,7 @@ from modules.integration import services as files
 
 from ..models import PositionCostImportArchive
 from .position_cost_access import authorize
+from .position_cost_projection import cost_response, require_cost_input, require_cost_original
 
 SOURCE = "POSITION_COST_IMPORT_SOURCE"
 CONTENT = "POSITION_COST_IMPORT_CONTENT"
@@ -25,6 +26,10 @@ CODES = ("payroll.view_position_costs", "payroll.import_position_costs")
 def position_cost_import_file_access(actor, archive_id, *, write=False, purpose=None):
     lock = connection.in_atomic_block
     actor, company_id = authorize(actor, *CODES, lock=lock)
+    if write:
+        require_cost_input(actor)
+    elif purpose is not None:
+        require_cost_original(actor, purpose)
     try:
         archive_id = UUID(str(archive_id))
     except (ValueError, TypeError, AttributeError):
@@ -33,6 +38,10 @@ def position_cost_import_file_access(actor, archive_id, *, write=False, purpose=
     if lock:
         rows = rows.select_for_update()
     row = get_object_or_404(rows, pk=archive_id)
+    if write:
+        require_cost_input(actor)
+    elif purpose is not None:
+        require_cost_original(actor, purpose)
     own_scope = row.actor_id == actor.pk and row.company_id == company_id
     if (write and not own_scope) or (not write and company_id is not None and not own_scope):
         raise PermissionDenied
@@ -70,8 +79,10 @@ def _content_bytes(content):
     return data
 
 
+@cost_response("import", page=False)
 def upload_position_cost_import_file(actor, upload):
     actor, company_id = authorize(actor, *CODES)
+    require_cost_input(actor)
     if PurePath(upload.name.replace("\\", "/")).suffix.lower() != ".csv":
         raise HttpError(422, "请选择 CSV 文件")
     data = upload.read(MAX_BYTES + 1)
@@ -83,6 +94,7 @@ def upload_position_cost_import_file(actor, upload):
         raise HttpError(422, "CSV 文件须使用 UTF-8 编码") from None
     with transaction.atomic(durable=True):
         actor, current_scope = authorize(actor, *CODES, lock=True)
+        require_cost_input(actor)
         if current_scope != company_id:
             raise PermissionDenied
         archive = PositionCostImportArchive.objects.create(
@@ -150,8 +162,10 @@ def _completed(actor, attempt_id):
     return position_cost_import_file_access(actor, attempt_id, write=True).result
 
 
+@cost_response("import", page=False)
 def import_position_costs(actor, *, content, apply=False, preview_digest=None, archive_id=None):
     actor, company_id = authorize(actor, *CODES)
+    require_cost_input(actor)
     data = _content_bytes(content)
     checksum = hashlib.sha256(data).hexdigest()
     supplied = (
@@ -185,6 +199,7 @@ def import_position_costs(actor, *, content, apply=False, preview_digest=None, a
         raise
     with transaction.atomic(durable=True):
         actor, current_scope = authorize(actor, *CODES, lock=True)
+        require_cost_input(actor)
         if current_scope != company_id:
             raise PermissionDenied
         if source:
@@ -219,6 +234,7 @@ def import_position_costs(actor, *, content, apply=False, preview_digest=None, a
         return archive.result
 
 
+@cost_response("archive", page=True)
 def list_position_cost_import_archives(actor, *, offset=0, limit=20):
     from .position_cost_maintenance import _pagination
 

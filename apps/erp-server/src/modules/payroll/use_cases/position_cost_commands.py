@@ -20,6 +20,7 @@ from modules.organization.models import Position
 from ..models import PositionCostBatchRequest, PositionCostChange, PositionCostVersion
 from ..schemas import PositionCostCommand, PositionCostEnvelopeCommand
 from .position_cost_access import authorize
+from .position_cost_projection import cost_response, require_cost_input
 from .position_cost_timeline import changed_cost_intervals, plan_cost_change
 
 OPERATIONS = {"CREATE": "create", "UPDATE": "change", "DELETE": "delete"}
@@ -99,6 +100,14 @@ def _timeline(snapshot):
 def _prepare(actor, commands, *, historical_import=False, lock=False, source_reference=""):
     codes = _codes(commands, historical_import=historical_import)
     actor, company_id = authorize(actor, *codes, lock=lock)
+    require_cost_input(
+        actor,
+        ("position_name", "effective_month", "daily_cost")
+        if historical_import or any(row["operation"] == "CREATE" for row in commands)
+        else ("effective_month", "daily_cost")
+        if any(row["operation"] != "DELETE" for row in commands)
+        else ("effective_month",),
+    )
     if lock:
         # Match mapping/import lock order: actor -> stream -> catalogue -> cost rows.
         with connection.cursor() as cursor:
@@ -268,6 +277,7 @@ def _plan(position, snapshot, commands):
     return after, intervals
 
 
+@cost_response("preview")
 def preview_position_cost_batch(actor, commands):
     from modules.annotation.services import preview_position_cost_impact
 
@@ -388,6 +398,16 @@ def _apply(
         historical_import=historical_import,
         lock=True,
         source_reference=source_reference,
+    )
+    # _prepare can wait on stream, position and timeline locks. Re-read rights now.
+    authorize(actor, *codes, lock=True)
+    require_cost_input(
+        actor,
+        ("position_name", "effective_month", "daily_cost")
+        if historical_import or any(row["operation"] == "CREATE" for row in commands)
+        else ("effective_month", "daily_cost")
+        if any(row["operation"] != "DELETE" for row in commands)
+        else ("effective_month",),
     )
     payload_digest = _hash(
         dict(
