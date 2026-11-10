@@ -9,6 +9,8 @@ it("places the authorized journal under finance while keeping operating breadcru
   expect(buildBreadcrumbs("/workbench/reports/7", "MMOS", []).map(item => item.label)).toEqual(["MMOS", "工作台", "经营周报详情"]);
 });
 it.each([
+  ["/billing-applications/9", "/acceptances", "验收管理", "开票申请详情"],
+  ["/finance/billing-applications/9", "/invoices", "开票管理", "开票申请详情"],
   ["/acceptance-groups/7", "/acceptances", "验收管理", "合并验收详情"],
   ["/finance-groups/7", "/invoices", "开票管理", "合并开票事项"],
 ])("keeps the authorized parent link for %s", (path, parent, label, detail) => {

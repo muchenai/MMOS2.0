@@ -63,6 +63,8 @@ def _legacy_codes(permission_code):
     if not permission_code.startswith("annotation."):
         return ()
     key = permission_code.removeprefix("annotation.")
+    if key == "manage_billing_applications":
+        return ("annotation.view_project", "annotation.manage_billing_applications")
     if key in _LEGACY_READS:
         codes = _LEGACY_READS[key]
     elif key in _PROJECT_WRITES | _MANAGEMENT_WRITES:

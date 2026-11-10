@@ -5,6 +5,7 @@ from erp_server.business import ERRORS, PositiveId
 from . import services
 from .schemas import Limit, Offset
 from .settlement_schemas import (
+    BillingApplicationInvoiceCreate,
     InvoiceReceiptRegister,
     SettlementAllocate,
     SettlementAllocationOptions,
@@ -62,6 +63,15 @@ def create_invoice(request, payload: SettlementInvoiceCreate):
 @router.post("settlement/invoices/from-group", response={200: SettlementInvoiceOut, **ERRORS})
 def create_group_invoice(request, payload: SettlementGroupInvoiceCreate):
     return services.create_group_invoice(request.auth, payload.model_dump(exclude_unset=True))
+
+
+@router.post(
+    "settlement/invoices/from-billing-application", response={200: SettlementInvoiceOut, **ERRORS}
+)
+def create_application_invoice(request, payload: BillingApplicationInvoiceCreate):
+    return services.create_billing_application_invoice(
+        request.auth, payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.get("settlement/invoices/{invoice_id}", response={200: SettlementInvoiceOut, **ERRORS})

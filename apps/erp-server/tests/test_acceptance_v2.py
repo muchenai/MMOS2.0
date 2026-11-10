@@ -4,10 +4,10 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
 from tests.legacy_cash_helpers import seed_receipt
+from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_project_trials import _approved_trial
 
 from modules.annotation.models import (
@@ -265,67 +265,43 @@ def test_v2_number_stable_after_return_and_handoff_snapshot():
     assert project.status == "OPERATING"
 
 
-def test_v2_zero_amount_requires_finance_confirmation_without_invoice():
+def test_v2_zero_amount_waits_for_pmo_and_retired_zero_endpoint_cannot_complete():
     pmo, pm, _, row, _ = setup_v2(amount="0.00")
     submitted = action(pm, row, "submit").json()
     accepted = action(pmo, submitted, "review", approve=True)
     assert accepted.status_code == 200, accepted.content
     request = AcceptanceBillingRequest.objects.get(batch_id=row["acceptance_id"])
-    assert request.status == "PENDING"
-    forbidden = post(
-        pm,
-        f"/api/v1/annotation-projects/billing-requests/{request.pk}/complete-zero",
-        {"reason": "无需开票"},
-    )
-    assert forbidden.status_code == 403
-    assert (
-        pmo.get("/api/v1/annotation-projects/billing-requests").json()["items"][0][
-            "can_complete_zero"
-        ]
-        is True
-    )
-    completed = post(
+    response = post(
         pmo,
         f"/api/v1/annotation-projects/billing-requests/{request.pk}/complete-zero",
-        {"reason": "合同约定无需开票"},
+        {"reason": "Requires PMO application"},
     )
-    assert completed.status_code == 200, completed.content
-    assert completed.json()["status"] == "COMPLETED"
-    assert completed.json()["can_complete_zero"] is False
-    assert AcceptanceBillingRequest.objects.get(pk=request.pk).completed_by_id == int(
-        pmo.session["_auth_user_id"]
-    )
-    assert (
-        post(
-            pmo,
-            f"/api/v1/annotation-projects/billing-requests/{request.pk}/complete-zero",
-            {"reason": "重复"},
-        ).status_code
-        == 409
-    )
+    assert response.status_code == 409, response.content
+    request.refresh_from_db()
+    assert request.status == "PENDING"
+    from modules.annotation.models import ProjectWorkItem
+    from modules.annotation.models.settlement import SettlementInvoice
+
+    assert not ProjectWorkItem.objects.filter(audience="FINANCE").exists()
+    assert not SettlementInvoice.objects.exists()
 
 
-def test_billing_readonly_finance_can_list_but_cannot_complete_zero():
+def test_billing_readonly_finance_can_read_historical_zero_request_but_old_write_is_retired():
     pmo, pm, project, row, _ = setup_v2(amount="0.00")
     submitted = action(pm, row, "submit").json()
     assert action(pmo, submitted, "review", approve=True).status_code == 200
     request = AcceptanceBillingRequest.objects.get(batch_id=row["acceptance_id"])
-    user_model = get_user_model()
-    viewer = user_model.objects.create_user(username="billing-readonly", password="test")
+    viewer = get_user_model().objects.create_user(username="billing-readonly", password="test")
     for code in ("view_project", "manage_all_projects", "view_settlement"):
         viewer.user_permissions.add(
             Permission.objects.get(codename=code, content_type__app_label="annotation")
         )
-    page = billing_requests(viewer, project_id=project.pk)
-    assert page["count"] == 1
-    assert page["items"][0]["can_complete_zero"] is False
-    with pytest.raises(PermissionDenied):
-        complete_zero_request(viewer, request.pk, {"reason": "无发票"})
-    viewer.user_permissions.add(
-        Permission.objects.get(codename="manage_settlement", content_type__app_label="annotation")
-    )
-    viewer = user_model.objects.get(pk=viewer.pk)
-    assert billing_requests(viewer, project_id=project.pk)["items"][0]["can_complete_zero"]
+    assert billing_requests(viewer, project_id=project.pk)["count"] == 1
+    with pytest.raises(HttpError) as caught:
+        complete_zero_request(viewer, request.pk, {"reason": "Requires PMO application"})
+    assert caught.value.status_code == 409
+    request.refresh_from_db()
+    assert request.status == "PENDING"
 
 
 def test_v2_withdraw_reuses_number_and_rejects_cross_project_file():
@@ -365,7 +341,7 @@ def test_v2_withdraw_reuses_number_and_rejects_cross_project_file():
     assert resubmitted.json()["acceptance_no"] == submitted["acceptance_no"]
 
 
-def test_v2_invoice_request_completes_once_and_reopens_on_reversal(settings, tmp_path):
+def test_historical_v2_invoice_request_reopens_on_reversal(settings, tmp_path):
     from modules.annotation.models.settlement import (
         ReceiptAllocation,
         SettlementInvoice,
@@ -382,7 +358,7 @@ def test_v2_invoice_request_completes_once_and_reopens_on_reversal(settings, tmp
     request = AcceptanceBillingRequest.objects.get(batch=batch)
 
     def invoice(number, amount):
-        return settlement_create_invoice(
+        return seed_invoice(
             actor,
             {
                 "project_id": project.pk,
@@ -398,13 +374,9 @@ def test_v2_invoice_request_completes_once_and_reopens_on_reversal(settings, tmp
             },
         )
 
-    with pytest.raises(HttpError) as error:
-        invoice("INV-V2-PARTIAL", "40.00")
-    assert error.value.status_code == 409
     request.refresh_from_db()
     assert request.status == "PENDING"
     first = invoice("INV-V2-1", "100.00")
-    assert invoice("INV-V2-1", "100.00")["id"] == first["id"]
     request.refresh_from_db()
     assert request.status == "COMPLETED"
     assert SettlementInvoice.objects.count() == 1
@@ -471,7 +443,9 @@ def test_paused_v2_project_exposes_acceptance_creation_and_source():
     assert detail.json()["source"]["customer_name"] == project.customer.customer_name
 
 
-def test_acceptance_todo_and_failed_handoff_retry_keep_single_snapshot():
+def test_acceptance_todo_approval_saves_snapshot_without_legacy_handoff():
+    from modules.annotation.models import ProjectWorkItem
+
     pmo, pm, project, row, _ = setup_v2()
     submitted = action(pm, row, "submit").json()
     task = ApprovalTask.objects.get(instance__approval_type="PROJECT_ACCEPTANCE")
@@ -480,7 +454,7 @@ def test_acceptance_todo_and_failed_handoff_retry_keep_single_snapshot():
     assert any(item["acceptance_id"] == row["acceptance_id"] for item in pending.json()["items"])
     with patch(
         "modules.annotation.use_cases.acceptance_billing.handoff_batch",
-        side_effect=RuntimeError("private error"),
+        side_effect=AssertionError("retired handoff invoked"),
     ):
         reviewed = post(
             pmo,
@@ -488,19 +462,14 @@ def test_acceptance_todo_and_failed_handoff_retry_keep_single_snapshot():
             {"version": submitted["version"], "decision": "APPROVE"},
         )
     assert reviewed.status_code == 200, reviewed.content
-    processing = reviewed.json()
-    assert processing["status"] == "PROCESSING"
-    assert processing["billing_error_code"] == "HANDOFF_FAILED"
-    assert "private error" not in str(processing)
-    assert AcceptanceBillingRequest.objects.count() == 0
+    assert reviewed.json()["status"] == "ACCEPTED"
+    assert reviewed.json()["billing_error_code"] == ""
+    assert AcceptanceBillingRequest.objects.count() == 1
     project.project_name = "Later edited project name"
     project.save(update_fields=["project_name"])
-    retried = action(pmo, processing, "retry-billing")
-    assert retried.status_code == 200, retried.content
-    assert retried.json()["status"] == "ACCEPTED"
-    assert AcceptanceBillingRequest.objects.count() == 1
     assert AcceptanceBillingRequest.objects.get().project_name != project.project_name
     assert ApprovalTask.objects.get(pk=task.pk).status == "APPROVE"
+    assert not ProjectWorkItem.objects.filter(audience="FINANCE").exists()
 
 
 def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm(settings, tmp_path):
@@ -508,7 +477,7 @@ def test_v2_status_projection_shows_paid_without_exposing_amounts_to_pm(settings
     submitted = action(pm, row, "submit").json()
     assert action(pmo, submitted, "review", approve=True).status_code == 200
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
-    invoice = settlement_create_invoice(
+    invoice = seed_invoice(
         actor,
         {
             "project_id": project.pk,

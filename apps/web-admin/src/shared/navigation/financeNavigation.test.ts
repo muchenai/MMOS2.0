@@ -44,6 +44,6 @@ it("updates only owned filters while preserving tab and unrelated query state", 
   expect(params.get("receipt_page")).toBe("3");
   expect(params.get("approval_page")).toBe("2");
 });
-it.each([["/invoices/1", "/invoices"], ["/invoices/requests/1", "/invoices"], ["/finance-groups/2", "/invoices"], ["/receipts/3", "/receipts"]])("keeps %s in its parent navigation section", (path, expected) => {
+it.each([["/billing-applications/9", "/acceptances"], ["/finance/billing-applications/9", "/invoices"], ["/invoices/1", "/invoices"], ["/invoices/requests/1", "/invoices"], ["/finance-groups/2", "/invoices"], ["/receipts/3", "/receipts"]])("keeps %s in its parent navigation section", (path, expected) => {
   expect(activeNavigationKey(path)).toBe(expected);
 });

@@ -195,7 +195,7 @@ def capture_rolled_back(command):
     return result, queries
 
 
-def test_group_zero_completion_iam_lookups_do_not_grow_per_member(settings):
+def test_retired_group_zero_write_leaves_read_projection_bounded_per_member(settings):
     ctx = create_settlement_context(settings)
     grant(ctx, "view_settlement_invoice", "create_settlement_invoice")
     grant_finance(ctx.person, "invoice")
@@ -211,16 +211,21 @@ def test_group_zero_completion_iam_lookups_do_not_grow_per_member(settings):
     add_zero_member(group, ctx.project, ctx.actor, 2)
 
     def command():
-        return services.complete_zero_acceptance_group(
-            ctx.actor, group.pk, {"reason": "No invoice needed"}
-        )
+        from ninja.errors import HttpError
+
+        with pytest.raises(HttpError) as retired:
+            services.complete_zero_acceptance_group(
+                ctx.actor, group.pk, {"reason": "No invoice needed"}
+            )
+        assert retired.value.status_code == 409
+        return services.acceptance_group_detail(ctx.actor, group.pk, finance=True)
 
     one, one_queries = capture_rolled_back(command)
-    assert one["finance_status"] == "COMPLETED"
+    assert one["finance_status"] != "COMPLETED"
     for sequence in (3, 4, 5):
         add_zero_member(group, ctx.project, ctx.actor, sequence)
     many, many_queries = capture_rolled_back(command)
-    assert many["finance_status"] == "COMPLETED"
+    assert many["finance_status"] != "COMPLETED"
     assert len(many["members"]) == 4
     print(f"IAM lookups: {len(one_queries)} -> {len(many_queries)}")
     assert len(many_queries) <= len(one_queries), (len(one_queries), len(many_queries))
@@ -275,14 +280,18 @@ def test_handoff_history_owns_metadata_without_per_event_iam_growth(settings, de
     assert all(item["status"] == "READY" for item in ordinary["history"])
 
 
-def test_mixed_invoice_zero_members_do_not_add_iam_lookups():
+def test_historical_mixed_invoice_zero_members_do_not_add_read_iam_lookups():
     from django.contrib.auth import get_user_model
 
     client, _, project, _, group, _, body = approved_group(second_amount="0.00")
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
 
+    from tests.legacy_invoice_helpers import seed_invoice
+
+    invoice = seed_invoice(actor, body)
+
     def command():
-        return services.create_group_invoice(actor, body)
+        return services.settlement_invoice_detail(actor, invoice["id"])
 
     one, one_queries = capture_rolled_back(command)
     assert Decimal(one["amount"]) == group.total_amount

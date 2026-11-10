@@ -40,18 +40,29 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
         if not operation_allowed(actor, project, code):
             raise PermissionDenied
         if not write and file_id is not None:
-            from ..models.settlement import SettlementInvoice
-            from .acceptance_groups import scoped_group_rows
+            from ..models import AcceptanceApprovalMember, BillingApplicationMember
+            from ..models.settlement import InvoiceAllocation, SettlementInvoice
+            from .group_invoices import group_invoice_rows
+            from .project_read_authorization import ProjectReadAuthorization
 
-            linked = SettlementInvoice.objects.filter(invoice_file_id=file_id, group__isnull=False)
-            if linked.exclude(group__in=scoped_group_rows(actor, finance=True)).exists():
+            linked = SettlementInvoice.objects.filter(invoice_file_id=file_id)
+            accessible = group_invoice_rows(actor, authorization=ProjectReadAuthorization(actor))
+            if linked.exclude(pk__in=accessible.values("pk")).exists():
                 raise PermissionDenied
-            from ..models import AcceptanceApprovalMember
-
-            owners = (
-                AcceptanceApprovalMember.objects.filter(group_id__in=linked.values("group_id"))
-                .values_list("batch__project__pm_id", flat=True)
-                .distinct()
+            owners = set(
+                InvoiceAllocation.objects.filter(invoice__in=linked).values_list(
+                    "batch__project__pm_id", flat=True
+                )
+            )
+            owners.update(
+                AcceptanceApprovalMember.objects.filter(
+                    group_id__in=linked.values("group_id")
+                ).values_list("batch__project__pm_id", flat=True)
+            )
+            owners.update(
+                BillingApplicationMember.objects.filter(
+                    application_id__in=linked.values("billing_application_id")
+                ).values_list("batch__project__pm_id", flat=True)
             )
             for owner in owners:
                 require_finance_fields(
@@ -113,6 +124,33 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
                     **{f"snapshot__{field}": file_id},
                 )
                 if approved.filter(group__in=scoped_group_rows(actor, finance=True)).exists():
+                    return {"project_id": project.pk}
+                from modules.iam.services import require_finance_fields, require_finance_workspace
+
+                from ..models import BillingApplicationMember
+                from .billing_applications import require_application_access
+
+                matching = BillingApplicationMember.objects.filter(
+                    batch__project_id=project_id, **{f"snapshot__{field}": file_id}
+                ).select_related("application")
+                for member in matching:
+                    try:
+                        require_application_access(
+                            actor,
+                            list(member.application.members.select_related("batch__project")),
+                            finance=True,
+                        )
+                    except PermissionDenied:
+                        continue
+                    context = require_finance_workspace(actor)
+                    require_finance_fields(
+                        actor,
+                        "invoice",
+                        ("evidence_file" if purpose == "EVIDENCE" else "acceptance_file",),
+                        action="export",
+                        owner_person_id=project.pm_id,
+                        context=context,
+                    )
                     return {"project_id": project.pk}
             raise PermissionDenied
         return {"project_id": project.pk}

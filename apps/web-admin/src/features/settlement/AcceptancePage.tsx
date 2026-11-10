@@ -1,6 +1,6 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table } from "antd";
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tabs } from "antd";
 import { CommercialWorkbench, ProjectNameCell, clickableRow } from "@mmos/ui";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
@@ -16,7 +16,8 @@ import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
-import { AcceptanceGroups } from "./AcceptanceGroups";
+import { BillingApplications, BillingCandidates } from "./BillingApplications";
+import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
@@ -69,7 +70,7 @@ function CreateForSelectedProject({ projectId, capabilities, onChanged, onDenied
   if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && state.data.project.can_create_acceptance : state.data.summary?.can_create_acceptance)) return <Alert type="warning" title="该项目当前不可发起验收，请重新选择项目。" />;
   return state.data.project.commercial_workflow_version === 2 ? <AcceptanceV2Editor canSubmit={!granular || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceEditor projectId={projectId} onChanged={onChanged} onDenied={onDenied} />;
 }
-export function AcceptancePage({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
+function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
   const [filters, setFilters] = usePilotFilters("acceptances");
   const { page, search, projectId, status, stage } = filters;
   const [searchInput, setSearchInput] = useState(search);
@@ -83,12 +84,23 @@ export function AcceptancePage({ capabilities, navigate, canCreate, canView = tr
   const summary = state.data?.summary;
   const sum = (...keys: string[]) => summary ? keys.reduce((total, key) => total + (summary[key] ?? 0), 0) : undefined;
   if (selected !== undefined) return <AcceptanceDetailPage capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
-  return <CommercialWorkbench title="验收管理" description="发起阶段或最终验收，审核生效后生成开票事项。阶段验收不改变项目执行状态。"
-    actions={<Space>{state.data?.items.some(row => (row.flow_revision ?? 1) >= 7 && row.can_approve) && <AcceptanceGroups onApproved={id => navigate(`/acceptance-groups/${id}`)} onDenied={state.deny} />}{canCreate && !state.error && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}</Space>}
+  return <CommercialWorkbench title="验收管理" description="发起阶段或最终验收，审核生效后，由 PMO 安排开票申请。阶段验收不结束项目。"
+    actions={<Space>{canCreate && !state.error && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}</Space>}
     stats={[{ label: "待审核", value: sum("SUBMITTED", "INTERNAL_APPROVED", "PROCESSING") }, { label: "待修改", value: sum("DRAFT", "NEEDS_CHANGES", "WITHDRAWN") }, { label: "已通过", value: sum("ACCEPTED") }]}
     tabs={{ activeKey: stage, onChange: key => { setFilters(previous => ({ ...previous, stage: key as typeof stage, status: undefined, page: 1 })); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<><Input.Search placeholder="搜索验收编号、项目、客户、PM" allowClear value={searchInput} onChange={event => setSearchInput(event.target.value)} onSearch={(v) => { setSearchInput(v.trim()); setFilters(previous => ({ ...previous, search: v.trim(), page: 1 })); }} /><ProjectSelect value={projectId} onChange={(v) => { setFilters(previous => ({ ...previous, projectId: v, page: 1 })); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 })); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /></>}>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !canView ? <Alert type="info" title="可发起验收，但无权查看验收列表。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} /></>}
     {!state.error && <Modal width={720} title="选择验收项目" open={creating && (!canView || !!state.data)} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><Space orientation="vertical" style={{ width: "100%" }}><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} />{createProject && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onChanged={() => { setCreating(false); state.reload(); }} onDenied={state.deny} />}</Space></Modal>}
   </CommercialWorkbench>;
+}
+
+export function AcceptancePage(props: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
+  const [active, setActive] = useState(() => { const value = new URLSearchParams(window.location.search).get("billing_tab"); return value && ["review", "candidates", "applications"].includes(value) ? value : "review"; });
+  const manage = props.capabilities?.operations?.["annotation.manage_billing_applications"] === true;
+  if (!manage) return <AcceptanceReviewList {...props} />;
+  return <Tabs activeKey={active} onChange={key => { setActive(key); updateFinanceQuery({ billing_tab: key }); }} destroyOnHidden items={[
+    { key: "review", label: "验收审核", children: <AcceptanceReviewList {...props} /> },
+    { key: "candidates", label: "待安排开票", children: <BillingCandidates allowed={manage} navigate={props.navigate} /> },
+    { key: "applications", label: "PMO 开票申请", children: <BillingApplications navigate={props.navigate} /> },
+  ]} />;
 }

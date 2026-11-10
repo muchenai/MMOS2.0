@@ -96,8 +96,8 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = /^\/finance\/customers(?:\/|$)/.test(path) ||
-    /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
+  const isBusinessRoute = /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
+    /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|billing-applications|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,
     );
   if (isBusinessRoute) {

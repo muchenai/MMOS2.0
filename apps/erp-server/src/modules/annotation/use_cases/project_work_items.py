@@ -144,6 +144,7 @@ def project_work_items(
 
     # Finance-only to-dos never leak into the PM/PMO projection below.
     group_kinds = [
+        "BILLING_APPLICATION_FINANCE",
         "ACCEPTANCE_GROUP_FINANCE",
         "ACCEPTANCE_GROUP_EXCEPTION",
         "ACCEPTANCE_BILLING_FINANCE",
@@ -166,6 +167,13 @@ def project_work_items(
         from .billing_finance_scope import single_billing_work_rows
 
         allowed |= Q(pk__in=single_billing_work_rows(actor), audience="FINANCE")
+    except PermissionDenied:
+        pass
+    try:
+        from .billing_applications import scoped_application_rows
+
+        applications = scoped_application_rows(actor, finance=True)
+        allowed |= Q(pk__in=applications.values("finance_work_item_id"), audience="FINANCE")
     except PermissionDenied:
         pass
     try:
@@ -222,7 +230,7 @@ def _search_work(rows, term):
     from django.db.models import CharField, Value
     from django.db.models.functions import Cast, Concat
 
-    from ..models import AcceptanceBillingRequest, AcceptanceGroupHandoff
+    from ..models import AcceptanceBillingRequest, AcceptanceGroupHandoff, BillingApplication
 
     # Match canonical request snapshots, including every project of a merged group.
     # Historical work-item JSON can be stale or empty; reading must not rewrite it.
@@ -243,6 +251,11 @@ def _search_work(rows, term):
         | Q(project__project_name__icontains=term)
         | Q(pk__in=group_ids)
         | Q(source_key__in=single_keys)
+        | Q(
+            pk__in=BillingApplication.objects.filter(members__billing_request__in=requests).values(
+                "finance_work_item_id"
+            )
+        )
     )
 
 
@@ -285,7 +298,11 @@ def _work_page(rows, *, actor, offset, limit, pending=False):
     }
 
 
-INVOICE_WORK_KINDS = {"ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_BILLING_FINANCE"}
+INVOICE_WORK_KINDS = {
+    "ACCEPTANCE_GROUP_FINANCE",
+    "ACCEPTANCE_BILLING_FINANCE",
+    "BILLING_APPLICATION_FINANCE",
+}
 
 
 def _work_item_out(row, *, pending=False, evidence=None):
@@ -325,6 +342,8 @@ def _target_url(row, *, evidence=None):
         from .operations.work_items import issue_result
 
         return issue_result(row)["target_url"]
+    if row.kind == "BILLING_APPLICATION_FINANCE":
+        return f"/finance/billing-applications/{evidence['billing_application_id']}"
     if row.kind == "ACCEPTANCE_GROUP_FINANCE":
         return f"/finance-groups/{evidence['approval_group_id']}"
     if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":

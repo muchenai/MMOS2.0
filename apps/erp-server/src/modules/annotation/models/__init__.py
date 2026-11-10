@@ -23,6 +23,11 @@ from .attendance_month import (
     AttendanceResponsibility,
 )
 from .attendance_test_clock import AttendanceTestClock
+from .billing_applications import (
+    BillingApplication,
+    BillingApplicationEvent,
+    BillingApplicationMember,
+)
 from .billing_requests import AcceptanceBillingRequest
 from .cash_balance import CashBook, CashOpeningRevision, CashReconciliation
 from .cash_journal import (
@@ -323,6 +328,7 @@ __all__ += [
     "AttendanceResponsibility",
 ]
 
+__all__ += ["BillingApplication", "BillingApplicationMember", "BillingApplicationEvent"]
 __all__ += ["CustomerCompany", "CustomerCompanyNumberSequence", "CustomerCompanyMutation"]
 
 __all__ += ["CustomerCompanyCodeReservation"]

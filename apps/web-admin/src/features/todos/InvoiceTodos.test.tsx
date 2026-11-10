@@ -36,6 +36,16 @@ it("opens one cross-project item by row click without duplicating its amount", a
   expect(navigate.mock.calls[0][0]).toContain("/finance-groups/7?return_to=");
 });
 
+it("opens the exact PMO billing application and preserves the inbox return target", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...row, target_url: "/finance/billing-applications/19" }] }));
+  const navigate = vi.fn();
+  render(<AppProviders><InvoiceTodos canProcess navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "去处理" }));
+  const target = new URL(navigate.mock.calls[0][0], window.location.origin);
+  expect(target.pathname).toBe("/finance/billing-applications/19");
+  expect(target.searchParams.get("return_to")).toBe("/todos?todo_category=INVOICE");
+});
+
 it("retains search and page in the return link and resets page on a new search", async () => {
   window.history.replaceState(null, "", "/todos?invoice_todo_page=2&invoice_todo_search=客户");
   get.mockResolvedValue(ok({ count: 21, items: [row] }));

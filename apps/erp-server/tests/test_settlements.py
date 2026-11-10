@@ -7,6 +7,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
 from tests.legacy_cash_helpers import seed_receipt
+from tests.legacy_invoice_helpers import seed_invoice
 
 from finance_test_helpers import business_values, saved_customer_model
 from modules.annotation import services
@@ -120,57 +121,6 @@ def invoice_payload(project, batches, **changes):
     return payload | changes
 
 
-@pytest.mark.parametrize("change", ["none", "file", "revoke"])
-def test_invoice_storage_probe_is_outside_lock_and_rechecks_state(
-    ledger_project, monkeypatch, change
-):
-    from django.db import connection
-
-    from modules.integration.models import FileObject
-    from modules.integration.use_cases import controlled_files
-
-    user, project, batches = ledger_project
-    depth = len(connection.atomic_blocks)
-    observed = []
-    storage = controlled_files.get_file_storage(
-        FileObject.objects.get(pk=project.test_invoice_file_id)
-    )
-    original = storage.exists
-
-    def exists(key):
-        observed.append(len(connection.atomic_blocks))
-        if change == "file":
-            FileObject.objects.filter(pk=project.test_invoice_file_id).update(checksum="f" * 64)
-        if change == "revoke":
-            User.objects.filter(pk=user.pk).update(is_active=False)
-        return original(key)
-
-    monkeypatch.setattr(controlled_files, "get_file_storage", lambda row: storage)
-    monkeypatch.setattr(storage, "exists", exists)
-    if change == "none":
-        assert (
-            ledger.settlement_create_invoice(user, invoice_payload(project, batches))["status"]
-            == "ISSUED"
-        )
-    else:
-        with pytest.raises((HttpError, PermissionDenied)):
-            ledger.settlement_create_invoice(user, invoice_payload(project, batches))
-        assert not SettlementInvoice.objects.exists()
-    assert observed == [depth]
-
-
-def test_invoice_replay_does_not_require_new_storage_probe(ledger_project, monkeypatch):
-    from modules.integration.use_cases import controlled_files
-
-    user, project, batches = ledger_project
-    data = invoice_payload(project, batches)
-    first = ledger.settlement_create_invoice(user, data)
-    monkeypatch.setattr(
-        controlled_files, "get_file_storage", lambda *a: pytest.fail("replay probed storage")
-    )
-    assert ledger.settlement_create_invoice(user, data)["id"] == first["id"]
-
-
 def receipt_payload(project, **changes):
     return (
         dict(
@@ -195,7 +145,7 @@ def reverse_payload(version=1):
 
 def test_invoice_spans_accepted_batches_and_cash_keeps_unallocated_amount(ledger_project):
     user, project, batches = ledger_project
-    invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    invoice = seed_invoice(user, invoice_payload(project, batches))
     assert len(invoice["allocations"]) == 2
     entry = services.cash_create_entry(
         user,
@@ -254,7 +204,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     from modules.integration import services as file_services
 
     user, project, batches = ledger_project
-    first = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    first = seed_invoice(user, invoice_payload(project, batches))
     third = AcceptanceBatch.objects.create(
         project=project,
         sequence=3,
@@ -267,7 +217,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     second_file = file_services.upload_file(
         user, project.pk, "INVOICE", SimpleUploadedFile("second.png", PNG, content_type="image/png")
     )
-    second = ledger.settlement_create_invoice(
+    second = seed_invoice(
         user,
         invoice_payload(
             project,
@@ -347,7 +297,7 @@ def test_customer_term_date_overflow_retains_customer_and_failed_sync(ledger_pro
     from modules.audit.models import BusinessOperation
 
     user, project, batches = ledger_project
-    ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    seed_invoice(user, invoice_payload(project, batches))
     customer = project.customer
     before_dates = list(
         SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)
@@ -398,25 +348,9 @@ def test_invoice_requires_exact_allocation_total_and_unique_batches(ledger_proje
     assert SettlementInvoice.objects.count() == 0
 
 
-def test_invoice_cap_and_replay_conflict(ledger_project):
-    user, project, batches = ledger_project
-    payload = invoice_payload(project, batches)
-    invoice = ledger.settlement_create_invoice(user, payload)
-    assert ledger.settlement_create_invoice(user, payload)["id"] == invoice["id"]
-    for changes in (
-        dict(invoice_no="OTHER"),
-        dict(invoice_no="OTHER", idempotency_key="new-key"),
-        dict(idempotency_key="new-key"),
-    ):
-        with pytest.raises(HttpError) as caught:
-            ledger.settlement_create_invoice(user, payload | changes)
-        assert caught.value.status_code == 409
-    assert SettlementInvoice.objects.count() == 1
-
-
 def test_receipt_cannot_overpay_and_allocation_rollback_is_atomic(ledger_project):
     user, project, batches = ledger_project
-    invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    invoice = seed_invoice(user, invoice_payload(project, batches))
     ids = [line["receivable_id"] for line in invoice["allocations"]]
     with pytest.raises(HttpError):
         services.cash_create_entry(
@@ -462,7 +396,7 @@ def test_receipt_cannot_overpay_and_allocation_rollback_is_atomic(ledger_project
 
 def test_saved_receipt_links_cannot_be_reversed_through_old_endpoints(ledger_project):
     user, project, batches = ledger_project
-    invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    invoice = seed_invoice(user, invoice_payload(project, batches))
     receipt = seed_receipt(
         user,
         receipt_payload(
@@ -528,7 +462,7 @@ def test_future_receivable_is_not_overdue_before_acceptance(ledger_project):
             )
         ],
     )
-    ledger.settlement_create_invoice(user, payload)
+    seed_invoice(user, payload)
     item = ledger.settlement_receivables(user)["items"][0]
     assert item["is_overdue"] is False
     assert item["outstanding_amount"] == "10.00"
@@ -562,10 +496,7 @@ def test_scope_denial_blocks_finance_read_and_write(ledger_project, settings):
             effect="allow",
             scope="self",
         )
-    assert (
-        ledger.settlement_create_invoice(user, invoice_payload(project, batches))["project_id"]
-        == project.pk
-    )
+    assert seed_invoice(root, invoice_payload(project, batches))["project_id"] == project.pk
     assert ledger.settlement_invoices(user)["count"] == 1
     PermissionScope.objects.create(
         person=project.pm,
@@ -616,8 +547,9 @@ def test_api_validates_money_and_serializes_finance_rows(ledger_project, setting
     response = client.post(
         base + "invoices", invoice_payload(project, batches), content_type="application/json"
     )
-    assert response.status_code == 200, response.content
-    invoice = response.json()
+    assert response.status_code == 409, response.content
+    seed_invoice(user, invoice_payload(project, batches))
+    invoice = client.get(base + "invoices").json()["items"][0]
     assert invoice["currency"] == "CNY"
     assert invoice["amount"] == "150.00"
     rows = client.get(base + "receivables", {"project_id": project.pk}).json()
@@ -630,11 +562,7 @@ def test_api_validates_money_and_serializes_finance_rows(ledger_project, setting
 def test_future_financial_facts_rejected(ledger_project, kind):
     user, project, batches = ledger_project
     future = timezone.localdate() + timedelta(days=1)
-    invoice = (
-        ledger.settlement_create_invoice(user, invoice_payload(project, batches))
-        if kind == "receipt"
-        else None
-    )
+    invoice = seed_invoice(user, invoice_payload(project, batches)) if kind == "receipt" else None
     with pytest.raises(HttpError) as caught:
         if kind == "invoice":
             ledger.settlement_create_invoice(
@@ -656,7 +584,7 @@ def test_future_financial_facts_rejected(ledger_project, kind):
                     ],
                 ),
             )
-    assert caught.value.status_code == 422
+    assert caught.value.status_code == (409 if kind == "invoice" else 422)
 
 
 @pytest.mark.parametrize(
@@ -699,16 +627,15 @@ def test_old_prepayment_endpoint_is_blocked_in_commercial_stages(ledger_project,
 
 
 def test_legacy_projects_cannot_register_financial_documents(ledger_project):
-    from django.http import Http404
-
     user, project, batches = ledger_project
     project.is_legacy = True
     project.save(update_fields=["is_legacy"])
     with pytest.raises(HttpError) as caught:
         ledger.settlement_create_receipt(user, receipt_payload(project))
     assert caught.value.status_code == 409
-    with pytest.raises(Http404):
+    with pytest.raises(HttpError) as invoice_error:
         ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    assert invoice_error.value.status_code == 409
     assert not SettlementReceipt.objects.exists()
     assert not SettlementInvoice.objects.exists()
 
@@ -719,7 +646,7 @@ def test_legacy_summary_keeps_hidden_finance_and_options_match_ledger(ledger_pro
     from modules.annotation import services
 
     user, project, batches = ledger_project
-    invoice = ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+    invoice = seed_invoice(user, invoice_payload(project, batches))
     viewer = User.objects.create_user(username="summary-viewer", password="test")
     for code in ("view_project", "manage_all_projects"):
         viewer.user_permissions.add(
@@ -736,3 +663,17 @@ def test_legacy_summary_keeps_hidden_finance_and_options_match_ledger(ledger_pro
     }
     assert services.settlement_allocation_options(user, project_id=project.pk)["count"] == 2
     assert invoice["can_reverse"] is True
+
+
+def test_retired_invoice_entry_rejects_retries_without_storage_probe(ledger_project, monkeypatch):
+    from modules.integration.use_cases import controlled_files
+
+    user, project, batches = ledger_project
+    monkeypatch.setattr(
+        controlled_files, "get_file_storage", lambda *a: pytest.fail("retired write probed storage")
+    )
+    for _ in range(2):
+        with pytest.raises(HttpError) as caught:
+            ledger.settlement_create_invoice(user, invoice_payload(project, batches))
+        assert caught.value.status_code == 409
+    assert not SettlementInvoice.objects.exists()

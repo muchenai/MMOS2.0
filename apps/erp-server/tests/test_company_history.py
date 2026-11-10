@@ -550,8 +550,9 @@ def test_concurrent_writer_cannot_change_source_during_item(actor, monkeypatch):
 
 
 def test_reviewed_legacy_group_can_create_new_invoice(settings, tmp_path, monkeypatch):
+    from tests.billing_application_helpers import INVOICE_URL, arranged_invoice_payload
     from tests.test_quotations import post
-    from tests.test_rev7_group_invoices import URL, approved_group
+    from tests.test_rev7_group_invoices import approved_group
 
     from modules.annotation.models import AcceptanceApprovalGroup, SettlementInvoice
     from modules.iam.models import User
@@ -577,7 +578,7 @@ def test_reviewed_legacy_group_can_create_new_invoice(settings, tmp_path, monkey
         services.reconcile_customer_companies(actor, data, apply=True)["items"][0]["status"]
         == "APPLIED"
     )
-    response = post(client, URL, payload)
+    response = post(client, INVOICE_URL, arranged_invoice_payload(client, payload))
     assert response.status_code == 200, response.content
     invoice = SettlementInvoice.objects.get(pk=response.json()["id"])
     assert invoice.company_id == project.company_id

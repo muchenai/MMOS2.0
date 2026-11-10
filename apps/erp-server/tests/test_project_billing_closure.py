@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
 from tests.legacy_cash_helpers import seed_receipt
+from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_acceptance_v2 import BASE, action, post, setup_v2
 
 from modules.annotation.models import (
@@ -43,7 +44,7 @@ def approve(pmo, pm, row):
     return result.json()
 
 
-def invoice(actor, project, batch_id, amount, key):
+def invoice(actor, project, batch_id, amount, key, *, _seed=False):
     from django.core.files.uploadedfile import SimpleUploadedFile
     from tests.test_controlled_files import PNG
 
@@ -58,7 +59,7 @@ def invoice(actor, project, batch_id, amount, key):
             SimpleUploadedFile("invoice.png", PNG, content_type="image/png"),
         ).pk
         project.test_invoice_files = files
-    return ledger.settlement_create_invoice(
+    return (seed_invoice if _seed else ledger.settlement_create_invoice)(
         actor,
         dict(
             project_id=project.pk,
@@ -85,14 +86,14 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
     final = post(pm, BASE, {**payload, "is_final": True, "idempotency_key": "final"}).json()
     approve(pmo, pm, phase)
     approve(pmo, pm, final)
-    invoice(actor, project, final["acceptance_id"], "100", "final")
+    historical_invoice(actor, project, final["acceptance_id"], "100", "final")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
     with pytest.raises(HttpError) as partial:
         invoice(actor, project, phase["acceptance_id"], "40", "phase-part")
     assert partial.value.status_code == 409
-    last = invoice(actor, project, phase["acceptance_id"], "100", "phase-full")
+    last = historical_invoice(actor, project, phase["acceptance_id"], "100", "phase-full")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
@@ -101,7 +102,6 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
     assert action(pm, phase, "submit").status_code == 409
     # Replay and a retried handover must neither bump versions nor duplicate transitions.
     version = project.version
-    assert invoice(actor, project, phase["acceptance_id"], "100", "phase-full")["id"] == last["id"]
     handoff_batch(actor, final["acceptance_id"])
     project.refresh_from_db()
     assert project.version == version
@@ -146,7 +146,7 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
 def test_closed_project_replays_existing_creation_but_rejects_new_or_revoked_requests():
     pmo, pm, project, final, payload = setup_v2(final=True)
     approve(pmo, pm, final)
-    invoice(actor_for(pmo), project, final["acceptance_id"], "100", "after-acceptance")
+    historical_invoice(actor_for(pmo), project, final["acceptance_id"], "100", "after-acceptance")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     version = project.version
@@ -185,12 +185,12 @@ def test_zero_final_closes_while_finance_confirmation_and_submitted_phase_contin
     request = AcceptanceBillingRequest.objects.get(batch_id=final["acceptance_id"])
     project.refresh_from_db()
     assert project.status == "CLOSED"
-    complete_zero_request(actor_for(pmo), request.pk, {"reason": "无需开票"})
+    complete_zero_application(actor_for(pmo), request)
     project.refresh_from_db()
     assert project.status == "CLOSED"  # Finance does not control project closure.
     assert action(pmo, phase, "review", approve=True).status_code == 200
     phase_request = AcceptanceBillingRequest.objects.get(batch_id=phase["acceptance_id"])
-    complete_zero_request(actor_for(pmo), phase_request.pk, {"reason": "无需开票"})
+    complete_zero_application(actor_for(pmo), phase_request)
     project.refresh_from_db()
     assert project.status == "CLOSED"
 
@@ -199,7 +199,7 @@ def test_invoice_reversal_and_rebilling_keep_project_closed():
     pmo, pm, project, final, payload = setup_v2(final=True)
     approve(pmo, pm, final)
     actor = actor_for(pmo)
-    issued = invoice(actor, project, final["acceptance_id"], "100", "issued")
+    issued = historical_invoice(actor, project, final["acceptance_id"], "100", "issued")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     ledger.settlement_reverse_invoice(
@@ -215,7 +215,7 @@ def test_invoice_reversal_and_rebilling_keep_project_closed():
     assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
     assert post(pm, BASE, {**payload, "idempotency_key": "after-close"}).status_code == 409
-    invoice(actor, project, final["acceptance_id"], "100", "reissued")
+    historical_invoice(actor, project, final["acceptance_id"], "100", "reissued")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
@@ -250,7 +250,7 @@ def test_closed_v1_still_rejects_deprecated_receipt_writes():
 def test_stage_only_invoicing_does_not_close_project():
     pmo, pm, project, phase, _ = setup_v2()
     approve(pmo, pm, phase)
-    invoice(actor_for(pmo), project, phase["acceptance_id"], "100", "phase-only")
+    historical_invoice(actor_for(pmo), project, phase["acceptance_id"], "100", "phase-only")
     project.refresh_from_db()
     assert project.status == "OPERATING"
 
@@ -284,11 +284,11 @@ def test_unreviewed_phase_cannot_be_invoiced_before_or_after_final_closure():
         invoice(actor, project, phase["acceptance_id"], "100", "pending-phase")
     assert error.value.status_code == 409
     approve(pmo, pm, final)
-    invoice(actor, project, final["acceptance_id"], "100", "pending-final")
+    historical_invoice(actor, project, final["acceptance_id"], "100", "pending-final")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert action(pmo, phase, "review", approve=True).status_code == 200
-    invoice(actor, project, phase["acceptance_id"], "100", "approved-phase")
+    historical_invoice(actor, project, phase["acceptance_id"], "100", "approved-phase")
     project.refresh_from_db()
     assert project.status == "CLOSED"
 
@@ -299,7 +299,7 @@ def test_voided_batch_does_not_block_completion():
     # Preserve compatibility with existing voided data; V2 exposes no new void action.
     AcceptanceBatch.objects.filter(pk=phase["acceptance_id"]).update(status="VOIDED")
     approve(pmo, pm, final)
-    invoice(actor_for(pmo), project, final["acceptance_id"], "100", "voided-phase")
+    historical_invoice(actor_for(pmo), project, final["acceptance_id"], "100", "voided-phase")
     project.refresh_from_db()
     assert project.status == "CLOSED"
 
@@ -356,7 +356,7 @@ def test_open_receipt_adjustment_does_not_block_invoiced_closure_and_can_resolve
             evidence_url="https://example.com/reverse",
         ),
     )
-    corrected = invoice(actor, project, batch.pk, "120", "amend-corrected")
+    corrected = historical_invoice(actor, project, batch.pk, "120", "amend-corrected")
     project.refresh_from_db()
     assert project.status == "CLOSED"
     request.refresh_from_db()
@@ -426,10 +426,10 @@ def test_excess_invoice_blocks_zero_confirmation_but_not_project_closure(setting
     ledger.settlement_reverse_invoice(actor, original["id"], reverse_payload())
     if Decimal(target) == 0:
         request.refresh_from_db()
-        assert billing_request_out(request, actor)["can_complete_zero"]
-        complete_zero_request(actor, request.pk, {"reason": "已冲销无需开票"})
+        assert not billing_request_out(request, actor)["can_complete_zero"]
+        complete_zero_application(actor, request)
     else:
-        invoice(actor, project, batch.pk, target, "corrected-amount")
+        historical_invoice(actor, project, batch.pk, target, "corrected-amount")
     project.refresh_from_db()
     assert project.status == "CLOSED"
 
@@ -449,10 +449,10 @@ def test_final_approval_closes_even_if_financial_handoff_fails(monkeypatch):
     assert project.status == "CLOSED"
     assert project.ended_on == timezone.localdate()
     assert accepted["status"] == "ACCEPTED"
-    assert accepted["can_retry_billing"]
+    assert not accepted["can_retry_billing"]
     monkeypatch.setattr(acceptance_billing, "handoff_batch", original)
     retried = action(pmo, accepted, "retry-billing")
-    assert retried.status_code == 200, retried.content
+    assert retried.status_code == 409, retried.content
     project.refresh_from_db()
     assert project.status == "CLOSED"
     assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
@@ -500,3 +500,40 @@ def test_historical_closure_repair_requires_effective_final_acceptance():
         actor_for(pmo), project.pk, version=project.version
     )
     assert result["status"] == "DELIVERY_COMPLETED"
+
+
+def historical_invoice(actor, project, batch_id, amount, key):
+    result = invoice(actor, project, batch_id, amount, key, _seed=True)
+    from modules.annotation.use_cases.billing_closure import sync_project_billing_closure
+
+    sync_project_billing_closure(actor, project.pk)
+    return result
+
+
+def complete_zero_application(actor, request):
+    from modules.annotation import services
+
+    actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="manage_billing_applications"
+        )
+    )
+    request.batch.refresh_from_db()
+    application = services.billing_application_create(
+        actor,
+        {
+            "items": [{"acceptance_id": request.batch_id, "version": request.batch.version}],
+            "idempotency_key": f"closure-zero-{request.pk}",
+            "reason": "PMO arranged zero amount",
+        },
+    )
+    return services.billing_application_action(
+        actor,
+        application["id"],
+        {
+            "version": application["version"],
+            "idempotency_key": f"closure-complete-{request.pk}",
+            "reason": "No invoice needed",
+        },
+        action="COMPLETED_ZERO",
+    )

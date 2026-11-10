@@ -208,6 +208,8 @@ MAPS = {
         "acceptance_file_id": "acceptance_file",
         "total_amount": "amount",
         "current_target_amount": "amount",
+        "target_amount": "amount",
+        "closed_reason": "reason",
         "current_target_total_amount": "amount",
         "invoice_status": "status",
         "title": "batch_title",
@@ -225,6 +227,10 @@ TECHNICAL = frozenset(
         "version",
         "project_id",
         "group_id",
+        "billing_application_id",
+        "submitted_at",
+        "needs_reconfirmation",
+        "reconfirmation_reason",
         "batch_id",
         "invoice_id",
         "receipt_id",
@@ -340,14 +346,22 @@ class FinanceProjection:
         self.context = context or require_finance_workspace(actor)
         self.project_owners = {}
         self.batch_projects = {}
+        self.application_owners = {}
         self._access = {}
         if value is not None:
             self.load(value)
 
     def load(self, value):
-        from ..models import AcceptanceBatch, Project
+        from ..models import AcceptanceBatch, BillingApplicationMember, Project
 
         rows = list(_walk_rows(value))
+        application_ids = {
+            row["billing_application_id"] for row in rows if row.get("billing_application_id")
+        }
+        for application_id, owner_id in BillingApplicationMember.objects.filter(
+            application_id__in=application_ids
+        ).values_list("application_id", "batch__project__pm_id"):
+            self.application_owners.setdefault(application_id, set()).add(owner_id)
         batch_ids = {row["batch_id"] for row in rows if row.get("batch_id")}
         self.batch_projects.update(
             AcceptanceBatch.objects.filter(pk__in=batch_ids).values_list("pk", "project_id")
@@ -362,6 +376,7 @@ class FinanceProjection:
     def owners(self, row, inherited=()):
         project_id = self.batch_projects.get(row.get("batch_id")) or row.get("project_id")
         owners = {self.project_owners.get(project_id)} if project_id else set()
+        owners.update(self.application_owners.get(row.get("billing_application_id"), ()))
         # Group work items carry their first project's id in the envelope. The
         # total still belongs to every member, not just that navigation anchor.
         for key in CHILDREN:
@@ -433,6 +448,7 @@ class FinanceProjection:
             "actor_id",
             "group_id",
             "approval_group_id",
+            "billing_application_id",
         }
         output = {key: row[key] for key in technical if key in row}
         if resource == "invoice":
@@ -448,6 +464,7 @@ class FinanceProjection:
             "project_id": "project_name",
             "customer_id": "customer_name",
             "batch_id": "batch_title",
+            "acceptance_id": "acceptance_no",
             "invoice_id": "invoice_no",
             "cash_entry_id": "cash_amount",
             "receivable_id": "invoice_no",
@@ -463,7 +480,7 @@ class FinanceProjection:
                 if key == "batch_id" and resource == "invoice" and "batch_title" not in row:
                     readable = access["acceptance_no"]["read"] == "full"
                 output[key] = row[key] if readable else None
-        for key in ("group_id", "approval_group_id"):
+        for key in ("group_id", "approval_group_id", "billing_application_id"):
             if key in row:
                 output[key] = (
                     row[key]
@@ -493,7 +510,7 @@ class FinanceProjection:
             if (
                 resource == "invoice"
                 and key == "project_name"
-                and row.get("group_id")
+                and (row.get("group_id") or row.get("billing_application_id"))
                 and access["customer_name"]["read"] != "full"
             ):
                 value = None
@@ -537,7 +554,23 @@ class FinanceProjection:
                 }
                 for event in row["history"]
             ]
+        if "application_history" in row and resource == "invoice":
+            output["application_history"] = [
+                {
+                    "id": event["id"],
+                    "created_at": event["created_at"],
+                    "field_access": access,
+                    "action": event["action"] if access["status"]["read"] == "full" else None,
+                    "reason": event.get("reason", "")
+                    if access["reason"]["read"] == "full"
+                    else None,
+                    "actor_id": None,
+                }
+                for event in row["application_history"]
+            ]
         for key in (
+            "can_cancel",
+            "can_return",
             "can_reverse",
             "can_allocate",
             "can_record_receipt",
@@ -547,6 +580,8 @@ class FinanceProjection:
         ):
             if key in row:
                 required = {
+                    "can_cancel": ("reason",),
+                    "can_return": ("reason",),
                     "can_reverse": ("reason", "reversal_evidence_url"),
                     "can_create_invoice": ("invoice_no", "issued_on", "amount", "invoice_file"),
                     "can_complete_zero": ("reason",),
@@ -554,7 +589,11 @@ class FinanceProjection:
                     "can_allocate": (),
                     "can_retry": (),
                 }[key]
+                if key == "can_create_invoice" and "application_history" in row:
+                    required = ("invoice_no", "issued_on", "invoice_file")
                 allowed = all(access.get(field, {}).get("editable") for field in required)
+                if key == "can_create_invoice" and "application_history" in row:
+                    allowed = allowed and access["amount"]["read"] == "full"
                 if key == "can_complete_zero":
                     allowed = allowed and access.get("amount", {}).get("read") == "full"
                 if key == "can_record_receipt":

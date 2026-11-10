@@ -562,4 +562,7 @@ from .attendance_scope_api import router as attendance_scope_router  # noqa: E40
 router.add_router("", attendance_scope_router)
 router.add_router("", attendance_month_router)
 
+from .billing_application_api import router as billing_application_router  # noqa: E402
+
+router.add_router("", billing_application_router)
 router.add_router("", customer_companies_router)

@@ -77,8 +77,10 @@ def invoice(client, project, row):
         },
     )
     assert uploaded.status_code == 200, uploaded.content
-    response = client.post(
-        f"{ROOT}/settlement/invoices",
+    from tests.legacy_invoice_helpers import seed_client_invoice
+
+    return seed_client_invoice(
+        client,
         {
             "project_id": project.pk,
             "invoice_no": "INV-DELIVERY",
@@ -95,10 +97,7 @@ def invoice(client, project, row):
                 }
             ],
         },
-        content_type="application/json",
     )
-    assert response.status_code == 200, response.content
-    return response.json()
 
 
 def test_final_delivery_requires_full_scope_customer_acceptance_finance_and_archive():
@@ -139,8 +138,10 @@ def test_final_delivery_requires_full_scope_customer_acceptance_finance_and_arch
         delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive").status_code
         == 409
     )
-    receipt = pmo.post(
-        f"{ROOT}/settlement/receipts",
+    from tests.legacy_cash_helpers import seed_receipt
+
+    seed_receipt(
+        get_user_model().objects.get(pk=pmo.session["_auth_user_id"]),
         {
             "project_id": project.pk,
             "received_on": str(timezone.localdate()),
@@ -152,9 +153,7 @@ def test_final_delivery_requires_full_scope_customer_acceptance_finance_and_arch
                 {"receivable_id": bill["allocations"][0]["receivable_id"], "amount": "1000.00"}
             ],
         },
-        content_type="application/json",
     )
-    assert receipt.status_code == 200, receipt.content
     assert delivery(pmo, project, "CLOSE").status_code == 422
     closed = delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive")
     assert closed.status_code == 200, closed.content

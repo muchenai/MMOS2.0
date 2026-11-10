@@ -32,6 +32,8 @@ SOURCE_NAMES = (
     "AcceptanceApprovalMember",
     "AcceptanceBillingRequest",
     "SettlementInvoice",
+    "BillingApplication",
+    "BillingApplicationMember",
     "Invoice",
     "ContractReadRecord",
     "ProjectCustomerContact",
@@ -41,6 +43,8 @@ SOURCE_NAMES = (
 )
 SOURCES = {name.lower(): getattr(models, name) for name in SOURCE_NAMES}
 READ_ONLY = {
+    "billingapplication",
+    "billingapplicationmember",
     "invoice",
     "projectrequirement",
     "projectacceptance",
@@ -175,6 +179,14 @@ def _authorize_source(actor, row):
         project_ids.add(row.project_id)
     if isinstance(row, models.SettlementInvoice) and row.group_id:
         project_ids.update(row.group.members.values_list("batch__project_id", flat=True))
+    if isinstance(row, models.SettlementInvoice) and row.billing_application_id:
+        project_ids.update(
+            row.billing_application.members.values_list("batch__project_id", flat=True)
+        )
+    if isinstance(row, models.BillingApplication):
+        project_ids.update(row.members.values_list("batch__project_id", flat=True))
+    if isinstance(row, models.BillingApplicationMember):
+        project_ids.update(row.application.members.values_list("batch__project_id", flat=True))
     if isinstance(row, models.AcceptanceApprovalGroup):
         project_ids.update(row.members.values_list("batch__project_id", flat=True))
     if getattr(row, "batch_id", None):
@@ -295,7 +307,13 @@ def _check_company(row, company):
     elif isinstance(row, models.AcceptanceBatch):
         related = [row.project]
     elif isinstance(row, models.SettlementInvoice):
-        related = [row.group if row.group_id else row.project]
+        related = [
+            row.billing_application
+            if row.billing_application_id
+            else row.group
+            if row.group_id
+            else row.project
+        ]
     elif isinstance(row, models.ProjectInitiationRequest):
         if row.status != "APPROVED":
             raise ReconciliationConflict("APPLICATION_USE_WITHDRAW_EDIT")
@@ -428,7 +446,11 @@ def _validate(actor, item):
             or models.ProjectRequirement.objects.filter(customer=row).exists()
         ):
             raise ReconciliationConflict("UNRESOLVED_CURRENT_BUSINESS")
-        for model in (models.AcceptanceApprovalGroup, models.AcceptanceBillingRequest):
+        for model in (
+            models.AcceptanceApprovalGroup,
+            models.AcceptanceBillingRequest,
+            models.BillingApplication,
+        ):
             for history in model.objects.filter(customer=row):
                 subject_id = resolved_company_id(history)
                 if (

@@ -62,17 +62,11 @@ it("uses server billing counts, filters and navigates to an immutable detail rou
   expect(screen.queryByRole("button", { name: "标记已到账" })).not.toBeInTheDocument();
 });
 
-it("shows the frozen billing snapshot and records zero amount disposition", async () => {
+it("shows the frozen billing snapshot without allowing historical zero completion", async () => {
   render(<BillingRequests />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
-  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } }));
-  fireEvent.click(screen.getByRole("button", { name: "确认无需开票" }));
-  expect(screen.queryByRole("region", { name: "开票事项详情" })).not.toBeInTheDocument();
-  fireEvent.click((await screen.findByRole("dialog")).querySelector(".ant-modal-footer .ant-btn-primary")!);
-  expect(await screen.findByText("请填写处理原因")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "零金额无需开票" } });
-  fireEvent.click(screen.getByRole("dialog").querySelector(".ant-modal-footer .ant-btn-primary")!);
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests/{request_id}/complete-zero", expect.objectContaining({ body: { reason: "零金额无需开票" } })));
+  expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("shows the billing request to a read-only finance viewer without a completion action", async () => {
@@ -81,11 +75,11 @@ it("shows the billing request to a read-only finance viewer without a completion
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
 });
-it("uses the amended zero target rather than original handover when offering invoice entry", async () => {
+it("retains the amended zero target without reopening historical writes", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ ...request, amount: "100.00", current_target_amount: "0.00", can_complete_zero: true }] }));
   render(<BillingRequests canManage />);
   await screen.findByText("2610000001");
-  expect(screen.getByRole("button", { name: "确认无需开票" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
 });
 

@@ -1185,6 +1185,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/billing-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Billing Application List */
+        get: operations["modules_annotation_billing_application_api_billing_application_list"];
+        put?: never;
+        /** Billing Application Create */
+        post: operations["modules_annotation_billing_application_api_billing_application_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/billing-applications/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Billing Application Candidates */
+        get: operations["modules_annotation_billing_application_api_billing_application_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/billing-applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Billing Application Detail */
+        get: operations["modules_annotation_billing_application_api_billing_application_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/billing-applications/{application_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Billing Application Cancel */
+        post: operations["modules_annotation_billing_application_api_billing_application_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/billing-requests": {
         parameters: {
             query?: never;
@@ -2027,6 +2096,74 @@ export interface paths {
         put?: never;
         /** Finance Group Complete Zero */
         post: operations["modules_annotation_acceptance_api_finance_group_complete_zero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance/billing-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finance Billing Application List */
+        get: operations["modules_annotation_billing_application_api_finance_billing_application_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance/billing-applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finance Billing Application Detail */
+        get: operations["modules_annotation_billing_application_api_finance_billing_application_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance/billing-applications/{application_id}/complete-zero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finance Billing Application Complete Zero */
+        post: operations["modules_annotation_billing_application_api_finance_billing_application_complete_zero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/finance/billing-applications/{application_id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finance Billing Application Return */
+        post: operations["modules_annotation_billing_application_api_finance_billing_application_return"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4304,6 +4441,23 @@ export interface paths {
         put?: never;
         /** Create Invoice */
         post: operations["modules_annotation_settlement_api_create_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/invoices/from-billing-application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Application Invoice */
+        post: operations["modules_annotation_settlement_api_create_application_invoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10542,6 +10696,397 @@ export interface components {
              * @default 1
              */
             workflow_version: number;
+        };
+        /** BillingApplicationAction */
+        BillingApplicationAction: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BillingApplicationCandidateOut */
+        BillingApplicationCandidateOut: {
+            /** Acceptance File Id */
+            acceptance_file_id?: number | null;
+            /**
+             * Acceptance File Name
+             * @default
+             */
+            acceptance_file_name: string;
+            /** Acceptance Id */
+            acceptance_id: number;
+            /** Acceptance No */
+            acceptance_no?: string | null;
+            /**
+             * Acceptance Url
+             * @default
+             */
+            acceptance_url: string;
+            /** Amount */
+            amount: string;
+            /** Approval Group Id */
+            approval_group_id?: number | null;
+            /** Approved At */
+            approved_at?: string | null;
+            /** Approved By Id */
+            approved_by_id?: number | null;
+            /**
+             * Billing Error Code
+             * @default
+             */
+            billing_error_code: string;
+            /** Billing Request Status */
+            billing_request_status?: string | null;
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Customer Return */
+            can_customer_return: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Can Retry Billing
+             * @default false
+             */
+            can_retry_billing: boolean;
+            /** Can Return */
+            can_return: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can View History */
+            can_view_history: boolean;
+            /** Can Void */
+            can_void: boolean;
+            /**
+             * Can Withdraw
+             * @default false
+             */
+            can_withdraw: boolean;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
+            /** Confirmed On */
+            confirmed_on: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Full Name */
+            customer_full_name: string;
+            /** Customer Id */
+            customer_id: number;
+            /** Customer Name */
+            customer_name: string;
+            /** Delivery Scope */
+            delivery_scope: string;
+            /** Effective At */
+            effective_at?: string | null;
+            /** Evidence File Id */
+            evidence_file_id?: number | null;
+            /**
+             * Evidence File Name
+             * @default
+             */
+            evidence_file_name: string;
+            /** Evidence Url */
+            evidence_url: string;
+            /**
+             * Flow Revision
+             * @default 1
+             */
+            flow_revision: number;
+            /** Invoice Project Name */
+            invoice_project_name: string;
+            /**
+             * Invoice Status
+             * @default NOT_APPLICABLE
+             */
+            invoice_status: string;
+            /** Is Final */
+            is_final: boolean;
+            /** Material Url */
+            material_url: string;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Project Status */
+            project_status: string;
+            /**
+             * Quantity Description
+             * @default
+             */
+            quantity_description: string;
+            /**
+             * Receipt Status
+             * @default NOT_APPLICABLE
+             */
+            receipt_status: string;
+            /** Recorded By Id */
+            recorded_by_id: number;
+            /**
+             * Recorded By Name
+             * @default 姓名未维护
+             */
+            recorded_by_name: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /** Revisions */
+            revisions: components["schemas"]["AcceptanceEventOut"][];
+            /** Sequence */
+            sequence: number;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["AcceptanceStatus"];
+            /** Submission Number */
+            submission_number: number;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Submitted By Id */
+            submitted_by_id?: number | null;
+            /** Target Amount */
+            target_amount: string;
+            /** Tax Classification Code */
+            tax_classification_code: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Workflow Version
+             * @default 1
+             */
+            workflow_version: number;
+        };
+        /** BillingApplicationCandidatePage */
+        BillingApplicationCandidatePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["BillingApplicationCandidateOut"][];
+        };
+        /** BillingApplicationCreate */
+        BillingApplicationCreate: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["AcceptanceGroupItem"][];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** BillingApplicationHistoryOut */
+        BillingApplicationHistoryOut: {
+            /** Action */
+            action?: string | null;
+            /** Actor Id */
+            actor_id?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** BillingApplicationInvoiceCreate */
+        BillingApplicationInvoiceCreate: {
+            /** Application Id */
+            application_id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Invoice File Id */
+            invoice_file_id: number;
+            /** Invoice No */
+            invoice_no: string;
+            /** Invoice Serial Number */
+            invoice_serial_number?: string;
+            /** Invoice Type */
+            invoice_type?: string;
+            /** Is Tax Inclusive */
+            is_tax_inclusive?: boolean | null;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Tax Rate */
+            tax_rate?: number | string | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
+            /** Version */
+            version: number;
+        };
+        /** BillingApplicationMemberOut */
+        BillingApplicationMemberOut: {
+            /** Acceptance File Id */
+            acceptance_file_id?: number | null;
+            /** Acceptance Id */
+            acceptance_id?: number | null;
+            /** Acceptance No */
+            acceptance_no?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Billing Request Id */
+            billing_request_id?: number | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
+            /** Current Target Amount */
+            current_target_amount?: string | null;
+            /** Customer Full Name */
+            customer_full_name?: string | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Evidence File Id */
+            evidence_file_id?: number | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Invoice Project Name */
+            invoice_project_name?: string | null;
+            /** Project Code */
+            project_code?: string | null;
+            /** Project Id */
+            project_id?: number | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Target Amount */
+            target_amount?: string | null;
+            /** Tax Classification Code */
+            tax_classification_code?: string | null;
+            /** Taxpayer Id */
+            taxpayer_id?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BillingApplicationOut */
+        BillingApplicationOut: {
+            /** Application History */
+            application_history?: components["schemas"]["BillingApplicationHistoryOut"][];
+            /**
+             * Can Cancel
+             * @default false
+             */
+            can_cancel: boolean;
+            /**
+             * Can Complete Zero
+             * @default false
+             */
+            can_complete_zero: boolean;
+            /**
+             * Can Create Invoice
+             * @default false
+             */
+            can_create_invoice: boolean;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
+            /** Closed Reason */
+            closed_reason?: string | null;
+            /** Company Current Status */
+            company_current_status?: string | null;
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
+            /** Customer Id */
+            customer_id?: number | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Invoice Id */
+            invoice_id?: number | null;
+            /** Members */
+            members: components["schemas"]["BillingApplicationMemberOut"][];
+            /**
+             * Needs Reconfirmation
+             * @default false
+             */
+            needs_reconfirmation: boolean;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Reconfirmation Reason
+             * @default
+             */
+            reconfirmation_reason: string;
+            /** Status */
+            status?: ("SUBMITTED" | "RETURNED" | "CANCELLED" | "INVOICED" | "COMPLETED_ZERO") | null;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Submitted By Id */
+            submitted_by_id?: number | null;
+            /** Total Amount */
+            total_amount?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BillingApplicationPage */
+        BillingApplicationPage: {
+            /** Count */
+            count: number;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["BillingApplicationOut"][];
         };
         /** BillingRequestOut */
         BillingRequestOut: {
@@ -22414,6 +22959,8 @@ export interface components {
             allocations: components["schemas"]["SettlementInvoiceLineOut"][];
             /** Amount */
             amount?: string | null;
+            /** Billing Application Id */
+            billing_application_id?: number | null;
             /**
              * Can Record Receipt
              * @default false
@@ -29032,6 +29579,354 @@ export interface operations {
             };
         };
     };
+    modules_annotation_billing_application_api_billing_application_list: {
+        parameters: {
+            query?: {
+                status?: ("SUBMITTED" | "RETURNED" | "CANCELLED" | "INVOICED" | "COMPLETED_ZERO") | null;
+                project_id?: number | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_billing_application_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_billing_application_candidates: {
+        parameters: {
+            query?: {
+                customer_id?: number | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationCandidatePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_billing_application_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_billing_application_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingApplicationAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_acceptance_api_billing_request_list: {
         parameters: {
             query?: {
@@ -33222,6 +34117,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcceptanceGroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_finance_billing_application_list: {
+        parameters: {
+            query?: {
+                status?: ("SUBMITTED" | "RETURNED" | "CANCELLED" | "INVOICED" | "COMPLETED_ZERO") | null;
+                project_id?: number | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_finance_billing_application_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_finance_billing_application_complete_zero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingApplicationAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_finance_billing_application_return: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingApplicationAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
                 };
             };
             /** @description Unauthorized */
@@ -43595,6 +44770,75 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SettlementInvoiceCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementInvoiceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_create_application_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingApplicationInvoiceCreate"];
             };
         };
         responses: {

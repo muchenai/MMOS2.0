@@ -209,13 +209,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             and allowed("annotation.withdraw_acceptance")
             and batch.status == S.SUBMITTED
             and batch.submitted_by_id == actor.pk,
-            "can_retry_billing": editable
-            and allowed("annotation.retry_acceptance_billing")
-            and (
-                batch.status == S.PROCESSING
-                or batch.status == S.ACCEPTED
-                and bool(batch.billing_error_code)
-            ),
+            "can_retry_billing": False,
             "workflow_version": 2,
             "acceptance_no": batch.acceptance_no,
             "period_start": batch.period_start,

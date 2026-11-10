@@ -4,17 +4,16 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 import { financeItems } from "../../shared/finance/financeItems";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Pagination, Space, Tag } from "antd";
+import { Alert, Button, Descriptions, Input, Pagination, Space, Tag } from "antd";
 import { CommercialWorkbench, ObjectDetailPage, clickableRow } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import type { Schema } from "../projects/api";
-import { useMutation, useResource } from "../projects/useResource";
+import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { financePage, financeReturnTo, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { settlementApi } from "./api";
 import { FinanceGroups } from "./FinanceGroups";
-import { FinanceEditor } from "./FinanceEditor";
 import { billingRequestIdFromLocation } from "./billingLocation";
 import { InvoiceWorkFacts } from "./InvoiceWorkFacts";
 
@@ -31,7 +30,7 @@ export function BillingRequestRecordPage({ id, projectId, canManage = false, nav
   return <BillingRequests projectId={projectId} key={id} detailRequestId={id} canManage={canManage} navigate={navigate} />;
 }
 
-export function BillingRequests({ projectId, onDenied, onChanged, canManage = false, navigate, detailRequestId }: Props) {
+export function BillingRequests({ projectId, onDenied, onChanged, navigate, detailRequestId }: Props) {
   const [groups, setGroups] = useState(() => new URLSearchParams(window.location.search).get("billing_mode") === "groups");
   const [page, setPage] = useState(() => financePage("billing_page"));
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("billing_search") ?? "");
@@ -39,8 +38,6 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
   const [legacyTargetId, setLegacyTargetId] = useState(() => projectId || detailRequestId != null ? undefined : billingRequestIdFromLocation());
   const targetId = detailRequestId ?? legacyTargetId;
   const detailMode = targetId != null;
-  const [selected, setSelected] = useState<Row | null>(null);
-  const [form] = Form.useForm<{ reason: string }>();
   useEffect(() => {
     if (projectId || detailRequestId != null) return;
     const onPopState = () => {
@@ -49,7 +46,6 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
       setSearch(new URLSearchParams(window.location.search).get("billing_search") ?? "");
       setStatus(billingStatus());
       setGroups(new URLSearchParams(window.location.search).get("billing_mode") === "groups");
-      setSelected(null);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -59,12 +55,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     if (projectId) return settlementApi.projectBillingRequests(projectId, { search, status, offset: (page - 1) * 20, limit: 20 }, signal);
     return settlementApi.billingRequests({ ...(targetId != null ? { billing_request_id: targetId } : { search, status }), offset: targetId != null ? 0 : (page - 1) * 20, limit: 20 }, signal);
   }, [page, projectId, targetId, search, status]), { refreshOnPermissionsChanged: true });
-  const mutation = useMutation((error) => { state.deny(error); onDenied?.(error); });
   const changed = () => { state.reload(); onChanged?.(); };
-  const complete = (values: { reason: string }) => {
-    if (!selected) return;
-    void mutation.run(() => settlementApi.completeZero(selected.id, values.reason.trim()), () => { setSelected(null); form.resetFields(); changed(); });
-  };
   const detail = state.data?.items.find(row => row.id === targetId);
   const periodText = (row: Row) => {
     const start = projectId || canReadField(row.field_access, "period_start") ? row.period_start ?? "—" : "无权限";
@@ -72,7 +63,6 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     return `${start} 至 ${end}`;
   };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  const rowActions = (row: Row) => <Space wrap>{!projectId && row.can_complete_zero && <Button onClick={() => setSelected(row)}>确认无需开票</Button>}{!projectId && canManage && row.status === "PENDING" && /[1-9]/.test(row.current_target_amount ?? row.amount ?? "") && <FinanceEditor projectId={row.project_id ?? undefined} kind="invoice" onChanged={changed} onDenied={deny} />}</Space>;
   const visit = (path: string) => navigate ? navigate(path) : window.location.assign(path);
   const openDetail = (id: number) => {
     const source = new URL(projectId ? `/projects/${projectId}/finance` : "/invoices", window.location.origin);
@@ -96,7 +86,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
       { title: "截图", render: (_, row) => row.evidence_file_id ? <FilePreviewLink fileId={row.evidence_file_id} label="查看" /> : "—" },
       { title: "开票状态", render: (_, row) => projectId || canReadField(row.field_access, "status") ? <Tag>{invoiceLabels[row.invoice_status ?? ""] || "待开票"}</Tag> : "无权限" },
       { title: "到账状态", render: (_, row) => projectId || canReadField(row.field_access, "receipt_status") ? receiptLabels[row.receipt_status ?? ""] || "—" : "无权限" },
-      { title: "操作", fixed: "right", width: 220, render: (_, row) => <Space wrap><Button type="link" onClick={() => openDetail(row.id)}>查看详情</Button>{rowActions(row)}</Space> },
+      { title: "操作", fixed: "right", width: 220, render: (_, row) => <Space wrap><Button type="link" onClick={() => openDetail(row.id)}>查看详情</Button></Space> },
     ]} />
     <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ billing_page: value === 1 ? undefined : value }); }} /></>;
   const backToList = () => {
@@ -121,17 +111,14 @@ export function BillingRequests({ projectId, onDenied, onChanged, canManage = fa
     { key: "type", label: "验收类型", children: detail.is_final ? "最终验收" : "阶段验收" }, { key: "period", label: "验收周期", children: periodText(detail) }, { key: "time", label: "审核通过时间", children: formatDateTime(detail.approved_at) },
     { key: "invoice", label: "开票状态", children: invoiceLabels[detail.invoice_status ?? ""] || "—" }, { key: "receipt", label: "到账状态", children: receiptLabels[detail.receipt_status ?? ""] || "—" }, { key: "file", label: "交付依据截图", children: detail.evidence_file_id ? <FilePreviewLink fileId={detail.evidence_file_id} label="查看截图" /> : "—" },
     { key: "created", label: "事项生成时间", children: formatDateTime(detail.created_at) }, { key: "completed", label: "处理完成时间", children: formatDateTime(detail.completed_at) },
-  ], !!projectId)} />{detail.invoice_facts && <InvoiceWorkFacts member={detail.invoice_facts} />}<Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史流程保留原开票结束规则；零金额事项由财务确认无需开票。" />{rowActions(detail)}</Space>}
+  ], !!projectId)} />{detail.invoice_facts && <InvoiceWorkFacts member={detail.invoice_facts} />}<Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史事项仅供查询；新开票和零金额处理请通过 PMO 开票申请。" /></Space>}
   </ObjectDetailPage></section>;
-  const list = projectId ? table : <CommercialWorkbench title="开票管理" description="验收生效后生成开票事项；登记真实发票，按实际核销显示到账状态。"
+  const list = projectId ? table : <CommercialWorkbench title="开票管理" description="历史验收开票事项只读，按实际发票与核销显示结果。"
     stats={[{ label: "待开票", value: state.data?.summary ? state.data.summary.PENDING ?? 0 : undefined }, { label: "已处理", value: state.data?.summary ? state.data.summary.COMPLETED ?? 0 : undefined }]}
     tabs={{ activeKey: status || "ALL", onChange: key => { const next = key === "ALL" ? undefined : key as "PENDING" | "COMPLETED"; setStatus(next); setPage(1); updateFinanceQuery({ billing_status: next, billing_page: undefined }); }, items: [{ key: "ALL", label: "全部" }, { key: "PENDING", label: "待开票" }, { key: "COMPLETED", label: "已处理" }] }}
     toolbar={<Input.Search aria-label="搜索开票事项" placeholder="搜索项目、验收编号、客户、PM" defaultValue={search} allowClear onSearch={value => { const next = value.trim(); setSearch(next); setPage(1); updateFinanceQuery({ billing_search: next, billing_page: undefined }); }} />}>{table}</CommercialWorkbench>;
   const changeMode = (next: boolean) => { setGroups(next); updateFinanceQuery({ invoice_tab: "requests", billing_mode: next ? "groups" : "single" }); };
   return <>{detailMode ? details : <><Space style={{ marginBottom: 16 }}><Button type={groups ? "default" : "primary"} onClick={() => changeMode(false)}>历史单条事项</Button><Button type={groups ? "primary" : "default"} onClick={() => changeMode(true)}>合并开票事项</Button></Space>{groups ? <FinanceGroups projectId={projectId} navigate={navigate} onDenied={deny} onChanged={changed} /> : list}</>}
-    <Modal title={selected ? `确认 ${selected.acceptance_no} 无需开票` : "确认无需开票"} open={selected != null && !!state.data} destroyOnHidden confirmLoading={mutation.pending} onCancel={() => !mutation.pending && setSelected(null)} onOk={() => form.submit()}>
-      {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" onFinish={complete}><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true, message: "请填写处理原因" }]}><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item></Form>
-    </Modal>
+
   </>;
 }

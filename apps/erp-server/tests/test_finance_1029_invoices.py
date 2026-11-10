@@ -12,6 +12,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection, connections
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_controlled_files import PNG
 from tests.test_quotations import post
 from tests.test_rev7_group_invoices import URL, approved_group
@@ -56,7 +57,7 @@ def test_invoice_inbox_filters_before_pagination_without_exposing_finance_to_pm(
     assert all(not item["acceptance_task"] for item in project_items)
     assert finance.get(url, {**query, "search": batches[1].acceptance_no}).json()["count"] == 1
     assert finance.get(url, {**query, "search": "unmatched-customer"}).json()["count"] == 0
-    assert post(finance, URL, body).status_code == 200
+    seed_client_invoice(finance, body)
     assert finance.get(url, query).json() == {"count": 0, "items": []}
     assert not SettlementReceipt.objects.exists()
     assert not CashJournalEntry.objects.exists()
@@ -76,7 +77,7 @@ def test_processing_details_retain_invoice_facts_without_exposing_them_to_accept
     # Group members must still be handled through the group, never the legacy entry.
     assert finance.get(single_url, {"billing_request_id": request.pk}).json()["items"] == []
     body.update(invoice_serial_number="DETAIL-SERIAL", tax_rate="0")
-    assert post(finance, URL, body).status_code == 200
+    seed_client_invoice(finance, body)
     confirmed = finance.get(finance_url).json()["invoice_facts"]
     assert confirmed[0]["invoice_serial_number"] == "DETAIL-SERIAL"
     assert confirmed[0]["tax_rate"] == "0.00"
@@ -91,6 +92,7 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
             project_code=f"F1029-{uuid4().hex[:10]}",
             project_name="另一独立开票项目",
             customer=project.customer,
+            company=project.company,
             pm=project.pm,
             flow_revision=7,
             project_type="SUBPROJECT",
@@ -99,9 +101,14 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
             status="PAUSED",
             is_legacy=False,
         )
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    subject = basic_company_snapshot(project.company)
     at = timezone.now()
     batch = AcceptanceBatch.objects.create(
         project=project,
+        company=project.company,
+        company_snapshot=subject,
         sequence=project.acceptance_batches.count() + 1,
         title="另一独立验收",
         amount=Decimal("30.00"),
@@ -137,6 +144,8 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
     )
     group = AcceptanceApprovalGroup.objects.create(
         customer=project.customer,
+        company=project.company,
+        company_snapshot=subject,
         total_amount=Decimal("30.00"),
         approved_by=actor,
         approved_at=at,
@@ -152,6 +161,8 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
     )
     AcceptanceBillingRequest.objects.create(
         batch=batch,
+        company=project.company,
+        company_snapshot=subject,
         project=project,
         customer=project.customer,
         pm=project.pm,
@@ -159,10 +170,10 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
         project_name=project.project_name,
         customer_name=project.customer.customer_name,
         pm_name=project.pm.name,
-        customer_full_name=project.customer.customer_full_name,
-        taxpayer_id=project.customer.taxpayer_id,
-        invoice_project_name=project.customer.invoice_project_name,
-        tax_classification_code=project.customer.tax_classification_code,
+        customer_full_name=project.company.full_name,
+        taxpayer_id=project.company.taxpayer_id,
+        invoice_project_name=project.company.invoice_project_name,
+        tax_classification_code=project.company.tax_classification_code,
         acceptance_no=batch.acceptance_no,
         amount=batch.amount,
         approved_at=at,
@@ -190,64 +201,28 @@ def another_group(client, project, *, invoice_no="OTHER-GROUP-INVOICE", reuse_pr
     }
 
 
-def test_merged_buyer_corrections_freeze_only_invoice_and_todo_facts():
-    client, _, first, _, group, batches, body = approved_group()
+def test_retired_group_entry_cannot_override_buyer_or_create_invoice():
+    client, _, _, _, group, batches, body = approved_group()
     snapshots = list(group.members.values_list("snapshot", flat=True))
     before = list(
         AcceptanceBillingRequest.objects.filter(batch__in=batches).values(
-            "id",
-            "customer_full_name",
-            "taxpayer_id",
-            "invoice_project_name",
+            "id", "customer_full_name", "taxpayer_id", "invoice_project_name"
         )
     )
-    for index, line in enumerate(body["allocations"]):
-        line.update(
-            customer_full_name="  真实购买方  ",
-            taxpayer_id="  REAL-TAX  ",
-            invoice_project_name=f"服务分项{index}",
-            tax_classification_code=f"00{index}",
-        )
-    body.update(
-        invoice_serial_number="REAL-SERIAL",
-        invoice_type="真实发票类型",
-        quantity="0",
-        unit_price="0",
-        is_tax_inclusive=False,
-        tax_rate="0",
-    )
+    for line in body["allocations"]:
+        line.update(customer_full_name="Override buyer", taxpayer_id="OVERRIDE-TAX")
     response = post(client, URL, body)
-    assert response.status_code == 200, response.content
-    rows = response.json()["allocations"]
-    assert {row["customer_full_name"] for row in rows} == {"真实购买方"}
-    assert {row["taxpayer_id"] for row in rows} == {"REAL-TAX"}
-    assert {row["invoice_project_name"] for row in rows} == {"服务分项0", "服务分项1"}
+    assert response.status_code == 409, response.content
     assert list(group.members.values_list("snapshot", flat=True)) == snapshots
     assert (
         list(
             AcceptanceBillingRequest.objects.filter(batch__in=batches).values(
-                "id",
-                "customer_full_name",
-                "taxpayer_id",
-                "invoice_project_name",
+                "id", "customer_full_name", "taxpayer_id", "invoice_project_name"
             )
         )
         == before
     )
-    first.customer.refresh_from_db()
-    assert first.customer.customer_full_name != "真实购买方"
-    group.handoff.finance_work_item.refresh_from_db()
-    evidence = group.handoff.finance_work_item.evidence
-    assert evidence["total_amount"] == "150.00"
-    assert evidence["current_target_total_amount"] == "150.00"
-    member = evidence["members"][0]
-    assert member["invoice_serial_number"] == "REAL-SERIAL"
-    assert member["invoice_type"] == "真实发票类型"
-    assert member["is_tax_inclusive"] is False
-    assert Decimal(member["quantity"]) == 0
-    assert Decimal(member["unit_price"]) == 0
-    assert Decimal(member["tax_rate"]) == 0
-    assert member["ocr_remark"] == ""
+    assert not SettlementInvoice.objects.exists()
     assert not SettlementReceipt.objects.exists()
     assert not CashJournalEntry.objects.exists()
 
@@ -267,7 +242,7 @@ def test_merged_invoice_rejects_inconsistent_or_empty_buyer_without_writes(field
         line.update(customer_full_name="同一购买方", taxpayer_id="SAME-TAX")
     body["allocations"][1][field] = value
     response = post(client, URL, body)
-    assert response.status_code == 422, response.content
+    assert response.status_code == 409, response.content
     assert not SettlementInvoice.objects.exists()
     assert not AcceptanceBillingRequest.objects.filter(
         batch__approval_group_member__group=group,
@@ -278,11 +253,14 @@ def test_merged_invoice_rejects_inconsistent_or_empty_buyer_without_writes(field
 def test_independent_group_rejects_existing_invoice_number_and_file():
     client, _, project, _, _, _, first = approved_group()
     second = another_group(client, project, invoice_no=first["invoice_no"], reuse_project=True)
-    assert post(client, URL, first).status_code == 200
-    response = post(client, URL, second)
+    first = application_invoice_payload(client, first)
+    second = application_invoice_payload(client, second)
+    new_url = "/api/v1/annotation-projects/settlement/invoices/from-billing-application"
+    assert post(client, new_url, first).status_code == 200
+    response = post(client, new_url, second)
     assert response.status_code == 409 and "发票号码" in response.json()["detail"]
     second.update(invoice_no="NEW-NUMBER", invoice_file_id=first["invoice_file_id"])
-    response = post(client, URL, second)
+    response = post(client, new_url, second)
     assert response.status_code == 409 and "发票文件" in response.json()["detail"]
     assert SettlementInvoice.objects.count() == 1
     assert not SettlementReceipt.objects.exists()
@@ -291,8 +269,7 @@ def test_independent_group_rejects_existing_invoice_number_and_file():
 
 def test_invoice_read_projection_preserves_source_project_and_responsibility_facts():
     client, _, first, _, group, batches, body = approved_group()
-    invoice = post(client, URL, body)
-    assert invoice.status_code == 200, invoice.content
+    seed_client_invoice(client, body)
     original_name = first.project_name
     Project.objects.filter(pk=first.pk).update(project_name="后续项目改名")
     result = client.get("/api/v1/annotation-projects/settlement/invoices").json()["items"][0]
@@ -320,7 +297,7 @@ def test_invoice_only_reader_does_not_receive_receivable_amounts(settings):
     from modules.annotation import services
 
     client, _, _, _, _, _, body = approved_group()
-    assert post(client, URL, body).status_code == 200
+    seed_client_invoice(client, body)
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="invoice-detail-scope")
     from finance_test_helpers import grant_finance
@@ -348,6 +325,12 @@ def test_concurrent_invoice_confirmation_has_one_winner(conflict):
     else:
         second = another_group(client, project, reuse_project=True)
         second["invoice_file_id"] = first["invoice_file_id"]
+    first = application_invoice_payload(client, first)
+    second = (
+        {**first, "invoice_no": "COMPETING", "idempotency_key": "competing"}
+        if conflict == "same_group"
+        else application_invoice_payload(client, second)
+    )
     actor_id = int(client.session["_auth_user_id"])
     barrier = Barrier(2)
 
@@ -359,7 +342,7 @@ def test_concurrent_invoice_confirmation_has_one_winner(conflict):
             actor = get_user_model().objects.get(pk=actor_id)
             barrier.wait(timeout=10)
             try:
-                services.create_group_invoice(actor, payload)
+                services.create_billing_application_invoice(actor, payload)
                 return 200
             except HttpError as error:
                 return error.status_code
@@ -379,7 +362,7 @@ def test_old_todo_evidence_refreshes_saved_invoice_facts_without_read_side_write
 
     client, _, _, _, group, batches, body = approved_group()
     body.update(invoice_serial_number="SAVED-SERIAL", invoice_type="真实发票类型", tax_rate="0")
-    assert post(client, URL, body).status_code == 200
+    seed_client_invoice(client, body)
     work = group.handoff.finance_work_item
     work.refresh_from_db()
     extra_fields = {
@@ -417,7 +400,7 @@ def test_invoice_detail_counts_only_effective_receipt_allocations_once():
     from modules.annotation.models.settlement import ReceiptAllocation, SettlementReceivable
 
     client, _, project, _, group, batches, body = approved_group()
-    assert post(client, URL, body).status_code == 200
+    seed_client_invoice(client, body)
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
     receipt = SettlementReceipt.objects.create(
         project=project,
@@ -462,9 +445,7 @@ def test_pending_todo_keeps_missing_invoice_values_distinct_from_zero():
 
 def test_reversed_invoice_has_no_current_outstanding_but_keeps_read_authority():
     client, _, _, _, _, _, body = approved_group()
-    created = post(client, URL, body)
-    assert created.status_code == 200, created.content
-    invoice = created.json()
+    invoice = seed_client_invoice(client, body)
     reversed_result = post(
         client,
         f"/api/v1/annotation-projects/settlement/invoices/{invoice['id']}/reverse",
@@ -529,3 +510,38 @@ def test_finance_group_mentor_associations_do_not_add_per_project_queries():
         second_mentor.name,
     }
     assert len(after) <= len(before)
+
+
+def application_invoice_payload(client, legacy_payload):
+    """Arrange through the real PMO service before exercising the new finance write."""
+    from django.contrib.auth.models import Permission
+
+    from modules.annotation import services
+    from modules.annotation.models import CustomerCompany
+
+    actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
+    actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="manage_billing_applications"
+        )
+    )
+    group = AcceptanceApprovalGroup.objects.get(pk=legacy_payload["group_id"])
+    CustomerCompany.objects.filter(pk=group.company_id).update(
+        full_name="Synthetic Buyer Ltd", taxpayer_id="SYNTHETIC-BUYER-TAX"
+    )
+    application = services.billing_application_create(
+        actor,
+        {
+            "items": [
+                {"acceptance_id": member.batch_id, "version": member.batch.version}
+                for member in group.members.select_related("batch")
+            ],
+            "idempotency_key": f"test-application-{group.pk}",
+            "reason": "PMO arranged",
+        },
+    )
+    return {
+        key: value
+        for key, value in legacy_payload.items()
+        if key not in {"group_id", "amount", "allocations", "evidence_url"}
+    } | {"application_id": application["id"], "version": application["version"]}
