@@ -88,3 +88,26 @@ def test_http_anonymous_is_rejected():
     client = Client()
     assert client.get(URL).status_code == 401
     assert client.post(URL, payload(), content_type="application/json").status_code == 401
+
+
+def test_http_delete_and_reject_edit_after_delete(location_client):
+    created = location_client.post(URL, payload(), content_type="application/json").json()
+    path = f"{URL}/{created['id']}"
+    body = {"expected_version": created["version"]}
+    assert location_client.delete(path, body, content_type="application/json").status_code == 200
+    assert location_client.delete(path, body, content_type="application/json").status_code == 200
+    assert location_client.get(URL).json()["items"] == []
+    update = payload(expected_version=created["version"] + 1)
+    update.pop("idempotency_key")
+    assert location_client.put(path, update, content_type="application/json").status_code == 404
+
+
+def test_http_delete_validates_version_and_auth(location_client):
+    created = location_client.post(URL, payload(), content_type="application/json").json()
+    path = f"{URL}/{created['id']}"
+    assert location_client.delete(path, {}, content_type="application/json").status_code == 422
+    assert (
+        Client().delete(path, {"expected_version": 1}, content_type="application/json").status_code
+        == 401
+    )
+    assert WorkLocation.objects.get().deleted_at is None

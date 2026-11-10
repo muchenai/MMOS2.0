@@ -10,8 +10,10 @@ from erp_server.business import NonEmpty, StrictSchema
 class WorkLocationInput(StrictSchema):
     """MMOS-12地点字段；额外字段拒收，来源字段不开放人工改写。"""
 
+    # NonEmpty拒绝空名称；StrictSchema统一去掉文字前后的空格。
     name: NonEmpty = Field(max_length=128)
     address: str = Field(default="", max_length=1000)
+    # Literal限定允许值，前端不能提交任意状态文字。
     status: Literal["IN_USE", "PREPARING", "ABANDONED"]
     validity_mode: Literal["DATE_RANGE", "ALWAYS_ENABLED", "ALWAYS_DISABLED"]
     valid_from: date | None = None
@@ -33,10 +35,12 @@ class WorkLocationInput(StrictSchema):
 
 
 class WorkLocationCreate(WorkLocationInput):
+    # 同一新增操作沿用此请求键，网络重试不会重复建地点。
     idempotency_key: UUID
 
 
 class WorkLocationUpdate(WorkLocationInput):
+    # 必须是正整数，布尔值和字符串不能冒充版本号。
     expected_version: StrictInt = Field(ge=1)
 
 
@@ -52,3 +56,13 @@ class WorkLocationOut(WorkLocationInput):
 class WorkLocationsOut(StrictSchema):
     items: list[WorkLocationOut]
     business_day: date
+
+
+class WorkLocationDelete(StrictSchema):
+    """删除也要携带看到的版本，禁止删除别人刚修改过的资料。"""
+
+    expected_version: StrictInt = Field(ge=1)
+
+
+class WorkLocationDeleted(StrictSchema):
+    deleted: bool

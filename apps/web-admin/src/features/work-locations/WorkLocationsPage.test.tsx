@@ -4,8 +4,8 @@ import { AppProviders } from '../../app/AppProviders';
 import { EMPTY_CAPABILITIES } from '../projects/permissions';
 import { WorkLocationsPage } from './WorkLocationsPage';
 
-const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
-vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
+const { get, post, put, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), remove: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put, DELETE: remove } }));
 const row = { id: 1, code: 'LOC-1', name: '线上', address: '无', status: 'IN_USE', validity_mode: 'ALWAYS_ENABLED', valid_from: null, valid_until: null, version: 2, selectable: true, source_code: '', source_changed_location: '' };
 const ok = (data: unknown) => ({ data, response: new Response() });
 const capabilities = { ...EMPTY_CAPABILITIES, permissions_mode: 'GRANULAR' as const, operations: { 'organization.view_work_locations': true, 'organization.create_work_location': true, 'organization.edit_work_location': true } };
@@ -49,7 +49,7 @@ it('keeps the form and input on a version conflict', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }));
   // jsdom cannot complete the modal entrance animation; Playwright checks visibility.
   await screen.findByText('地点已更新，请重新加载后编辑');
-  expect(within(dialog).getByRole('alert')).toHaveTextContent('地点已更新，请重新加载后编辑');
+  expect(within(dialog).getByText('地点已更新，请重新加载后编辑')).toBeInTheDocument();
   expect(within(dialog).getByRole('textbox', { name: '工作地点名称' })).toHaveValue('保留输入');
 });
 
@@ -122,4 +122,23 @@ it('retries a network failure with the reviewed version instead of the opening v
   await waitFor(() => expect(put).toHaveBeenCalledTimes(3));
   expect(put.mock.calls[1][1].body.expected_version).toBe(3);
   expect(put.mock.calls[2][1].body.expected_version).toBe(3);
+});
+
+
+it('requires confirmation before deleting and sends the displayed version', async () => {
+  get.mockResolvedValueOnce(ok({ items: [row], business_day: '2026-11-10' }));
+  remove.mockResolvedValue(ok({ deleted: true }));
+  render(<AppProviders><WorkLocationsPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'organization.delete_work_location': true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }));
+  expect(remove).not.toHaveBeenCalled();
+  get.mockResolvedValue(ok({ items: [], business_day: '2026-11-10' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认删除' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('/api/v1/organization/work-locations/{location_id}', { params: { path: { location_id: 1 } }, body: { expected_version: 2 } }));
+  await waitFor(() => expect(screen.queryByText('线上')).not.toBeInTheDocument());
+});
+
+it('does not offer deletion to an editor without delete permission', async () => {
+  render(<AppProviders><WorkLocationsPage capabilities={capabilities} /></AppProviders>);
+  await screen.findByText('线上');
+  expect(screen.queryByRole('button', { name: /^删\s*除$/ })).not.toBeInTheDocument();
 });

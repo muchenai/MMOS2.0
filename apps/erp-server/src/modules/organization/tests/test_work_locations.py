@@ -21,7 +21,12 @@ pytestmark = pytest.mark.django_db
 def owner(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="work-locations")
-    for operation in ("view_work_locations", "create_work_location", "edit_work_location"):
+    for operation in (
+        "view_work_locations",
+        "create_work_location",
+        "edit_work_location",
+        "delete_work_location",
+    ):
         grant_operation(person, "organization." + operation)
     return actor
 
@@ -130,3 +135,84 @@ def test_create_permission_does_not_grant_edit(settings):
             actor, payload | {"expected_version": created["version"]}, location_id=created["id"]
         )
     assert WorkLocation.objects.get(pk=created["id"]).name == "线上"
+
+
+def test_delete_retry_hides_row_and_blocks_original_create_retry(owner):
+    payload = command()
+    row = services.save_work_location(owner, payload)
+    deletion = {"expected_version": row["version"]}
+    assert services.delete_work_location(owner, deletion, location_id=row["id"]) == {
+        "deleted": True
+    }
+    assert services.delete_work_location(owner, deletion, location_id=row["id"]) == {
+        "deleted": True
+    }
+    assert services.list_work_locations(owner)["items"] == []
+    assert WorkLocation.objects.get(pk=row["id"]).deleted_at is not None
+    assert BusinessOperation.objects.filter(action="work_location.deleted").count() == 1
+    with pytest.raises(HttpError) as exc:
+        services.save_work_location(owner, payload)
+    assert exc.value.status_code == 409
+    # 删除后可用新请求重新维护同名地点，但不复用旧身份。
+    other = services.save_work_location(owner, command())
+    assert other["id"] != row["id"] and other["code"] != row["code"]
+
+
+def test_delete_requires_independent_permission(owner):
+    from modules.iam.models import PermissionScope, UserPersonLink
+
+    person = UserPersonLink.objects.get(user=owner).person
+    row = services.save_work_location(owner, command())
+    PermissionScope.objects.filter(
+        person=person, permission__codename="delete_work_location"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        services.delete_work_location(owner, {"expected_version": 1}, location_id=row["id"])
+    assert WorkLocation.objects.get().deleted_at is None
+
+
+def test_delete_stale_version_or_unverified_source_keeps_row(owner):
+    row = services.save_work_location(owner, command())
+    with pytest.raises(HttpError) as exc:
+        services.delete_work_location(owner, {"expected_version": 2}, location_id=row["id"])
+    assert exc.value.status_code == 409
+    WorkLocation.objects.filter(pk=row["id"]).update(source_code="source-not-yet-verified")
+    with pytest.raises(HttpError) as exc:
+        services.delete_work_location(owner, {"expected_version": 1}, location_id=row["id"])
+    assert exc.value.status_code == 409
+    assert WorkLocation.objects.get().deleted_at is None
+
+
+def test_delete_audit_failure_rolls_back(owner, monkeypatch):
+    row = services.save_work_location(owner, command())
+
+    def fail(**kwargs):
+        raise RuntimeError("test audit failure")
+
+    monkeypatch.setattr(
+        "modules.organization.use_cases.work_locations.record_business_operation", fail
+    )
+    with pytest.raises(RuntimeError):
+        services.delete_work_location(owner, {"expected_version": 1}, location_id=row["id"])
+    assert WorkLocation.objects.get().deleted_at is None
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_legacy_person_location_blocks_deletion_even_after_rename(owner, renamed):
+    from modules.hr.models import Person
+
+    row = services.save_work_location(owner, command())
+    Person.objects.filter(employee_no="P-work-locations").update(work_location=" 线上 ")
+    if renamed:
+        values = command(name="地点新名称")
+        values.pop("idempotency_key")
+        row = services.save_work_location(
+            owner, values | {"expected_version": 1}, location_id=row["id"]
+        )
+    with pytest.raises(HttpError) as exc:
+        services.delete_work_location(
+            owner, {"expected_version": row["version"]}, location_id=row["id"]
+        )
+    assert exc.value.status_code == 409
+    assert WorkLocation.objects.get().deleted_at is None
+    assert Person.objects.get(employee_no="P-work-locations").work_location == " 线上 "

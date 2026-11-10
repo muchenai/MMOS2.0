@@ -224,3 +224,7 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff
 lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
 范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
+
+## 组织管理本地初代
+
+部门排序、备注、经理账号、岗位部门和有效期、带保护的删除、部门初始化及停用权限处理的过程记录，见[组织管理开发记录](docs/runbooks/mmos-12-initial.md)。新增组织迁移0014至0017、HR0021（可空地点引用，不回填旧文字）；升级前在配置好连接的后端环境运行 `python manage.py check_organization_foundation` 和 `python manage.py audit_organization_stop_policy`，核对重名、旧岗位与旧停用资料，再完整执行迁移。真实SSO、来源映射和人员地点关联仍待接入验收。

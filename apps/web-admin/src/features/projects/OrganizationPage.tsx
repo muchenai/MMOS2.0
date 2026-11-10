@@ -1,3 +1,5 @@
+import { InitialDepartmentsDialog } from '../organization-foundation/InitialDepartmentsDialog';
+import { FoundationEditor, StructureDeleteDialog } from '../organization-foundation/FoundationEditor';
 import { WorkLocationsPage } from '../work-locations/WorkLocationsPage';
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tabs, Tree } from "antd";
@@ -28,7 +30,11 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     const [departments, positions] = await Promise.all([viewDepartments ? api.departments(signal) : Promise.resolve([]), viewPositions ? api.positions(signal) : Promise.resolve([])]);
     return { departments, positions };
   }, [viewDepartments, viewPositions]), { refreshOnPermissionsChanged: true });
+  const [initializing, setInitializing] = useState(false);
+  if (initializing && (!state.data || !can("create_department"))) setInitializing(false);
   const [editor, setEditor] = useState<Editor>();
+  const [deleting, setDeleting] = useState<{ kind: 'department' | 'position'; id: number; name: string; version: number }>();
+  if (deleting && (!state.data || !can(`delete_${deleting.kind}`))) setDeleting(undefined);
   const editorAllowed = !editor || can(editor.category === "status"
     ? `set_${editor.kind}_status`
     : editor.category === "parent" ? "reparent_department"
@@ -45,33 +51,48 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     {can("edit_department") && <Button onClick={() => open({ kind: "department", row, category: "data" })}>编辑部门</Button>}
     {can("reparent_department") && <Button onClick={() => open({ kind: "department", row, category: "parent" })}>调整部门层级</Button>}
     {can("set_department_status") && <Button onClick={() => open({ kind: "department", row, category: "status" })}>启停部门</Button>}
+    {can("delete_department") && <Button danger onClick={() => setDeleting({ kind: 'department', id: row.organization_id, name: row.organization_name, version: row.version })}>删除部门</Button>}
   </Space>;
   const positionActions = (_: unknown, row: Position) => <Space wrap>
     {can("edit_position") && <Button onClick={() => open({ kind: "position", row, category: "data" })}>编辑职位</Button>}
     {can("set_position_status") && <Button onClick={() => open({ kind: "position", row, category: "status" })}>启停职位</Button>}
+    {can("delete_position") && <Button danger onClick={() => setDeleting({ kind: 'position', id: row.position_id, name: row.position_name, version: row.version })}>删除岗位</Button>}
   </Space>;
-  return <EntityListPage title="组织与职位维护" actions={<Space>
+  return <EntityListPage title="组织与职位维护" actions={<Space wrap>
+    <Button aria-label="刷新组织列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
+    {viewDepartments && can("create_department") && <Button onClick={() => setInitializing(true)}>初始部门方案</Button>}
     {viewDepartments && can("create_department") && <Button type="primary" onClick={() => open({ kind: "department", category: "data" })}>新建部门</Button>}
     {viewPositions && can("create_position") && <Button onClick={() => open({ kind: "position", category: "data" })}>新建职位</Button>}
   </Space>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs items={[
       ...(viewDepartments ? [{ key: "departments", label: "部门", children: <>
         <Tree aria-label="部门树" treeData={treeData(departments)} defaultExpandAll selectedKeys={selectedDepartment ? [selectedDepartment] : []} onSelect={(keys) => setSelectedDepartment(Number(keys[0]) || undefined)} />
-        <Table rowKey="organization_id" dataSource={selectedDepartment ? departments.filter((row) => row.organization_id === selectedDepartment) : departments} pagination={false} columns={[
+        <Table scroll={{ x: 1000 }} rowKey="organization_id" dataSource={selectedDepartment ? departments.filter((row) => row.organization_id === selectedDepartment) : departments} pagination={false} columns={[
           { title: "部门编码", dataIndex: "organization_code", render: (value: string) => <CodeValue value={value} /> }, { title: "部门名称", dataIndex: "organization_name" },
+          { title: "排序", dataIndex: "sort_order" }, { title: "备注", dataIndex: "remarks" },
+          { title: "经理账号", dataIndex: "manager_user_id", render: (id: number | null) => id ? `账号ID ${id}` : "未配置" },
           { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: departmentActions },
         ]} />
       </> }] : []),
       ...(viewPositions ? [{ key: "positions", label: "职位", children: <>
-        <Table rowKey="position_id" dataSource={positions} columns={[
+        <Table scroll={{ x: 1200 }} rowKey="position_id" dataSource={positions} columns={[
           { title: "职位编码", dataIndex: "position_code", render: (value: string) => <CodeValue value={value} /> }, { title: "职位名称", dataIndex: "position_name" },
+          { title: "所属部门", dataIndex: "department_name", render: (name: string | null) => name ?? "部门待核对" },
+          { title: "有效性", dataIndex: "validity_mode", render: (value: string) => ({ DATE_RANGE: "时间段", ALWAYS_ENABLED: "永久启用", ALWAYS_DISABLED: "永久停用" }[value] ?? "待核对") },
+          { title: "启用时间", dataIndex: "valid_from" }, { title: "截止日期", dataIndex: "valid_until" },
           { title: "所属公司", dataIndex: "company_name", render: (name: string | null) => name ?? "公司归属待确认" },
           { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: positionActions },
         ]} />
       </> }] : []),
       ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} /> }] : []),
     ]} />}
-    {editor && state.data && <OrganizationEditor key={`${editor.kind}-${editor.row ? editor.kind === "department" ? editor.row.organization_id : editor.row.position_id : "new"}-${editor.category}`} editor={editor} selectedDepartment={selectedDepartment}
+    {initializing && state.data && <InitialDepartmentsDialog onClose={() => setInitializing(false)} onSaved={() => { setInitializing(false); state.reload(); }} onDenied={error => { setInitializing(false); state.deny(error); }} />}
+    {deleting && state.data && <StructureDeleteDialog {...deleting} onClose={() => setDeleting(undefined)} onSaved={() => { setDeleting(undefined); state.reload(); }} onDenied={error => { setDeleting(undefined); state.deny(error); }} />}
+    {editor && state.data && editor.category === 'data' && <FoundationEditor key={`${editor.kind}-${editor.row ? editor.kind === 'department' ? editor.row.organization_id : editor.row.position_id : 'new'}`}
+      kind={editor.kind} department={editor.kind === 'department' ? editor.row : undefined} position={editor.kind === 'position' ? editor.row : undefined} selectedDepartment={selectedDepartment}
+      canSetStatus={can(editor.kind === 'department' ? 'set_department_status' : 'set_position_status')}
+      onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={error => { setEditor(undefined); state.deny(error); }} />}
+    {editor && state.data && editor.category !== 'data' && <OrganizationEditor key={`${editor.kind}-${editor.row ? editor.kind === "department" ? editor.row.organization_id : editor.row.position_id : "new"}-${editor.category}`} editor={editor} selectedDepartment={selectedDepartment}
       canSetStatus={can(editor.kind === "department" ? "set_department_status" : "set_position_status")}
       onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
   </EntityListPage>;
@@ -98,7 +119,7 @@ function OrganizationEditor({ editor, selectedDepartment, canSetStatus, onClose,
       }
       const common = { name: values.name, company_id: companyId, status: canSetStatus ? values.status : "ACTIVE" as const };
       if (editor.kind === "department") return api.createDepartment({ ...common, parent_id: values.parent_id });
-      return api.createPosition(common);
+      throw new Error("岗位新增请使用完整岗位表单");
     }, onSaved)}>
       <Form.Item label="所属公司"><span>{companyName ?? "本公司"}</span></Form.Item>
       {editor.category === "data" && <Form.Item name="name" label={editor.kind === "department" ? "部门名称" : "职位名称"} rules={[{ required: true }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>}

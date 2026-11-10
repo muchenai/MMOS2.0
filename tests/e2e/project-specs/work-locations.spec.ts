@@ -85,3 +85,20 @@ test('standalone preview stays in the browser and resets on reload', async ({ pa
   await expect(page.getByRole('cell', { name: '我的演示地点', exact: true })).toHaveCount(0);
   expect(outbound).toEqual([]);
 });
+
+test('confirms deletion and removes the location from the preview list', async ({ page }) => {
+  // 合成页面验证交互；数据库删除语义由Django HTTP测试单独验证。
+  await page.goto('/test/browser/work-locations.html?preview=1');
+  const name = '演示地点（线上）';
+  await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^删\s*除$/ }).click();
+  let dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(name);
+  await dialog.getByRole('button', { name: /^取\s*消$/ }).click();
+  await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^删\s*除$/ }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '确认删除' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(0);
+});

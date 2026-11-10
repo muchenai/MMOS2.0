@@ -23,6 +23,15 @@ if (preview) {
       if (request.method === 'GET' && url.pathname === base) {
         return reply({ items: rows.map(row => ({ ...row, selectable: row.status === 'IN_USE' && (row.validity_mode === 'ALWAYS_ENABLED' || row.validity_mode === 'DATE_RANGE' && !!row.valid_from && !!row.valid_until && row.valid_from <= businessDay && businessDay <= row.valid_until) })), business_day: businessDay });
       }
+      if (request.method === 'DELETE') {
+        const id = Number(url.pathname.slice(base.length + 1));
+        const row = rows.find(item => item.id === id);
+        if (!row) return reply({ detail: '演示地点不存在' }, 404);
+        const body = await request.clone().json() as { expected_version: number };
+        if (body.expected_version !== row.version) return reply({ detail: '地点已更新，请重新加载后编辑' }, 409);
+        rows.splice(rows.indexOf(row), 1);
+        return reply({ deleted: true });
+      }
       if (!['POST', 'PUT'].includes(request.method)) return reply({ detail: '演示页不支持该操作' }, 405);
       const body = await request.clone().json() as Schema['WorkLocationCreate'] & { expected_version?: number };
       const name = body.name?.trim();
@@ -50,5 +59,5 @@ if (preview) {
     },
   });
 }
-const capabilities = { ...EMPTY_CAPABILITIES, permissions_mode: 'GRANULAR' as const, operations: { 'organization.view_work_locations': true, 'organization.create_work_location': true, 'organization.edit_work_location': true } };
+const capabilities = { ...EMPTY_CAPABILITIES, permissions_mode: 'GRANULAR' as const, operations: { 'organization.view_work_locations': true, 'organization.create_work_location': true, 'organization.edit_work_location': true, 'organization.delete_work_location': true } };
 createRoot(document.getElementById('root')!).render(<AppProviders><main style={{ padding: 16, minWidth: 0 }}>{preview && <Alert type="warning" showIcon title="界面预览：全部为演示数据，不连接数据库或飞书。刷新浏览器会重置数据。" style={{ marginBottom: 16 }} />}<WorkLocationsPage capabilities={capabilities} /></main></AppProviders>);

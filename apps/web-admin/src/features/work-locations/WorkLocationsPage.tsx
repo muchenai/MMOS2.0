@@ -8,6 +8,7 @@ import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 
+// 使用后端生成的类型，字段变化时由TypeScript帮助发现前后端不一致。
 type Location = Schema['WorkLocationOut'];
 type LocationInput = Omit<Schema['WorkLocationCreate'], 'idempotency_key'>;
 type Values = Omit<LocationInput, 'valid_from' | 'valid_until'> & {
@@ -37,6 +38,8 @@ export function WorkLocationsPage({ capabilities }: { capabilities: Capabilities
 
 function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) {
   const canCreate = hasBusinessAccess(capabilities, 'organization.create_work_location');
+  // 删除独立授权：能编辑不代表能删除。
+  const canDelete = hasBusinessAccess(capabilities, 'organization.delete_work_location');
   const canEdit = hasBusinessAccess(capabilities, 'organization.edit_work_location');
   const state = useResource(useCallback((signal: AbortSignal) => result(
     erpApi.GET('/api/v1/organization/work-locations', { signal }),
@@ -48,8 +51,12 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
   });
   const [editor, setEditor] = useState<{ row?: Location }>();
   const [search, setSearch] = useState('');
+  const [deleting, setDeleting] = useState<Location>();
+  // 一旦撤权或列表失效，关闭删除确认，不能继续使用旧权限。
+  if (deleting && (!state.data || !canDelete)) setDeleting(undefined);
   // 权限撤销或读取被拒绝时关闭表单，恢复权限后也不复活旧编辑内容。
   if (editor && (!state.data || !(editor.row ? canEdit : canCreate))) setEditor(undefined);
+  // 搜索只过滤已获授权的列表，不改变服务器的数据访问范围。
   const items = state.data?.items.filter(row => row.name.includes(search.trim()) || row.code.includes(search.trim())) ?? [];
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
     <Alert type="info" showIcon title="地点供入职办理统一选择；停用或到期不改变已有人员记录。" />
@@ -68,10 +75,20 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
         { title: '有效性', dataIndex: 'validity_mode', render: modeLabel },
         { title: '启用时间', dataIndex: 'valid_from', render: value => value ?? '—' },
         { title: '截止日期', dataIndex: 'valid_until', render: value => value ?? '—' },
+        { title: '来源编号', dataIndex: 'source_code', render: value => value || '—' },
+        { title: '变更后工作地点', dataIndex: 'source_changed_location', render: value => value || '—' },
         { title: '当前可选', dataIndex: 'selectable', render: value => <Tag color={value ? 'green' : 'default'}>{value ? '可选' : '不可选'}</Tag> },
-        { title: '操作', render: (_, row) => canEdit && <Button disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button> },
+        { title: '操作', render: (_, row) => <Space>
+          {canEdit && <Button disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button>}
+          {canDelete && <Button danger disabled={state.loading || !!state.error} onClick={() => { setDeleting(row); }}>删除</Button>}
+        </Space> },
       ]}
     />}
+    {deleting && canDelete && state.data && <DeleteLocationDialog row={deleting}
+      blocked={state.loading || !!state.error}
+      onClose={() => setDeleting(undefined)}
+      onSaved={() => { setDeleting(undefined); state.reload(); }}
+      onDenied={error => { setDeleting(undefined); state.deny(error); }} />}
     {editor && state.data && (editor.row ? canEdit : canCreate) && <LocationEditor
       row={editor.row}
       onClose={() => setEditor(undefined)}
@@ -121,6 +138,7 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
     } : { address: '' }} onFinish={(values: Values) => {
       if (busy || recoveryRequired) return;
       void mutation.run(async () => {
+        // 日期控件存的是日期对象，发给接口前转换为年-月-日字符串。
         const body: LocationInput = {
           name: values.name, address: values.address ?? '', status: values.status,
           validity_mode: values.validity_mode,
@@ -141,6 +159,7 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
         return result(erpApi.POST('/api/v1/organization/work-locations', { body: { ...body, idempotency_key: requestKey } }));
       }, onSaved);
     }}>
+      {row && <Alert type="info" title={`来源编号：${row.source_code || '无'}；变更后工作地点：${row.source_changed_location || '无'}`} description="来源字段仅供核对，不会自动搬迁人员或修改历史。" />}
       <Form.Item name="name" label="工作地点名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} disabled={busy} /></Form.Item>
       <Form.Item name="address" label="地址"><Input.TextArea maxLength={1000} disabled={busy} /></Form.Item>
       <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select aria-label="状态" options={statuses} disabled={busy} /></Form.Item>
@@ -172,5 +191,27 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
         <Button disabled={busy} onClick={onClose}>取消</Button>
       </Space>
     </Form>
+  </Modal>;
+}
+
+
+// 每次打开确认框建立独立状态，取消后不会带入上次失败的提示。
+function DeleteLocationDialog({ row, blocked, onClose, onSaved, onDenied }: {
+  row: Location; blocked: boolean; onClose: () => void;
+  onSaved: () => void; onDenied: (error: Error) => void;
+}) {
+  const deletion = useMutation(onDenied);
+  return <Modal open title="删除工作地点" okText="确认删除" cancelText="取消"
+    confirmLoading={deletion.pending} okButtonProps={{ danger: true, disabled: blocked || !!deletion.error }}
+    onCancel={() => { if (!deletion.pending) onClose(); }}
+    onOk={() => {
+      if (blocked || deletion.pending || deletion.error) return;
+      // 携带用户实际看到的版本，不能自动删除其他人刚修改的记录。
+      void deletion.run(() => result(erpApi.DELETE('/api/v1/organization/work-locations/{location_id}', {
+        params: { path: { location_id: row.id } }, body: { expected_version: row.version },
+      })), onSaved);
+    }}>
+    <p>确认删除“{row.name}”？已有引用的地点不能删除，请改为弃用或永久停用。</p>
+    {deletion.error && <Alert type="error" title={deletion.error.message} description="请取消并刷新列表，核对最新资料后再操作。" />}
   </Modal>;
 }

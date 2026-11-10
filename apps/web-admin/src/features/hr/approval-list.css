@@ -1,0 +1,11 @@
+/* 日期上方有标题，因此按输入框底边对齐；仅作用于人事审批筛选栏。 */
+.hr-approval-filters > .erp-filter-panel > .ant-space {
+  align-items: flex-end;
+}
+
+/* 标题与日期框分行，换到下一行时仍保留清楚的字段名称。 */
+.hr-approval-filters .hr-approval-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

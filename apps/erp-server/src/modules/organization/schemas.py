@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import Field, StrictInt
@@ -44,6 +45,9 @@ class OrganizationOut(StrictSchema):
     parent_id: int | None = Field(default=None, gt=0)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
 
+    sort_order: int = 0
+    remarks: str = ""
+    manager_user_id: int | None = None
     organization_id: int
     organization_code: str
     organization_type: str
@@ -80,6 +84,16 @@ class PositionUpdateInput(StrictSchema):
 
 
 class PositionOut(StrictSchema):
+    department_id: int | None = None
+    department_name: str | None = Field(
+        default=None, validation_alias="department.organization_name"
+    )
+    default_manager_id: int | None = None
+    validity_mode: str = ""
+    valid_from: date | None = None
+    valid_until: date | None = None
+    key_position_type: str = ""
+    bonus_level: str = ""
     position_name: str
     status: Literal["ACTIVE", "INACTIVE"]
     # 扩展阶段保留历史列；新公司职位不要求归属旧部门。

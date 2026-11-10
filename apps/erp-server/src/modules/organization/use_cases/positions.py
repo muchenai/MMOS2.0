@@ -4,13 +4,12 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from django.db import transaction
+from django.db.models.functions import Trim
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit import services as audit
-from modules.hr.models import EmploymentAssignment, Person
-from modules.iam.models import AuthorizationBinding
 
 from ..models import Position
 from ..schemas import CompanyResourceCommandInput
@@ -34,7 +33,9 @@ def _save_position(actor, command, position_id, require):
         raise HttpError(422, "职位维护必须使用明确的公司命令")
     data = validated(CompanyResourceCommandInput, asdict(command))
     position = (
-        get_object_or_404(Position.objects.select_for_update(), pk=position_id)
+        get_object_or_404(
+            Position.objects.select_for_update().filter(deleted_at__isnull=True), pk=position_id
+        )
         if position_id is not None
         else None
     )
@@ -47,11 +48,14 @@ def _save_position(actor, command, position_id, require):
             "company_id": position.company_id,
             "status": position.status,
             "version": position.version,
+            "assignment_access_preserved": position.assignment_access_preserved,
         }
         if position
         else {}
     )
     after = dict(position_name=data["name"], company_id=company.pk, status=data["status"])
+    if position and position.status == "INACTIVE" and after["status"] == "ACTIVE":
+        after["assignment_access_preserved"] = True
     changed = {key for key, value in after.items() if before.get(key) != value}
     if position:
         if "position_name" in changed:
@@ -62,19 +66,22 @@ def _save_position(actor, command, position_id, require):
             return position
     elif after["status"] != "ACTIVE":
         require("set_position_status")
+    # 停用只禁止新选择，不删除原人员任职和授权。
     if (
         position
-        and position.status == "ACTIVE"
-        and after["status"] == "INACTIVE"
-        and (
-            Person.objects.filter(position=position, status="ACTIVE").exists()
-            or EmploymentAssignment.objects.filter(
-                position=position, status="ACTIVE", effective_to__isnull=True
-            ).exists()
-            or AuthorizationBinding.objects.filter(position=position, is_active=True).exists()
+        and position.department_id
+        and Position.objects.annotate(normalized_name=Trim("position_name"))
+        .filter(
+            department_id=position.department_id,
+            normalized_name=after["position_name"],
+            deleted_at__isnull=True,
         )
+        .exclude(pk=position.pk)
+        .exists()
     ):
-        raise HttpError(409, "职位仍有有效人员、任职或授权")
+        raise HttpError(409, "同部门已有同名岗位")
+    if position and position.deleted_at is not None:
+        raise HttpError(404, "岗位已删除")
     if position is None:
         position = Position.objects.create(
             position_code=f"POS-{uuid4().hex[:16].upper()}",
@@ -109,7 +116,9 @@ def update_position(actor, position_id, *, company_id, expected_version, name=No
     lock_structure_mutation()
     require = operation_guard(actor)
     require("view_positions")
-    row = get_object_or_404(Position.objects.select_for_update(), pk=position_id)
+    row = get_object_or_404(
+        Position.objects.select_for_update().filter(deleted_at__isnull=True), pk=position_id
+    )
     if row.company_id != company_id:
         raise HttpError(409, "公司归属缺失或冲突，请使用明确的升级回填清单处理")
     return _save_position(

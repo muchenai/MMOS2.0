@@ -333,7 +333,7 @@ export const api = {
     result(erpApi.PATCH("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id } }, body })),
   positions: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/organization/positions", { signal })),
-  createPosition: (body: Schema["PositionInput"]) =>
+  createPosition: (body: Schema["PositionProfileInput"]) =>
     result(erpApi.POST("/api/v1/organization/positions", { body })),
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),

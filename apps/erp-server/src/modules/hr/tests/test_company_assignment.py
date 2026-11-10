@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -476,3 +477,28 @@ def test_assignment_does_not_reassign_project_roles_or_change_pm_data_scope(rost
         [person.pk, person.pk],
         r.manager.pk,
     )
+
+
+def test_confirmed_position_must_match_department_and_be_current(roster):
+    r = roster
+    p = organization.save_position_profile(
+        r.actor,
+        dict(
+            name="新确认岗位",
+            company_id=r.company.pk,
+            department_id=r.first.pk,
+            status="ACTIVE",
+            validity_mode="ALWAYS_ENABLED",
+            idempotency_key=uuid4(),
+        ),
+    )
+    with pytest.raises(HttpError) as exc:
+        services.preview_assignment(
+            r.actor, r.person.pk, command(r, department_id=r.second.pk, position_id=p.pk)
+        )
+    assert exc.value.status_code == 422
+    p.validity_mode = "ALWAYS_DISABLED"
+    p.save(update_fields=["validity_mode"])
+    with pytest.raises(HttpError) as exc:
+        services.preview_assignment(r.actor, r.person.pk, command(r, position_id=p.pk))
+    assert exc.value.status_code == 422

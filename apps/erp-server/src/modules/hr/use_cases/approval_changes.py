@@ -131,6 +131,7 @@ def apply_approval_change(change_id, evidence_id):
                 position_id=evidence.position_mapping.position_id,
                 manager_id=person.manager_id,
             ),
+            business_day=effective_date,
         )
         assignment = replace_assignment(
             actor=actor,

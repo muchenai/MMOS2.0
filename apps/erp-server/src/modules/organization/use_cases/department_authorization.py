@@ -32,7 +32,9 @@ def department_guard(actor):
 def visible_department(scope, department_id):
     return get_object_or_404(
         Organization.objects.select_for_update().filter(
-            scope("view_departments").departments_filter(), organization_type="DEPARTMENT"
+            scope("view_departments").departments_filter(),
+            organization_type="DEPARTMENT",
+            deleted_at__isnull=True,
         ),
         pk=department_id,
     )

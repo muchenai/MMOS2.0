@@ -126,7 +126,8 @@ def _require_structure_change(user, operator, info, context, now, department_id,
     protected = {operator.pk} | {
         pk for pk, link in context["links"].items() if link.user.is_superuser
     }
-    if any(
+    # 仅启停不改变人员任职和范围；移动本人/管理员部门仍保持保护。
+    if parent_id != context["departments"][department_id].parent_id and any(
         context["people"][pk].organization_id in subtree
         or any(row.organization_id in subtree for row in context["assignments"].get(pk, []))
         for pk in protected

@@ -439,3 +439,10 @@ from .use_cases.quotation_bypass_conversion import (  # noqa: E402, F401
     apply_quotation_bypass_conversion,
     preview_quotation_bypass_conversion,
 )
+
+
+def company_existing_department_valid(department_id, company_id, context):
+    """已有业务关系检查；新业务选择请继续使用company_department_valid。"""
+    from .use_cases.company_qualification import existing_department_valid
+
+    return existing_department_valid(department_id, company_id, context)

@@ -14,8 +14,8 @@ import { ApplicationDetail } from "./ApplicationDetail";
 import { TrialDetail } from "./TrialsPage";
 import { PERMISSIONS_CHANGED_EVENT, canOperate } from "./permissions";
 
-const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
+const { get, post, patch, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch, PUT: put }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
 const caps: Capabilities = {
@@ -50,14 +50,15 @@ const person: Schema["PersonOut"] = {
   person_id: 1, employee_no: "E1", name: "员工", status: "ACTIVE", person_type: "INTERNAL",
   organization_id: null, position_id: null, position_name: null, employment_status: null, probation_status: "UNKNOWN", manager_id: null,
 };
-const department: Schema["OrganizationOut"] = { organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: 10, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
-const position: Schema["PositionOut"] = { position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: null, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
+const department: Schema["OrganizationOut"] = { sort_order: 0, remarks: "", organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: 10, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
+const position: Schema["PositionOut"] = { bonus_level: "", key_position_type: "", validity_mode: "", position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: null, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
 const baseState: Schema["AuthorizationState"] = { revision: 1, notice: "目录接入", catalog: [], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
 function mount(node: React.ReactNode) { return render(<AppProviders>{node}</AppProviders>); }
 function page(path: string, operations: Record<string, boolean>) { return <BusinessPages path={path} capabilities={{ ...caps, operations }} navigate={vi.fn()} userId={1} />; }
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/manager-options")) return ok([]);
     if (path.endsWith("/personnel")) return ok([]);
     if (path.endsWith("/history")) return forbidden();
     if (path.endsWith("{project_id}")) return ok(project);
@@ -156,6 +157,11 @@ it("marks deprecated catalog actions read-only and shows actual integration", as
   ] }));
   mount(<PermissionManagementPage canManage />);
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
+  // 现有角色编辑器已经分步；进入权限选择页后再检查只读项。
+  fireEvent.change(screen.getByRole('textbox', { name: '角色名称' }), { target: { value: '测试角色' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '变更原因' }), { target: { value: '验证权限目录' } });
+  fireEvent.click(screen.getByRole('button', { name: '下一步：配置权限' }));
+  fireEvent.click(screen.getByRole('button', { name: '添加权限' }));
   expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
   expect(screen.getByRole("checkbox", { name: "更新项目进展" })).toBeEnabled();
   expect(screen.getByText("已接入")).toBeInTheDocument();
@@ -290,6 +296,7 @@ it.each(["people", "organization"])("closes the %s editor and signals a capabili
   window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
   try {
     patch.mockResolvedValue(forbidden());
+    put.mockResolvedValue(forbidden());
     mount(page(kind === "people" ? "/people" : "/organization", kind === "people" ? { "hr.view_people": true, "hr.edit_person": true } : { "organization.view_departments": true, "organization.edit_department": true }));
     fireEvent.click(await screen.findByRole("button", { name: kind === "people" ? "编辑人员" : "编辑部门" }));
     await waitFor(() => expect(screen.getByRole("button", { name: kind === "people" ? "保存人员" : /^保\s*存$/ })).toBeEnabled());
@@ -308,8 +315,8 @@ it("does not fetch assignment history or full organization lists for an assignme
   expect(screen.queryByRole("columnheader", { name: "生效日期" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => /\/assignments$|\/departments$|\/positions$/.test(path))).toBe(false);
 });
-it("edits department data without sending hierarchy or status", async () => {
-  patch.mockResolvedValue(ok(department));
+it("edits department data while preserving hierarchy and status without exposing those controls", async () => {
+  put.mockResolvedValue(ok(department));
   mount(page("/organization", { "organization.view_departments": true, "organization.edit_department": true }));
   fireEvent.click(await screen.findByRole("button", { name: "编辑部门" }));
   expect(screen.queryByLabelText("上级部门")).not.toBeInTheDocument();
@@ -317,5 +324,5 @@ it("edits department data without sending hierarchy or status", async () => {
   fireEvent.change(await screen.findByLabelText("部门名称"), { target: { value: "新名称" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id: 1 } }, body: { name: "新名称", company_id: 10, expected_version: 0 } }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/organization/structure/departments/{object_id}", { params: { path: { object_id: 1 } }, body: { name: "新名称", company_id: 10, expected_version: 0, parent_id: 10, status: "ACTIVE", sort_order: 0, remarks: "", manager_user_id: null, idempotency_key: null } }));
 });

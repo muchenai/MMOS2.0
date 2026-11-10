@@ -60,6 +60,10 @@ from .use_cases.trial_recruitment_dispatch import (
 from .use_cases.trial_recruitment_external import (
     confirm_external_trial_recruitment_person,
 )
+from .use_cases.work_locations import (
+    apply_approved_work_location_change,
+    prepare_person_work_location,
+)
 
 __all__ = [
     "apply_directory_employment_states",
@@ -111,3 +115,6 @@ __all__ += ["group_people", "group_department_staff", "group_person_options"]
 
 
 __all__ += ["operating_position_projection"]
+
+
+__all__ += ["prepare_person_work_location", "apply_approved_work_location_change"]
