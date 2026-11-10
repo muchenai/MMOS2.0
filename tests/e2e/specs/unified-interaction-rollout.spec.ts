@@ -109,10 +109,12 @@ for (const width of [1440, 390]) {
     await search.press("Enter");
     await page.locator(".ant-pagination-item-2").click();
     const row = page.getByRole("row").filter({ hasText: "合成验收批次" });
-    await row.getByRole("button", { name: "查看项目全名" }).click();
-    await expect(page.getByRole("region", { name: "项目全名" })).toContainText(name);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "关闭全文" }).click();
+    await row.locator(".commercial-project-link").hover();
+    await expect(page.getByRole("tooltip")).toContainText(name);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await row.getByRole("button", { name: "复制项目名称" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(name);
+    await expect(page.getByRole("region", { name: "项目全名" })).toHaveCount(0);
     await row.focus();
     await row.press("Enter");
     await expect(page.getByRole("dialog")).toBeVisible();
