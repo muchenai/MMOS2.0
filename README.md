@@ -219,6 +219,14 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 组织和主任职维护完成后，权限管理第一阶段提供角色、组织/职位/人员绑定、人员例外、影响预览与查询解释。新配置与当前业务鉴权分开，业务模块接入状态明确展示；本阶段不切换旧权限或自动开通登录。详见[权限管理操作说明](docs/runbooks/permission-management-v1.md)。
 
 
+### 隔离开发环境的 CSRF Cookie
+
+前端默认读取 `erp_csrftoken`。如果隔离后端自定义了 `CSRF_COOKIE_NAME`，在
+`apps/web-admin/.env.development.local` 中设置同名的 `VITE_CSRF_COOKIE_NAME`，例如
+`VITE_CSRF_COOKIE_NAME=mmos_isolated_csrftoken`。配置应与该前端代理的后端一致，修改后让 Vite 重载并刷新页面。
+该文件由 Git 忽略且只用于开发模式；不要把隔离名称写入生产构建共用的 `.env.local`。
+设置后仅读取指定 Cookie，不会回退到其他环境的令牌；Session Cookie 和 CSRF 校验仍保持隔离。
+
 ### 提交前静态检查
 
 运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff

@@ -29,3 +29,13 @@ it("enforces a wall-clock deadline even across slow requests, resets only for an
  rerender({ ...initial, queryKey: "page2", snapshot: {} }); act(() => vi.advanceTimersByTime(5000)); expect(initial.reload).toHaveBeenCalledTimes(4);
 });
 it("cancels on unmount", () => { const initial = options(); const { unmount } = renderHook(() => useWorkspacePolling(initial)); unmount(); act(() => vi.advanceTimersByTime(5000)); expect(initial.reload).not.toHaveBeenCalled(); });
+it("supports a shorter directory cadence without extending the time budget", () => {
+ const initial = { ...options(), intervalMs: 2000 };
+ const { rerender } = renderHook(props => useWorkspacePolling(props), { initialProps: initial });
+ act(() => vi.advanceTimersByTime(1999)); expect(initial.reload).not.toHaveBeenCalled();
+ act(() => vi.advanceTimersByTime(1)); expect(initial.reload).toHaveBeenCalledTimes(1);
+ rerender({ ...initial, loading: true });
+ act(() => vi.advanceTimersByTime(120000));
+ rerender({ ...initial, snapshot: {} });
+ act(() => vi.advanceTimersByTime(2000)); expect(initial.reload).toHaveBeenCalledTimes(1);
+});
