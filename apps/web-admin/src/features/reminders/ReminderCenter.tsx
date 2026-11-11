@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Badge, Button, Checkbox, Empty, Popover, Select, Space, Spin, Tabs, Tag, Typography } from "antd";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Alert, Badge, Button, Empty, Popover, Space, Spin, Tabs, Tag, Typography } from "antd";
 import type { ComponentRef } from "react";
-import { BellOutlined, CloseOutlined } from "@ant-design/icons";
+import { BellOutlined, CloseOutlined, RightOutlined } from "@ant-design/icons";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useMutation } from "../projects/useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -9,11 +9,44 @@ import { reminderApi, type NotificationCategory, type ReminderStatus } from "./a
 import { useNotificationFeed } from "./useNotificationFeed";
 import "./reminders.css";
 
-const filters = [{ key: "all", label: "全部" }, { key: "unread", label: "未读" }, { key: "open", label: "待处理" }];
-const categories = [{ value: "all", label: "全部分类" }, { value: "project", label: "项目动态" }, { value: "output", label: "产出同步" }, { value: "operating", label: "经营数据" }, { value: "system", label: "系统运行" }];
+const filters = [{ key: "all", label: "全部通知" }, { key: "unread", label: "未读" }, { key: "open", label: "待处理" }, { key: "resolved", label: "已解决" }];
+const categories: { value: NotificationCategory; label: string }[] = [{ value: "all", label: "全部" }, { value: "project", label: "项目动态" }, { value: "output", label: "产出同步" }, { value: "operating", label: "经营数据" }, { value: "system", label: "系统运行" }];
 const emptyText = { open: "暂无待处理通知", all: "暂无通知", unread: "暂无未读通知", resolved: "暂无已解决通知" };
 type Notification = Awaited<ReturnType<typeof reminderApi.list>>["items"][number];
 const validTarget = (url: string) => url.startsWith("/") && !url.startsWith("//") && !url.includes("\\");
+
+function NotificationItem({ item, disabled, read }: { item: Notification; disabled: boolean; read: (item: Notification, follow?: boolean) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const reason = useRef<HTMLSpanElement>(null);
+  const reasonId = useId();
+  useEffect(() => {
+    const element = reason.current;
+    if (!element || expanded) return;
+    const measure = () => setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [expanded, item.reason]);
+  const follows = validTarget(item.target_url);
+  return <li className={`reminder-item${item.is_read ? "" : " reminder-unread"}`}>
+    <button type="button" className="notification-row" disabled={disabled} aria-label={`${item.title}，${follows ? item.action_label || "查看详情" : "标记已读"}`} onClick={() => read(item, follows)}>
+      <span className="reminder-heading">
+        <span className="notification-subject" title={item.title}>{!item.is_read && <span className="notification-unread-dot" aria-label="未读" />}{item.title}</span>
+        {item.is_anomaly && <Tag color={item.resolved_at ? "success" : item.severity === "error" ? "error" : "warning"}>{item.resolved_at ? "已解决" : "待处理"}</Tag>}
+        {follows && <RightOutlined className="notification-chevron" aria-hidden />}
+      </span>
+      {item.project_name && <span className="reminder-project" title={item.project_name}>{item.project_name}</span>}
+      {item.reason && <span ref={reason} id={reasonId} className={`reminder-reason${expanded ? " reminder-reason-expanded" : ""}`}>{item.reason}</span>}
+      <span className="reminder-meta"><span>{categories.find(category => category.value === item.category)?.label}</span><span>{item.is_read ? "已读" : "未读"}</span><time dateTime={item.last_occurred_at}>{formatDateTime(item.last_occurred_at)}</time></span>
+    </button>
+    {(overflowing || expanded || !item.is_read) && <div className="notification-actions">
+      {(overflowing || expanded) && <Button type="text" size="small" disabled={disabled} aria-expanded={expanded} aria-controls={reasonId} onClick={() => setExpanded(value => !value)}>{expanded ? "收起内容" : "展开内容"}</Button>}
+      {!item.is_read && <Button type="text" size="small" disabled={disabled} onClick={() => read(item)}>标记已读</Button>}
+    </div>}
+  </li>;
+}
 
 function NotificationList({ navigate, onRead, close }: { navigate: (path: string) => void; onRead: () => void; close: () => void }) {
   const [status, setStatus] = useState<ReminderStatus>("all");
@@ -34,25 +67,16 @@ function NotificationList({ navigate, onRead, close }: { navigate: (path: string
   };
   return <section role="dialog" aria-label="通知中心" className="notification-center">
     <div className="notification-header">
-      <div className="notification-title"><Typography.Title level={5}>通知中心</Typography.Title><Space size={0}><Button type="link" disabled={!state.data?.unread_count || state.loading} loading={mutation.pending} onClick={() => void mutation.run(reminderApi.readAll, changed)}>全部已读</Button><Button type="text" icon={<CloseOutlined />} aria-label="关闭通知中心" onClick={close} /></Space></div>
-      <Tabs activeKey={status === "resolved" ? "all" : status} items={filters.map(item => ({ ...item, disabled: mutation.pending }))} onChange={key => setStatus(key as ReminderStatus)} />
-      <div className="notification-filters"><Select disabled={mutation.pending} aria-label="通知分类" value={category} options={categories} onChange={value => { setCategory(value); if (status === "resolved") setStatus("all"); }} getPopupContainer={node => node.parentElement!} /><Typography.Text type="secondary">已读不代表问题已解决</Typography.Text></div>
-      {["output", "operating", "system"].includes(category) && <Checkbox disabled={mutation.pending} checked={status === "resolved"} onChange={event => setStatus(event.target.checked ? "resolved" : "all")}>仅已解决</Checkbox>}
+      <div className="notification-title"><Typography.Title level={5}>通知中心</Typography.Title><Space size={0}><Button type="link" title="将所有可见分类的通知标为已读" disabled={!state.data?.unread_count || state.loading} loading={mutation.pending} onClick={() => void mutation.run(reminderApi.readAll, changed)}>全部标为已读</Button><Button type="text" icon={<CloseOutlined />} aria-label="关闭通知中心" onClick={close} /></Space></div>
+      <div className="notification-categories" role="group" aria-label="通知分类">{categories.map(option => <button type="button" key={option.value} aria-label={option.value === "all" ? "全部分类" : option.label} aria-pressed={category === option.value} disabled={mutation.pending} onClick={() => { setCategory(option.value); if (option.value === "project" && status === "resolved") setStatus("all"); }}>{option.label}</button>)}</div>
+      <Tabs className="notification-status" activeKey={status} tabBarGutter={20} items={filters.filter(item => category !== "project" || item.key !== "resolved").map(item => ({ ...item, disabled: mutation.pending }))} onChange={key => setStatus(key as ReminderStatus)} />
     </div>
     <div className="notification-body" aria-busy={state.loading}>
       {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
       {state.error ? <Alert type="error" showIcon title={state.error.message} action={<Button onClick={state.reload}>重试</Button>} />
         : !state.data ? <div className="reminder-loading" role="status" aria-label="正在加载通知"><Spin /></div>
         : !state.data.items.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText[status]} />
-        : <ul className="reminder-list">{state.data.items.map(item => <li key={item.id} className={`reminder-item${item.is_read ? "" : " reminder-unread"}`}>
-          <button className="notification-row" disabled={mutation.pending || state.loading} onClick={() => read(item, validTarget(item.target_url))}>
-            <span className="reminder-heading"><span className="notification-subject">{!item.is_read && <span className="notification-unread-dot" aria-label="未读" />}{item.title}</span>{item.is_anomaly && <Tag color={item.resolved_at ? "success" : item.severity === "error" ? "error" : "warning"}>{item.resolved_at ? "已解决" : "待处理"}</Tag>}</span>
-            {item.project_name && <span className="reminder-project">{item.project_name}</span>}
-            <span className="reminder-reason">{item.reason}</span>
-            <span className="reminder-meta"><span>{item.is_read ? "已读" : "未读"}</span><time dateTime={item.last_occurred_at}>{formatDateTime(item.last_occurred_at)}</time></span>
-          </button>
-          <Space size={4}>{validTarget(item.target_url) && <Button type="link" disabled={mutation.pending || state.loading} onClick={() => read(item, true)}>{item.action_label || "查看详情"}</Button>}{!item.is_read && <Button type="text" disabled={mutation.pending || state.loading} onClick={() => read(item)}>标记已读</Button>}</Space>
-        </li>)}</ul>}
+        : <ul className="reminder-list">{state.data.items.map(item => <NotificationItem key={item.id} item={item} disabled={mutation.pending || state.loading} read={read} />)}</ul>}
       {state.hasMore && <Button block type="text" className="notification-load-more" loading={state.loading} disabled={mutation.pending} onClick={state.loadMore}>加载更多</Button>}
     </div>
   </section>;
