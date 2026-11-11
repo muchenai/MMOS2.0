@@ -115,14 +115,10 @@ it.each([["organization.view_departments", "部门", "职位"], ["organization.v
   expect(screen.queryByRole("tab", { name: denied })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: `新建${allowed}` })).not.toBeInTheDocument();
 });
-it("edits person data without submitting status", async () => {
-  patch.mockResolvedValue(ok(person));
+it("does not expose direct personnel editing in granular mode", async () => {
   mount(page("/people", { "hr.view_people": true, "hr.edit_person": true }));
-  fireEvent.click(await screen.findByRole("button", { name: "编辑人员" }));
-  expect(within(screen.getByRole("dialog")).queryByLabelText("状态")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "改名" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存人员" }));
-  await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/hr/people/{person_id}", { params: { path: { person_id: 1 } }, body: { employee_no: "E1", name: "改名" } }));
+  expect(await screen.findByText("员工")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "编辑人员" })).not.toBeInTheDocument();
 });
 it.each([false, true])("refreshes shell capabilities and removes the editor after a project 403 (unchanged capabilities: %s)", async (unchangedCapabilities) => {
   let denied = false;
@@ -291,16 +287,15 @@ it("preserves object-scope denial without remounting when refreshed capabilities
   expect(detailRequests).toBe(2);
   expect(capabilitiesRequests).toBe(3);
 });
-it.each(["people", "organization"])("closes the %s editor and signals a capability refresh after 403", async (kind) => {
+it("closes the department editor and signals a capability refresh after 403", async () => {
   const refreshed = vi.fn();
   window.addEventListener(PERMISSIONS_CHANGED_EVENT, refreshed);
   try {
-    patch.mockResolvedValue(forbidden());
     put.mockResolvedValue(forbidden());
-    mount(page(kind === "people" ? "/people" : "/organization", kind === "people" ? { "hr.view_people": true, "hr.edit_person": true } : { "organization.view_departments": true, "organization.edit_department": true }));
-    fireEvent.click(await screen.findByRole("button", { name: kind === "people" ? "编辑人员" : "编辑部门" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: kind === "people" ? "保存人员" : /^保\s*存$/ })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: kind === "people" ? "保存人员" : /^保\s*存$/ }));
+    mount(page("/organization", { "organization.view_departments": true, "organization.edit_department": true }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑部门" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(refreshed).toHaveBeenCalledTimes(1);
   } finally { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refreshed); }
