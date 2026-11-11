@@ -27,6 +27,7 @@ export function CliDevicesPage() {
     return () => controller.abort();
   }, [retry]);
   async function revoke(id?: string) {
+    if (loading || busy) return;
     setBusy(true); setError('');
     try {
       const result = id
@@ -41,9 +42,9 @@ export function CliDevicesPage() {
   return <ObjectDetailPage title="我的 CLI 委托" description="撤销后终端立即失去访问权限，不影响浏览器登录。">
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <Space wrap>
-        <Button disabled={busy} onClick={() => { setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
-        <Popconfirm title="撤销所有 CLI 委托？" description="所有终端需要重新登录授权。" onConfirm={() => revoke()} okText="撤销全部" cancelText="取消">
-          <Button danger disabled={busy || !items.some(active)}>撤销全部</Button>
+        <Button disabled={loading || busy} onClick={() => { if (loading || busy) return; setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
+        <Popconfirm title="撤销所有 CLI 委托？" description="所有终端需要重新登录授权。" onConfirm={() => revoke()} okButtonProps={{ disabled: loading || busy }} okText="撤销全部" cancelText="取消">
+          <Button danger disabled={loading || busy || !items.some(active)}>撤销全部</Button>
         </Popconfirm>
       </Space>
       {error && <Alert type="error" title={error} />}
@@ -53,7 +54,7 @@ export function CliDevicesPage() {
           { title: '允许操作', dataIndex: 'scopes', render: (scopes: string[]) => scopes.map(scope => scopeLabels[scope] ?? scope).join('、') },
           { title: '到期时间', dataIndex: 'expires_at', render: (value: string) => formatDateTime(value) },
           { title: '状态', render: (_, row) => row.revoked_at ? '已撤销' : active(row) ? '有效' : '已过期' },
-          { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`撤销 ${row.device_name}`} disabled={busy || !active(row)} onClick={() => void revoke(row.id)}>撤销</Button> },
+          { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`撤销 ${row.device_name}`} disabled={loading || busy || !active(row)} onClick={() => void revoke(row.id)}>撤销</Button> },
         ]} />
       <Typography.Link href="/account">返回我的账号</Typography.Link>
     </Space>

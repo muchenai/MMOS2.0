@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CliAuthorizePage } from './CliAuthorizePage';
 import { CliDevicesPage } from './CliDevicesPage';
@@ -64,6 +64,50 @@ describe('CLI authorization', () => {
 });
 
 describe('CLI device management', () => {
+  const grant = { id: device.id, device_name: '工作电脑', scopes: ['project:read'], expires_at: device.expires_at, revoked_at: null };
+
+  it('disables revocation and repeated refresh until the pending GET completes', async () => {
+    let finishRefresh!: (value: ReturnType<typeof result>) => void;
+    api.GET.mockResolvedValueOnce(result({ items: [grant] }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+    render(<CliDevicesPage />);
+    const revoke = await screen.findByRole('button', { name: '撤销 工作电脑' });
+    await waitFor(() => expect(revoke).toBeEnabled());
+    const refresh = screen.getByRole('button', { name: /^刷\s*新$/ });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
+    expect(refresh).toBeDisabled();
+    expect(revoke).toBeDisabled();
+    expect(screen.getByRole('button', { name: '撤销全部' })).toBeDisabled();
+    fireEvent.click(refresh);
+    fireEvent.click(revoke);
+    expect(api.GET).toHaveBeenCalledTimes(2);
+    expect(api.POST).not.toHaveBeenCalled();
+    await act(async () => finishRefresh(result({ items: [grant] })));
+    expect(refresh).toBeEnabled();
+    expect(revoke).toBeEnabled();
+  });
+
+  it('blocks an already-open revoke-all confirmation during refresh', async () => {
+    let finishRefresh!: (value: ReturnType<typeof result>) => void;
+    api.GET.mockResolvedValueOnce(result({ items: [grant] }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+    api.POST.mockResolvedValue(result({ revoked: true }));
+    render(<CliDevicesPage />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '撤销全部' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '撤销全部' }));
+    await screen.findByText('撤销所有 CLI 委托？');
+    const confirmation = screen.getAllByRole('button', { name: '撤销全部' }).at(-1)!;
+    fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
+    await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
+    fireEvent.click(confirmation);
+    expect(api.POST).not.toHaveBeenCalled();
+    await act(async () => finishRefresh(result({ items: [grant] })));
+    fireEvent.click(screen.getByRole('button', { name: '撤销 工作电脑' }));
+    expect(await screen.findByText('已撤销')).toBeInTheDocument();
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
   it('does not claim revocation on a server failure', async () => {
     api.GET.mockResolvedValue(result({ items: [{ id: device.id, device_name: '工作电脑',
       scopes: ['project:read'], expires_at: device.expires_at, revoked_at: null }] }));
