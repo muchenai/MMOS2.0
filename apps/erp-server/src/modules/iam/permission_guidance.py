@@ -24,6 +24,8 @@ def permission_guidance(code, definition, catalog, dependencies):
         required = ["organization.view_departments"]
     elif code in {"organization.edit_position", "organization.set_position_status"}:
         required = ["organization.view_positions"]
+    if obj == "work_location" and definition.action != "view":
+        required = ["organization.view_work_locations"]
     scope = "全部表示该业务权限的全量范围；授权对象所在部门不自动限制可访问数据。"
     conditions = []
     if "self" in definition.supported_scopes:

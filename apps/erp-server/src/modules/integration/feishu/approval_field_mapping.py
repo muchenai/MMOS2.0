@@ -43,6 +43,9 @@ MAPPINGS = {
             "department": "widget17890217505770001",
             "position": "widget17890217505770002",
             "effective_date": "widget17891113699580001",
+            # 同一张表单的地点分支有自己的目标控件和生效日期。
+            "work_location": "widget17917966018810001",
+            "work_location_effective_date": "widget17929861552220001",
         },
         identity_source="form.work_account contact -> scoped FeishuPersonMapping -> employee_no",
         notes=(

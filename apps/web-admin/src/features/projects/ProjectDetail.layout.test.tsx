@@ -94,7 +94,7 @@ it("loads startup documents and lifecycle tools in their categories and discards
   fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
   const input = await screen.findByLabelText("项目管理文档链接");
   fireEvent.change(input, { target: { value: "https://example.com/unsaved-management" } });
-  await waitFor(() => expect(screen.getByText("报价与启动资料齐全后自动启动")).toBeVisible());
+  await waitFor(() => expect(screen.getByText("启动条件全部满足后自动启动")).toBeVisible());
   expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
 
   fireEvent.click(screen.getByRole("button", { name: /Close|关闭/ }));

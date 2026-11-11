@@ -2,7 +2,7 @@ import type { paths } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 import { result } from "../projects/api";
 
-type Query = { search: string; project_id?: number; offset: number; limit: number };
+type Query = { search: string; current_only?: boolean; project_id?: number; offset: number; limit: number };
 type VerifyInput = paths["/api/v1/annotation-projects/external-people/{subject_id}/verify"]["post"]["requestBody"]["content"]["application/json"];
 type LinkInput = paths["/api/v1/annotation-projects/external-people/{subject_id}/link"]["post"]["requestBody"]["content"]["application/json"];
 type SplitInput = paths["/api/v1/annotation-projects/external-people/{subject_id}/split"]["post"]["requestBody"]["content"]["application/json"];

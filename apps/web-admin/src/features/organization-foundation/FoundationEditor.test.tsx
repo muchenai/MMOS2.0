@@ -1,0 +1,78 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { AppProviders } from '../../app/AppProviders';
+import { FoundationEditor, StructureDeleteDialog } from './FoundationEditor';
+import { InitialDepartmentsDialog } from './InitialDepartmentsDialog';
+
+const { get, post, put, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), remove: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put, DELETE: remove } }));
+const ok = (data: unknown) => ({ data, response: new Response() });
+const denied = (detail: string) => ({ error: { detail }, response: new Response(null, { status: 409 }) });
+const callbacks = { onClose: vi.fn(), onSaved: vi.fn(), onDenied: vi.fn() };
+const row = { organization_id: 2, organization_code: 'D2', organization_name: '开发部', organization_type: 'DEPARTMENT', parent_id: 1, company_id: 1, company_name: '测试公司', status: 'ACTIVE' as const, version: 3, sort_order: 2, remarks: '旧备注', manager_user_id: null };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/department-options') ? [{ id: 1, name: '测试公司', company_id: 1, kind: 'COMPANY', version: 0 }] : [])));
+});
+
+it('keeps department input and the opening version after a conflict', async () => {
+  put.mockResolvedValue(denied('资料已更新，请重新加载后编辑'));
+  render(<AppProviders><FoundationEditor {...callbacks} kind="department" department={row} canSetStatus={false} /></AppProviders>);
+  fireEvent.change(await screen.findByRole('textbox', { name: '备注' }), { target: { value: '我的备注草稿' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: /^保\s*存$/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+  await screen.findByText('资料已更新，请重新加载后编辑');
+  expect(screen.getByRole('textbox', { name: '备注' })).toHaveValue('我的备注草稿');
+  expect(put).toHaveBeenCalledWith('/api/v1/organization/structure/departments/{object_id}', expect.objectContaining({ body: expect.objectContaining({ expected_version: 3, remarks: '我的备注草稿', manager_user_id: null }) }));
+  expect(callbacks.onSaved).not.toHaveBeenCalled();
+});
+
+it('reuses the creation request number after a failed department save', async () => {
+  post.mockRejectedValue(new Error('网络暂不可用'));
+  render(<AppProviders><FoundationEditor {...callbacks} kind="department" canSetStatus={false} /></AppProviders>);
+  fireEvent.change(await screen.findByRole('textbox', { name: '部门名称' }), { target: { value: '新部门' } });
+  fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+  await screen.findByText('网络暂不可用');
+  fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0][1].body.idempotency_key).toBe(post.mock.calls[1][1].body.idempotency_key);
+});
+
+it('does not clear a configured manager when manager choices fail to load', async () => {
+  get.mockRejectedValue(new Error('manager read failed'));
+  render(<AppProviders><FoundationEditor {...callbacks} kind="department" department={{ ...row, manager_user_id: 7 }} canSetStatus={false} /></AppProviders>);
+  await screen.findByText('经理选项读取失败，请重试后保存');
+  expect(screen.getByRole('button', { name: /^保\s*存$/ })).toBeDisabled();
+  expect(put).not.toHaveBeenCalled();
+});
+
+it('requires confirmation and keeps the record when deletion is rejected', async () => {
+  remove.mockResolvedValue(denied('仍有人员关联'));
+  render(<AppProviders><StructureDeleteDialog {...callbacks} kind="department" id={2} name="开发部" version={3} /></AppProviders>);
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  await screen.findByText('仍有人员关联');
+  expect(remove).toHaveBeenCalledWith('/api/v1/organization/structure/departments/{object_id}', { params: { path: { object_id: 2 } }, body: { expected_version: 3 } });
+  expect(callbacks.onSaved).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByText('确认删除').closest('button')).toBeDisabled());
+});
+
+it('blocks initialization when an old same-name department needs review', async () => {
+  post.mockResolvedValue(ok({ fingerprint: 'a'.repeat(64), applied: false, items: [{ name: '总经办', parent_name: null, action: 'REVIEW_REQUIRED' }] }));
+  render(<AppProviders><InitialDepartmentsDialog {...callbacks} /></AppProviders>);
+  await screen.findByText('存在冲突，需核对');
+  expect(screen.getByRole('button', { name: '确认建立' })).toBeDisabled();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1].body.apply).toBe(false);
+});
+
+it('submits the reviewed initialization fingerprint only after confirmation', async () => {
+  post.mockResolvedValue(ok({ fingerprint: 'b'.repeat(64), applied: false, items: [{ name: '总经办', parent_name: null, action: 'CREATE' }] }));
+  render(<AppProviders><InitialDepartmentsDialog {...callbacks} /></AppProviders>);
+  await screen.findByText('总经办');
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认建立' }));
+  await waitFor(() => expect(callbacks.onSaved).toHaveBeenCalled());
+  expect(post).toHaveBeenLastCalledWith('/api/v1/organization/structure/department-initialization', { body: { company_id: 1, apply: true, fingerprint: 'b'.repeat(64) } });
+});

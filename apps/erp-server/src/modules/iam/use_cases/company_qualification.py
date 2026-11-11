@@ -41,6 +41,26 @@ def employee_valid(person):
 
 
 def department_valid(department_id, company_id, context):
+    """新业务选择：部门及上级仍必须启用，不因保留任职而放开。"""
+    return _department_structure_valid(department_id, company_id, context, existing=False)
+
+
+def existing_department_valid(department_id, company_id, context):
+    """已有任职：允许已确认沿用的停用资料，旧停用待核对资料仍拒绝。"""
+    return _department_structure_valid(department_id, company_id, context, existing=True)
+
+
+def _resource_valid(row, *, existing):
+    if not row or getattr(row, "deleted_at", None) is not None:
+        return False
+    if row.status == "ACTIVE":
+        return True
+    return bool(
+        existing and row.status == "INACTIVE" and getattr(row, "assignment_access_preserved", False)
+    )
+
+
+def _department_structure_valid(department_id, company_id, context, *, existing):
     companies = [
         row for row in context["departments"].values() if row.organization_type == "COMPANY"
     ]
@@ -61,8 +81,7 @@ def department_valid(department_id, company_id, context):
         visited.add(department_id)
         row = context["departments"].get(department_id)
         if (
-            not row
-            or row.status != "ACTIVE"
+            not _resource_valid(row, existing=existing)
             or row.organization_type != "DEPARTMENT"
             or row.company_id != company_id
         ):
@@ -109,9 +128,9 @@ def qualify(person, context):
         return "PROJECTION_CONFLICT", None
     position = context["positions"].get(row.position_id)
     if (
-        not department_valid(row.organization_id, row.company_id, context)
+        not existing_department_valid(row.organization_id, row.company_id, context)
         or row.position_id is not None
-        and (not position or position.status != "ACTIVE" or position.company_id != row.company_id)
+        and (not _resource_valid(position, existing=True) or position.company_id != row.company_id)
         or not manager_valid(row.manager_id, person, context)
     ):
         return "STRUCTURE_INVALID", None
@@ -190,6 +209,8 @@ def company_assignment_options_context(person, search, limit, now, *, scope):
             for row in context["positions"].values()
             if row.company_id == company.pk
             and row.status == "ACTIVE"
+            and row.deleted_at is None
+            and (row.department_id is None or _new_position_selectable(row, now))
             and matched(row.position_name, row.position_code)
         ][:limit],
         managers=[
@@ -203,3 +224,11 @@ def company_assignment_options_context(person, search, limit, now, *, scope):
             and matched(row.name, row.employee_no)
         ][:limit],
     )
+
+
+def _new_position_selectable(row, now):
+    from zoneinfo import ZoneInfo
+
+    from modules.organization.services import position_is_selectable
+
+    return position_is_selectable(row, now.astimezone(ZoneInfo("Asia/Shanghai")).date())

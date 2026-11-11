@@ -29,9 +29,15 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.create_company",
         "organization.edit_company",
         "organization.set_company_status",
+        "organization.delete_work_location",
+        "organization.edit_work_location",
+        "organization.create_work_location",
+        "organization.view_work_locations",
+        "organization.delete_position",
+        "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "finance-fields-manual-grants.v18"
+    assert coverage["version"] == "organization-and-billing-grants.v20"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
@@ -49,6 +55,8 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.view_customer_visits",
         "annotation.manage_customer_visits",
         "annotation.manage_project_customers",
+        "annotation.change_project_company",
+        "annotation.reconcile_customer_companies",
         "annotation.view_operating_reports",
         "annotation.submit_operating_reports",
         "annotation.comment_operating_reports",

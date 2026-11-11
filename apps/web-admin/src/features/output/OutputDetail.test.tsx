@@ -440,7 +440,9 @@ it.each([401, 403, 404])(
     await act(async () => {
       window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT));
     });
-    await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+    await screen.findByText(status === 401
+      ? "登录已失效，请重新登录。完成登录后再打开此页面。"
+      : "当前无权访问或记录不存在，已清除页面资料。");
     expect(screen.queryByText("张三")).not.toBeInTheDocument();
     expect(screen.queryByText("P12 · 语音标注")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("产出开始日期")).not.toBeInTheDocument();

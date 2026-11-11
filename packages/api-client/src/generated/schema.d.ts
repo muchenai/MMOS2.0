@@ -5252,6 +5252,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/historical-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Historical Person */
+        post: operations["modules_hr_api_apply_historical_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/historical-people/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Historical Person */
+        post: operations["modules_hr_api_preview_historical_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/historical-person-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical Person Check */
+        get: operations["modules_hr_api_historical_person_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding/{onboarding_id}/work-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Onboarding Work Location */
+        get: operations["modules_hr_api_onboarding_work_location"];
+        /** Save Onboarding Work Location */
+        put: operations["modules_hr_api_save_onboarding_work_location"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding/{onboarding_id}/work-location/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Onboarding Work Location */
+        post: operations["modules_hr_api_apply_onboarding_work_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people": {
         parameters: {
             query?: never;
@@ -5317,6 +5403,23 @@ export interface paths {
         put?: never;
         /** Preview Assignment */
         post: operations["modules_hr_api_preview_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/onboarding-work-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Onboarding Work Locations */
+        get: operations["modules_hr_api_person_onboarding_work_locations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7073,6 +7176,146 @@ export interface paths {
         head?: never;
         /** Update Position */
         patch: operations["modules_organization_api_update_position"];
+        trace?: never;
+    };
+    "/api/v1/organization/structure/department-initialization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Department Initialization */
+        post: operations["modules_organization_foundation_api_department_initialization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/structure/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Department */
+        post: operations["modules_organization_foundation_api_create_department"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/structure/departments/{object_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Department */
+        put: operations["modules_organization_foundation_api_update_department"];
+        post?: never;
+        /** Delete Department */
+        delete: operations["modules_organization_foundation_api_delete_department"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/structure/manager-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manager Options */
+        get: operations["modules_organization_foundation_api_manager_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/structure/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Position */
+        post: operations["modules_organization_foundation_api_create_position"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/structure/positions/{object_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Position */
+        put: operations["modules_organization_foundation_api_update_position"];
+        post?: never;
+        /** Delete Position */
+        delete: operations["modules_organization_foundation_api_delete_position"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/work-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Work Locations */
+        get: operations["modules_organization_location_api_work_locations"];
+        put?: never;
+        /** Create Work Location */
+        post: operations["modules_organization_location_api_create_work_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/work-locations/{location_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Work Location */
+        put: operations["modules_organization_location_api_update_work_location"];
+        post?: never;
+        /** Delete Work Location */
+        delete: operations["modules_organization_location_api_delete_work_location"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/payroll/position-costs": {
@@ -12286,6 +12529,10 @@ export interface components {
             position_name_snapshot: string | null;
             /** Status */
             status: string;
+            /** Work Location Id */
+            work_location_id?: number | null;
+            /** Work Location Name Snapshot */
+            work_location_name_snapshot?: string | null;
         };
         /** CompanyAssignmentHistoryPage */
         CompanyAssignmentHistoryPage: {
@@ -13675,6 +13922,39 @@ export interface components {
             /** Project Version */
             project_version: number;
         };
+        /** DepartmentInitializationInput */
+        DepartmentInitializationInput: {
+            /**
+             * Apply
+             * @default false
+             */
+            apply: boolean;
+            /** Company Id */
+            company_id: number;
+            /** Fingerprint */
+            fingerprint?: string | null;
+        };
+        /** DepartmentInitializationItem */
+        DepartmentInitializationItem: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "CREATE" | "KEEP" | "REVIEW_REQUIRED";
+            /** Name */
+            name: string;
+            /** Parent Name */
+            parent_name: string | null;
+        };
+        /** DepartmentInitializationOut */
+        DepartmentInitializationOut: {
+            /** Applied */
+            applied: boolean;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Items */
+            items: components["schemas"]["DepartmentInitializationItem"][];
+        };
         /** DepartmentMappingInput */
         DepartmentMappingInput: {
             /** Config Version */
@@ -13716,6 +13996,37 @@ export interface components {
             organization_id: number | null;
             /** Parent External Id */
             parent_external_id: string;
+        };
+        /** DepartmentProfileInput */
+        DepartmentProfileInput: {
+            /** Company Id */
+            company_id: number;
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Manager User Id */
+            manager_user_id?: number | null;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: number;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Status
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "INACTIVE";
         };
         /** DepartmentResolution */
         DepartmentResolution: {
@@ -14840,6 +15151,101 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** HistoricalPersonCheck */
+        HistoricalPersonCheck: {
+            /** Already Recorded */
+            already_recorded: boolean;
+            /** Source Ready */
+            source_ready: boolean;
+        };
+        /** HistoricalPersonInput */
+        HistoricalPersonInput: {
+            /** Account Evidence Reference */
+            account_evidence_reference: string;
+            /**
+             * Assignment Date
+             * Format: date
+             */
+            assignment_date: string;
+            /** Company Id */
+            company_id: number;
+            /**
+             * Confirmed Prelaunch Employment
+             * @constant
+             */
+            confirmed_prelaunch_employment: true;
+            /** Department Id */
+            department_id: number;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Type */
+            employment_type: string;
+            /**
+             * Hire Date
+             * Format: date
+             */
+            hire_date: string;
+            /** Name */
+            name: string;
+            /** Position Id */
+            position_id: number;
+            /** Source Reference */
+            source_reference: string;
+        };
+        /** HistoricalPersonPreview */
+        HistoricalPersonPreview: {
+            /** Company */
+            company: string;
+            /** Department */
+            department: string;
+            /** Position */
+            position: string;
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** HistoricalPersonResult */
+        HistoricalPersonResult: {
+            /** Assignment Id */
+            assignment_id: number;
+            /** Person Id */
+            person_id: number;
+        };
+        /** HistoricalPersonSubmit */
+        HistoricalPersonSubmit: {
+            /** Account Evidence Reference */
+            account_evidence_reference: string;
+            /**
+             * Assignment Date
+             * Format: date
+             */
+            assignment_date: string;
+            /** Company Id */
+            company_id: number;
+            /**
+             * Confirmed Prelaunch Employment
+             * @constant
+             */
+            confirmed_prelaunch_employment: true;
+            /** Department Id */
+            department_id: number;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Type */
+            employment_type: string;
+            /**
+             * Hire Date
+             * Format: date
+             */
+            hire_date: string;
+            /** Name */
+            name: string;
+            /** Position Id */
+            position_id: number;
+            /** Preview Token */
+            preview_token: string;
+            /** Source Reference */
+            source_reference: string;
+        };
         /** HistoricalProjectImportCapabilities */
         HistoricalProjectImportCapabilities: {
             /** Allowed */
@@ -15366,6 +15772,17 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** ManagerOption */
+        ManagerOption: {
+            /** Employee No */
+            employee_no: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** User Id */
+            user_id: number | null;
+        };
         /** MappingOut */
         MappingOut: {
             /** Config Version */
@@ -15435,6 +15852,13 @@ export interface components {
             count: number;
             /** Reason */
             reason: string;
+        };
+        /** MinimalOption */
+        MinimalOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** MonthDaysInput */
         MonthDaysInput: {
@@ -15532,6 +15956,29 @@ export interface components {
         NotificationUnreadCount: {
             /** Unread Count */
             unread_count: number;
+        };
+        /** OnboardingWorkLocationApplyInput */
+        OnboardingWorkLocationApplyInput: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** OnboardingWorkLocationInput */
+        OnboardingWorkLocationInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Work Location Id */
+            work_location_id: number;
+        };
+        /** OnboardingWorkLocationOut */
+        OnboardingWorkLocationOut: {
+            /** Applied At */
+            applied_at?: string | null;
+            /** Onboarding Id */
+            onboarding_id: number;
+            /** Version */
+            version: number;
+            /** Work Location Id */
+            work_location_id: number | null;
         };
         /** OperatingAmountComparison */
         OperatingAmountComparison: {
@@ -16713,6 +17160,8 @@ export interface components {
             company_id: number | null;
             /** Company Name */
             company_name?: string | null;
+            /** Manager User Id */
+            manager_user_id?: number | null;
             /** Organization Code */
             organization_code: string;
             /** Organization Id */
@@ -16723,6 +17172,16 @@ export interface components {
             organization_type: string;
             /** Parent Id */
             parent_id?: number | null;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
             /**
              * Status
              * @default ACTIVE
@@ -17851,10 +18310,22 @@ export interface components {
             /** Project Name */
             project_name: string;
         };
+        /** PeopleFilterOptions */
+        PeopleFilterOptions: {
+            /** Departments */
+            departments: components["schemas"]["CurrentAssignmentResource"][];
+            /** Employment Types */
+            employment_types: string[];
+            /** Positions */
+            positions: components["schemas"]["CurrentAssignmentResource"][];
+            /** Work Locations */
+            work_locations: components["schemas"]["CurrentAssignmentResource"][];
+        };
         /** PeoplePage */
         PeoplePage: {
             /** Count */
             count: number;
+            filter_options?: components["schemas"]["PeopleFilterOptions"] | null;
             /** Items */
             items: components["schemas"]["PersonnelDirectoryEntry"][];
         };
@@ -17962,7 +18433,9 @@ export interface components {
             created_at: string;
             current_company: components["schemas"]["CurrentAssignmentResource"] | null;
             current_department: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_manager?: components["schemas"]["MinimalOption"] | null;
             current_position: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_work_location?: components["schemas"]["CurrentAssignmentResource"] | null;
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
@@ -17977,12 +18450,16 @@ export interface components {
             manager_id: number | null;
             /** Name */
             name: string;
+            /** Onboarding Contract Status */
+            onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
             /** Organization Id */
             organization_id: number | null;
             /** Person Id */
             person_id: number;
             /** Person Type */
             person_type: string;
+            /** Personnel Stage */
+            personnel_stage?: ("INTERNSHIP" | "PROBATION" | "REGULAR" | "REEMPLOYED") | null;
             /** Position Id */
             position_id: number | null;
             /** Position Name */
@@ -18421,7 +18898,7 @@ export interface components {
         /** PersonnelChangeQuery */
         PersonnelChangeQuery: {
             /** Change Type */
-            change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "ASSIGNMENT") | null;
+            change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "WORK_LOCATION_CHANGE" | "ASSIGNMENT") | null;
             /**
              * Limit
              * @default 50
@@ -18466,6 +18943,10 @@ export interface components {
             position_name: string | null;
             /** Probation Status */
             probation_status: ("UNKNOWN" | "PROBATION" | "REGULAR") | null;
+            /** Work Location Id */
+            work_location_id?: number | null;
+            /** Work Location Name */
+            work_location_name?: string | null;
         };
         /** PersonnelChangesPage */
         PersonnelChangesPage: {
@@ -18489,21 +18970,31 @@ export interface components {
             conversion_date: string | null;
             current_company: components["schemas"]["CurrentAssignmentResource"] | null;
             current_department: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_manager?: components["schemas"]["MinimalOption"] | null;
             current_position: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_work_location?: components["schemas"]["CurrentAssignmentResource"] | null;
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
             employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            /** Hire Date */
+            hire_date?: string | null;
             /** Manager Id */
             manager_id: number | null;
             /** Name */
             name: string;
+            /** Onboarding Contract Status */
+            onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
             /** Organization Id */
             organization_id: number | null;
             /** Person Id */
             person_id: number;
             /** Person Type */
             person_type: string;
+            /** Personnel Stage */
+            personnel_stage?: ("INTERNSHIP" | "PROBATION" | "REGULAR" | "REEMPLOYED") | null;
             /** Position Id */
             position_id: number | null;
             /** Position Name */
@@ -19110,21 +19601,6 @@ export interface components {
             /** Position Name */
             position_name: string | null;
         };
-        /** PositionInput */
-        PositionInput: {
-            /** Company Id */
-            company_id: number;
-            /** Expected Version */
-            expected_version?: number | null;
-            /** Name */
-            name: string;
-            /**
-             * Status
-             * @default ACTIVE
-             * @enum {string}
-             */
-            status: "ACTIVE" | "INACTIVE";
-        };
         /** PositionMappingInput */
         PositionMappingInput: {
             /** Config Version */
@@ -19144,10 +19620,26 @@ export interface components {
         };
         /** PositionOut */
         PositionOut: {
+            /**
+             * Bonus Level
+             * @default
+             */
+            bonus_level: string;
             /** Company Id */
             company_id: number | null;
             /** Company Name */
             company_name?: string | null;
+            /** Default Manager Id */
+            default_manager_id?: number | null;
+            /** Department Id */
+            department_id?: number | null;
+            /** Department Name */
+            department_name?: string | null;
+            /**
+             * Key Position Type
+             * @default
+             */
+            key_position_type: string;
             /** Organization Id */
             organization_id: number | null;
             /** Position Code */
@@ -19163,8 +19655,47 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "INACTIVE";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Validity Mode
+             * @default
+             */
+            validity_mode: string;
             /** Version */
             version: number;
+        };
+        /** PositionProfileInput */
+        PositionProfileInput: {
+            /** Company Id */
+            company_id: number;
+            /** Default Manager Id */
+            default_manager_id?: number | null;
+            /** Department Id */
+            department_id: number;
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "INACTIVE";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Validity Mode
+             * @enum {string}
+             */
+            validity_mode: "DATE_RANGE" | "ALWAYS_ENABLED" | "ALWAYS_DISABLED";
         };
         /** PositionUpdateInput */
         PositionUpdateInput: {
@@ -23291,6 +23822,16 @@ export interface components {
             reason: string;
             to_status: components["schemas"]["ProjectStatus"];
         };
+        /** StructureDeleteInput */
+        StructureDeleteInput: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** StructureDeleted */
+        StructureDeleted: {
+            /** Deleted */
+            deleted: boolean;
+        };
         /** SubprojectAction */
         SubprojectAction: {
             /**
@@ -24248,6 +24789,120 @@ export interface components {
             reason: string;
             /** Version */
             version: number;
+        };
+        /** WorkLocationCreate */
+        WorkLocationCreate: {
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "IN_USE" | "PREPARING" | "ABANDONED";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Validity Mode
+             * @enum {string}
+             */
+            validity_mode: "DATE_RANGE" | "ALWAYS_ENABLED" | "ALWAYS_DISABLED";
+        };
+        /**
+         * WorkLocationDelete
+         * @description 删除也要携带看到的版本，禁止删除别人刚修改过的资料。
+         */
+        WorkLocationDelete: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** WorkLocationDeleted */
+        WorkLocationDeleted: {
+            /** Deleted */
+            deleted: boolean;
+        };
+        /** WorkLocationOut */
+        WorkLocationOut: {
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Selectable */
+            selectable: boolean;
+            /** Source Changed Location */
+            source_changed_location: string;
+            /** Source Code */
+            source_code: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "IN_USE" | "PREPARING" | "ABANDONED";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Validity Mode
+             * @enum {string}
+             */
+            validity_mode: "DATE_RANGE" | "ALWAYS_ENABLED" | "ALWAYS_DISABLED";
+            /** Version */
+            version: number;
+        };
+        /** WorkLocationUpdate */
+        WorkLocationUpdate: {
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /** Expected Version */
+            expected_version: number;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "IN_USE" | "PREPARING" | "ABANDONED";
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+            /**
+             * Validity Mode
+             * @enum {string}
+             */
+            validity_mode: "DATE_RANGE" | "ALWAYS_ENABLED" | "ALWAYS_DISABLED";
+        };
+        /** WorkLocationsOut */
+        WorkLocationsOut: {
+            /**
+             * Business Day
+             * Format: date
+             */
+            business_day: string;
+            /** Items */
+            items: components["schemas"]["WorkLocationOut"][];
         };
     };
     responses: never;
@@ -33545,6 +34200,7 @@ export interface operations {
                 project_id?: number | null;
                 offset?: number;
                 limit?: number;
+                current_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -48153,12 +48809,435 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_apply_historical_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalPersonSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_preview_historical_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalPersonInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_historical_person_check: {
+        parameters: {
+            query: {
+                employee_no: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonCheck"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_onboarding_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_save_onboarding_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingWorkLocationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_apply_onboarding_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingWorkLocationApplyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_people: {
         parameters: {
             query?: {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+                probation_status?: ("UNKNOWN" | "PROBATION" | "REGULAR") | null;
+                department_id?: number | null;
+                position_id?: number | null;
+                work_location_id?: number | null;
+                employment_type?: string | null;
+                include_filter_options?: boolean;
+                hire_from?: string | null;
+                hire_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -48638,6 +49717,73 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_person_onboarding_work_locations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_personnel_changes: {
         parameters: {
             query?: {
@@ -48645,7 +49791,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 person_id?: number | null;
-                change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "ASSIGNMENT") | null;
+                change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "WORK_LOCATION_CHANGE" | "ASSIGNMENT") | null;
                 status?: ("WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CONFLICT" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
             };
             header?: never;
@@ -56017,7 +57163,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PositionInput"];
+                "application/json": components["schemas"]["PositionProfileInput"];
             };
         };
         responses: {
@@ -56099,6 +57245,842 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_department_initialization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentInitializationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentInitializationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_create_department: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_update_department: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                object_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_delete_department: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                object_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureDeleted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_manager_options: {
+        parameters: {
+            query: {
+                company_id: number;
+                department_id?: number | null;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerOption"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_create_position: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_update_position: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                object_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_foundation_api_delete_position: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                object_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureDeleted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_location_api_work_locations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkLocationsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_location_api_create_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkLocationCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_location_api_update_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkLocationUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_organization_location_api_delete_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkLocationDelete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkLocationDeleted"];
                 };
             };
             /** @description Unauthorized */

@@ -266,7 +266,7 @@ def test_department_stop_does_not_treat_company_position_as_department_dependenc
 @pytest.mark.parametrize(
     "dependency", ["child", "person", "assignment", "binding", "unmapped_position"]
 )
-def test_department_deactivation_rejects_dependencies(roster, dependency):
+def test_department_deactivation_preserves_dependencies(roster, dependency):
     r = roster
     dep = department(r)
     if dependency == "child":
@@ -289,24 +289,30 @@ def test_department_deactivation_rejects_dependencies(roster, dependency):
         Position.objects.create(
             position_code="unknown-company", position_name="未回填职位", organization=dep
         )
-    expect_error(
-        409,
-        lambda: services.save_department(
-            r.actor,
-            types.DepartmentCommand(
-                name="数据部",
-                company_id=r.company.pk,
-                parent_id=r.company.pk,
-                status="INACTIVE",
-                expected_version=0,
-            ),
-            dep.pk,
+    before = [
+        list(model.objects.order_by("pk").values())
+        for model in (Person, EmploymentAssignment, AuthorizationBinding)
+    ]
+    saved = services.save_department(
+        r.actor,
+        types.DepartmentCommand(
+            name="数据部",
+            company_id=r.company.pk,
+            parent_id=r.company.pk,
+            status="INACTIVE",
+            expected_version=0,
         ),
+        dep.pk,
     )
+    assert saved.status == "INACTIVE"
+    assert before == [
+        list(model.objects.order_by("pk").values())
+        for model in (Person, EmploymentAssignment, AuthorizationBinding)
+    ]
 
 
 @pytest.mark.parametrize("dependency", ["person", "assignment", "binding"])
-def test_position_deactivation_rejects_dependencies(roster, dependency):
+def test_position_deactivation_preserves_dependencies(roster, dependency):
     r = roster
     dep, role = department(r), position(r)
     if dependency == "person":
@@ -325,19 +331,22 @@ def test_position_deactivation_rejects_dependencies(roster, dependency):
 
         profile = RoleProfile.objects.create(group=Group.objects.create(name="position-role"))
         AuthorizationBinding.objects.create(role=profile, target_type="position", position=role)
-    expect_error(
-        409,
-        lambda: services.save_position(
-            r.actor,
-            types.PositionCommand(
-                name="工程师",
-                company_id=r.company.pk,
-                status="INACTIVE",
-                expected_version=0,
-            ),
-            role.pk,
+    before = [
+        list(model.objects.order_by("pk").values())
+        for model in (Person, EmploymentAssignment, AuthorizationBinding)
+    ]
+    saved = services.save_position(
+        r.actor,
+        types.PositionCommand(
+            name="工程师", company_id=r.company.pk, status="INACTIVE", expected_version=0
         ),
+        role.pk,
     )
+    assert saved.status == "INACTIVE"
+    assert before == [
+        list(model.objects.order_by("pk").values())
+        for model in (Person, EmploymentAssignment, AuthorizationBinding)
+    ]
 
 
 @pytest.mark.parametrize("kind", ["department", "position"])

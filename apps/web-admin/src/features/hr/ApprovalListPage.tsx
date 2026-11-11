@@ -9,6 +9,7 @@ import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
+import './approval-list.css';
 
 const filterSlots: Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot> = {
   PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
@@ -53,14 +54,14 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const [search, setSearch] = useState(query.q ?? '');
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
-  const filters = <FilterPanel>
+  const filters = <div className="hr-approval-filters"><FilterPanel>
     <Input.Search aria-label="搜索审批" placeholder="审批编号、工号或姓名" maxLength={128} value={search} onChange={event => setSearch(event.target.value)} onSearch={q => update({ q })} />
     {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
-    <label>接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
-    <label>接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
-  </FilterPanel>;
+    <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
+    <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
+  </FilterPanel></div>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;

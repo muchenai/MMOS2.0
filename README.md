@@ -4,6 +4,8 @@
 
 ## 业务规划与当前交付
 
+MMOS-12 工作地点初版新增人事维护清单、有效期检查和独立权限；尚未接入旧人员地点及飞书来源，也未部署业务环境。范围、验收及迁移边界见[初版交接说明](docs/runbooks/mmos-12-initial.md)。
+
 只读运行状态页在账号与系统下汇总版本、组件心跳和项目/出勤任务摘要，使用独立权限，不提供重启或重试操作。当前开发验证不代表共享服务已经发布；发布身份、信号边界和新增迁移见[运行状态手册](docs/runbooks/system-runtime-status.md)。
 
 站内通知中心在待办旁提供铃铛浮层，统一展示项目动态、历史产出通知及产出同步、经营计算、近期岗位成本和后台运行异常；待办不再单独承载通知。原有已读记录与权限保留，已读和问题恢复独立。异常检测需应用提醒中心迁移并启用独立观察进程；当前开发不代表共享服务已发布。交互与迁移规则见[统一通知设计](docs/superpowers/specs/2026-11-04-unified-notifications.md)，检测范围与部署见[提醒中心设计](docs/superpowers/specs/2026-11-04-reminder-center.md)及[任务服务运行手册](docs/runbooks/project-jobs-docker.md#独立提醒观察进程)。
@@ -232,3 +234,7 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff
 lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
 范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
+
+## 组织管理本地初代
+
+部门排序、备注、经理账号、岗位部门和有效期、带保护的删除、部门初始化及停用权限处理的过程记录，见[组织管理开发记录](docs/runbooks/mmos-12-initial.md)。新增组织迁移0014至0017、HR0021（可空地点引用，不回填旧文字）；升级前在配置好连接的后端环境运行 `python manage.py check_organization_foundation` 和 `python manage.py audit_organization_stop_policy`，核对重名、旧岗位与旧停用资料，再完整执行迁移。真实SSO、来源映射和人员地点关联仍待接入验收。

@@ -23,6 +23,7 @@ WRITE_OPERATIONS = frozenset(
         "hr.change_primary_assignment",
         "organization.create_department",
         "organization.edit_department",
+        "organization.delete_department",
         "organization.reparent_department",
         "organization.set_department_status",
     }

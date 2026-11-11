@@ -35,10 +35,11 @@ from .use_cases.execution_recruitment import (
     execution_recruitment_demands,
     retry_execution_recruitment,
 )
+from .use_cases.historical_person import apply_historical_person, preview_historical_person
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.operating_positions import operating_position_projection
 from .use_cases.people import import_directory_people, save_person
-from .use_cases.people_queries import people_page, people_projection
+from .use_cases.people_queries import historical_person_check, people_page, people_projection
 from .use_cases.personnel_queries import (
     person_detail,
     personnel_change_detail,
@@ -59,6 +60,14 @@ from .use_cases.trial_recruitment_dispatch import (
 )
 from .use_cases.trial_recruitment_external import (
     confirm_external_trial_recruitment_person,
+)
+from .use_cases.work_locations import (
+    apply_approved_work_location_change,
+    apply_onboarding_work_location,
+    onboarding_work_location,
+    person_onboarding_work_locations,
+    prepare_person_work_location,
+    save_onboarding_work_location,
 )
 
 __all__ = [
@@ -90,6 +99,9 @@ __all__ = [
     "apply_lifecycle_approval",
     "apply_probation_approval",
     "import_directory_people",
+    "apply_historical_person",
+    "historical_person_check",
+    "preview_historical_person",
     "people_page",
     "people_projection",
     "save_person",
@@ -111,3 +123,13 @@ __all__ += ["group_people", "group_department_staff", "group_person_options"]
 
 
 __all__ += ["operating_position_projection"]
+
+
+__all__ += [
+    "prepare_person_work_location",
+    "apply_approved_work_location_change",
+    "apply_onboarding_work_location",
+    "onboarding_work_location",
+    "person_onboarding_work_locations",
+    "save_onboarding_work_location",
+]

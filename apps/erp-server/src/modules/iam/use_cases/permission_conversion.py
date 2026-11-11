@@ -191,7 +191,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "billing-arrangement-explicit-grants.v19"
+CONVERTER_COVERAGE_VERSION = "organization-and-billing-grants.v20"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
@@ -259,6 +259,14 @@ MANUAL_ONLY_OPERATIONS = (
             "organization.create_company",
             "organization.edit_company",
             "organization.set_company_status",
+            # 新增资源操作没有对应的历史权限，必须显式授予。
+            # 旧 manage_structure 不能自动获得删除或工作地点维护能力。
+            "organization.delete_department",
+            "organization.delete_position",
+            "organization.view_work_locations",
+            "organization.create_work_location",
+            "organization.edit_work_location",
+            "organization.delete_work_location",
         }
     )
     | SYNC_OPERATIONS

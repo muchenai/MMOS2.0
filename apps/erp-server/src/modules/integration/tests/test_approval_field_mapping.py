@@ -1,6 +1,10 @@
+from types import SimpleNamespace
+
 import pytest
 
 from modules.integration.feishu.approval_field_mapping import get_approval_mapping
+from modules.integration.feishu.approval_subject import ApprovalSubjectError
+from modules.integration.use_cases.approval_evidence import effective_time
 
 
 @pytest.mark.parametrize(
@@ -18,3 +22,36 @@ def test_approval_mapping_contains_required_field(approval_type, field):
     mapping = get_approval_mapping(approval_type)
     assert mapping.fields[field]
     assert mapping.approval_code
+
+
+@pytest.mark.parametrize(
+    "kind, target, date_field",
+    [
+        ("实习生工作地点变更", "线上", "effective_date"),
+        ("更换职场地点", "渝-渝中挑花厂", "work_location_effective_date"),
+        ("更换职场地点", "", "work_location_effective_date"),
+    ],
+)
+def test_location_variant_uses_its_own_controls_without_applying_a_transfer(
+    kind, target, date_field
+):
+    mapping = get_approval_mapping("POSITION_TRANSFER")
+    detail = SimpleNamespace(
+        approval_code=mapping.approval_code,
+        controls=[
+            {"id": mapping.fields["application_type"], "type": "radioV2", "value": kind},
+            {"id": mapping.fields["work_location"], "type": "radioV2", "value": target},
+            {
+                "id": mapping.fields[date_field],
+                "type": "date",
+                "value": "2026-11-20T00:00:00+08:00",
+            },
+        ],
+    )
+    if not target:
+        with pytest.raises(ApprovalSubjectError, match="approval_work_location_target_invalid"):
+            effective_time(detail)
+        return
+    change_type, effective_at = effective_time(detail)
+    assert change_type == "WORK_LOCATION_CHANGE"
+    assert effective_at.isoformat() == "2026-11-20T00:00:00+08:00"

@@ -6,6 +6,9 @@ from erp_server.business import ERRORS
 
 from . import services
 from .calendar_api import router as calendar_router
+from .foundation_api import router as foundation_router
+from .foundation_schemas import PositionProfileInput
+from .location_api import router as location_router
 from .schemas import (
     CompanyInput,
     CompanyOut,
@@ -14,11 +17,10 @@ from .schemas import (
     OrganizationInput,
     OrganizationOut,
     OrganizationUpdateInput,
-    PositionInput,
     PositionOut,
     PositionUpdateInput,
 )
-from .types import CompanyCommand, DepartmentCommand, PositionCommand
+from .types import CompanyCommand, DepartmentCommand
 
 router = Router(tags=["organization"])
 
@@ -74,8 +76,9 @@ def positions(request):
 
 
 @router.post("positions", response={200: PositionOut, **ERRORS})
-def create_position(request, payload: PositionInput):
-    return services.save_position(request.auth, PositionCommand(**payload.model_dump()))
+def create_position(request, payload: PositionProfileInput):
+    # 旧POST路径也使用新校验，避免绕过部门和有效期要求创建新岗位。
+    return services.save_position_profile(request.auth, payload.model_dump())
 
 
 @router.patch("positions/{position_id}", response={200: PositionOut, **ERRORS})
@@ -86,3 +89,6 @@ def update_position(request, position_id: int, payload: PositionUpdateInput):
 
 
 router.add_router("calendar-days", calendar_router)
+router.add_router("work-locations", location_router)
+
+router.add_router("structure", foundation_router)

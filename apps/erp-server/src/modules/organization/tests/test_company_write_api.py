@@ -1,5 +1,7 @@
 """组织真实 HTTP 不得再绕过公司归属和版本命令。"""
 
+from uuid import uuid4
+
 import pytest
 from tests import test_organization_assignment_api as old_api
 from tests.granular_helpers import activate_granular_permissions
@@ -32,31 +34,47 @@ def test_company_create_and_versioned_patch(admin_client, company, kind):
     data = {"name": "公司资源", "company_id": company.pk}
     if kind == "departments":
         data["parent_id"] = company.pk
+    if kind == "positions":
+        dep = send(
+            admin_client,
+            "post",
+            "departments",
+            dict(name="岗位部门", company_id=company.pk, parent_id=company.pk),
+        ).json()
+        data |= dict(
+            department_id=dep["organization_id"],
+            validity_mode="ALWAYS_ENABLED",
+            idempotency_key=str(uuid4()),
+        )
     response = send(admin_client, "post", kind, data)
     assert response.status_code == 200, response.content
     identifier = "organization_id" if kind == "departments" else "position_id"
     row = response.json()
-    assert row["company_id"] == company.pk and row["version"] == 0
+    assert row["company_id"] == company.pk
+    initial_version = row["version"]
     resource = (Organization if kind == "departments" else Position).objects.get(pk=row[identifier])
     stable_code = resource.organization_code if kind == "departments" else resource.position_code
-    for version, status in [(None, 422), (True, 422), (5, 409), (0, 200), (0, 409)]:
+    for version, status in [
+        (None, 422),
+        (True, 422),
+        (initial_version + 5, 409),
+        (initial_version, 200),
+        (initial_version, 409),
+    ]:
         payload = {"name": "修改", "company_id": company.pk}
         if version is not None:
             payload["expected_version"] = version
         result = send(admin_client, "patch", f"{kind}/{resource.pk}", payload)
         assert result.status_code == status, result.content
     resource.refresh_from_db()
-    assert resource.version == 1
+    assert resource.version == initial_version + 1
     assert (
         resource.organization_code if kind == "departments" else resource.position_code
     ) == stable_code
-    assert (
-        BusinessOperation.objects.filter(
-            object_id=resource.pk,
-            action=("department.updated" if kind == "departments" else "position.updated"),
-        ).count()
-        == 1
-    )
+    assert BusinessOperation.objects.filter(
+        object_id=resource.pk,
+        action=("department.updated" if kind == "departments" else "position.updated"),
+    ).count() == (1 if kind == "departments" else 2)
 
 
 @pytest.mark.parametrize("kind", ["departments", "positions"])
@@ -129,6 +147,18 @@ def test_company_write_requires_csrf_and_audit_failure_rolls_back(
     payload = {"company_id": company.pk, "name": "不能遗留半成品"}
     if kind == "departments":
         payload["parent_id"] = company.pk
+    if kind == "positions":
+        dep = send(
+            admin_client,
+            "post",
+            "departments",
+            dict(name="回滚测试部门", company_id=company.pk, parent_id=company.pk),
+        ).json()
+        payload |= dict(
+            department_id=dep["organization_id"],
+            validity_mode="ALWAYS_ENABLED",
+            idempotency_key=str(uuid4()),
+        )
     strict = Client(enforce_csrf_checks=True)
     strict.cookies = admin_client.cookies
     counts = (
