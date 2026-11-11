@@ -1,11 +1,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createErpApiClient } from "@mmos/api-client";
 
-import { erpApi } from "./client";
+import { csrfCookie, erpApi } from "./client";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("generated ERP API client", () => {
+  it("uses the default CSRF cookie when no override is configured", () => {
+    vi.stubEnv("VITE_CSRF_COOKIE_NAME", "");
+    vi.spyOn(document, "cookie", "get").mockReturnValue("erp_csrftoken_backup=wrong; erp_csrftoken=standard");
+    expect(csrfCookie()).toBe("standard");
+  });
+
+  it("sends only the configured environment's CSRF cookie and reads rotations", async () => {
+    vi.stubEnv("VITE_CSRF_COOKIE_NAME", "mmos_isolated_csrftoken");
+    const cookies = vi.spyOn(document, "cookie", "get").mockReturnValue("erp_csrftoken=other-environment; mmos_isolated_csrftoken=isolated");
+    const fetch = vi.fn<(request: Request) => Promise<Response>>().mockImplementation(async () => new Response("{}", { headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetch);
+    const client = createErpApiClient({ baseUrl: "https://erp.test", getCsrfToken: csrfCookie });
+    await client.POST("/api/v1/iam/logout");
+    expect(fetch.mock.calls[0][0].headers.get("X-CSRFToken")).toBe("isolated");
+    cookies.mockReturnValue("erp_csrftoken=other-environment; mmos_isolated_csrftoken=rotated");
+    await client.POST("/api/v1/iam/logout");
+    expect(fetch.mock.calls[1][0].headers.get("X-CSRFToken")).toBe("rotated");
+  });
+
+  it("does not fall back to another environment when the configured cookie is absent", () => {
+    vi.stubEnv("VITE_CSRF_COOKIE_NAME", "mmos_isolated_csrftoken");
+    vi.spyOn(document, "cookie", "get").mockReturnValue("erp_csrftoken=other-environment; mmos_isolated_csrftoken_backup=wrong");
+    expect(csrfCookie()).toBe("");
+  });
+
   it("is available to the web application", () => {
     expect(erpApi.GET).toBeTypeOf("function");
   });

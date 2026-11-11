@@ -103,14 +103,85 @@ def test_both_links_start_once_in_either_order(order):
     )
 
 
-def test_pending_signing_does_not_block_complete_links_from_starting():
+def test_required_pending_signing_blocks_complete_links_from_starting():
     user, _, project = waiting_project(signing=True)
     submit(user, project, "MANAGEMENT")
     result = submit(user, project, "OUTPUT")
-    assert result["project_status"] == "OPERATING"
-    assert result["missing_conditions"] == []
-    assert result["first_started_at"] is not None
+    assert result["project_status"] == "WAITING_START"
+    assert result["missing_conditions"] == ["SIGNING"]
+    assert result["first_started_at"] is None
     assert project.signing.state == "PENDING"
+
+
+@pytest.mark.parametrize("dispatch_fails", [False, True])
+def test_signing_last_starts_once_without_resubmitting_links(
+    settings, tmp_path, django_capture_on_commit_callbacks, dispatch_fails
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tests.test_controlled_files import PNG
+
+    from modules.annotation import services
+    from modules.integration import services as files
+
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path
+    user, manager, project = waiting_project(signing=True)
+    submit(user, project, "MANAGEMENT")
+    submit(user, project, "OUTPUT")
+    project.refresh_from_db()
+    assert project.status == "WAITING_START"
+    uploaded = files.upload_file(
+        manager, project.pk, "SIGNING", SimpleUploadedFile("signed.png", PNG)
+    )
+    data = {
+        "version": project.signing.version,
+        "idempotency_key": "startup-signing-last",
+        "signing_confirmed_at": "2026-11-10T10:00:00+08:00",
+        "signing_file_id": uploaded.pk,
+    }
+    if dispatch_fails:
+        from modules.annotation.models.project_flow import ProjectFlowEvent
+
+        with (
+            patch(
+                "modules.annotation.tasks.advance_project_startup_task.delay",
+                side_effect=RuntimeError("broker unavailable"),
+            ),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            services.update_project_signing(manager, project.pk, data)
+        project.refresh_from_db()
+        assert project.status == "WAITING_START"
+        assert project.signing.state == "CONFIRMED"
+        assert ProjectFlowEvent.objects.get(source_key=f"startup:{project.pk}").status == "FAILED"
+        services.recover_project_flow_events()
+        project.refresh_from_db()
+        assert project.status == "OPERATING"
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_project_signing(manager, project.pk, data)
+    project.refresh_from_db()
+    assert project.status == "OPERATING"
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_project_signing(manager, project.pk, data)
+    assert (
+        ProjectStatusHistory.objects.filter(
+            project=project, from_status="WAITING_START", to_status="OPERATING"
+        ).count()
+        == 1
+    )
+    assert project.signing.revisions.count() == 1
+
+
+def test_missing_signing_record_uses_customer_policy():
+    from modules.annotation import services
+    from modules.annotation.models import ProjectSigning
+
+    user, _, project = waiting_project(signing=True)
+    ProjectSigning.objects.filter(project=project).delete()
+    submit(user, project, "MANAGEMENT")
+    result = submit(user, project, "OUTPUT")
+    assert result["project_status"] == "WAITING_START"
+    assert services.project_startup(user, project.pk)["missing_conditions"] == ["SIGNING"]
 
 
 @pytest.mark.parametrize("status", ["WAITING_START", "STAGE_DELIVERED"])

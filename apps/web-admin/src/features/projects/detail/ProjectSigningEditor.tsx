@@ -1,3 +1,4 @@
+import { reasonTextAreaProps } from "@mmos/ui";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Form, Input, Modal } from "antd";
 import { DatePicker } from "@mmos/ui";
@@ -56,7 +57,7 @@ export function ProjectSigningEditor({ signing, onClose, onSaved, onDenied }: {
         <ControlledFileUpload projectId={signing.project_id} purpose="SIGNING" value={null} originalName={signing.signing_file_name} onChange={() => {}} disabled={mutation.pending || uploading} onPendingChange={setUploading} onDenied={onDenied} />
       </Form.Item>
       <Form.Item label="备注" name="remarks"><Input.TextArea rows={3} maxLength={4000} placeholder="选填" /></Form.Item>
-      <Form.Item label="修改原因" name="reason" rules={signing.state === "CONFIRMED" ? [{ required: true, whitespace: true, message: "请填写修改原因" }] : []} extra={signing.state === "CONFIRMED" ? "修改已确认签单必须填写原因。" : "首次填写可留空。"}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
+      <Form.Item label="修改原因" name="reason" rules={signing.state === "CONFIRMED" ? [{ required: true, whitespace: true, message: "请填写修改原因" }] : []} extra={signing.state === "CONFIRMED" ? "修改已确认签单必须填写原因。" : "首次填写可留空。"}><Input.TextArea rows={2} {...reasonTextAreaProps} /></Form.Item>
     </Form>
   </Modal>;
 }

@@ -39,7 +39,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
   const openWithdrawal = (mode: "ordinary" | "force") => { setWithdrawReason(""); setWithdrawMode(mode); };
   const changed = () => { refreshTodos(); state.reload(); };
   const initialValues = { ...Object.fromEntries(
-    ["project_name", "customer_id", "customer_type", "customer_poc_ids", "customer_pm_ids", "resource_bp_ids", "task_type",
+    ["project_name", "customer_id", "company_id", "customer_type", "customer_poc_ids", "customer_pm_ids", "resource_bp_ids", "task_type",
       "start_date", "terminal", "security_level", "deputy_pm_id", "mentor_pm_id",
       "project_tag"].map((field) => [
       field, snapshot[field] ?? (field === "project_name" ? snapshot.name : undefined),
@@ -54,6 +54,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
       customer_type: values.customer_type || null,
       security_level: values.security_level || "",
       customer_id: values.customer_id ?? null,
+      company_id: values.company_id ?? null,
       start_date: values.start_date || null,
       ...applicationRoleChanges(values, snapshot, name => form.isFieldTouched(name)),
       version: application.version,

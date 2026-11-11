@@ -10,7 +10,9 @@ COPY apps/web-admin ./apps/web-admin
 COPY tests/e2e/package.json ./tests/e2e/package.json
 
 RUN pnpm install --frozen-lockfile
-RUN pnpm build:web
+ARG MMOS_RELEASE_REVISION
+ENV MMOS_RELEASE_REVISION=${MMOS_RELEASE_REVISION}
+RUN test -n "$MMOS_RELEASE_REVISION" && pnpm build:web
 
 FROM nginx:1.29-alpine
 

@@ -14,6 +14,7 @@ import {
 } from "../attendance/presentation";
 import { monthApi } from "./api";
 import { monthReason } from "./presentation";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 function RosterEntries({
   ownerId,
   month,
@@ -43,8 +44,9 @@ function RosterEntries({
         ),
       [ownerId, month, target],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(state.reload);
   const [values, setValues] = useState<Record<number, AttendanceValues>>({}),
     [selected, setSelected] = useState<number[]>([]);
   const [validation, setValidation] = useState("");
@@ -60,6 +62,9 @@ function RosterEntries({
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const people = state.data.items;
+  const invalidSelection = selected.some(id => !people.some(person => person.person_id === id && person.eligible));
+  const selectionNotice = invalidSelection ? <Alert type="warning" title="部分已选人员已不可填报，请返回修改并重新核对名单。"
+    action={<Button disabled={state.loading || mutation.pending} onClick={() => setSelected(current => current.filter(id => people.some(person => person.person_id === id && person.eligible)))}>移除失效选择</Button>} /> : null;
   const update = (id: number, field: keyof AttendanceValues, value: string) =>
     setValues((current) => ({
       ...current,
@@ -139,6 +144,7 @@ function RosterEntries({
           <Alert type="error" title={mutation.error.message} />
         )}
         {validation && <Alert type="error" title={validation} />}
+        {selectionNotice}
         <div className="attendance-submit-actions">
           <Button
             disabled={mutation.pending}
@@ -148,7 +154,7 @@ function RosterEntries({
           </Button>
           <Button
             type="primary"
-            disabled={mutation.pending}
+            disabled={!selected.length || mutation.pending || state.loading || invalidSelection}
             loading={mutation.pending}
             onClick={submit}
           >
@@ -227,9 +233,10 @@ function RosterEntries({
       />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       {validation && <Alert type="error" title={validation} />}
+      {selectionNotice}
       <Button
         type="primary"
-        disabled={!selected.length || mutation.pending}
+        disabled={!selected.length || mutation.pending || state.loading || invalidSelection}
         loading={mutation.pending}
         onClick={() => {
           setValidation("");

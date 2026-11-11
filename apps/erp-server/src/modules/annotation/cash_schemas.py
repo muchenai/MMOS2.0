@@ -9,6 +9,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import StrictSchema
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 
 def cash_money(value):
@@ -27,21 +28,41 @@ Version = Annotated[int, Field(gt=0)]
 
 class CashAllocationInput(StrictSchema):
     id: UUID | None = None
-    category: str = Field(default="", max_length=200)
-    object_key: str = Field(default="", max_length=300)
+    category: str = Field(default_factory=str, max_length=200)
+    object_key: str = Field(default_factory=str, max_length=300)
     amount: CashAmount
     receivable_id: int | None = Field(default=None, gt=0)
     finance_approval_id: int | None = Field(default=None, gt=0)
 
 
+CashPurpose = Literal[
+    "BUSINESS",
+    "SALARY",
+    "BONUS",
+    "SOCIAL_INSURANCE",
+    "BANK_FEE",
+    "INTEREST_INCOME",
+    "OTHER_INCOME",
+    "OTHER_EXPENSE",
+    "EMPLOYEE_LOAN",
+    "COMPANY_LOAN_RECEIVED",
+    "COMPANY_LOAN_REPAID",
+]
+
+
 class CashEntryCreate(StrictSchema):
+    purpose: CashPurpose = Field(default_factory=lambda: "BUSINESS")
+    evidence_reference: str = Field(default_factory=str, max_length=1000)
+    transaction_reference: str = Field(default_factory=str, max_length=200)
+    reference_scope: str = Field(default_factory=str, max_length=200)
+    currency: Literal["CNY"] = Field(default_factory=lambda: "CNY")
     business_date: date
-    payer: str = Field(default="", max_length=200)
+    payer: str = Field(default_factory=str, max_length=200)
     summary: str = Field(min_length=1, max_length=1000)
-    income: CashAmount = Decimal("0.00")
-    expense: CashAmount = Decimal("0.00")
-    is_opening: bool = False
-    remarks: str = Field(default="", max_length=10000)
+    income: CashAmount = Field(default_factory=lambda: Decimal("0.00"))
+    expense: CashAmount = Field(default_factory=lambda: Decimal("0.00"))
+    is_opening: bool = Field(default_factory=bool)
+    remarks: str = Field(default_factory=str, max_length=10000)
     allocations: list[CashAllocationInput] = Field(default_factory=list, max_length=200)
     idempotency_key: str = Field(min_length=1, max_length=128)
 
@@ -53,8 +74,17 @@ class CashEntryCreate(StrictSchema):
             raise ValueError("收付款人和摘要不能为空")
         if self.is_opening:
             raise ValueError("期初资料待确认，不能人工登记期初记录")
-        if not self.allocations:
+        if self.purpose == "COMPANY_LOAN_REPAID":
+            raise ValueError("借款归还必须选择原流水办理实际归还")
+        if self.purpose == "BUSINESS" and not self.allocations:
             raise ValueError("首次登记至少关联一条有效业务")
+        if self.purpose != "BUSINESS" and not self.evidence_reference.strip():
+            raise ValueError("实际收付必须填写依据")
+        incoming = {"INTEREST_INCOME", "OTHER_INCOME", "COMPANY_LOAN_RECEIVED"}
+        if self.purpose != "BUSINESS" and bool(self.income) != (self.purpose in incoming):
+            raise ValueError("资金用途与方向不一致")
+        if bool(self.transaction_reference.strip()) != bool(self.reference_scope.strip()):
+            raise ValueError("交易参考号与来源范围必须同时填写")
         if not self.idempotency_key.strip():
             raise ValueError("请求标识不能为空")
         return self
@@ -67,18 +97,20 @@ class CashAllocationAppend(StrictSchema):
 
 
 class CashTargetOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
     kind: Literal["RECEIVABLE", "FINANCE_APPROVAL"]
-    label: str
-    project_name: str = ""
+    label: str | None = None
+    project_name: str | None = None
     invoice_id: int | None = None
-    invoice_no: str = ""
-    currency: str = "CNY"
+    invoice_no: str | None = None
+    currency: str | None = None
     available_amount: str | None = None
-    approval_type: str = ""
+    approval_type: str | None = None
 
 
 class CashTargetPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     items: list[CashTargetOut]
     total: int
 
@@ -107,98 +139,126 @@ class CashEntryVoid(StrictSchema):
 
 
 class CashAllocationBusinessOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     kind: Literal["INVOICE", "FINANCE_APPROVAL"]
-    label: str
-    detail_path: str
-    project_name: str = ""
-    project_code: str = ""
-    acceptance_no: str = ""
-    approval_type: str = ""
+    label: str | None = None
+    detail_path: str | None = None
+    project_name: str | None = None
+    project_code: str | None = None
+    acceptance_no: str | None = None
+    approval_type: str | None = None
 
 
 class CashAllocationOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: str
-    category: str
-    object_key: str
-    amount: str
+    category: str | None = None
+    object_key: str | None = None
+    amount: str | None = None
     receivable_id: int | None = None
     finance_approval_id: int | None = None
     business: CashAllocationBusinessOut | None = None
 
 
 class CashSnapshot(Schema):
+    purpose: str | None = None
+    evidence_reference: str | None = None
+    transaction_reference: str | None = None
+    reference_scope: str | None = None
+    original_entry_id: int | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
     version: int
-    business_date: date
-    payer: str
-    summary: str
-    income: str
-    expense: str
-    is_opening: bool
-    remarks: str
-    status: Literal["ACTIVE", "VOIDED"]
+    business_date: date | None = None
+    payer: str | None = None
+    summary: str | None = None
+    income: str | None = None
+    expense: str | None = None
+    is_opening: bool | None = None
+    remarks: str | None = None
+    status: Literal["ACTIVE", "VOIDED"] | None = None
     allocations: list[CashAllocationOut]
 
 
 class CashRevisionOut(Schema):
+    evidence_reference: str | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     version: int
-    actor_id: int
+    actor_id: int | None = None
     action: str
-    reason: str
+    reason: str | None = None
     created_at: datetime
     snapshot: CashSnapshot
 
 
 class CashEntryOut(CashSnapshot):
-    source_kind: str = "LEGACY"
+    replacement_entry_id: int | None = None
+    can_correct: bool = False
+    can_refund: bool = False
+    can_repay: bool = False
+    can_review_history: bool = False
+    refundable_amount: str | None = None
+    repayable_amount: str | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    source_kind: str | None = None
     created_at: datetime
     updated_at: datetime
-    allocation_status: str
+    allocation_status: str | None = None
     selected_category_amount: str | None = None
     history: list[CashRevisionOut] = Field(default_factory=list)
-    allocated_amount: str = "0.00"
-    unallocated_amount: str = "0.00"
+    allocated_amount: str | None = None
+    unallocated_amount: str | None = None
     balance: str | None = None
-    balance_status: str = "OPENING_UNCONFIRMED"
+    balance_status: str | None = None
+    balance_before: str | None = None
+    inclusion_state: str | None = None
+    recorded_actor: int | None = None
+    recorded_actor_name: str | None = None
 
 
 class CashEntryPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     items: list[CashEntryOut]
     total: int
 
 
 class CashTrendPoint(Schema):
-    period: str
-    income: str
-    expense: str
-    net: str
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    period: str | None = None
+    income: str | None = None
+    expense: str | None = None
+    net: str | None = None
 
 
 class CashCategory(Schema):
-    category: str
-    amount: str
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    category: str | None = None
+    amount: str | None = None
 
 
 class CashPayer(Schema):
-    payer: str
-    label: str
-    amount: str
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    payer: str | None = None
+    label: str | None = None
+    amount: str | None = None
 
 
 class CashExclusion(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    reason: str
+    reason: str | None = None
 
 
 class CashOverviewOut(Schema):
-    income: str
-    expense: str
-    net: str
-    count: int
-    coverage: str
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    income: str | None = None
+    expense: str | None = None
+    net: str | None = None
+    count: int | None = None
+    coverage: str | None = None
     trend: list[CashTrendPoint]
     composition: list[CashCategory]
     payers: list[CashPayer]
     exclusions: list[CashExclusion]
-    computed_at: datetime
-    source_note: str
+    computed_at: datetime | None = None
+    source_note: str | None = None

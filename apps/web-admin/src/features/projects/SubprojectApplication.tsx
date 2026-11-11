@@ -79,7 +79,7 @@ export function SubprojectApplication({ application, parentId, navigate, reload,
     const hasQuote = Boolean(existing.pricing_method || existing.unit_price);
     form.setFieldsValue({
       ...applicationBusinessValues(displayed.snapshot),
-      customer_type: null, customer_poc_ids: [], customer_pm_ids: [], resource_bp_ids: [],
+      company_id: null, customer_type: null, customer_poc_ids: [], customer_pm_ids: [], resource_bp_ids: [],
       ...(canAssignPm ? { pm_id: displayed.default_pm_id ?? undefined } : {}),
       ...(!hasQuote && (!revision7 || pmoEntry) && displayed.quotation ? { pricing_method: displayed.quotation.pricing_method ?? undefined, unit_price: displayed.quotation.unit_price == null ? "" : String(displayed.quotation.unit_price) } : {}),
       quote_confirmed: false,

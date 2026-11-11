@@ -1,5 +1,8 @@
+import { financeAllowed, canEditField, canReadField, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+const Table = financeTable("position_cost");
+import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Input, Space, Table, Tabs, Tag, Tooltip } from 'antd';
+import { Alert, Button, DatePicker, Input, Space, Tabs, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { EntityListPage, FilterPanel, PageState } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
@@ -16,7 +19,13 @@ import { ImportHistory } from './ImportHistory';
 import './position-costs.css';
 
 export default function PositionCostsPage({ capabilities }: { capabilities: Capabilities }) {
-  if (capabilities.position_costs?.view_position_costs) return <CostList key={JSON.stringify(capabilities.position_costs)} caps={capabilities.position_costs} />;
+  if (!financeAllowed(capabilities)) return <PageState state="forbidden" />;
+  const fields = capabilities.finance_fields?.position_cost;
+  const costs = capabilities.position_costs;
+  const create = ["position_name", "effective_month", "daily_cost"].every(key => canEditField(fields, key));
+  const change = ["effective_month", "daily_cost"].every(key => canEditField(fields, key));
+  const allowed = { ...costs, create_position_costs: costs?.create_position_costs === true && create, change_position_costs: costs?.change_position_costs === true && change, import_position_costs: costs?.import_position_costs === true && create, delete_position_costs: costs?.delete_position_costs === true && canEditField(fields, "effective_month") };
+  if (costs?.view_position_costs) return <CostList key={JSON.stringify([costs, fields])} caps={allowed} fields={fields} />;
   if (capabilities.position_costs?.view_current_position_cost_summary) return <CurrentSummary />;
   return <PageState state="forbidden" />;
 }
@@ -42,9 +51,11 @@ function beijingMonth() {
   return `${parts.find(part => part.type === 'year')!.value}-${parts.find(part => part.type === 'month')!.value}`;
 }
 
-function CostList({ caps }: { caps: NonNullable<Capabilities['position_costs']> }) {
+function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_costs']>; fields?: FieldAccessMap }) {
+  const canFilterMonth = fields?.effective_month?.read === 'full';
+  const canFilterSearch = fields?.position_name?.read === 'full';
   const [tab, setTab] = useState<'current' | 'monthly' | 'changes'>('current');
-  const [month, setMonth] = useState(beijingMonth); const [search, setSearch] = useState('');
+  const [month, setMonth] = useState(() => canFilterMonth ? beijingMonth() : ''); const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0); const [position, setPosition] = useState<number>();
   const [dialog, setDialog] = useState<'batch' | 'import'>();
   const [deletion, setDeletion] = useState<Schema['PositionCostEnvelopeCommand']>();
@@ -58,9 +69,9 @@ function CostList({ caps }: { caps: NonNullable<Capabilities['position_costs']> 
     return () => { retryActive.current = false; };
   }, []);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
-    try { return await positionCostApi.list({ mode: tab === 'monthly' ? 'history' : 'current', month, search, position_id: position, offset, limit: 20 }, signal); }
+    try { return await positionCostApi.list({ mode: tab === 'monthly' ? 'history' : 'current', month: canFilterMonth ? month : undefined, search: canFilterSearch ? search : undefined, position_id: position, offset, limit: 20 }, signal); }
     catch (cause) { if (!signal.aborted && cause instanceof ApiError && [401, 403].includes(cause.status)) { setDialog(undefined); setDeletion(undefined); } throw cause; }
-  }, [tab, month, search, position, offset]), { refreshOnPermissionsChanged: true });
+  }, [tab, month, search, position, offset, canFilterMonth, canFilterSearch]), { refreshOnPermissionsChanged: true });
   const changed = useResource(useCallback(async (signal: AbortSignal) => {
     if (tab !== 'changes') return undefined;
     try { return await positionCostApi.changes({ position_id: position, offset, limit: 20 }, signal); }
@@ -122,9 +133,9 @@ function CostList({ caps }: { caps: NonNullable<Capabilities['position_costs']> 
   </>} filters={<>
     <Tabs activeKey={tab} onChange={key => { state.reload(); changed.reload(); setTab(key as typeof tab); setPosition(undefined); setOffset(0); pollCount.current = 0; }} items={[{ key: 'current', label: '适用标准' }, { key: 'monthly', label: '月度维护' }, { key: 'changes', label: '变更记录' }]} />
     {tab === 'changes' && <p className="cost-note">重算状态反映技术处理；财务数据完整性以有权查看的报表问题为准。</p>}
-    {tab !== 'changes' && <FilterPanel><Space wrap><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { state.reload(); if (value) setMonth(value.format('YYYY-MM')); setOffset(0); }} /><Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setSearch(event.target.value); setPosition(undefined); setOffset(0); }} /></Space></FilterPanel>}
+    {tab !== 'changes' && <FilterPanel><Space wrap>{canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" allowClear={false} value={month ? dayjs(`${month}-01`) : null} onChange={value => { state.reload(); if (value) setMonth(value.format('YYYY-MM')); setOffset(0); }} /></>}{canFilterSearch && <Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setSearch(event.target.value); setPosition(undefined); setOffset(0); }} />}</Space></FilterPanel>}
   </>}>
-    {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: changed.data.total, showSizeChanger: false, onChange: page => { pollCount.current = 0; setOffset((page - 1) * 20); } }} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ digest: '', commands: row.commands, groups: [{ position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
+    {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: changed.data.total, showSizeChanger: false, onChange: page => { pollCount.current = 0; setOffset((page - 1) * 20); } }} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
       { title: '岗位', render: (_, row) => row.after[0]?.position_name ?? row.before[0]?.position_name ?? `岗位 ${row.position_id}` },
       { title: '时间', dataIndex: 'created_at', render: value => dayjs(value).format('YYYY-MM-DD HH:mm') }, { title: '操作人', render: (_, row) => `用户 ${row.actor_id}` },
       { title: '调整月份', render: (_, row) => row.commands.map(command => `${command.month} ${operationLabel(command.operation)}`).join('；') },
@@ -144,7 +155,7 @@ function CostList({ caps }: { caps: NonNullable<Capabilities['position_costs']> 
       { title: '岗位名称', dataIndex: 'position_name', width: 240, render: name => <span className="cost-position-name">{name}</span> },
       { title: '生效月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },
-      { title: '小时成本(元/小时)', align: 'right', render: (_, row) => row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
+      { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
       { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setPosition(row.position_id!); setTab('changes'); setOffset(0); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, month) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, month))}>删除</Button>}</> },
     ]} />)}
   </EntityListPage>

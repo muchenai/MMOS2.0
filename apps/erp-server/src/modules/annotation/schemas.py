@@ -8,6 +8,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.approval.types import QuotationDecisionOut, RoutingAssignmentOut
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 from .customer_contacts_schemas import CustomerContactOption
 from .pricing import PricingMethod
@@ -29,6 +30,8 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    finance_access: bool = False
+    finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
     can_manage_project_signing: bool = False
     manage_position_costs: bool = False
     position_costs: dict[str, bool] = Field(default_factory=dict)
@@ -74,27 +77,26 @@ class CustomerInput(CustomerFinancialFields):
 
 class CustomerCreate(CustomerFinancialFields):
     customer_name: NonEmpty = Field(max_length=200)
-    customer_full_name: NonEmpty = Field(max_length=200)
-    taxpayer_id: NonEmpty = Field(max_length=64)
     idempotency_key: NonEmpty | None = Field(default=None, max_length=128)
-    status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
-    requires_quotation_signing: bool = False
+    status: Literal["ACTIVE", "INACTIVE"] = Field(default_factory=lambda: "ACTIVE")
+    requires_quotation_signing: bool = Field(default_factory=bool)
 
 
 class CustomerOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     sync_status: str = "COMPLETE"
     sync_error: str = ""
     customer_id: int
-    customer_code: str
-    customer_name: str
-    customer_full_name: str
-    taxpayer_id: str
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
-    payment_terms_days: int | None
-    project_prefix: str | None
-    status: str
-    requires_quotation_signing: bool = False
+    customer_code: str | None = None
+    customer_name: str | None = None
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
+    payment_terms_days: int | None = None
+    project_prefix: str | None = None
+    status: str | None = None
+    requires_quotation_signing: bool | None = None
     version: int = 1
     created_at: datetime
 
@@ -113,12 +115,17 @@ class CustomerSummaryPage(Schema):
     items: list[CustomerSummaryOut]
 
 
+class CustomerDeleteInput(StrictSchema):
+    version: int = Field(strict=True, ge=1)
+
+
 class CustomerDeleteOut(Schema):
     customer_id: int
     deleted: bool
 
 
 class CustomerPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[CustomerOut]
 
@@ -346,6 +353,7 @@ ApplicationStartDate = Annotated[date, AfterValidator(validate_application_start
 
 
 class ApplicationUpdate(StrictSchema):
+    company_id: PositiveId | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)
     customer_pm_ids: list[PositiveId] = Field(default_factory=list)
@@ -600,6 +608,8 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)
     customer_pm_ids: list[PositiveId] = Field(default_factory=list)

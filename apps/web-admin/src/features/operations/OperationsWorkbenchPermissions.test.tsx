@@ -1,3 +1,4 @@
+import { fullFinanceAccess } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
@@ -15,7 +16,7 @@ const totals: Schema['OperatingTotals'] = { value: metric('12345'), cost: metric
 const period = { start: '2026-10-23', end: '2026-10-29' };
 const summary: Schema['OperatingSummaryOut'] = { source_issue_project_count: 0, totals, period, project_count: 1, quick: { day: totals, week: totals, month: totals }, computed_at: null, issues: [], incomplete_project_count: 0, unconfirmed_project_count: 0, unconfirmed_week_count: 0 };
 const periods: Schema['OperatingPeriodComparisonOut'] = { excluded_source_project_count: 0, current: totals, previous: totals, metrics: {}, periods: { current_range: period, previous_range: null, query_range: period, comparison_status: 'waiting', is_fallback: false, through_yesterday: false, reason: null } };
-const baseCaps: Schema['OperatingCapabilities'] = { can_view: true, can_view_cash: false, can_manage_cash: false, can_create_cash: false, can_allocate_cash: false, can_manage_external_rates: false, can_manage_month_days: false, can_manage_calendar: false, can_manage_sources: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true, scope: 'all', current_week_start: period.start, current_week_end: period.end };
+const baseCaps: Schema['OperatingCapabilities'] = { finance_access: true, finance_fields: { cash: fullFinanceAccess('cash'), cash_overview: fullFinanceAccess('cash_overview') }, can_view: true, can_view_cash_balance: false, can_view_cash: false, can_manage_cash: false, can_create_cash: false, can_allocate_cash: false, can_manage_external_rates: false, can_manage_month_days: false, can_manage_calendar: false, can_manage_sources: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true, scope: 'all', current_week_start: period.start, current_week_end: period.end };
 const projects: Schema['OperatingProject'][] = [
   { id: 1, name: '项目甲', code: 'P1', pm_id: 10, pm_name: '经理', can_submit: true },
   { id: 2, name: '授权项目乙', code: 'P2', pm_id: 10, pm_name: '经理', can_submit: true },

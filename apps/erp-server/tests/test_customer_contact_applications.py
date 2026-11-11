@@ -3,6 +3,7 @@ from tests.test_project_review import _submitted_application, settings_override 
 
 from modules.annotation.models import (
     Customer,
+    CustomerCompany,
     CustomerContact,
     ProjectCustomerContact,
     ProjectInitiationRequest,
@@ -17,7 +18,15 @@ def test_application_contacts_validate_freeze_and_initialize_on_approval():
     customer = Customer.objects.get(pk=application.snapshot["customer_id"])
     customer.status = "INACTIVE"
     customer.save(update_fields=["status"])
-    contact = CustomerContact.objects.create(customer=customer, name="原姓名")
+    company = CustomerCompany.objects.create(
+        customer=customer,
+        company_code="AP1",
+        short_name="AP1",
+        full_name="AP1",
+        taxpayer_id="AP1",
+        status="INACTIVE",
+    )
+    contact = CustomerContact.objects.create(customer=customer, company=company, name="原姓名")
     other = Customer.objects.create(customer_code="OTHER", customer_name="其他客户")
     foreign = CustomerContact.objects.create(customer=other, name="其他联系人")
     application.status = "RETURNED"
@@ -33,6 +42,7 @@ def test_application_contacts_validate_freeze_and_initialize_on_approval():
         url,
         {
             "version": application.version,
+            "company_id": company.pk,
             "customer_type": "DIRECT",
             "customer_poc_ids": [contact.pk, contact.pk],
             "resource_bp_ids": [contact.pk],
@@ -52,6 +62,9 @@ def test_application_contacts_validate_freeze_and_initialize_on_approval():
     )
     assert response.status_code == 200, response.content
     application.refresh_from_db()
+    assert application.project.company_id == company.pk
+    assert application.snapshot["company_id"] == company.pk
+    assert "taxpayer_id" not in application.snapshot["company_snapshot"]
     assert application.snapshot["customer_poc"] == [{"id": contact.pk, "name": "原姓名"}]
     assert ProjectCustomerContact.objects.filter(project_id=application.project_id).count() == 2
     contact.name = "新姓名"

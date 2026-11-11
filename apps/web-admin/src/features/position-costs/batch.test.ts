@@ -1,3 +1,4 @@
+import { fullFinanceAccess } from "../../test/financeFixtures";
 import { expect, it, vi } from 'vitest';
 import type { Schema } from '../projects/api';
 import { deletionCommand, failedCommands, loadExplicitMonths, makeCommands, quarterMonths } from './batch';
@@ -25,7 +26,7 @@ it('retries only the failed position groups from a mixed result', () => {
 });
 
 it('loads only selected months and honors paginated totals', async () => {
-  const load = vi.fn(async (query: Schema['PositionCostQuery']) => ({ items: [{ position_id: 1, effective_month: query.month, version: query.offset + 1 }] as Schema['PositionCostRow'][], total: 2, offset: query.offset, limit: 100, mode: 'history', month: query.month ?? null }));
+  const load = vi.fn(async (query: Schema['PositionCostQuery']) => ({ field_access: fullFinanceAccess("position_cost"), items: [{ position_id: 1, effective_month: query.month, version: query.offset + 1 }] as Schema['PositionCostRow'][], total: 2, offset: query.offset, limit: 100, mode: 'history', month: query.month ?? null }));
   const rows = await loadExplicitMonths(['2026-10', '2026-11'], load, new AbortController().signal);
   expect(rows).toHaveLength(4);
   expect(load.mock.calls.map(([query]) => [query.month, query.offset])).toEqual([['2026-10', 0], ['2026-10', 1], ['2026-11', 0], ['2026-11', 1]]);
@@ -36,7 +37,7 @@ it('stops context pagination when an in-flight request is aborted', async () => 
   const load = vi.fn(() => new Promise<Schema['PositionCostPage']>(done => { resolve = done; }));
   const pending = loadExplicitMonths(['2026-10', '2026-11'], load, controller.signal);
   controller.abort();
-  resolve({ items: [], total: 0, offset: 0, limit: 100, mode: 'history', month: '2026-10' });
+  resolve({ field_access: fullFinanceAccess("position_cost"), items: [], total: 0, offset: 0, limit: 100, mode: 'history', month: '2026-10' });
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(load).toHaveBeenCalledTimes(1);
 });

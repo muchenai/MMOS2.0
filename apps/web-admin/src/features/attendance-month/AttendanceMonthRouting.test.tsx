@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import AttendancePage from "../attendance/AttendancePage";
@@ -58,4 +58,13 @@ it("keeps direct old submission links read only after cutover", async () => {
   );
   expect(await screen.findByText("历史详情只读")).toBeVisible();
   expect(screen.queryByText("旧详情可写")).not.toBeInTheDocument();
+});
+it("revalidates editable months after focus without resetting the selected month", async () => {
+  api.capabilities.mockResolvedValue({ ...caps, ready: true });
+  render(<AppProviders><AttendancePage capabilities={EMPTY_CAPABILITIES} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "提报出勤" })).toBeVisible();
+  api.capabilities.mockResolvedValue({ ...caps, ready: true, selectable_months: ["2026-12"] });
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "提报出勤" })).not.toBeInTheDocument());
+  expect(screen.getByLabelText("出勤月份")).toHaveValue("2026-11");
 });

@@ -12,7 +12,7 @@ from modules.audit.services import record_business_operation
 from modules.organization.services import lock_structure_mutation
 
 from ..flow_revision import new_flow_revision
-from ..models import Project, ProjectInitiationRequest
+from ..models import Customer, Project, ProjectInitiationRequest
 from ..subproject_queries import (
     inheritance,
     parent_for_inheritance,
@@ -179,6 +179,11 @@ def save_subproject_application(actor, data):
     )
     edits = {key: payload["project_fields"][key] for key in (data.get("project_fields") or {})}
     snapshot = editable_snapshot(base, edits)
+    customer_id = snapshot.get("customer_id")
+    if customer_id and (application.pk is None or previous_customer != customer_id):
+        customer = get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
+        if customer.status != "ACTIVE":
+            raise HttpError(409, "客户已停用，请选择启用的客户")
     from .customer_contacts import (
         sync_application_customer_references,
         validate_application_customer_fields,

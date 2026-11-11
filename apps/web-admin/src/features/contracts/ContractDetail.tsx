@@ -1,3 +1,5 @@
+import { canReadField, canOpenOriginal } from "../../shared/finance/fieldAccess";
+import { contractSourceKeys } from "../../shared/finance/fieldKeys";
 import { useCallback } from 'react';
 import { Button, Drawer } from 'antd';
 import { ApiError, type Schema } from '../projects/api';
@@ -59,13 +61,13 @@ export function ContractDetail({ id, onClose, onDenied }: { id: number; onClose:
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <div className="contract-detail">
       {data.missing_from_scan && <p>最近一次完整扫描未读取到此记录；保留上次成功数据。</p>}
       <p>上次成功读取（北京时间）：{data.last_success_at ? formatDateTime(data.last_success_at) : '未提供'}</p>
-      <p>{data.source_entry_url && safeLink(data.source_entry_url) ? <a href={data.source_entry_url} target="_blank" rel="noreferrer">查看飞书来源</a> : '来源入口不可用，请联系来源管理员。'}</p>
+      <p>{canOpenOriginal(data.field_access, "source_entry_url") && data.source_entry_url && safeLink(data.source_entry_url) ? <a href={data.source_entry_url} target="_blank" rel="noreferrer">查看飞书来源</a> : '来源入口不可用，请联系来源管理员。'}</p>
       {!!data.attachments?.length && <Button size="small" onClick={state.reload}>刷新附件状态</Button>}
       {groups.map(group => <section key={group.title}><h3>{group.title}</h3><dl>
-        {group.fields.map(field => {
+        {group.fields.filter(field => canReadField(data.field_access, contractSourceKeys[field])).map(field => {
           const attachments = data.attachments?.filter(attachment => attachment.field === field) ?? [];
           const hasCurrentAttachments = attachments.some(attachment => attachment.current);
-          const value = data.field_status[field].status === 'source_unavailable' ? '源字段未提供' : (['创建时间', '最后更新时间'].includes(field) && typeof data.values[field] === 'string' ? formatDateTime(data.values[field]) : display(data.values[field], ['申请编号', '双签合同附件', '合同附件（超链接）'].includes(field)));
+          const value = data.field_status[field]?.status === 'source_unavailable' ? '源字段未提供' : (['创建时间', '最后更新时间'].includes(field) && typeof data.values[field] === 'string' ? formatDateTime(data.values[field]) : display(data.values[field], ['申请编号', '双签合同附件', '合同附件（超链接）'].includes(field)));
           return <div key={field}><dt>{field}</dt><dd>{!hasCurrentAttachments && value}{attachments.length > 0 && <ContractAttachments contractId={id} attachments={attachments} reload={state.reload} onDenied={error => { onDenied(error); onClose(); }} />}</dd></div>;
         })}
       </dl></section>)}

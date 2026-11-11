@@ -1,11 +1,13 @@
 """Authorized finance records; GET only reads persisted facts and connection evidence."""
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404
 
 from ..models import FinanceApprovalReadJob, FinanceApprovalRecord
 from .finance_approval_access import actor_for_finance, finance_configs, finance_record_rows
+from .finance_approval_projection import application_out, original_allowed, record_out
 from .finance_payment_targets import finance_payment_projection, finance_payment_totals
 
 _FIELDS = (
@@ -46,8 +48,14 @@ _JOB_FIELDS = (
 )
 
 
-def finance_job_out(job):
-    return {field: getattr(job, field) for field in _JOB_FIELDS}
+def finance_job_out(job, *, actor=None, access=None):
+    from modules.iam.services import finance_field_access
+
+    access = access if access is not None else finance_field_access(actor, "finance_approval")
+    result = {field: getattr(job, field) for field in _JOB_FIELDS}
+    if access["source_status"]["read"] != "full":
+        result["event_status"] = None
+    return {**result, "field_access": access}
 
 
 def _can_retry(actor):
@@ -113,17 +121,28 @@ def finance_approval_connection(actor):
 def finance_approval_records(
     actor, *, approval_type=None, q="", read_status=None, offset=0, limit=20
 ):
+    from modules.iam.services import finance_field_access, require_finance_workspace
+
     actor = actor_for_finance(actor)
     rows = finance_record_rows(actor)
+    context = require_finance_workspace(actor)
+    access = finance_field_access(actor, "finance_approval", context=context)
+    if approval_type and access["approval_type"]["read"] != "full":
+        raise PermissionDenied
     if q.strip():
-        rows = rows.filter(
-            Q(project_code__icontains=q.strip())
-            | Q(project_name__icontains=q.strip())
-            | Q(source_instance_code__icontains=q.strip())
-            | Q(source_approval_code__icontains=q.strip())
-            | Q(application__serial_number__icontains=q.strip())
-            | Q(application__reason__icontains=q.strip())
-        )
+        query = Q(pk__in=[])
+        for key in (
+            "project_code",
+            "project_name",
+            "source_instance_code",
+            "source_approval_code",
+            "serial_number",
+            "reason",
+        ):
+            if access[key]["read"] == "full":
+                path = "application__" + key if key in {"serial_number", "reason"} else key
+                query |= Q(**{path + "__icontains": q.strip()})
+        rows = rows.filter(query)
     if read_status:
         rows = rows.filter(read_status=read_status)
     summary = dict.fromkeys(FinanceApprovalRecord.ApprovalType.values, 0)
@@ -144,14 +163,18 @@ def finance_approval_records(
     totals = finance_payment_totals([row.pk for row in selected])
     return {
         "count": rows.count(),
-        "summary": summary,
+        "summary": summary if access["approval_type"]["read"] == "full" else {},
+        "field_access": access,
         "items": [
-            finance_record_out(
-                row,
-                paid=totals.get(row.pk, 0),
-                can_retry=can_retry
-                and row.config_id in readable_configs
-                and row.source_approval_code == definitions.get(row.approval_type),
+            record_out(
+                finance_record_out(
+                    row,
+                    paid=totals.get(row.pk, 0),
+                    can_retry=can_retry
+                    and row.config_id in readable_configs
+                    and row.source_approval_code == definitions.get(row.approval_type),
+                ),
+                access,
             )
             for row in selected
         ],
@@ -186,6 +209,8 @@ def _attachment_out(attachment, *, record_id=None, index=None):
 
 
 def finance_approval_detail(actor, record_id):
+    from modules.iam.services import finance_field_access
+
     actor = actor_for_finance(actor)
     row = get_object_or_404(finance_record_rows(actor), pk=record_id)
     can_retry = (
@@ -194,11 +219,14 @@ def finance_approval_detail(actor, record_id):
         and row.source_approval_code
         == settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS.get(row.approval_type)
     )
-    return finance_record_out(row, can_retry=can_retry) | {
-        "application": row.application,
+    access = finance_field_access(actor, "finance_approval")
+    originals_allowed = original_allowed(row, access)
+    return record_out(finance_record_out(row, can_retry=can_retry), access) | {
+        "application": application_out(row.application, access),
         "attachments": [
-            _attachment_out(item, record_id=row.pk, index=index)
+            {**_attachment_out(item, record_id=row.pk, index=index), "field_access": access}
             for index, item in enumerate(row.attachments)
+            if originals_allowed
         ],
-        "jobs": [finance_job_out(job) for job in row.read_jobs.order_by("-pk")[:20]],
+        "jobs": [finance_job_out(job, access=access) for job in row.read_jobs.order_by("-pk")[:20]],
     }

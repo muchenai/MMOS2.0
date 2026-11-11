@@ -12,6 +12,7 @@ import { syncApi } from './api';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ApprovalExecutionSettings } from '../hr/ApprovalExecutionSettings';
+import { useBoundedPolling } from '../../shared/useBoundedPolling';
 
 export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const [area, setArea] = useState('directory');
@@ -33,7 +34,7 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const [offset, setOffset] = useState(0);
   const [q, setQ] = useState('');
   const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q), [offset, q]), { refreshOnPermissionsChanged: true });
-  const detail = useResource(useCallback((signal: AbortSignal) => batchId ? syncApi.batch(batchId, signal) : Promise.resolve(null), [batchId]), { refreshOnPermissionsChanged: true });
+  const detail = useResource(useCallback((signal: AbortSignal) => batchId ? syncApi.batch(batchId, signal) : Promise.resolve(null), [batchId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const { deny: denyConfigs } = configs;
   const { deny: denyBatches } = batches;
   const { deny: denyDetail } = detail;
@@ -42,9 +43,10 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const mutation = useMutation(deny);
   const config = configs.data?.find(row => row.id === (configId ?? configs.data?.[0]?.id));
   const nonce = useRef<{ basis: string; key: string } | undefined>(undefined);
-  const reload = () => { configs.reload(); batches.reload(); detail.reload(); };
-  const status = detail.data?.status;
-  const poll = detail.reload;
+  const currentBatch = detail.data?.id === batchId && (section !== 'accounts' || !detail.loading) ? detail.data : undefined;
+  const status = currentBatch?.status;
+  const checkStatus = useBoundedPolling({ running: !!batchId && !accessLost && !!status && ['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status), loading: detail.loading, error: detail.error, snapshot: currentBatch, queryKey: String(batchId ?? ''), reload: detail.reload, intervalMs: 2000 });
+  const reload = () => { configs.reload(); batches.reload(); checkStatus(); };
   const previous = useRef<{ id: number; status: string } | undefined>(undefined);
   const { reload: reloadConfigs } = configs;
   const { reload: reloadBatches } = batches;
@@ -57,11 +59,6 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
       reloadConfigs(); reloadBatches();
     }
   }, [batchId, status, accessLost, reloadConfigs, reloadBatches]);
-  useEffect(() => {
-    if (!status || !['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status) || detail.error || accessLost) return;
-    const timer = window.setTimeout(poll, 2000);
-    return () => window.clearTimeout(timer);
-  }, [status, detail.data?.version, detail.loading, detail.error, poll, accessLost]);
   const create = () => {
     if (!config) return;
     const basis = `${config.id}:${config.version}`;
@@ -83,7 +80,7 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
         { title: '操作', render: (_, row) => <Button type="link" onClick={() => { setBatchId(row.id); if (row.config_id) setConfigId(row.config_id); }}>{section === 'accounts' ? '查看账号开通' : '查看批次'}</Button> },
       ]} /><Space><Button disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 20))}>上一页批次</Button><span>第 {offset / 20 + 1} 页</span><Button disabled={batches.data.length < 20} onClick={() => setOffset(value => value + 20)}>下一页批次</Button></Space></>)}
     </>}
-    {!accessLost && batchId && <SyncBatchDetail key={`${section}:${batchId}:${detail.data?.version ?? 'loading'}`} section={section === 'accounts' ? 'accounts' : 'directory'} batch={detail.data} error={detail.error} retry={detail.reload} config={config} capabilities={capabilities} onClose={() => setBatchId(undefined)} onChanged={reload} onDenied={deny} navigate={navigate} />}
+    {!accessLost && batchId && <SyncBatchDetail key={section === 'accounts' ? `${section}:${batchId}:${currentBatch?.version ?? 'loading'}` : `${section}:${batchId}`} section={section === 'accounts' ? 'accounts' : 'directory'} batch={currentBatch} error={detail.error} retry={checkStatus} refreshing={detail.loading} config={config} capabilities={capabilities} onClose={() => setBatchId(undefined)} onChanged={reload} onDenied={deny} navigate={navigate} />}
     {!accessLost && config && showApprovalMappings && <Modal open title="岗位变动审批选项映射" width={860} footer={null} onCancel={() => setShowApprovalMappings(false)} destroyOnHidden><MappingEditor key={`approval:${config.id}`} approval config={config} enabled={canOperate(capabilities, 'integration.manage_mapping') && config.can_manage_mapping} onChanged={reload} onDenied={deny} /></Modal>}
   </EntityListPage>;
 }

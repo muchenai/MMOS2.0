@@ -1,3 +1,4 @@
+import { financialResponse } from "../../shared/finance/fieldAccess";
 import type { components, paths } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
@@ -338,25 +339,25 @@ export const api = {
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
   customers: (query: Query, signal: AbortSignal) =>
-    result(
+    financialResponse(result(
       erpApi.GET("/api/v1/annotation-projects/customers", {
         params: { query },
         signal,
       }),
-    ),
+    ), "customer"),
   customer: (customer_id: number, signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, signal })),
-  deleteCustomer: (customer_id: number) =>
-    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } } })),
+    financialResponse(result(erpApi.GET("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, signal })), "customer"),
+  deleteCustomer: (customer_id: number, version: number) =>
+    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, body: { version } })),
   createCustomer: (body: Schema["CustomerCreate"]) =>
-    result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
+    financialResponse(result(erpApi.POST("/api/v1/annotation-projects/customers", { body })), "customer"),
   updateCustomer: (customer_id: number, body: Schema["CustomerInput"]) =>
-    result(
+    financialResponse(result(
       erpApi.PATCH("/api/v1/annotation-projects/customers/{customer_id}", {
         params: { path: { customer_id } },
         body,
       }),
-    ),
+    ), "customer"),
   users: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/iam/user-options", { params: { query }, signal }),

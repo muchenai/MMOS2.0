@@ -12,8 +12,13 @@ READ = "integration.read_finance_approval"
 
 
 def actor_for_finance(actor, *, write=False):
-    from modules.iam.services import business_permission_scope, business_permissions_enabled
+    from modules.iam.services import (
+        business_permission_scope,
+        business_permissions_enabled,
+        require_finance_workspace,
+    )
 
+    require_finance_workspace(actor)
     actor = (
         get_user_model()
         .objects.filter(

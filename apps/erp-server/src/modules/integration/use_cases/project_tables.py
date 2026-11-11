@@ -451,7 +451,12 @@ def read_project_table_source(
     records = [] if schema_only else client.pages(path + "/records", params)
     if any(not isinstance(r, dict) or not isinstance(r.get("fields"), dict) for r in records):
         fail("upstream_invalid")
-    rows = tuple(ProjectTableRow(_id(r.get("record_id")), r["fields"]) for r in records)
+    # Base omits blank cells from each record. Materialize only known source
+    # columns so normalization clears blanks but still retains truly absent columns.
+    rows = tuple(
+        ProjectTableRow(_id(r.get("record_id")), {**dict.fromkeys(headers), **r["fields"]})
+        for r in records
+    )
     return ProjectTableSnapshot(
         headers, rows, True, scope, (), original_table_verified=original_table and not schema_only
     )

@@ -5,8 +5,11 @@ from copy import deepcopy
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from django.utils import timezone
 from ninja.errors import HttpError
+
+from ..finance_projection import finance_read, require_search
 
 ZERO = Decimal("0.00")
 SOURCE_NOTE = "本概览仅统计独立日记账，不自动导入旧回款记录；无记录不代表已核实零业务。"
@@ -79,6 +82,8 @@ def _select(records, *, date_from=None, date_to=None, payer=None):
         reason = None
         if record.get("status", "ACTIVE") != "ACTIVE":
             reason = "voided"
+        elif record.get("inclusion_state", "POSTED") != "POSTED":
+            reason = record["inclusion_state"].lower()
         elif record.get("is_opening"):
             reason = "opening"
         elif business_date is None:
@@ -190,12 +195,20 @@ def _authorize(actor, *, write=False, lock=False, operation=None):
     current = rows.first()
     if current is None:
         raise PermissionDenied
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(current)
     require_cash_permission(current, write=write, operation=operation)
     return current
 
 
 def entry_snapshot(entry):
     return {
+        "purpose": entry.purpose,
+        "evidence_reference": entry.evidence_reference,
+        "transaction_reference": entry.transaction_reference,
+        "reference_scope": entry.reference_scope,
+        "original_entry_id": entry.original_entry_id,
         "id": entry.pk,
         "version": entry.version,
         "business_date": entry.business_date.isoformat(),
@@ -204,6 +217,9 @@ def entry_snapshot(entry):
         "income": money(entry.income),
         "expense": money(entry.expense),
         "is_opening": entry.is_opening,
+        "inclusion_state": entry.inclusion_state,
+        "recorded_actor": entry.created_by_id,
+        "recorded_actor_name": entry.created_by.get_full_name() or entry.created_by.username,
         "remarks": entry.remarks,
         "status": entry.status,
         "allocations": [
@@ -233,7 +249,9 @@ def serialize_entry(entry, *, history=False, actor=None):
         "selected_category_amount": None,
         "history": [],
         "allocated_amount": money(allocated),
-        "unallocated_amount": money(amount - allocated),
+        "unallocated_amount": money(
+            max(amount - allocated - returned_unallocated_cash(entry), ZERO)
+        ),
         "balance": None,
         "balance_status": "OPENING_UNCONFIRMED",
     }
@@ -244,35 +262,115 @@ def serialize_entry(entry, *, history=False, actor=None):
                 "actor_id": revision.actor_id,
                 "action": revision.action,
                 "reason": revision.reason,
+                "evidence_reference": revision.snapshot.get("correction_evidence")
+                or revision.snapshot.get("review_evidence")
+                or revision.snapshot.get("evidence_reference"),
                 "created_at": revision.created_at,
                 "snapshot": deepcopy(revision.snapshot),
             }
             for revision in entry.revisions.order_by("version")
         ]
+    if history:
+        result["replacement_entry_id"] = next(
+            (
+                r["snapshot"]["replacement_entry_id"]
+                for r in reversed(result["history"])
+                if r["snapshot"].get("replacement_entry_id")
+            ),
+            None,
+        )
+    if actor is not None and history:
+        from .cash_adjustments import entry_capabilities
+
+        result.update(entry_capabilities(actor, entry))
     if actor is not None:
         from .cash_link_facts import enrich_cash_links
 
         enrich_cash_links(actor, [result])
+        from .cash_balance import enrich_balances
+
+        enrich_balances(actor, [result])
     return result
 
 
 def _rows():
-    from django.db.models import Prefetch
+    from django.db.models import OuterRef, Prefetch, Q, Subquery, Sum
 
     from ...models.cash_journal import CashJournalAllocation, CashJournalEntry
 
-    return CashJournalEntry.objects.prefetch_related(
-        Prefetch("allocations", queryset=CashJournalAllocation.objects.order_by("id"))
-    ).order_by("-business_date", "-id")
+    returned_splits = (
+        CashJournalAllocation.objects.filter(
+            entry__original_entry_id=OuterRef("pk"),
+            entry__status="ACTIVE",
+            entry__inclusion_state="POSTED",
+            return_of__isnull=False,
+        )
+        .values("entry__original_entry_id")
+        .annotate(total=Sum("amount"))
+        .values("total")
+    )
+    return (
+        CashJournalEntry.objects.select_related("created_by")
+        .annotate(
+            cash_returned_allocated=Subquery(returned_splits),
+            cash_returned_income=Sum(
+                "returns__income",
+                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED"),
+            ),
+            cash_returned_expense=Sum(
+                "returns__expense",
+                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED"),
+            ),
+        )
+        .prefetch_related(
+            Prefetch("allocations", queryset=CashJournalAllocation.objects.order_by("id"))
+        )
+        .order_by("-business_date", "-id")
+    )
 
 
+def returned_unallocated_cash(entry):
+    """List reads annotate once; commands aggregate while holding the cash book."""
+    if hasattr(entry, "cash_returned_income"):
+        return max(
+            (entry.cash_returned_income or ZERO)
+            + (entry.cash_returned_expense or ZERO)
+            - (entry.cash_returned_allocated or ZERO),
+            ZERO,
+        )
+    from django.db.models import Sum
+
+    totals = entry.returns.filter(status="ACTIVE", inclusion_state="POSTED").aggregate(
+        income=Sum("income"), expense=Sum("expense")
+    )
+    from ...models.cash_journal import CashJournalAllocation
+
+    attributed = (
+        CashJournalAllocation.objects.filter(
+            entry__original_entry=entry,
+            entry__status="ACTIVE",
+            entry__inclusion_state="POSTED",
+            return_of__isnull=False,
+        ).aggregate(total=Sum("amount"))["total"]
+        or ZERO
+    )
+    return max((totals["income"] or ZERO) + (totals["expense"] or ZERO) - attributed, ZERO)
+
+
+@finance_read("cash")
+@transaction.atomic
 def cash_entry(actor, entry_id):
     from django.shortcuts import get_object_or_404
 
     actor = _authorize(actor)
+    from ...models.cash_balance import CashBook
+
+    CashBook.objects.select_for_update().filter(pk=1).first()
     return serialize_entry(get_object_or_404(_rows(), pk=entry_id), history=True, actor=actor)
 
 
+@finance_read("cash")
+@transaction.atomic
 def cash_entries(
     actor,
     *,
@@ -281,17 +379,43 @@ def cash_entries(
     payer=None,
     direction="all",
     category=None,
+    inclusion_state=None,
     effective_only=False,
     offset=0,
     limit=50,
 ):
+    from .cash_balance import enrich_balances
     from .cash_link_facts import enrich_cash_links
 
     actor = _authorize(actor)
+    from ...models.cash_balance import CashBook
+
+    CashBook.objects.select_for_update().filter(pk=1).first()
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
+    fields = []
+    if inclusion_state is not None:
+        if inclusion_state not in {"PENDING_REVIEW", "POSTED", "EXCLUDED"}:
+            raise HttpError(422, "资金计入状态无效")
+        fields.append("inclusion_state")
+    if date_from or date_to:
+        fields.append("business_date")
+    if payer is not None:
+        fields.append("payer")
+    if direction != "all" or effective_only or category is not None:
+        fields += ["income", "expense", "status", "is_opening"]
+    if category is not None:
+        fields += ["category", "allocation_amount", "expense"]
+    if fields:
+        require_search(actor, "cash", fields)
     start, end = _filter_dates(date_from, date_to)
     rows = _rows()
+    if inclusion_state is not None:
+        rows = rows.filter(inclusion_state=inclusion_state)
+    from modules.iam.services import finance_field_access
+
+    if finance_field_access(actor, "cash")["business_date"]["read"] != "full":
+        rows = rows.order_by("-id")
     if start:
         rows = rows.filter(business_date__gte=start)
     if end:
@@ -301,7 +425,10 @@ def cash_entries(
     if direction == "all" and category is None and not effective_only:
         return {
             "items": enrich_cash_links(
-                actor, [serialize_entry(entry) for entry in rows[offset : offset + limit]]
+                actor,
+                enrich_balances(
+                    actor, [serialize_entry(entry) for entry in rows[offset : offset + limit]]
+                ),
             ),
             "total": rows.count(),
         }
@@ -309,17 +436,30 @@ def cash_entries(
         [serialize_entry(entry) for entry in rows], direction=direction, category=category
     )
     return {
-        "items": enrich_cash_links(actor, items[offset : offset + limit]),
+        "items": enrich_cash_links(actor, enrich_balances(actor, items[offset : offset + limit])),
         "total": len(items),
     }
 
 
 def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day"):
-    _authorize(actor)
-    return calculate_cash_overview(
+    actor = _authorize(actor)
+    from ..cash_finance_projection import overview_projection
+
+    fields = (["business_date"] if date_from or date_to else []) + (
+        ["payer"] if payer is not None else []
+    )
+    if fields:
+        require_search(actor, "cash", fields)
+    overview_fields = (["period"] if date_from or date_to else []) + (
+        ["payer"] if payer is not None else []
+    )
+    if overview_fields:
+        require_search(actor, "cash_overview", overview_fields)
+    value = calculate_cash_overview(
         [entry_snapshot(entry) for entry in _rows()],
         date_from=date_from,
         date_to=date_to,
         payer=payer,
         grain=grain,
     )
+    return overview_projection(actor, value)

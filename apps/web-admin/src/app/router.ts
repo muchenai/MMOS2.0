@@ -7,9 +7,9 @@ export function normalizePath(path: string): string {
   return normalized === "/customers" ? "/finance/customers" : normalized;
 }
 
-export function activeNavigationKey(path: string): string {
+export function activeNavigationKey(path: string, groupFinanceApprovals = true): string {
   const financeSection = financeApprovalNavigationSection(path);
-  if (financeSection) return financeApprovalSectionPath(financeSection.type);
+  if (financeSection && groupFinanceApprovals) return financeApprovalSectionPath(financeSection.type);
   if (path === "/workbench/cash") return "/workbench/cash";
   if (/^\/workbench(?:\/|$)/.test(path)) return '/';
   const section = approvalSection(path);
@@ -17,6 +17,8 @@ export function activeNavigationKey(path: string): string {
   if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";
   for (const prefix of ['/people', '/external-people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/(invoices|receipts)(?:\/|$)/.test(path)) return `/${path.split("/")[1]}`;
+  if (/^\/finance\/billing-applications\//.test(path)) return "/invoices";
+  if (/^\/billing-applications\//.test(path)) return "/acceptances";
   if (/^\/finance-groups\//.test(path)) return "/invoices";
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) return "/finance/approvals";

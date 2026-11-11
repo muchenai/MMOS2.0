@@ -11,7 +11,7 @@ import { ProjectOutputConfig } from "./ProjectOutputConfig";
 
 type Kind = Schema["StartupLinkInput"]["kind"];
 const labels: Record<Kind, string> = { MANAGEMENT: "项目管理表", OUTPUT: "产出表" };
-const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成" };
+const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成", SIGNING: "签单确认" };
 
 function LinkForm({ kind, detail, projectId, onChanged, onDenied, focus = false }: {
   kind: Kind; detail: Schema["ProjectStartupOut"]; projectId: number;

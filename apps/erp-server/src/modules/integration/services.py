@@ -503,6 +503,17 @@ def finance_approval_attachment(actor, record_id, attachment_index):
     return execute(actor, record_id, attachment_index)
 
 
+def finance_original_conversion_evidence(actor):
+    from .use_cases.finance_conversion_evidence import (
+        finance_original_conversion_evidence as execute,
+    )
+
+    return execute(actor)
+
+
+__all__ += ["finance_original_conversion_evidence"]
+
+
 def initialize_finance_approval_config(actor, *, login_user_id, company_id=None, apply=False):
     from .use_cases.finance_approval_setup import initialize_finance_approval_config as execute
 
@@ -980,3 +991,19 @@ __all__ += [
     "backfill_contract_attachments",
     "recover_contract_attachments",
 ]
+
+
+def system_runtime_status(actor):
+    from .use_cases.runtime_status import system_runtime_status as execute
+
+    return execute(actor)
+
+
+__all__ += ["system_runtime_status"]
+
+
+def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
+    """Raw validated source facts for the cash command only; never return over HTTP."""
+    from .use_cases.finance_payment_targets import finance_payment_target_for_cash_write as execute
+
+    return execute(actor, record_id, lock=lock)

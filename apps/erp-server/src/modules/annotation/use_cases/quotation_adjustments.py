@@ -11,6 +11,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
+from modules.iam.services import finance_authorization, require_finance_workspace
 from modules.organization.services import lock_structure_mutation
 
 from ..models import QuotationAdjustment, QuotationAdjustmentResolution
@@ -25,6 +26,12 @@ from .quotation_amendment_queries import (
     scope_allows,
 )
 from .quotation_cash import current_cash_by_receipt
+from .quotation_finance_access import (
+    can_resolve,
+    finance_adjustment_out,
+    resolution_access,
+    transfer_access,
+)
 from .quotation_queries import quotation_authorization, quotation_project
 from .quotations import fingerprint, lock_idempotency, serializable
 
@@ -70,7 +77,7 @@ def adjustment_amounts(batch_ids):
     return {pk: (invoices.get(pk, ZERO), received.get(pk, ZERO)) for pk in batch_ids}
 
 
-def adjustment_out(actor, row, *, authorization=None, amounts=None):
+def adjustment_out(actor, row, *, authorization=None, amounts=None, finance_context=None):
     authorization = authorization or quotation_authorization(actor)
     can_invoice, can_receipt = finance_visibility(authorization, row.project)
     invoice, received = (
@@ -90,7 +97,8 @@ def adjustment_out(actor, row, *, authorization=None, amounts=None):
         receipt_difference=row.target_amount - received if can_receipt else None,
         can_resolve=row.status == "OPEN"
         and financial_status_allowed(row.project)
-        and scope_allows(authorization, "resolve_quotation_adjustment", row.project),
+        and scope_allows(authorization, "resolve_quotation_adjustment", row.project)
+        and can_resolve(actor, row.project, context=finance_context),
         resolutions=[
             {
                 key: getattr(item, key)
@@ -129,10 +137,17 @@ def quotation_adjustments(actor, project_id, *, offset=0, limit=50):
     count = rows.count()
     page = list(rows[offset : offset + limit])
     totals = adjustment_amounts([row.batch_id for row in page])
+    finance_context = finance_authorization(actor)
     return dict(
         count=count,
         items=[
-            adjustment_out(actor, row, authorization=authorization, amounts=totals[row.batch_id])
+            adjustment_out(
+                actor,
+                row,
+                authorization=authorization,
+                amounts=totals[row.batch_id],
+                finance_context=finance_context,
+            )
             for row in page
         ],
     )
@@ -140,6 +155,7 @@ def quotation_adjustments(actor, project_id, *, offset=0, limit=50):
 
 @transaction.atomic
 def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", offset=0, limit=50):
+    require_finance_workspace(actor)
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
     lock_structure_mutation()
@@ -151,10 +167,12 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
         .select_related("project")
         .get(pk=adjustment_id)
     )
+    finance_context = require_finance_workspace(actor)
+    field_access = resolution_access(actor, project, context=finance_context)
     from .access import visible_projects
     from .billing_closure import financial_status_filter
     from .project_read_authorization import ProjectReadAuthorization
-    from .settlement_access import operation_rows
+    from .settlement_access import operation_allowed, operation_rows
     from .settlements import _unallocated
 
     authorization = ProjectReadAuthorization(actor)
@@ -168,6 +186,18 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
             projects = operation_rows(actor, projects, code, "pm_id", authorization=authorization)
         except PermissionDenied:
             projects = projects.none()
+    transferable = []
+    for target in projects:
+        try:
+            transfer_access(actor, target, context=finance_context)
+            transferable.append(target.pk)
+        except PermissionDenied:
+            continue
+    projects = (
+        projects.filter(pk__in=transferable)
+        if field_access["resolution_target_project"]["read"] == "full"
+        else projects.none()
+    )
     if search.strip():
         from django.db.models import Q
 
@@ -183,12 +213,33 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
     )
     cash = current_cash_by_receipt(project.pk, row.batch_id)
     return dict(
-        adjustment=adjustment_out(actor, row),
+        adjustment=finance_adjustment_out(
+            adjustment_out(actor, row, finance_context=finance_context), field_access
+        ),
+        field_access=field_access,
+        available_methods=["RECONCILE"]
+        + (
+            (["REFUND"] if _can_create_refund(actor) else [])
+            + (
+                ["TRANSFER_ADVANCE"]
+                if field_access["resolution_target_project"]["editable"] and transferable
+                else []
+            )
+            if field_access["resolution_receipt"]["editable"]
+            and operation_allowed(
+                actor,
+                project,
+                "annotation.allocate_settlement_receipt",
+                authorization=authorization,
+            )
+            else []
+        ),
         max_outgoing_amount=max(sum(cash.values(), ZERO) - row.target_amount, ZERO),
         receipt_count=receipts.count(),
         receipts=[
             dict(
-                id=item.pk,
+                id=item.pk if field_access["resolution_receipt"]["read"] == "full" else None,
+                field_access=field_access,
                 reference=item.reference,
                 amount=item.amount,
                 available_amount=min(_unallocated(item), cash.get(item.pk, ZERO)),
@@ -206,8 +257,14 @@ def quotation_adjustment_resolution_context(actor, adjustment_id, *, search="", 
 
 @transaction.atomic
 def quotation_adjustment_resolve(actor, adjustment_id, data):
+    require_finance_workspace(actor)
     lock_structure_mutation()
+    from .operations.cash_balance import lock_cash_book
+
+    lock_cash_book()
     payload = validated(QuotationAdjustmentResolve, data)
+    if payload["business_date"] is not None and payload["method"] != "REFUND":
+        raise HttpError(422, "仅真实退款填写实际资金日期")
     pointer = get_object_or_404(QuotationAdjustment, pk=adjustment_id)
     # Cross-project transfers lock both projects in the same ascending order.
     target_id = payload["target_project_id"]
@@ -228,10 +285,16 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
         .select_related("project")
         .get(pk=adjustment_id)
     )
+    finance_context = require_finance_workspace(actor)
+    field_access = resolution_access(actor, project, data=payload, context=finance_context)
+    if target_id:
+        transfer_access(actor, projects[target_id], context=finance_context)
     if previous:
         if previous.request_hash != digest:
             raise HttpError(409, "幂等键已用于其他处理")
-        return adjustment_out(actor, row)
+        return finance_adjustment_out(
+            adjustment_out(actor, row, finance_context=finance_context), field_access
+        )
     if not financial_status_allowed(project):
         raise HttpError(409, "当前项目不允许处理财务差额")
     if row.status != "OPEN" or row.version != payload["version"]:
@@ -303,6 +366,11 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
             raise HttpError(422, "退款不可指定转入项目")
         receipt.version += 1
         receipt.save(update_fields=["version"])
+    cash_entry_id = None
+    if payload["method"] == "REFUND":
+        from .operations.cash_adjustments import quotation_refund_cash
+
+        cash_entry_id = quotation_refund_cash(actor, receipt, payload, digest)
     resolution = QuotationAdjustmentResolution.objects.create(
         adjustment=row,
         method=payload["method"],
@@ -317,6 +385,7 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
         request_hash=digest,
         facts=serializable(
             dict(
+                cash_entry_id=cash_entry_id,
                 invoiced_amount=invoice,
                 received_amount=received,
                 target_amount=row.target_amount,
@@ -347,4 +416,21 @@ def quotation_adjustment_resolve(actor, adjustment_id, data):
     from .billing_closure import sync_project_billing_closure
 
     sync_project_billing_closure(actor, row.project_id)
-    return adjustment_out(actor, row)
+    return finance_adjustment_out(
+        adjustment_out(actor, row, finance_context=finance_context), field_access
+    )
+
+
+def _can_create_refund(actor):
+    from ..use_cases.finance_projection import FinanceProjection
+    from .operations.cash_queries import _authorize
+
+    try:
+        _authorize(actor, write=True, operation="create")
+        fields = FinanceProjection(actor).access("cash")
+        return all(
+            fields[k]["editable"]
+            for k in ("business_date", "payer", "summary", "expense", "evidence_reference")
+        )
+    except PermissionDenied:
+        return False

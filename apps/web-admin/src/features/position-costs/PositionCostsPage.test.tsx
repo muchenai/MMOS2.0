@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Suspense } from 'react';
@@ -10,8 +11,8 @@ import PositionCostsPage from './PositionCostsPage';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
-const ok = (data: unknown) => ({ data, response: new Response() });
-const caps = { ...legacyCapabilities, position_costs: { view_position_costs: true, create_position_costs: true, change_position_costs: true, delete_position_costs: true, import_position_costs: true } };
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "position_cost"), response: new Response() });
+const caps = { ...legacyCapabilities, finance_fields: { position_cost: fullFinanceAccess("position_cost") }, position_costs: { view_position_costs: true, create_position_costs: true, change_position_costs: true, delete_position_costs: true, import_position_costs: true } };
 const row = { id: 1, position_id: 21, version: 1, is_carried: false, position_name: '测试岗位', effective_month: '2026-09', daily_cost: '0.00', hourly_cost: '0.000000', hourly_cost_display: '0.00', status: 'available', source_reference: '' };
 const imported = { total_count: 2, created_count: 1, unchanged_count: 1, missing_count: 1, preview: true, digest: 'digest-1' };
 const mount = (allowed = true) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><PositionCostsPage capabilities={{ ...caps, position_costs: allowed ? caps.position_costs : {} }} /></ConfigProvider></AppProviders>);
@@ -19,6 +20,22 @@ beforeEach(() => {
   vi.resetAllMocks();
   get.mockResolvedValue(ok({ items: [row, { ...row, id: 2, position_name: '缺失岗位', daily_cost: null, hourly_cost: null, hourly_cost_display: null, status: 'missing' }], total: 25, offset: 0, limit: 20, mode: 'current', month: '2026-10' }));
   post.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/file') ? { archive_id: 'source-1', original_file_id: 71, original_name: 'costs.csv' } : imported)));
+});
+it('loads daily-only fields without sending unauthorized filters on the first request or after revocation', async () => {
+  const partial = { daily_cost: { read: "full" as const, editable: false, exportable: false } };
+  get.mockResolvedValue(ok({ items: [{ ...row, field_access: partial }], total: 1, offset: 0, limit: 20, mode: 'current' }));
+  const view = render(<AppProviders><PositionCostsPage capabilities={{ ...caps, finance_fields: { position_cost: partial } }} /></AppProviders>);
+  await screen.findByText('0.00');
+  expect(get.mock.calls[0][1].params.query.month).toBeUndefined();
+  expect(get.mock.calls[0][1].params.query.search).toBeUndefined();
+  expect(screen.queryByLabelText('适用月份')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
+  view.rerender(<AppProviders><PositionCostsPage capabilities={caps} /></AppProviders>);
+  fireEvent.change(await screen.findByLabelText('搜索岗位'), { target: { value: '原筛选' } });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: '原筛选' }) } })));
+  view.rerender(<AppProviders><PositionCostsPage capabilities={{ ...caps, finance_fields: { position_cost: partial } }} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: undefined, month: undefined }) } })));
+  expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
 });
 it('never requests data without the explicit capability, including the route', () => {
   const view = mount(false);

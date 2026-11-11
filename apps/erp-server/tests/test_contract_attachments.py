@@ -7,8 +7,8 @@ from pypdf import PdfWriter
 from modules.annotation.services import apply_contract_source_row, get_contract
 from modules.integration import services
 from modules.integration.use_cases.contract_fields import field_status
+from test_contract_projection import source as source
 
-pytest_plugins = ["test_contract_projection"]
 pytestmark = pytest.mark.django_db(transaction=True)
 
 

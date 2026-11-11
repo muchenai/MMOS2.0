@@ -44,11 +44,16 @@ def test_billing_summary_search_and_financial_status():
     assert item["receipt_status"] == "NOT_APPLICABLE"
     assert pmo.get(base, {"search": "does-not-exist"}).json()["count"] == 0
     assert pm.get(base).status_code == 403
-    completed = pmo.post(
-        f"{base}/{item['id']}/complete-zero", {"reason": "零金额"}, content_type="application/json"
+    from django.contrib.auth import get_user_model
+    from tests.test_project_billing_closure import complete_zero_application
+
+    from modules.annotation.models import AcceptanceBillingRequest
+
+    actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    completed = complete_zero_application(
+        actor, AcceptanceBillingRequest.objects.get(pk=item["id"])
     )
-    assert completed.status_code == 200
-    assert completed.json()["invoice_status"] == "NO_INVOICE_REQUIRED"
+    assert completed["status"] == "COMPLETED_ZERO"
     filtered = pmo.get(base, {"status": "PENDING"}).json()
     assert filtered["count"] == 0
     assert filtered["summary"]["COMPLETED"] == 1

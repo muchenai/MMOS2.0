@@ -18,6 +18,7 @@ from .customer_contacts_schemas import (
     CustomerVisitPage,
     CustomerVisitSummary,
     CustomerVisitUpdate,
+    ProjectCompanyUpdate,
     ProjectCustomerHistoryPage,
     ProjectCustomerInformation,
     ProjectCustomerUpdate,
@@ -38,12 +39,18 @@ def customer_contact_capabilities(request):
 def customer_contacts(
     request,
     customer_id: PositiveId | None = None,
+    company_id: PositiveId | None = None,
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 20,
 ):
     return services.customer_contacts(
-        request.auth, customer_id=customer_id, search=search, offset=offset, limit=limit
+        request.auth,
+        customer_id=customer_id,
+        company_id=company_id,
+        search=search,
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -75,6 +82,7 @@ def customer_contact_projects(
 def customer_contact_options(
     request,
     customer_id: PositiveId,
+    company_id: PositiveId,
     application_id: PositiveId | None = None,
     project_id: PositiveId | None = None,
     search: str = "",
@@ -84,6 +92,7 @@ def customer_contact_options(
     return services.customer_contact_options(
         request.auth,
         customer_id=customer_id,
+        company_id=company_id,
         application_id=application_id,
         project_id=project_id,
         search=search,
@@ -94,10 +103,20 @@ def customer_contact_options(
 
 @router.get("/customer-projects", response={200: CustomerProjectPage, **ERRORS})
 def customer_projects(
-    request, customer_id: PositiveId, search: str = "", offset: Offset = 0, limit: Limit = 20
+    request,
+    customer_id: PositiveId,
+    company_id: PositiveId | None = None,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 20,
 ):
     return services.customer_projects(
-        request.auth, customer_id=customer_id, search=search, offset=offset, limit=limit
+        request.auth,
+        customer_id=customer_id,
+        company_id=company_id,
+        search=search,
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -158,3 +177,15 @@ def project_customer_history(
     request, project_id: PositiveId, offset: Offset = 0, limit: Limit = 20
 ):
     return services.project_customer_history(request.auth, project_id, offset=offset, limit=limit)
+
+
+@router.get("/projects/{project_id}/company", response={200: ProjectCustomerInformation, **ERRORS})
+def project_company_information(request, project_id: PositiveId):
+    return services.project_company_information(request.auth, project_id)
+
+
+@router.patch(
+    "/projects/{project_id}/company", response={200: ProjectCustomerInformation, **ERRORS}
+)
+def change_project_company(request, project_id: PositiveId, payload: ProjectCompanyUpdate):
+    return services.change_project_company(request.auth, project_id, payload.model_dump())

@@ -20,6 +20,8 @@ export function changeInput(value: Change): Change {
   };
 }
 export const permissionApi = {
+  diagnose: (body: Schema["PermissionDiagnosisInput"], signal: AbortSignal) => result(erpApi.POST("/api/v1/iam/authorization/diagnosis", { body, signal })),
+  diagnosisOptions: (object_type: Schema["PermissionDiagnosisInput"]["object_type"], search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/diagnosis/options", { params: { query: { object_type, search, offset, limit: 20 } }, signal })),
   state: (signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/state", { signal })),
   legacy: (search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/legacy", { params: { query: { search, offset, limit: 50 } }, signal })),
   events: (search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/iam/authorization/events", { params: { query: { search, offset, limit: 50 } }, signal })),

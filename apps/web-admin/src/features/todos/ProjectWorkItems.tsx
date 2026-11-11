@@ -33,7 +33,7 @@ export function ProjectWorkItems({ navigate, pendingStartup = false, compact = f
         { title: compact ? "摘要" : "原因", render: (_, row: Row) => row.error_code ? handoffFailureMessage(row.error_code, "财务交接未完成") : "—" },
         { title: "生成时间", dataIndex: "created_at", render: formatDateTime },
         { title: "完成时间", dataIndex: "completed_at", render: formatDateTime },
-        { title: "操作", render: (_, row: Row) => <Button type="link" onClick={() => navigate(row.target_url)}>{row.status === "DONE" ? "查看记录" : pendingStartup ? "去填写" : "前往处理"}</Button> },
+        { title: "操作", render: (_, row: Row) => <Button type="link" onClick={() => navigate(row.target_url ?? "/projects")}>{row.status === "DONE" ? "查看记录" : pendingStartup ? "去填写" : "前往处理"}</Button> },
       ]} />
   </>;
 }

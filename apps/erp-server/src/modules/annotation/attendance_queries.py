@@ -6,13 +6,13 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.annotation.project_roles import operator_filter
 from modules.iam.services import user_display_names
 
 from .attendance_access import REVIEW, SUBMIT, VIEW, allowed, attendance_project, authorization
+from .attendance_clock import attendance_now
 from .models import EffectiveMonthlyAttendance, MonthlyAttendanceSubmission, Project
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -28,8 +28,8 @@ def month_date(month):
         raise HttpError(422, "统计月格式无效") from None
 
 
-def selectable_months():
-    now = timezone.now().astimezone(SHANGHAI).date().replace(day=1)
+def selectable_months(*, at=None):
+    now = (at if at is not None else attendance_now()).astimezone(SHANGHAI).date().replace(day=1)
     previous = (
         now.replace(year=now.year - 1, month=12)
         if now.month == 1

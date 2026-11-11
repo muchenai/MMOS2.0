@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -451,4 +452,23 @@ it("keeps conflict input and displays refresh guidance", async () => {
   fireEvent.change(screen.getByLabelText("项目计划"), { target: { value: "冲突时保留" } });
   fireEvent.click(dialogButton("提交项目报价"));
   await screen.findByText(/版本冲突/); expect(screen.getByLabelText("项目计划")).toHaveValue("冲突时保留");
+});
+
+it("restores successful quotation filters after leaving the route for a project", async () => {
+  get.mockResolvedValue(ok({ count: 45, summary: {}, items: [{ ...row, stage: "SUCCEEDED" }] }));
+  function Routes() {
+    const [path, setPath] = useState("/quotations");
+    return <PilotNavigationProvider path={path}>{path === "/quotations" ? <QuotationPage path={path} navigate={setPath} /> : <button onClick={() => setPath("/quotations")}>Return from project</button>}</PilotNavigationProvider>;
+  }
+  render(<AppProviders><Routes /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "报价结果" }));
+  fireEvent.change(screen.getByLabelText("搜索报价项目"), { target: { value: "customer" } });
+  fireEvent.keyDown(screen.getByLabelText("搜索报价项目"), { key: "Enter", code: "Enter", keyCode: 13 });
+  fireEvent.click(screen.getByTitle("3"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { search: "customer", stage: "SUCCEEDED", limit: 20, offset: 40 } } })));
+  fireEvent.click(await screen.findByRole("button", { name: "查看项目" }));
+  expect(screen.queryByLabelText("搜索报价项目")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Return from project"));
+  expect(screen.getByLabelText("搜索报价项目")).toHaveValue("customer");
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { search: "customer", stage: "SUCCEEDED", limit: 20, offset: 40 } } })));
 });

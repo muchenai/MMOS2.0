@@ -2,12 +2,14 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { Form, type FormInstance } from "antd";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CustomerContactFields } from "./CustomerContactFields";
+import { customerCompaniesApi } from "./customerCompaniesApi";
 import { customerContactsApi } from "./customerContactsApi";
 import { customerContactValues } from "./customerContactDefinitions";
 import type { Schema } from "./api";
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.spyOn(customerCompaniesApi, "options").mockResolvedValue({ count: 0, items: [] });
   vi.spyOn(customerContactsApi, "options").mockResolvedValue({
     count: 3,
     items: [
@@ -24,7 +26,7 @@ it("supports optional empty fields, many contacts and the same contact across ro
     return (
       <Form
         form={form}
-        initialValues={{ customer_id: 7, ...customerContactValues({}) }}
+        initialValues={{ customer_id: 7, company_id: 12, ...customerContactValues({}) }}
       >
         <Form.Item name="customer_id" hidden>
           <input />
@@ -72,11 +74,12 @@ it("supports optional empty fields, many contacts and the same contact across ro
       resource_bp_ids: [],
     }),
   );
-  expect(customerContactsApi.options).toHaveBeenCalledWith(
+  act(() => form.setFieldValue("company_id", 13));
+  await waitFor(() => expect(customerContactsApi.options).toHaveBeenCalledWith(
     8,
     expect.objectContaining({ application_id: 9 }),
     expect.any(AbortSignal),
-  );
+  ));
 });
 it("shows frozen names without requesting candidates for a read-only application", () => {
   render(

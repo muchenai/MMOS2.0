@@ -5,7 +5,7 @@ export function quarterMonths(month: string): string[] {
   const start = date.month(Math.floor(date.month() / 3) * 3);
   return [0, 1, 2].map(offset => start.add(offset, 'month').format('YYYY-MM'));
 }
-export function makeCommands(position: number, months: string[], amount: string, mode: 'FORWARD' | 'MONTH_ONLY', duplicate: 'skip' | 'update', rows: { effective_month: string; version: number }[]): Schema['PositionCostEnvelopeCommand'][] {
+export function makeCommands(position: number, months: string[], amount: string, mode: 'FORWARD' | 'MONTH_ONLY', duplicate: 'skip' | 'update', rows: { effective_month: string | null; version: number }[]): Schema['PositionCostEnvelopeCommand'][] {
   return months.flatMap(month => {
     const existing = rows.find(row => row.effective_month === month);
     if (existing && duplicate === 'skip') return [];

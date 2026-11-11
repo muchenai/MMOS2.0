@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Space, type ButtonProps } from "antd";
-import { DateInput } from "@mmos/ui";
+import { DateInput, reasonTextAreaProps } from "@mmos/ui";
 import type { Capabilities, Project, Schema } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { useMutation } from "../projects/useResource";
@@ -64,7 +64,7 @@ export function AcceptanceActions({ batch, capabilities, onChanged, onDenied }: 
         {action === "confirm" && <>
           <Form.Item name="evidence_url" label="客户确认凭证链接" rules={[{ required: true }, { type: "url" }]}><Input /></Form.Item>
           <Form.Item name="confirmed_on" label="客户确认日期" rules={[{ required: true }]}><DateInput /></Form.Item></>}
-        <Form.Item name="reason" label="说明 / 退回原因" rules={[{ required: action === "void" || action === "return" || action === "customer_return", whitespace: true }]}><Input.TextArea maxLength={1000} showCount /></Form.Item>
+        <Form.Item name="reason" label="说明 / 退回原因" rules={[{ required: action === "void" || action === "return" || action === "customer_return", whitespace: true }]}><Input.TextArea {...reasonTextAreaProps} /></Form.Item>
       </Form>
     </Modal></>;
 }

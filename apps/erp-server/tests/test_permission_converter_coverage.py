@@ -9,44 +9,110 @@ from ninja.errors import HttpError
 from granular_helpers import create_ready_actor, grant_operation
 from modules.audit.models import BusinessOperation
 from modules.iam import services
+from modules.iam.finance_field_catalog import FINANCE_PERMISSION_CODES
 from modules.iam.models import (
     AuthorizationRevision,
     BusinessPermissionCutover,
     PermissionScope,
     User,
 )
-from modules.iam.permission_catalog import BUSINESS_CATALOG
+from modules.iam.permission_catalog import BUSINESS_CATALOG, SYNC_OPERATIONS
+from modules.iam.permission_refinements import REFINED_DEFINITIONS
 from modules.iam.use_cases import permission_conversion as conversion
 
 pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.parametrize(
-    "operation",
-    [
+def test_company_operations_require_manual_grants_not_legacy_expansion():
+    company_codes = {
         "organization.view_companies",
         "organization.create_company",
         "organization.edit_company",
         "organization.set_company_status",
-        "organization.delete_department",
-        "organization.delete_position",
-        "organization.view_work_locations",
-        "organization.create_work_location",
-        "organization.edit_work_location",
         "organization.delete_work_location",
-    ],
-)
-def test_new_organization_operations_require_explicit_grants(operation):
-    # 新功能必须单独授权；旧管理员转换不能顺便获得删除或新资源维护能力。
+        "organization.edit_work_location",
+        "organization.create_work_location",
+        "organization.view_work_locations",
+        "organization.delete_position",
+        "organization.delete_department",
+    }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "organization-resource-manual-grants.v18"
-    assert operation in coverage["manual_only_operations"]
-    assert operation not in coverage["implemented_operations"]
-    assert operation not in {
-        code
-        for code, _ in conversion.mapped_operations("organization.manage_structure", "all", "allow")
+    assert coverage["version"] == "organization-and-billing-grants.v20"
+    assert set(
+        coverage.get("manual_only_operations", [])
+    ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
+        code for code, *_ in REFINED_DEFINITIONS
+    } | {
+        "iam.view_system_status",
+        "annotation.view_project_incentive_plans",
+        "annotation.view_project_incentive_sensitive_attachments",
+        "annotation.link_project_incentive_plans",
+        "integration.manage_project_incentive_sync",
+        "integration.retry_project_incentive_sync",
+        "annotation.configure_output_person_types",
+        "annotation.view_customer_contacts",
+        "annotation.manage_customer_contacts",
+        "annotation.view_customer_visits",
+        "annotation.manage_customer_visits",
+        "annotation.manage_project_customers",
+        "annotation.change_project_company",
+        "annotation.reconcile_customer_companies",
+        "annotation.view_operating_reports",
+        "annotation.submit_operating_reports",
+        "annotation.comment_operating_reports",
+        "annotation.view_operating_finance",
+        "annotation.manage_operating_sources",
+        "annotation.view_cash_journal",
+        "annotation.manage_cash_journal",
+        "approval.configure_project_approval",
+        "approval.reassign_project_approval",
+        "annotation.bypass_quotation_review",
+        "annotation.assign_application_pm",
+        "annotation.view_project_signing",
+        "annotation.manage_project_signing",
+        "annotation.create_subproject",
+        "integration.configure_project_groups",
+        "integration.configure_hr_approvals",
+        "integration.view_finance_approval",
+        "integration.read_finance_approval",
+        "annotation.view_monthly_attendance",
+        "annotation.submit_monthly_attendance",
+        "annotation.review_monthly_attendance",
+        "annotation.manage_attendance_scope",
+        "annotation.view_attendance_month_summary",
+        "annotation.reconcile_attendance_duplicates",
+        "annotation.view_project_output_configuration",
+        "annotation.view_project_output",
+        "annotation.sync_project_output",
+        "annotation.review_project_output_backfill",
+        "annotation.bypass_project_output_backfill",
+        "payroll.view_position_costs",
+        "payroll.view_current_position_costs",
+        "payroll.create_position_costs",
+        "payroll.change_position_costs",
+        "payroll.delete_position_costs",
+        "payroll.import_position_costs",
+        "payroll.retry_position_cost_recalculation",
+        "annotation.view_contracts",
+        "integration.configure_contract_sources",
+        "integration.sync_contracts",
+        "integration.retry_contract_sync",
+        "integration.view_contract_sync",
     }
     assert not coverage["missing_operations"]
+    assert not FINANCE_PERMISSION_CODES.intersection(coverage["implemented_operations"])
+    assert not FINANCE_PERMISSION_CODES.intersection(
+        code
+        for source in conversion.PROJECT_CODES | conversion.DJANGO_ACTIONS.keys()
+        for code, _ in conversion.mapped_operations(source, "all", "allow")
+    )
+    assert not company_codes.intersection(coverage["implemented_operations"])
+    assert not company_codes.intersection(
+        code
+        for code, scope in conversion.mapped_operations(
+            "organization.manage_structure", "all", "allow"
+        )
+    )
 
 
 def test_converting_old_structure_manager_does_not_grant_company_access(settings):

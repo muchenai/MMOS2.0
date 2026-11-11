@@ -4,6 +4,7 @@ import { AppProviders } from '../../app/AppProviders';
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import type { Schema } from '../projects/api';
 import { SyncCenterPage } from './SyncCenterPage';
+import { SyncBatchDetail } from './SyncBatchDetail';
 
 const { get, post, patch, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch, PUT: put } }));
@@ -19,6 +20,105 @@ beforeEach(() => {
   vi.clearAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [item], total: 1 } : path.includes('/mappings/') ? { items: [], total: 0 } : batch)));
   post.mockResolvedValue(ok(batch));
+});
+
+it('keeps details mounted during slow polling and stops once preview is ready', async () => {
+  let reads = 0;
+  let finish!: (value: ReturnType<typeof ok>) => void;
+  const pending = new Promise<ReturnType<typeof ok>>(resolve => { finish = resolve; });
+  const running = { ...batch, status: 'READING' };
+  get.mockImplementation((path: string) => {
+    if (path.endsWith('/configs')) return Promise.resolve(ok([config]));
+    if (path.endsWith('/batches')) return Promise.resolve(ok([running]));
+    if (path.endsWith('/items')) return Promise.resolve(ok({ items: [item], total: 1 }));
+    reads++;
+    return reads === 1 ? Promise.resolve(ok({ ...running })) : pending;
+  });
+  page(); await open();
+  const search = screen.getByRole('searchbox', { name: '搜索目录明细' });
+  fireEvent.change(search, { target: { value: '保留输入' } });
+  try {
+    await waitFor(() => expect(reads).toBe(2), { timeout: 4000 });
+    expect(screen.getByText('合成员工')).toBeInTheDocument();
+    expect(search).toBeInTheDocument();
+    expect(search).toHaveValue('保留输入');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 2200)); });
+    expect(reads).toBe(2);
+    await act(async () => { finish(ok({ ...batch, version: 5 })); });
+    await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/items'))).toHaveLength(2));
+    expect(screen.getByRole('searchbox', { name: '搜索目录明细' })).toBe(search);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 2200)); });
+    expect(reads).toBe(2);
+  } finally { finish(ok({ ...batch, version: 5 })); }
+});
+
+it('does not reload items when polling returns a new object with the same batch version', async () => {
+  const running = { ...batch, status: 'RUNNING' };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [running] : path.endsWith('/items') ? { items: [item], total: 1 } : { ...running })));
+  page(); await open();
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/{batch_id}'))).toHaveLength(2), { timeout: 4000 });
+  expect(screen.getByText('合成员工')).toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith('/items'))).toHaveLength(1);
+});
+
+it('keeps the current items page but invalidates import preparation after a new batch version', async () => {
+  let current = { ...batch };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [current] : path.endsWith('/items') ? { items: [item], total: 45 } : { ...current })));
+  post.mockResolvedValue(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, can_confirm: true, blocked_reasons: [] }));
+  page(); await open();
+  fireEvent.click(screen.getByTitle('2'));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/items$/), expect.objectContaining({ params: { path: { batch_id: 3 }, query: { limit: 20, offset: 20, q: '' } }, signal: expect.any(AbortSignal) })));
+  fireEvent.click(screen.getByRole('button', { name: '检查导入准备' }));
+  expect(await screen.findByRole('button', { name: '确认业务导入' })).toBeEnabled();
+  current = { ...batch, version: 5 };
+  fireEvent.click(screen.getByRole('button', { name: '检查最新状态' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument());
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/items')).length).toBeGreaterThanOrEqual(3));
+  expect(get.mock.calls.filter(([path]) => path.endsWith('/items')).at(-1)?.[1].params.query.offset).toBe(20);
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it('never offers old-version item decisions while new-version items are loading', async () => {
+  let finish!: (value: ReturnType<typeof ok>) => void;
+  const pending = new Promise<ReturnType<typeof ok>>(resolve => { finish = resolve; });
+  const renderDetail = (version: number) => <AppProviders><SyncBatchDetail batch={{ ...batch, version }} config={config} capabilities={capabilities} retry={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} navigate={vi.fn()} /></AppProviders>;
+  const view = render(renderDetail(4));
+  await screen.findByText('合成员工');
+  get.mockReturnValue(pending);
+  view.rerender(renderDetail(5));
+  expect(screen.queryByRole('button', { name: '接受变更' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '检查导入准备' })).toBeDisabled();
+  await act(async () => { finish(ok({ items: [{ ...item, version: 2 }], total: 1 })); });
+  expect(await screen.findByRole('button', { name: '接受变更' })).toBeEnabled();
+});
+
+it('explicit status checks refresh item progress even when the batch version is unchanged', async () => {
+  const retry = vi.fn();
+  render(<AppProviders><SyncBatchDetail batch={{ ...batch, status: 'RUNNING' }} config={config} capabilities={capabilities} retry={retry} onClose={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText('合成员工');
+  get.mockResolvedValue(ok({ items: [{ ...item, target_name: '已更新明细', status: 'SUCCEEDED', version: 2 }], total: 1 }));
+  fireEvent.click(screen.getByRole('button', { name: '检查最新状态' }));
+  expect(await screen.findByText('已更新明细')).toBeInTheDocument();
+  expect(retry).toHaveBeenCalledOnce();
+});
+
+it('clears independent account confirmation evidence on batch refresh', async () => {
+  let current = { ...batch, status: 'SUCCEEDED' };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [{ ...config, can_provision_accounts: true }] : path.endsWith('/batches') ? [current] : path.endsWith('/items') ? { items: [{ ...item, target_id: 7, target_name: '合成员工', employee_no: 'E007', status: 'SUCCEEDED' }], total: 1 } : { ...current })));
+  post.mockResolvedValue(ok({ can_confirm: true, preview_digest: 'b'.repeat(64), items: [] }));
+  render(<AppProviders><SyncCenterPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'iam.provision_directory_accounts': true } }} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '账号开通' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看账号开通' }));
+  const select = await screen.findByRole('combobox', { name: '选择开通账号人员' });
+  await waitFor(() => expect(select).toBeEnabled());
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByText('合成员工 · E007', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(screen.getByRole('button', { name: '预览账号开通' }));
+  expect(await screen.findByRole('button', { name: '确认账号开通' })).toBeEnabled();
+  current = { ...current, version: 5 };
+  fireEvent.click(screen.getByRole('button', { name: '检查最新状态' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '确认账号开通' })).not.toBeInTheDocument());
+  expect(post).toHaveBeenCalledTimes(1);
 });
 
 it('opens approval configuration without directory reads for a configure-only operator', async () => {

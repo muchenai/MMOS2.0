@@ -19,6 +19,7 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
 const caps: Capabilities = {
+  finance_access: true,
   can_manage_project_signing: false, can_view_own_project_notifications: false, flow_revision: 1, can_view_settlement: false, can_manage_settlement: false, can_record_receipt: false,
   permissions_mode: "GRANULAR", operations: {}, person_id: 1,
   can_pmo_ordinary_initiate: false, can_direct_create_project: false, can_edit_projects: false, can_view_projects: false,
@@ -157,11 +158,10 @@ it("marks deprecated catalog actions read-only and shows actual integration", as
   ] }));
   mount(<PermissionManagementPage canManage />);
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
-  // 现有角色编辑器已经分步；进入权限选择页后再检查只读项。
-  fireEvent.change(screen.getByRole('textbox', { name: '角色名称' }), { target: { value: '测试角色' } });
-  fireEvent.change(screen.getByRole('textbox', { name: '变更原因' }), { target: { value: '验证权限目录' } });
-  fireEvent.click(screen.getByRole('button', { name: '下一步：配置权限' }));
-  fireEvent.click(screen.getByRole('button', { name: '添加权限' }));
+  fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "测试角色" } });
+  fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "核对目录只读状态" } });
+  fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
+  fireEvent.click(await screen.findByRole("button", { name: "添加权限" }));
   expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
   expect(screen.getByRole("checkbox", { name: "更新项目进展" })).toBeEnabled();
   expect(screen.getByText("已接入")).toBeInTheDocument();

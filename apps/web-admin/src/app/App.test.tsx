@@ -1,4 +1,5 @@
 import { legacyCapabilities } from "../test/fixtures";
+import { fullFinanceAccess, withFinanceFields } from "../test/financeFixtures";
 import { invoiceWorkFixture } from "../test/invoiceWorkFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +32,26 @@ const pmCapabilities = {
   manage_person_links: false,
   person_id: 7,
 };
+
+it.each([true, false])("requires the explicit PMO billing operation for application routes (%s)", async allowed => {
+  // This verifies route authorization, not cold Vite chunk transformation time.
+  await import("../features/settlement/BillingApplications");
+  window.history.replaceState(null, "", "/billing-applications/9");
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === "/api/v1/iam/session" ? authorized
+      : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.approve_acceptance": true, "annotation.manage_billing_applications": allowed } }
+      : path.endsWith("/billing-applications/{application_id}") ? { id: 9, version: 1, status: "SUBMITTED", total_amount: "10.00", customer_name: "客户", members: [], application_history: [] }
+      : { count: 0, items: [] },
+    response: new Response(),
+  }));
+  renderApp();
+  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" })).toBeInTheDocument();
+  else {
+    await screen.findByText("对象不存在或当前账号无权访问");
+    expect(screen.queryByRole("heading", { name: "开票申请 #9" })).not.toBeInTheDocument();
+    expect(get.mock.calls.some(([path]) => path.includes("/billing-applications/"))).toBe(false);
+  }
+});
 
 function renderApp() {
   return render(
@@ -162,13 +183,13 @@ describe("App", () => {
 
   it.each([
     ["/acceptances", "验收管理", "/api/v1/annotation-projects/acceptances"],
-    ["/invoices", "开票管理", "/api/v1/annotation-projects/billing-requests"],
+    ["/invoices", "待开票申请", "/api/v1/annotation-projects/finance/billing-applications"],
     ["/receipts", "收款台账", "/api/v1/annotation-projects/settlement/receipts"],
   ])("loads a real paginated ledger at %s", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
     get.mockImplementation((requestPath: string) => Promise.resolve({
       data: requestPath === "/api/v1/iam/session" ? authorized
-        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true }
+        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true, finance_fields: { invoice: fullFinanceAccess("invoice") } }
           : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
     }));
@@ -203,7 +224,7 @@ describe("App", () => {
   it.each([
     ["/external-people", "外部人员库", "/api/v1/annotation-projects/external-people"],
     ["/external-people/3", "外部张三", "/api/v1/annotation-projects/external-people/{subject_id}"],
-  ])("loads external people route %s with project viewing permission", async (path, title, endpoint) => {
+  ])("loads external people route %s with explicit external people and project viewing permissions", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
     const person = {
       id: 3, subject_code: "EXT0003", display_name: "外部张三", identity_status: "UNVERIFIED",
@@ -214,7 +235,7 @@ describe("App", () => {
       data: requestPath === "/api/v1/iam/session" ? authorized
         : requestPath.endsWith("/capabilities") ? {
           ...pmCapabilities, permissions_mode: "GRANULAR",
-          operations: { "annotation.view_project": true, "annotation.manage_external_people": false },
+          operations: { "annotation.view_project": true, "annotation.view_external_people": true, "annotation.manage_external_people": false },
         }
           : requestPath.endsWith("/{subject_id}") ? person : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
@@ -261,7 +282,7 @@ describe("App", () => {
     window.history.replaceState(null, "", "/quotations");
     get.mockImplementation((requestPath: string) => Promise.resolve({
       data: requestPath === "/api/v1/iam/session" ? authorized
-        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true }
+        : requestPath.endsWith("/capabilities") ? { ...pmCapabilities, can_view_settlement: true, finance_fields: { invoice: fullFinanceAccess("invoice") } }
           : { count: 0, items: [] },
       response: new Response(null, { status: 200 }),
     }));
@@ -270,7 +291,7 @@ describe("App", () => {
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);
-    expect(await screen.findByRole("heading", { name: "开票管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "待开票申请" })).toBeInTheDocument();
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
     expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
 
@@ -338,7 +359,7 @@ describe("App", () => {
   });
 });
 
-it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens customer management under finance from %s", async (path) => {
+it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens top-level customer management from %s", async (path) => {
   window.history.replaceState(null, "", path);
   get.mockImplementation((endpoint: string) => Promise.resolve({
     response: new Response(),
@@ -353,33 +374,35 @@ it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens custom
     expect(window.location.search).toBe("?source=bookmark");
     expect(window.location.hash).toBe("#list");
   }
-  expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("财务");
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).not.toContain("财务");
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("客户管理");
   await waitFor(() => expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(true));
 });
 
-it("denies the finance customer route without customer permission", async () => {
+it("denies the finance customer route without customer or project-summary permission", async () => {
   window.history.replaceState(null, "", "/finance/customers");
   get.mockImplementation((endpoint: string) => Promise.resolve({
     response: new Response(),
     data: endpoint.endsWith("/session") ? authorized
-      : endpoint.endsWith("/capabilities") ? pmCapabilities : { count: 0, items: [] },
+      : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, can_view_projects: false } : { count: 0, items: [] },
   }));
   renderApp();
   expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
   expect(get.mock.calls.some(([endpoint]) => endpoint === "/api/v1/annotation-projects/customers")).toBe(false);
 });
 
-it("opens a customer detail deep link and returns through the finance breadcrumb", async () => {
+it("opens a customer detail deep link and returns through its top-level breadcrumb", async () => {
   window.history.replaceState(null, "", "/finance/customers/7");
   get.mockImplementation((endpoint: string) => Promise.resolve({ response: new Response(), data:
     endpoint.endsWith("/session") ? authorized
       : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, manage_customers: true }
-      : endpoint.endsWith("/customers/{customer_id}") ? { customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, status: "ACTIVE" }
+      : endpoint.endsWith("/customers/{customer_id}") ? withFinanceFields({ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", customer_full_name: "", taxpayer_id: "", payment_terms_days: null, status: "ACTIVE" }, "customer")
       : { count: 0, items: [] },
   }));
   renderApp();
   expect(await screen.findByRole("heading", { name: "详情客户" })).toBeVisible();
   expect(document.querySelector(".erp-breadcrumbs")?.textContent).toContain("客户详情");
+  expect(document.querySelector(".erp-breadcrumbs")?.textContent).not.toContain("财务");
   fireEvent.click(within(document.querySelector(".erp-breadcrumbs") as HTMLElement).getByRole("link", { name: "客户管理" }));
   await waitFor(() => expect(window.location.pathname).toBe("/finance/customers"));
 });
@@ -398,7 +421,7 @@ it("navigates from an actual finance todo click to its billing request", async (
     data: path === "/api/v1/iam/session" ? authorized
       : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true } }
       : path.endsWith("/project-work-items") ? { count: 1, items: [row] }
-      : path.endsWith("/billing-requests") ? { count: 1, items: [request] }
+      : path.endsWith("/billing-requests") ? withFinanceFields({ count: 1, items: [request] }, "invoice")
       : { count: 0, items: [] },
     response: new Response(null, { status: 200 }),
   }));

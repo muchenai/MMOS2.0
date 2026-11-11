@@ -1,9 +1,10 @@
 import pytest
 
+from finance_test_helpers import grant_finance
 from granular_helpers import create_ready_actor
 from modules.iam.models import FeishuIdentity
+from test_contract_projection import source as source
 
-pytest_plugins = ["test_contract_projection"]
 pytestmark = pytest.mark.django_db
 
 
@@ -58,6 +59,7 @@ def test_configuration_discovery_needs_configure_permission(client, settings, so
     login(client, actor)
     url = "/api/v1/integrations/contract-sources/companies"
     assert client.get(url).status_code == 403
+    grant_finance(person)
     grant = grant_operation(person, "integration.configure_contract_sources")
     assert client.get(url).json() == [
         {"id": source.company_id, "name": source.company.organization_name}
@@ -99,6 +101,7 @@ def test_capabilities_do_not_grant_contract_values(client, settings, source):
     actor, person = create_ready_actor(settings)
     person.company = source.company
     person.save(update_fields=["company"])
+    grant_finance(person)
     grant_operation(person, "integration.sync_contracts")
     login(client, actor)
     caps = client.get("/api/v1/integrations/contract-sources/capabilities").json()
@@ -191,6 +194,7 @@ def test_retry_only_discovers_no_history_or_contract_values(client, settings, so
     actor, person = create_ready_actor(settings, suffix="retry")
     person.company = source.company
     person.save(update_fields=["company"])
+    grant_finance(person)
     grant_operation(person, "integration.retry_contract_sync")
     login(client, actor)
     response = client.get("/api/v1/integrations/contract-sources/retry-options")

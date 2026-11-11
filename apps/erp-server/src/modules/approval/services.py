@@ -171,6 +171,20 @@ def current_project_task(application_id):
     )
 
 
+def project_permission_diagnosis(evaluator, subject, *, application_id, owner_person_id):
+    from .use_cases.permission_diagnosis import project_permission_diagnosis as execute
+
+    return execute(
+        evaluator, subject, application_id=application_id, owner_person_id=owner_person_id
+    )
+
+
+def quotation_permission_diagnosis_versions(evaluator, *, policy_version_ids):
+    from .use_cases.permission_diagnosis import quotation_permission_diagnosis_versions as execute
+
+    return execute(evaluator, policy_version_ids=policy_version_ids)
+
+
 def current_project_tasks(application_ids):
     """Latest fixed project task for each application in one read query."""
     ids = set(application_ids)

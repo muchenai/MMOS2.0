@@ -19,9 +19,9 @@ from ...models import (
 from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
 from .access import require_project
-from .amount_access import amount_permissions
 from .amount_projection import project_cost_projection
 from .cost_detail import COMPONENTS
+from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
 from .periods import DateRange
 from .recalculation import issue_message
@@ -246,6 +246,12 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             + [issue for item in components.values() for issue in item["issues"]]
         )
     )
+    # Keep the final amount check after calculation. The earlier payroll guard
+    # avoids collecting unauthorized personnel rows; this fresh decision also
+    # removes them if that qualification was revoked while calculation ran.
+    visibility = cost_visibility_decision(actor, project)
+    if not visibility.details.allowed:
+        rows = []
     data = {
         "project_id": project.pk,
         "scope": "all" if date_from is None else "custom",
@@ -258,7 +264,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             for key in ("value", "cost", "profit", "margin")
         },
         "components": components,
-        "can_view_details": allowed,
+        "can_view_details": allowed and visibility.details.allowed,
         "rows": rows[offset : offset + limit],
         "row_count": len(rows),
         "offset": offset,
@@ -268,4 +274,4 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "computed_at": timezone.now(),
     }
 
-    return project_cost_projection(data, amount_permissions(actor, project))
+    return project_cost_projection(data, visibility.amount_permissions)

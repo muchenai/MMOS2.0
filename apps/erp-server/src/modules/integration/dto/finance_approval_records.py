@@ -7,6 +7,7 @@ from ninja import Schema
 from pydantic import Field
 
 from erp_server.business import StrictSchema
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 ApprovalType = Literal["PROJECT_PAYMENT", "EXPENSE_CLAIM", "CORPORATE_PAYMENT", "LOAN_REQUEST"]
 
@@ -25,6 +26,7 @@ class FinanceApprovalRetryInput(StrictSchema):
 
 
 class FinanceApprovalReadJobOut(Schema):
+    field_access: FinanceFieldAccessMap
     id: int
     record_id: int
     generation: int
@@ -32,7 +34,7 @@ class FinanceApprovalReadJobOut(Schema):
     trigger: str
     attempt_count: int
     error_code: str
-    event_status: str
+    event_status: str | None
     created_at: datetime
     last_attempt_at: datetime | None
     next_attempt_at: datetime | None
@@ -40,6 +42,7 @@ class FinanceApprovalReadJobOut(Schema):
 
 
 class FinanceApprovalAttachmentOut(Schema):
+    field_access: FinanceFieldAccessMap
     download_path: str | None = None
     name: str = ""
     source_reference: str = ""
@@ -49,24 +52,25 @@ class FinanceApprovalAttachmentOut(Schema):
 
 
 class FinanceApprovalRecordOut(Schema):
+    field_access: FinanceFieldAccessMap
     serial_number: str | None = None
     reason: str | None = None
     requested_amount: str | None = None
     id: int
     version: int
-    approval_type: ApprovalType
-    source_approval_code: str
-    source_instance_code: str
-    source_bound: bool
-    conclusion: str
+    approval_type: ApprovalType | None
+    source_approval_code: str | None
+    source_instance_code: str | None
+    source_bound: bool | None
+    conclusion: str | None
     approved_amount: str | None
-    currency: str
-    project_code: str
-    project_name: str
-    project_match: str
-    match_reason: str
-    invoice_number: str
-    invoice_confirmed: bool
+    currency: str | None
+    project_code: str | None
+    project_name: str | None
+    project_match: str | None
+    match_reason: str | None
+    invoice_number: str | None
+    invoice_confirmed: bool | None
     read_status: str
     read_at: datetime | None
     last_attempt_at: datetime | None
@@ -88,13 +92,35 @@ class FinanceApprovalConnectionOut(Schema):
 
 
 class FinanceApprovalPage(Schema):
+    field_access: FinanceFieldAccessMap
     count: int
     summary: dict[str, int]
     items: list[FinanceApprovalRecordOut]
     connection: FinanceApprovalConnectionOut
 
 
+class FinanceApprovalPaymentDetail(Schema):
+    field_access: FinanceFieldAccessMap
+    source_line_no: int | None
+    project_name: str | None
+    project_code: str | None
+    reason: str | None
+    amount: str | None
+
+
+class FinanceApprovalApplication(Schema):
+    field_access: FinanceFieldAccessMap
+    serial_number: str | None
+    reason: str | None
+    requested_amount: str | None
+    source_status: str | None
+    reverted: bool | None
+    payment_date: str | None
+    payment_details: list[FinanceApprovalPaymentDetail]
+    source_fields_status: Literal["unavailable"]
+
+
 class FinanceApprovalDetailOut(FinanceApprovalRecordOut):
-    application: dict
+    application: FinanceApprovalApplication
     attachments: list[FinanceApprovalAttachmentOut]
     jobs: list[FinanceApprovalReadJobOut]

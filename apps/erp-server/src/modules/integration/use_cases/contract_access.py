@@ -8,6 +8,9 @@ from modules.iam.services import active_person_id, business_permission_scope, pe
 
 
 def authorize_contract(actor, code):
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(actor)
     user = User.objects.filter(
         pk=getattr(actor, "pk", None),
         is_active=True,

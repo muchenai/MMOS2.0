@@ -27,6 +27,9 @@ def settings_override(settings):
 
 def setup_batch():
     pmo, pm, project, _ = _approved_trial()
+    from tests.finance_test_helpers import attach_company
+
+    attach_company(project)
     project.status = "OPERATING"
     project.save(update_fields=["status"])
     data = {
@@ -302,6 +305,9 @@ def test_both_modes_keep_amount_version_sequence_submission_and_append_only_hist
     from modules.iam.models import BusinessPermissionCutover
 
     ctx = create_settlement_context(settings)
+    from tests.finance_test_helpers import attach_company
+
+    attach_company(ctx.project)
     BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
     codes = (
         ("change_project", "manage_all_projects")

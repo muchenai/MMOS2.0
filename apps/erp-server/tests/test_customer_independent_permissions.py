@@ -3,6 +3,7 @@
 import pytest
 from django.test import Client
 
+from finance_test_helpers import grant_finance
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation.models import Customer
 from modules.iam.models import FeishuIdentity
@@ -15,6 +16,7 @@ BASE = "/api/v1/annotation-projects/customers"
 def context(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="customer-split")
+    grant_finance(person, "customer")
     client = Client()
     client.force_login(actor)
     session = client.session

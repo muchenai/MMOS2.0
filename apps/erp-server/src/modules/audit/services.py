@@ -30,6 +30,9 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "cash_book": {"version", "opening_version"},
+    "billing_application": {"status", "version"},
+    "attendance_test_clock": {"frozen_at", "expires_at", "revision"},
     "output_person_type": {
         "code",
         "billing_key",
@@ -184,6 +187,8 @@ BUSINESS_FIELDS = {
         "owner_reference",
     },
     "acceptance_batch": {
+        "company_id",
+        "company_snapshot",
         "acceptance_no",
         "period_start",
         "period_end",
@@ -401,6 +406,14 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "cash_balance.opening_confirmed",
+    "billing_application.submitted",
+    "billing_application.returned",
+    "billing_application.cancelled",
+    "billing_application.invoiced",
+    "billing_application.completed_zero",
+    "attendance.test_clock_set",
+    "attendance.test_clock_reset",
     "output_person_type.saved",
     "output_person_type_reclassification.previewed",
     "output_person_type_reclassification.applied",
@@ -413,6 +426,10 @@ BUSINESS_ACTIONS = {
     "company_calendar.saved",
     "company_calendar.annual_applied",
     "company_calendar.sync_policy_saved",
+    "cash_journal.returned",
+    "cash_journal.corrected",
+    "cash_journal.history_review",
+    "cash_balance.reconciled",
     "cash_journal.created",
     "cash_journal.updated",
     "cash_journal.allocated",
@@ -596,6 +613,23 @@ BUSINESS_FIELDS["person_identity_link"] = {
     "result",
     "error_code",
 }
+BUSINESS_FIELDS["permission_diagnosis"] = {
+    "evaluator_id",
+    "person_id",
+    "subject_user_id",
+    "object_type",
+    "object_id",
+    "operation",
+    "outcome",
+    "reason_codes",
+}
+BUSINESS_ACTIONS.add("authorization.diagnosed")
+
+
+BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}
+BUSINESS_ACTIONS.update(
+    {"company.history_applied", "company.history_pending", "company.history_replayed"}
+)
 
 
 def record_business_operation(
@@ -705,6 +739,7 @@ BUSINESS_FIELDS["approval_task"] = {"candidates", "version"}
 BUSINESS_ACTIONS.update({"approval.policy_published", "approval.task_reassigned"})
 BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")
 BUSINESS_ACTIONS.add("authorization.permissions_refined")
+BUSINESS_ACTIONS.add("authorization.finance_fields_converted")
 BUSINESS_ACTIONS.add("authorization.quotation_permission_transition")
 BUSINESS_FIELDS["quotation_approval_policy"] = {"kind", "version", "mode"}
 BUSINESS_ACTIONS.add("approval.quotation_policy_published")
@@ -777,6 +812,8 @@ BUSINESS_FIELDS["project"].add("state")
 
 # Restricted visit text belongs only to its separately authorized business history.
 BUSINESS_FIELDS["customer_contacts"] = {
+    "company_id",
+    "company_snapshot",
     "customer_id",
     "contact_id",
     "project_id",
@@ -958,3 +995,35 @@ BUSINESS_ACTIONS.update(
     }
 )
 BUSINESS_ACTIONS.add("attendance.month_cancelled")
+
+
+BUSINESS_FIELDS["customer_company"] = {
+    "company_id",
+    "company_code",
+    "customer_id",
+    "customer_code",
+    "customer_name",
+    "short_name",
+    "full_name",
+    "taxpayer_id",
+    "invoice_project_name",
+    "tax_classification_code",
+    "payment_terms_days",
+    "status",
+    "version",
+    "operation",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "company.created",
+        "company.updated",
+        "company.deleted",
+        "company.denied",
+        "company.failed",
+        "company.replayed",
+    }
+)
+
+
+BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"})
+BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})

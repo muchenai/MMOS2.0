@@ -9,11 +9,12 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.test import Client
 from tests.granular_settlement_helpers import create_settlement_context
+from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_granular_settlement import facts, grant
-from tests.test_quotations import post
-from tests.test_rev7_group_invoices import URL, approved_group
+from tests.test_rev7_group_invoices import approved_group
 from tests.test_rev7_group_invoices import configure as configure
 
+from finance_test_helpers import grant_finance
 from modules.annotation import services
 from modules.annotation.models import Project
 from modules.annotation.models.cash_journal import CashJournalEntry
@@ -45,8 +46,7 @@ def counts():
 
 def merged_invoice():
     client, pm, project, second, group, batches, body = approved_group()
-    response = post(client, URL, body)
-    assert response.status_code == 200, response.content
+    invoice = seed_client_invoice(client, body)
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
     receipt = SettlementReceipt.objects.create(
         project=project,
@@ -63,7 +63,7 @@ def merged_invoice():
         amount="10.00",
         actor=actor,
     )
-    return client, pm, project, second, response.json(), receipt
+    return client, pm, project, second, invoice, receipt
 
 
 def test_direct_ledger_get_is_readonly_and_matches_list_facts():
@@ -105,6 +105,7 @@ def test_direct_merged_invoice_does_not_bypass_all_project_visibility():
 @pytest.mark.parametrize("kind", ["invoice", "receipt"])
 def test_detail_permissions_are_independent_and_revocation_is_fresh(settings, kind):
     ctx = create_settlement_context(settings, suffix="detail-" + kind)
+    grant_finance(ctx.person, kind)
     invoice, _, receipt, _ = facts(ctx)
     grants = grant(ctx, "view_settlement_" + kind)
     records = {"invoice": invoice, "receipt": receipt}
@@ -121,6 +122,7 @@ def test_detail_permissions_are_independent_and_revocation_is_fresh(settings, ki
 @pytest.mark.parametrize("kind", ["invoice", "receipt"])
 def test_direct_detail_preserves_self_project_scope(settings, kind):
     ctx = create_settlement_context(settings, suffix="scope-detail-" + kind)
+    grant_finance(ctx.person, kind)
     invoice, _, receipt, _ = facts(ctx)
     grant(ctx, "view_settlement_" + kind, scope="self")
     record = invoice if kind == "invoice" else receipt

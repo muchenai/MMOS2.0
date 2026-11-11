@@ -3,10 +3,12 @@ import { Alert, Button, Descriptions, Form, Modal, Space, Table } from "antd";
 import type { Schema } from "./api";
 import { customerContactsApi } from "./customerContactsApi";
 import { CustomerContactFields } from "./CustomerContactFields";
+import { ProjectCompanyEditor } from "./ProjectCompanyEditor";
 import {
   contactNames,
   customerContactRoles,
   customerTypeLabel,
+  companyLabel,
 } from "./customerContactDefinitions";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
@@ -23,6 +25,7 @@ export function CustomerInformationSummary({
       bordered
       column={1}
       items={[
+        { key: "company", label: "公司主体", children: companyLabel(value.company_snapshot) },
         {
           key: "type",
           label: "客户类型",
@@ -56,6 +59,7 @@ export function ProjectCustomerInformation({
     { refreshOnPermissionsChanged: true },
   );
   const [editing, setEditing] = useState(false);
+  const [companyEditing, setCompanyEditing] = useState(false);
   const [history, setHistory] = useState(false);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
@@ -66,9 +70,13 @@ export function ProjectCustomerInformation({
         {state.data.can_edit && (
           <Button onClick={() => setEditing(true)}>配置项目客户信息</Button>
         )}
+        {state.data.can_change_company && <Button onClick={() => setCompanyEditing(true)}>补填或更正公司主体</Button>}
         <Button onClick={() => setHistory(true)}>客户信息变更历史</Button>
       </Space>
       <CustomerInformationSummary value={state.data} />
+      <Modal title="补填或更正公司主体" open={companyEditing && state.data.can_change_company} onCancel={() => setCompanyEditing(false)} footer={null} destroyOnHidden width={640}>
+        {companyEditing && <ProjectCompanyEditor projectId={projectId} customerId={customerId} onDenied={state.deny} onSaved={() => { setCompanyEditing(false); state.reload(); onChanged?.(); }} />}
+      </Modal>
       <Modal
         title="配置项目客户信息"
         open={editing && state.data.can_edit}

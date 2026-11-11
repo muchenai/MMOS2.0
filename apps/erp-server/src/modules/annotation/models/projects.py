@@ -29,6 +29,9 @@ class Project(models.Model):
         max_length=16, choices=ProjectType.choices, default=ProjectType.ORDINARY
     )
     customer = models.ForeignKey("Customer", on_delete=models.PROTECT, related_name="projects")
+    company = models.ForeignKey(
+        "CustomerCompany", null=True, blank=True, on_delete=models.PROTECT, related_name="projects"
+    )
     status = models.CharField(
         max_length=32,
         choices=ProjectStatus.choices,

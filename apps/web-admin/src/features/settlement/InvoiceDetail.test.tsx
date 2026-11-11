@@ -1,3 +1,4 @@
+import { fullFinanceAccess } from "../../test/financeFixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi, beforeEach, afterEach } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -18,10 +19,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const invoice: Invoice = {
+  field_access: fullFinanceAccess("invoice"),
   id: 9, version: 1, can_reverse: false, reason: "", evidence_url: "", reversal_evidence_url: "", group_id: 3, project_id: null, project_name: "跨项目合票", currency: "CNY", amount: "100.00", invoice_no: "INV-ONE", status: "ISSUED", issued_on: "2026-10-28", invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", invoice_serial_number: "SERIAL-ONE", quantity: "2.0000", unit_price: "50.0000", unit_price_source: "MANUAL", is_tax_inclusive: true, tax_rate: "6.00", net_amount: "94.34", tax_amount: "5.66", confirmed_by_name: "财务甲", can_record_receipt: false, can_view_receipts: true, received_amount: "40.00", outstanding_amount: "60.00", receipt_status: "PARTIAL",
   allocations: [
-    { id: 1, batch_id: 11, receivable_id: 21, project_id: 5, project_name: "甲项目", project_code: "P-5", acceptance_no: "A-ONE", batch_title: "第一批", amount: "60.00", acceptance_url: "", parent_project_name: "", quantity_description: "", customer_full_name: "客户全名", taxpayer_id: "TAX-ONE", invoice_project_name: "甲项服务", tax_classification_code: "00123", ocr_remark: "OCR-ONE", pm_name: "甲PM", previous_pm_name: "", mentor_pm_name: "带教甲", received_amount: "30.00", outstanding_amount: "30.00", due_date: "2026-11-28", evidence_file_id: 50 },
-    { id: 2, batch_id: 12, receivable_id: 22, project_id: 6, project_name: "乙项目", project_code: "P-6", acceptance_no: "A-TWO", batch_title: "第二批", amount: "40.00", acceptance_url: "", parent_project_name: "", quantity_description: "", customer_full_name: "客户全名", taxpayer_id: "TAX-ONE", invoice_project_name: "乙项服务", tax_classification_code: "00123", ocr_remark: "", pm_name: "乙PM", previous_pm_name: "", mentor_pm_name: "", received_amount: "10.00", outstanding_amount: "30.00", due_date: null, evidence_file_id: null },
+    { field_access: fullFinanceAccess("invoice"), id: 1, batch_id: 11, receivable_id: 21, project_id: 5, project_name: "甲项目", project_code: "P-5", acceptance_no: "A-ONE", batch_title: "第一批", amount: "60.00", acceptance_url: "", parent_project_name: "", quantity_description: "", customer_full_name: "客户全名", taxpayer_id: "TAX-ONE", invoice_project_name: "甲项服务", tax_classification_code: "00123", ocr_remark: "OCR-ONE", pm_name: "甲PM", previous_pm_name: "", mentor_pm_name: "带教甲", received_amount: "30.00", outstanding_amount: "30.00", due_date: "2026-11-28", evidence_file_id: 50 },
+    { field_access: fullFinanceAccess("invoice"), id: 2, batch_id: 12, receivable_id: 22, project_id: 6, project_name: "乙项目", project_code: "P-6", acceptance_no: "A-TWO", batch_title: "第二批", amount: "40.00", acceptance_url: "", parent_project_name: "", quantity_description: "", customer_full_name: "客户全名", taxpayer_id: "TAX-ONE", invoice_project_name: "乙项服务", tax_classification_code: "00123", ocr_remark: "", pm_name: "乙PM", previous_pm_name: "", mentor_pm_name: "", received_amount: "10.00", outstanding_amount: "30.00", due_date: null, evidence_file_id: null },
   ],
 };
 

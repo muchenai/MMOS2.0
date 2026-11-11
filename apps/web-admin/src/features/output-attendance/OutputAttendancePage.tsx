@@ -3,6 +3,7 @@ import { Tabs } from "antd";
 import { PageState } from "@mmos/ui";
 import type { Capabilities } from "../projects/api";
 import { outputAttendanceAccess } from "./access";
+import { AttendanceTestClockBanner } from "../attendance-test-clock/AttendanceTestClock";
 
 const OutputPage = lazy(() => import("../output/OutputPage"));
 const AttendancePage = lazy(() => import("../attendance/AttendancePage"));
@@ -32,6 +33,7 @@ export default function OutputAttendancePage({
       <h1 id="page-title" tabIndex={-1}>
         产出出勤
       </h1>
+      {selected === "attendance" && <AttendanceTestClockBanner />}
       <Tabs
         activeKey={selected}
         destroyOnHidden

@@ -22,15 +22,28 @@ from .attendance_month import (
     AttendanceMonthRow,
     AttendanceResponsibility,
 )
+from .attendance_test_clock import AttendanceTestClock
+from .billing_applications import (
+    BillingApplication,
+    BillingApplicationEvent,
+    BillingApplicationMember,
+)
 from .billing_requests import AcceptanceBillingRequest
+from .cash_balance import CashBook, CashOpeningRevision, CashReconciliation
 from .cash_journal import (
     CashJournalAllocation,
     CashJournalEntry,
     CashJournalOperation,
     CashJournalRevision,
 )
+from .company_history import (
+    CompanyHistoricalAttribution,
+    CompanyHistoricalReview,
+    CustomerSourceAlias,
+)
 from .contract_read import ContractReadRecord
 from .customer_contacts import (
+    ApplicationCustomerCompanyReference,
     ApplicationCustomerContactReference,
     CustomerContact,
     CustomerContactCommand,
@@ -41,6 +54,7 @@ from .customer_contacts import (
     ProjectCustomerProfile,
 )
 from .customer_finance_sync import (
+    CompanyFinanceSync,
     CustomerFinanceSync,
     CustomerMutation,
 )
@@ -97,6 +111,10 @@ from .output_person_types import (
 )
 from .partners import (
     Customer,
+    CustomerCompany,
+    CustomerCompanyCodeReservation,
+    CustomerCompanyMutation,
+    CustomerCompanyNumberSequence,
     CustomerNumberSequence,
     Supplier,
 )
@@ -146,6 +164,7 @@ from .trial_resources import (
 from .trials import ProjectTrial, ProjectTrialResultRevision, TrialResult, TrialStatus
 
 __all__ = [
+    "AttendanceTestClock",
     "ContractReadRecord",
     "ExternalSourceIdentity",
     "ProjectOutputParticipation",
@@ -308,3 +327,16 @@ __all__ += [
     "AttendanceMonthRow",
     "AttendanceResponsibility",
 ]
+
+__all__ += ["BillingApplication", "BillingApplicationMember", "BillingApplicationEvent"]
+__all__ += ["CustomerCompany", "CustomerCompanyNumberSequence", "CustomerCompanyMutation"]
+
+__all__ += ["CustomerCompanyCodeReservation"]
+
+__all__ += ["ApplicationCustomerCompanyReference"]
+
+
+__all__ += ["CompanyHistoricalReview", "CompanyHistoricalAttribution", "CustomerSourceAlias"]
+
+
+__all__ += ["CompanyFinanceSync", "CashBook", "CashReconciliation", "CashOpeningRevision"]

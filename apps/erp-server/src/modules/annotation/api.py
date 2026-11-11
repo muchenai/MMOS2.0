@@ -10,6 +10,7 @@ from .acceptance_api import router as acceptance_router
 from .attendance_api import router as attendance_router
 from .cash_api import router as cash_router
 from .contract_api import router as contract_router
+from .customer_companies_api import router as customer_companies_router
 from .customer_contacts_api import router as customer_contacts_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
@@ -47,6 +48,7 @@ from .schemas import (
     ApplicationWithdraw,
     Capabilities,
     CustomerCreate,
+    CustomerDeleteInput,
     CustomerDeleteOut,
     CustomerInput,
     CustomerOut,
@@ -164,12 +166,12 @@ def customer_summary_fields(request, search: str = "", offset: Offset = 0, limit
 
 @router.post("customers", response={200: CustomerOut, **ERRORS})
 def create_customer(request, payload: CustomerCreate):
-    return services.save_customer(request.auth, payload.model_dump())
+    return services.save_customer(request.auth, payload.model_dump(exclude_unset=True))
 
 
 @router.delete("customers/{customer_id}", response={200: CustomerDeleteOut, **ERRORS})
-def delete_customer(request, customer_id: int):
-    return services.delete_customer(request.auth, customer_id)
+def delete_customer(request, customer_id: int, payload: CustomerDeleteInput):
+    return services.delete_customer(request.auth, customer_id, version=payload.version)
 
 
 @router.get("customers/{customer_id}", response={200: CustomerOut, **ERRORS})
@@ -559,3 +561,8 @@ from .attendance_scope_api import router as attendance_scope_router  # noqa: E40
 
 router.add_router("", attendance_scope_router)
 router.add_router("", attendance_month_router)
+
+from .billing_application_api import router as billing_application_router  # noqa: E402
+
+router.add_router("", billing_application_router)
+router.add_router("", customer_companies_router)

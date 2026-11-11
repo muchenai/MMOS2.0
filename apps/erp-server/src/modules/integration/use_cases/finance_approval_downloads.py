@@ -4,6 +4,7 @@ import io
 import json
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_variables
@@ -13,6 +14,8 @@ from ..dto.finance_approval_source import FinanceApprovalSourceError
 from ..feishu.finance_approval_attachments import attachment_reference, download_attachment_bytes
 from ..feishu.finance_approval_client import FeishuFinanceApprovalClient
 from .finance_approval_access import actor_for_finance, finance_record_rows, valid_record_source
+from .finance_approval_content import fetched_content_known
+from .finance_approval_projection import require_original
 from .finance_approval_source import _attachment_controls, _unique
 
 
@@ -20,6 +23,7 @@ from .finance_approval_source import _attachment_controls, _unique
 def finance_approval_attachment(actor, record_id, attachment_index):
     actor = actor_for_finance(actor)
     row = get_object_or_404(finance_record_rows(actor), pk=record_id)
+    require_original(actor, row)
     if attachment_index < 0 or attachment_index >= len(row.attachments):
         raise HttpError(404, "附件不存在")
     saved = row.attachments[attachment_index]
@@ -32,6 +36,8 @@ def finance_approval_attachment(actor, record_id, attachment_index):
         source = FeishuFinanceApprovalClient(
             definitions=settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS
         ).fetch_instance(row.approval_type, row.source_instance_code)
+        if not fetched_content_known(row, source):
+            raise PermissionDenied
         controls = json.loads(source.form_json, object_pairs_hook=_unique)
         matches = []
         for control in _attachment_controls(controls):
@@ -53,6 +59,7 @@ def finance_approval_attachment(actor, record_id, attachment_index):
     # Revocation or record changes during a slow source request must not disclose bytes.
     actor = actor_for_finance(actor)
     current = get_object_or_404(finance_record_rows(actor), pk=record_id)
+    require_original(actor, current)
     if current.version != version or not valid_record_source(current, current.config):
         raise HttpError(409, "权限或审批内容已变化，请刷新后重试")
     response = FileResponse(

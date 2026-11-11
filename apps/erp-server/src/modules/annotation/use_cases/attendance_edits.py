@@ -9,6 +9,7 @@ from erp_server.business import validated
 from modules.audit.services import record_business_operation
 
 from ..attendance_access import SUBMIT, allowed, attendance_project, authorization
+from ..attendance_clock import attendance_now
 from ..attendance_queries import SHANGHAI, selectable_months, submission_result
 from ..attendance_schemas import AttendanceRowEditInput
 from ..models import EffectiveMonthlyAttendance, MonthlyAttendanceRow, MonthlyAttendanceSubmission
@@ -95,11 +96,11 @@ def edit_projection_context(rows):
     return context
 
 
-def edit_reason(actor, row, *, auth=None, context=None):
+def edit_reason(actor, row, *, auth=None, context=None, at=None):
     _, scopes, person = auth or authorization(actor)
     if not allowed(row.submission.project, scopes, person, SUBMIT):
         return "permission_denied"
-    if row.submission.month.strftime("%Y-%m") not in selectable_months():
+    if row.submission.month.strftime("%Y-%m") not in selectable_months(at=at):
         return "month_not_editable"
     if not identity_editable(row):
         return "immutable_identity_or_role_error"
@@ -124,6 +125,7 @@ def _submit_attendance_row_edit(actor, row_id, data):
 
     guard_legacy_attendance_write()
     submitted_at = timezone.now().astimezone(SHANGHAI)
+    business_at = attendance_now(real_now=submitted_at)
     payload = validated(AttendanceRowEditInput, data)
     initial = get_object_or_404(
         MonthlyAttendanceRow.objects.select_related("submission"), pk=row_id
@@ -151,7 +153,7 @@ def _submit_attendance_row_edit(actor, row_id, data):
         return submission_result(previous)
     if payload["version"] != row.submission.version:
         raise HttpError(409, "出勤版本已更新，请刷新")
-    reason = edit_reason(actor, row)
+    reason = edit_reason(actor, row, at=business_at)
     if reason:
         raise HttpError(409 if reason in {"stale_row", "pending_key_conflict"} else 422, reason)
     values = payload["values"]
@@ -166,6 +168,7 @@ def _submit_attendance_row_edit(actor, row_id, data):
         month=row.submission.month,
         actor=actor,
         submitted_at=submitted_at,
+        business_submitted_at=business_at,
         source_kind="ROW_EDIT",
         kind="ROW_EDIT",
         edited_from=row,
@@ -173,7 +176,7 @@ def _submit_attendance_row_edit(actor, row_id, data):
         roster_snapshot=row.submission.roster_snapshot,
         intent={**intent, "role_choices": {}},
         idempotency_key=payload["idempotency_key"],
-        late=_late(row.submission.month, submitted_at),
+        late=_late(row.submission.month, business_at),
         read_status="SUCCEEDED",
         valid_count=1,
         finished_at=submitted_at,

@@ -32,11 +32,13 @@ it("explains a REQUIRED amendment without offering direct application", async ()
 it("limits the reason to 1000 characters and updates its count while typing and clearing", async () => {
   mount();
   const input = await screen.findByLabelText("修改原因");
-  expect(input).toHaveAttribute("maxlength", "1000");
   expect(screen.getByText("0 / 1000")).toBeInTheDocument();
   fireEvent.change(input, { target: { value: "客户要求调整" } });
   expect(screen.getByText("6 / 1000")).toBeInTheDocument();
   fireEvent.change(input, { target: { value: "因".repeat(1000) } });
+  expect(screen.getByText("1000 / 1000")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "😀".repeat(1001) } });
+  expect(input).toHaveValue("😀".repeat(1000));
   expect(screen.getByText("1000 / 1000")).toBeInTheDocument();
   fireEvent.change(input, { target: { value: "" } });
   expect(screen.getByText("0 / 1000")).toBeInTheDocument();

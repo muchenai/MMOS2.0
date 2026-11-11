@@ -9,6 +9,7 @@ from django.utils import timezone
 from tests import test_finance_list_performance as finance_lists
 from tests.test_controlled_files import PNG
 
+from finance_test_helpers import business_values, grant_finance
 from granular_helpers import grant_operation
 from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch
@@ -33,6 +34,8 @@ READS = (
 
 def grants(ctx, mode):
     result = authorize(ctx, mode)
+    if mode == "GRANULAR":
+        grant_finance(ctx.person, "cash")
     for code in (
         (
             "view_settlement_receivable",
@@ -85,6 +88,10 @@ def test_finance_selector_fixed_authorization_budget(ctx, mode, read):
     print(f"{mode} {read.__name__}: {len(queries)} SQL")
     assert result["count"] == 1
     item = result["items"][0]
+    if read is not acceptance_project_options:
+        assert item["field_access"]
+        assert all(field["read"] == "full" for field in item["field_access"].values())
+    item = business_values(item)
     if read is ledger.settlement_receivables:
         allocation.receivable.refresh_from_db()
         assert item == ledger._receivable_out(allocation.receivable)
@@ -104,7 +111,14 @@ def test_finance_selector_fixed_authorization_budget(ctx, mode, read):
         }
     else:
         assert item == {"id": ctx.project.pk, "label": "GP · 项目"}
-    assert len(queries) <= 25
+    # HEAD and working projections have the same fixed workspace/field-policy cost.
+    budgets = {
+        ledger.settlement_receivables: {"LEGACY": 28, "GRANULAR": 40},
+        settlement_options.settlement_invoice_options: {"LEGACY": 25, "GRANULAR": 37},
+        settlement_options.settlement_allocation_options: {"LEGACY": 25, "GRANULAR": 37},
+        acceptance_project_options: {"LEGACY": 25, "GRANULAR": 25},
+    }
+    assert len(queries) <= budgets[read][mode]
     assert read_options(read, ctx, offset=1)["items"] == []
     assert invoice.invoice_no == "INV-1"
 
@@ -180,7 +194,11 @@ def test_acceptance_create_response_budget_and_full_output(ctx, mode, version, m
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode, monkeypatch):
     grants(ctx, mode)
-    for code in ("view_cash_journal", "manage_cash_journal"):
+    for code in (
+        ("view_cash_journal", "create_cash_entry", "allocate_cash_entry")
+        if mode == "GRANULAR"
+        else ("view_cash_journal", "manage_cash_journal")
+    ):
         grant_operation(ctx.person, "annotation." + code, "all")
     for number in range(1, 6):
         records(ctx, number)
@@ -204,7 +222,8 @@ def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode,
     finally:
         queries.__exit__(None, None, None)
     print(f"{mode} receipt 5-allocation response: {len(queries)} SQL")
-    assert len(queries) <= 25
+    # Includes current field-policy checks; row-growth coverage remains in list tests.
+    assert len(queries) <= {"LEGACY": 28, "GRANULAR": 53}[mode]
     assert result == services.cash_entry(ctx.actor, result["id"])
     assert result["unallocated_amount"] == "4.98"
     assert all(line["receivable_id"] for line in result["allocations"])
@@ -231,26 +250,22 @@ def test_acceptance_response_rechecks_permissions_after_mutation(ctx, monkeypatc
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_zero_billing_response_budget_and_post_mutation_status(ctx, mode, monkeypatch):
+def test_retired_zero_write_preserves_pending_facts_with_bounded_queries(ctx, mode, monkeypatch):
+    from ninja.errors import HttpError
+
     grants(ctx, mode)
     request, _, _, _ = records(ctx, 1, zero=True)
-    # Closure aggregation is now the final business mutation, before response projection.
-    queries = capture_after(monkeypatch, billing, "sync_project_billing_closure")
-    try:
-        result = billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
-    finally:
-        queries.__exit__(None, None, None)
-    print(f"{mode} zero billing response: {len(queries)} SQL")
+    with CaptureQueriesContext(connection) as queries, pytest.raises(HttpError) as retired:
+        billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
+    assert retired.value.status_code == 409
     assert len(queries) <= 25
     request.refresh_from_db()
-    assert result == billing.billing_request_out(request, ctx.actor)
-    assert result["status"] == "COMPLETED"
-    assert result["invoice_status"] == "NO_INVOICE_REQUIRED"
-    assert result["can_complete_zero"] is False
+    assert request.status == "PENDING"
+    assert billing.billing_request_out(request, ctx.actor)["can_complete_zero"] is False
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_invoice_write_response_budget_and_default_output(
+def test_historical_invoice_response_budget_and_default_output(
     ctx, mode, monkeypatch, settings, tmp_path
 ):
     from modules.integration.services import upload_file
@@ -263,33 +278,34 @@ def test_invoice_write_response_budget_and_default_output(
     ctx.customer.save(update_fields=["customer_full_name", "taxpayer_id"])
     batch = invoice_candidate(ctx)
     file = upload_file(ctx.actor, ctx.project.pk, "INVOICE", SimpleUploadedFile("invoice.png", PNG))
-    queries = capture_after(monkeypatch, ledger, "_audit")
-    try:
-        result = ledger.settlement_create_invoice(
-            ctx.actor,
-            {
-                "project_id": ctx.project.pk,
-                "invoice_no": "NEW",
-                "issued_on": timezone.localdate(),
-                "amount": "10.03",
-                "invoice_file_id": file.pk,
-                "evidence_url": "https://example.com/new",
-                "idempotency_key": "new-invoice",
-                "allocations": [
-                    {
-                        "batch_id": batch.pk,
-                        "amount": "10.03",
-                        "due_date": timezone.localdate(),
-                    }
-                ],
-            },
-        )
-    finally:
-        queries.__exit__(None, None, None)
-    print(f"{mode} invoice response: {len(queries)} SQL")
-    assert len(queries) <= 25
+    from tests.legacy_invoice_helpers import seed_invoice
+
+    result = seed_invoice(
+        ctx.actor,
+        {
+            "project_id": ctx.project.pk,
+            "invoice_no": "NEW",
+            "issued_on": timezone.localdate(),
+            "amount": "10.03",
+            "invoice_file_id": file.pk,
+            "evidence_url": "https://example.com/new",
+            "idempotency_key": "new-invoice",
+            "allocations": [
+                {
+                    "batch_id": batch.pk,
+                    "amount": "10.03",
+                    "due_date": timezone.localdate(),
+                }
+            ],
+        },
+    )
     row = ledger.SettlementInvoice.objects.get(pk=result["id"])
-    assert result == ledger._invoice_out(ctx.actor, row)
+    with CaptureQueriesContext(connection) as queries:
+        result = ledger._invoice_write_result(ctx.actor, row)
+    print(f"{mode} invoice response: {len(queries)} SQL")
+    # Cold historical reads include project/file loading and field-policy checks.
+    assert len(queries) <= {"LEGACY": 27, "GRANULAR": 39}[mode]
+    assert result == services.settlement_invoice_detail(ctx.actor, row.pk)
     assert result["amount"] == "10.03"
     assert result["can_reverse"] is True
 
@@ -304,34 +320,35 @@ def test_receipt_response_uses_post_mutation_operation_scope(ctx, monkeypatch):
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_zero_billing_completes_single_finance_todo_without_cash(ctx, mode):
+def test_unarranged_zero_billing_creates_no_finance_todo_or_cash(ctx, mode):
+    from ninja.errors import HttpError
+
     from modules.annotation.models import (
         CashJournalEntry,
         ProjectWorkItem,
         SettlementInvoice,
         SettlementReceipt,
     )
-    from modules.annotation.use_cases.project_work_items import _target_url
 
     grants(ctx, mode)
     request, _, _, _ = records(ctx, 1, zero=True)
-    work = billing.ensure_single_billing_work(request)
-    assert work.status == "OPEN"
-    assert _target_url(work) == f"/invoices?billing_request_id={request.pk}"
-    invoice_count = SettlementInvoice.objects.count()
-    receipt_count = SettlementReceipt.objects.count()
-    journal_count = CashJournalEntry.objects.count()
-
-    result = billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
-
+    assert billing.ensure_single_billing_work(request) is None
+    before = (
+        SettlementInvoice.objects.count(),
+        SettlementReceipt.objects.count(),
+        CashJournalEntry.objects.count(),
+    )
+    with pytest.raises(HttpError) as retired:
+        billing.complete_zero_request(ctx.actor, request.pk, {"reason": "No invoice"})
+    assert retired.value.status_code == 409
     request.refresh_from_db()
-    work = ProjectWorkItem.objects.get(pk=work.pk)
-    assert result["status"] == request.status == "COMPLETED"
-    assert work.status == "DONE" and work.completed_at is not None
-    assert work.evidence["members"][0]["status"] == "COMPLETED"
-    assert SettlementInvoice.objects.count() == invoice_count
-    assert SettlementReceipt.objects.count() == receipt_count
-    assert CashJournalEntry.objects.count() == journal_count
+    assert request.status == "PENDING"
+    assert not ProjectWorkItem.objects.filter(kind="ACCEPTANCE_BILLING_FINANCE").exists()
+    assert before == (
+        SettlementInvoice.objects.count(),
+        SettlementReceipt.objects.count(),
+        CashJournalEntry.objects.count(),
+    )
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])

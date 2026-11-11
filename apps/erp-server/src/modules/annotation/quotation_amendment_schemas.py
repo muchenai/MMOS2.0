@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -7,6 +7,7 @@ from pydantic import Field
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.approval.types import QuotationDecisionOut
+from modules.iam.finance_schemas import FinanceFieldAccess
 
 from .pricing import PricingMethod
 from .quotation_schemas import QuotationOut
@@ -126,6 +127,7 @@ class QuotationHistoryCandidatePage(Schema):
 
 
 class QuotationAdjustmentResolve(StrictSchema):
+    business_date: date | None = None
     version: PositiveId
     method: Literal["RECONCILE", "REFUND", "TRANSFER_ADVANCE"]
     amount: Money
@@ -184,10 +186,28 @@ class QuotationTransferProjectOption(Schema):
     project_name: str
 
 
+class FinanceQuotationAdjustmentResolutionOut(QuotationAdjustmentResolutionOut):
+    field_access: dict[str, FinanceFieldAccess]
+    evidence_url: str | None
+    actor_id: int | None
+
+
+class FinanceQuotationAdjustmentOut(QuotationAdjustmentOut):
+    field_access: dict[str, FinanceFieldAccess]
+    resolutions: list[FinanceQuotationAdjustmentResolutionOut]
+
+
+class FinanceQuotationAdjustmentReceiptOption(QuotationAdjustmentReceiptOption):
+    field_access: dict[str, FinanceFieldAccess]
+    id: int | None
+
+
 class QuotationAdjustmentResolutionContext(Schema):
-    adjustment: QuotationAdjustmentOut
+    field_access: dict[str, FinanceFieldAccess]
+    available_methods: list[Literal["RECONCILE", "REFUND", "TRANSFER_ADVANCE"]]
+    adjustment: FinanceQuotationAdjustmentOut
     max_outgoing_amount: Decimal
-    receipts: list[QuotationAdjustmentReceiptOption]
+    receipts: list[FinanceQuotationAdjustmentReceiptOption]
     receipt_count: int
     transfer_projects: list[QuotationTransferProjectOption]
     transfer_project_count: int

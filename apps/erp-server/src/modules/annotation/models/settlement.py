@@ -28,6 +28,18 @@ class SettlementDocument(models.Model):
 
 
 class SettlementInvoice(SettlementDocument):
+    billing_application = models.ForeignKey(
+        "annotation.BillingApplication",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="invoices",
+    )
+    company = models.ForeignKey(
+        "annotation.CustomerCompany", null=True, blank=True, on_delete=models.PROTECT
+    )
+    company_snapshot = models.JSONField(default=dict, blank=True)
+
     project = models.ForeignKey(
         "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -76,8 +88,15 @@ class SettlementInvoice(SettlementDocument):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(project__isnull=False, group__isnull=True)
-                | models.Q(project__isnull=True, group__isnull=False),
+                condition=models.Q(
+                    project__isnull=False, group__isnull=True, billing_application__isnull=True
+                )
+                | models.Q(
+                    project__isnull=True, group__isnull=False, billing_application__isnull=True
+                )
+                | models.Q(
+                    project__isnull=True, group__isnull=True, billing_application__isnull=False
+                ),
                 name="settlement_invoice_source_exactly_one",
             ),
             models.UniqueConstraint(

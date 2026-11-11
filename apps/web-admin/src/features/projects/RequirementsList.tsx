@@ -124,7 +124,7 @@ export function RequirementsList({
               width: 280,
               dataIndex: "name",
               render: (value: string, row) => (
-                <ProjectNameCell name={value} subtitle={row.business_type || undefined} icon={<FileTextOutlined />}
+                <ProjectNameCell name={value} nameLabel="需求名称" subtitle={row.business_type || undefined} icon={<FileTextOutlined />}
                   onClick={() => navigate(`/requirements/${row.id}`)}
                 />
               ),

@@ -56,4 +56,9 @@ describe("clickable table rows", () => {
     fireEvent.click(screen.getByText("弹窗正文"));
     expect(open).not.toHaveBeenCalled();
   });
+  it.each(["ctrlKey", "metaKey", "shiftKey", "altKey"])("ignores Enter with %s", (modifier) => {
+    const { open, row } = setup();
+    fireEvent.keyDown(row, { key: "Enter", [modifier]: true });
+    expect(open).not.toHaveBeenCalled();
+  });
 });

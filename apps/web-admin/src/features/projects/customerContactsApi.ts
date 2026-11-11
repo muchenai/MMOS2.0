@@ -34,7 +34,7 @@ export const customerContactsApi = {
         signal,
       }),
     ),
-  list: (customer_id: number, query: Query, signal: AbortSignal) =>
+  list: (customer_id: number, query: Query & { company_id?: number }, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/customer-contacts", {
         params: { query: { customer_id, ...query } },
@@ -54,7 +54,7 @@ export const customerContactsApi = {
     ),
   options: (
     customer_id: number,
-    query: Query & { application_id?: number; project_id?: number },
+    query: Query & { application_id?: number; project_id?: number; company_id: number },
     signal: AbortSignal,
   ) =>
     result(
@@ -73,7 +73,7 @@ export const customerContactsApi = {
         },
       ),
     ),
-  customerProjects: (customer_id: number, query: Query, signal: AbortSignal) =>
+  customerProjects: (customer_id: number, query: Query & { company_id?: number }, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/customer-projects", {
         params: { query: { customer_id, ...query } },

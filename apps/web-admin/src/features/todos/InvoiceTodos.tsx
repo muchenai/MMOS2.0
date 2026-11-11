@@ -1,5 +1,7 @@
+import { financialResponse } from "../../shared/finance/fieldAccess";
+import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useState } from "react";
-import { Button, Input, Table, Tag, Typography } from "antd";
+import { Button, Input, Tag, Typography } from "antd";
 import { clickableRow } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { startupApi } from "../projects/startupApi";
@@ -9,18 +11,19 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import "./invoiceTodos.css";
 
+const Table = financeTable("invoice");
 type Row = Schema["ProjectWorkItemOut"];
 export function InvoiceTodos({ navigate, canProcess = false }: { navigate: (path: string) => void; canProcess?: boolean }) {
   const [page, setPage] = useState(() => financePage("invoice_todo_page"));
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("invoice_todo_search") ?? "");
-  const state = useResource(useCallback((signal: AbortSignal) => startupApi.work((page - 1) * 20, signal, false, { category: "INVOICE_PENDING", search }), [page, search]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => financialResponse(startupApi.work((page - 1) * 20, signal, false, { category: "INVOICE_PENDING", search }), "invoice"), [page, search]), { refreshOnPermissionsChanged: true });
   const open = (row: Row) => {
     const source = new URL("/todos", window.location.origin);
     source.searchParams.set("todo_category", "INVOICE");
     if (page > 1) source.searchParams.set("invoice_todo_page", String(page));
     if (search) source.searchParams.set("invoice_todo_search", search);
-    const requestId = /^\/invoices\?billing_request_id=(\d+)$/.exec(row.target_url)?.[1];
-    navigate(withFinanceReturnTo(requestId ? `/invoices/requests/${requestId}` : row.target_url, source.pathname + source.search));
+    const requestId = /^\/invoices\?billing_request_id=(\d+)$/.exec(row.target_url ?? "")?.[1];
+    navigate(withFinanceReturnTo(requestId ? `/invoices/requests/${requestId}` : row.target_url ?? "/invoices", source.pathname + source.search));
   };
   return <section className="invoice-todos" aria-label="开票待办">
     <div className="invoice-todo-toolbar"><Typography.Title level={4}>开票待办{state.data && <Typography.Text type="secondary">（{state.data.count} 项）</Typography.Text>}</Typography.Title>

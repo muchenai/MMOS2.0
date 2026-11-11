@@ -12,6 +12,7 @@ class MonthlyAttendanceSubmission(models.Model):
     month = models.DateField()
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     submitted_at = models.DateTimeField()
+    business_submitted_at = models.DateTimeField(null=True, blank=True)
     source_kind = models.CharField(max_length=16)
     kind = models.CharField(max_length=16, default="WHOLE")
     version = models.PositiveIntegerField(default=1)
@@ -59,7 +60,10 @@ class MonthlyAttendanceSubmission(models.Model):
                 name="attendance_active_project_month_uq",
             )
         ]
-        indexes = [models.Index(fields=["project", "month", "submitted_at"])]
+        indexes = [
+            models.Index(fields=["project", "month", "submitted_at"]),
+            models.Index(fields=["read_status", "finished_at"], name="att_sub_state_finished_idx"),
+        ]
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"

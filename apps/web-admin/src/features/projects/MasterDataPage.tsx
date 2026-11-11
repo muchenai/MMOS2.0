@@ -1,3 +1,4 @@
+import { canEditField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
@@ -27,12 +28,10 @@ const personFields: Field[] = [
 ];
 const customerFields: Field[] = [
   { name: "customer_name", label: "客户名称", required: true, max: 200 },
-  { name: "customer_full_name", label: "客户全名", required: true, max: 200 },
-  { name: "taxpayer_id", label: "纳税人识别号", required: true, max: 64 },
-  { name: "status", label: "状态", kind: "status", required: true },
 ];
 type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
 type Row = {
+  fieldAccess?: FieldAccessMap;
   id: number;
   values: Partial<MasterValues>;
   code: string;
@@ -67,6 +66,7 @@ function MasterForm({
   category,
   canSetStatus,
   canDelete,
+  fieldAccess,
 }: {
   kind: "people" | "customers";
   row: Row | null;
@@ -77,16 +77,19 @@ function MasterForm({
   category: "data" | "status";
   canSetStatus: boolean;
   canDelete: boolean;
+  fieldAccess?: FieldAccessMap;
 }) {
   const mutation = useMutation(onDenied);
   const createAttempt = useRef<{ content: string; key: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const people = kind === "people";
+  const [customerForm] = Form.useForm<MasterValues>();
   const form = (
     <Form
+      form={customerForm}
       layout="vertical"
       preserve={false}
-      initialValues={row?.values ?? { status: "ACTIVE", requires_quotation_signing: false }}
+      initialValues={people ? row?.values ?? { status: "ACTIVE" } : editablePayload(fieldAccess, row?.values ?? { status: "ACTIVE", requires_quotation_signing: false })}
       onFinish={(values: MasterValues) =>
         !confirmDelete && void mutation.run(async () => {
           if (people) {
@@ -97,23 +100,13 @@ function MasterForm({
             const content = JSON.stringify(values);
             if (createAttempt.current?.content !== content) createAttempt.current = { content, key: createIdempotencyKey() };
             return api.createCustomer({
+              ...editablePayload(fieldAccess, { requires_quotation_signing: values.requires_quotation_signing ?? undefined }),
+              customer_name: values.customer_name?.trim() ?? "",
               idempotency_key: createAttempt.current.key,
-              customer_name: values.customer_name ?? "",
-              customer_full_name: values.customer_full_name ?? "",
-              taxpayer_id: values.taxpayer_id ?? "",
-              status: canSetStatus ? values.status : "ACTIVE",
-              requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
           }
-          if (category === "status") return api.updateCustomer(row.id, { status: values.status, version: row.version! });
-          return api.updateCustomer(row.id, {
-            customer_name: values.customer_name,
-            customer_full_name: values.customer_full_name,
-            taxpayer_id: values.taxpayer_id,
-            ...(canSetStatus ? { status: row.status === "INACTIVE" ? "INACTIVE" : values.status } : {}),
-            requires_quotation_signing: values.requires_quotation_signing ?? false,
-            version: row.version!,
-          });
+          const changed = Object.fromEntries(Object.entries(values).filter(([key]) => customerForm.isFieldTouched(key as keyof MasterValues)));
+          return api.updateCustomer(row.id, { ...editablePayload(fieldAccess, changed), version: row.version! });
         }, onSaved)
       }
     >
@@ -124,13 +117,13 @@ function MasterForm({
             ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
             : !row
               ? "客户编码和项目编号前缀将在创建时由系统自动生成。"
-              : "客户编码和项目编号前缀创建后不可修改；可维护客户名称与状态。"
+              : "客户编码和项目编号前缀保持不变，公司资料在公司主体中维护。"
         }
       />
       {!people && row && (
         <>
           <Form.Item label="客户编码">
-            <Input aria-label="客户编码" value={row.code} disabled />
+            <Input aria-label="客户编码" value={row.code ?? ""} disabled />
           </Form.Item>
           <Form.Item label="项目编号前缀">
             <Input aria-label="项目编号前缀" value={row.prefix ?? "—"} disabled />
@@ -139,8 +132,8 @@ function MasterForm({
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
-      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
-      {!people && category !== "status" && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求，PMO 可在立项后填写签单资料；不影响报价和启动，也不改变已有项目。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
+      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
+      {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求；需要签单的项目须确认签单后才能启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
         {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
@@ -181,7 +174,7 @@ function MasterForm({
       keyboard={!mutation.pending}
       mask={{ closable: false }}
       onCancel={() => { if (!mutation.pending) setConfirmDelete(false); }}
-      onOk={() => void mutation.run(() => api.deleteCustomer(row.id), onDeleted)}
+      onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), onDeleted)}
     >
       <p>即将删除客户“{row.name}”（{row.code}）。</p>
       <p>删除后不可恢复。已有业务引用的客户无法删除，请改为停用。</p>
@@ -233,16 +226,17 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
         count: data.count,
         items: data.items.map((row) => ({
           id: row.customer_id,
+          fieldAccess: row.field_access,
           values: {
-            customer_name: row.customer_name,
-            customer_full_name: row.customer_full_name,
-            taxpayer_id: row.taxpayer_id,
+            customer_name: row.customer_name ?? "无权限",
+            customer_full_name: row.customer_full_name ?? undefined,
+            taxpayer_id: row.taxpayer_id ?? undefined,
             requires_quotation_signing: row.requires_quotation_signing ?? false,
             status: row.status as "ACTIVE" | "INACTIVE",
           },
-          code: row.customer_code,
-          name: row.customer_name,
-          status: row.status,
+          code: row.customer_code ?? "—",
+          name: row.customer_name ?? "无权限",
+          status: row.status ?? "",
           prefix: row.project_prefix,
           customerFullName: row.customer_full_name,
           taxpayerId: row.taxpayer_id,
@@ -366,6 +360,7 @@ function LoadedMasterDataPage({
         <MasterForm
           key={edit?.id ?? "new"}
           kind={kind}
+          fieldAccess={edit?.fieldAccess ?? capabilities.finance_fields?.customer}
           row={edit}
           category={category}
           canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
@@ -433,21 +428,15 @@ function LoadedMasterDataPage({
             : []),
           ...(kind === "customers"
             ? [
-                { title: "客户全名", dataIndex: "customerFullName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "纳税人识别号", dataIndex: "taxpayerId", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "项目名称（开票）", dataIndex: "invoiceProjectName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "产品和服务编码", dataIndex: "taxClassificationCode", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "账期", dataIndex: "paymentTermsDays", render: (value: number | null | undefined) => value == null ? "待补充" : `${value} 天` },
                 { title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> },
               ]
             : []),
-          { title: kind === 'people' ? '档案状态' : '状态', dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
+          ...(kind === "people" ? [{ title: "档案状态", dataIndex: "status", render: (value: string) => <EnumTag domain="person" value={value} /> }] : []),
           ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),
           {
             title: "操作",
             render: (_, row) => (
               <Space>{(kind === "customers" ? customerCan("edit_customer") : can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
-                {kind === "customers" && !customerCan("edit_customer") && customerCan("set_customer_status") && row.status === "ACTIVE" && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停客户</Button>}
                 {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
                 {kind === "people" && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
                 {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
@@ -464,5 +453,5 @@ function LoadedMasterDataPage({
 function CustomerDeleteButton({ row, onDeleted, deny }: { row: Row; onDeleted: () => void; deny: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
   const mutation = useMutation(deny);
-  return <><Button danger onClick={() => setOpen(true)}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
+  return <><Button danger onClick={() => setOpen(true)}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
 }

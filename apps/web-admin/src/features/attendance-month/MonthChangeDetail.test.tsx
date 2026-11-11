@@ -71,6 +71,13 @@ beforeEach(() => {
     can_confirm: false,
   });
 });
+it("refreshes time-dependent confirmation permission on focus", async () => {
+  render(<AppProviders><MonthChangeDetail id={1} writable navigate={() => {}} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "确认本次变更" })).toBeVisible();
+  api.change.mockResolvedValue({ ...change, can_confirm: false });
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "确认本次变更" })).not.toBeInTheDocument());
+});
 it("shows actor separately and requires explicit exclusion before confirming valid rows", async () => {
   render(
     <AppProviders>
