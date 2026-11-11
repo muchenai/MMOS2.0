@@ -32,7 +32,7 @@ SECURITY_ACTIONS = {
 BUSINESS_FIELDS = {
     "cash_book": {"version", "opening_version"},
     "billing_application": {"status", "version"},
-    "attendance_test_clock": {"frozen_at", "expires_at", "revision"},
+    "attendance_test_clock": {"frozen_at", "expires_at", "revision", "mode"},
     "output_person_type": {
         "code",
         "billing_key",

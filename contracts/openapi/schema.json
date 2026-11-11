@@ -7701,6 +7701,11 @@
       "AttendanceTestClockInput": {
         "additionalProperties": false,
         "properties": {
+          "acknowledge_business_data": {
+            "default": false,
+            "title": "Acknowledge Business Data",
+            "type": "boolean"
+          },
           "business_now": {
             "format": "date-time",
             "title": "Business Now",
@@ -7772,6 +7777,16 @@
               }
             ],
             "title": "Expires At"
+          },
+          "mode": {
+            "default": "DISABLED",
+            "enum": [
+              "DISABLED",
+              "ISOLATED_TEST",
+              "BUSINESS"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "real_now": {
             "format": "date-time",

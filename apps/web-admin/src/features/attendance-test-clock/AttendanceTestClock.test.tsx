@@ -12,6 +12,20 @@ function page() { return render(<AttendanceTestClockProvider enabled><Attendance
 beforeEach(() => { vi.resetAllMocks(); api.get.mockResolvedValue(real); api.set.mockResolvedValue(fixed); api.reset.mockResolvedValue({ ...real, revision: 2 }); Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" }); });
 afterEach(() => vi.useRealTimers());
 
+it("requires acknowledgement before changing a shared business database clock", async () => {
+  api.get.mockResolvedValue({ ...real, mode: "BUSINESS" });
+  api.set.mockResolvedValue({ ...fixed, mode: "BUSINESS" });
+  page();
+  await screen.findByText("出勤业务时钟");
+  expect(screen.getByText(/当前连接业务库/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("固定业务时间（北京时间）"), { target: { value: "2026-12-01T00:00" } });
+  expect(screen.getByRole("button", { name: "启用固定时间" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /确认出勤记录/ }));
+  fireEvent.click(screen.getByRole("button", { name: "启用固定时间" }));
+  await waitFor(() => expect(api.set).toHaveBeenCalledWith({ business_now: "2026-12-01T00:00:00+08:00", duration_minutes: 120, revision: 0, acknowledge_business_data: true }));
+  expect(await screen.findByText(/业务时钟生效中/)).toBeVisible();
+});
+
 it("hides the disabled feature and never exposes controls to read-only users", async () => {
   api.get.mockResolvedValue({ ...real, enabled: false, can_manage: false });
   const view = page(); await act(async () => {});
