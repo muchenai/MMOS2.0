@@ -52,7 +52,6 @@ export function AppRoutes({
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
-    canReassignApprovals={capabilities?.operations?.["approval.reassign_project_approval"] === true}
     canManageSigning={capabilities?.can_manage_project_signing === true}
     canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
     canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}

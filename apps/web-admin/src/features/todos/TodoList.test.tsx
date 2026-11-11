@@ -11,20 +11,13 @@ const row = { id: 8, title: "长名称多语种语音项目", type: "PROJECT_QUO
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/todos"); get.mockResolvedValue(ok({ count: 21, items: [row] })); });
 
-it("shows approval management only with reassignment permission and drops it on revocation", async () => {
-  const view = render(<TodoList navigate={vi.fn()} canReassignApprovals />);
-  fireEvent.click(screen.getByRole("tab", { name: "审批管理" }));
-  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("project-routing-tasks"))).toBe(true));
-  expect(screen.queryByRole("tab", { name: "待我处理" })).not.toBeInTheDocument();
-  view.rerender(<TodoList navigate={vi.fn()} canReassignApprovals={false} />);
-  expect(screen.queryByRole("tab", { name: "审批管理" })).not.toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "待我处理" })).toBeVisible();
-});
-
-it("does not fetch management tasks from a bookmarked category without permission", async () => {
+it("returns retired management bookmarks and preferences to personal approvals", async () => {
+  sessionStorage.setItem("mmos.todo-view.category", "MANAGEMENT");
   window.history.replaceState(null, "", "/todos?todo_category=MANAGEMENT");
   render(<TodoList navigate={vi.fn()} />);
   await screen.findByText(row.title);
+  expect(screen.queryByRole("tab", { name: "审批管理" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "待我处理" })).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("project-routing-tasks"))).toBe(false);
 });
 

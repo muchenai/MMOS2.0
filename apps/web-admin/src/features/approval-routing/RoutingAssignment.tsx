@@ -6,10 +6,9 @@ import { RoutingEditor } from "./RoutingEditor";
 import { routingApi, sources } from "./api";
 import { quotationPolicyKinds, quotationPolicyModes } from "./policyLabels";
 
-export function RoutingAssignment({ assignment, taskId, onSaved, onDenied, compact = false }: {
+export function RoutingAssignment({ assignment, taskId, onSaved, onDenied }: {
   assignment: Schema["RoutingAssignmentOut"];
   taskId: number;
-  compact?: boolean;
   onSaved: () => void;
   onDenied: (error: Error) => void;
 }) {
@@ -32,7 +31,7 @@ export function RoutingAssignment({ assignment, taskId, onSaved, onDenied, compa
 
   return (
     <section aria-label="审批分派">
-      {!compact && <><h3>
+      <h3>
         {assignment.quotation_policy_kind && assignment.quotation_policy_mode
           ? `本轮审批规则 · ${quotationPolicyKinds[assignment.quotation_policy_kind]} · ${quotationPolicyModes[assignment.quotation_policy_mode]} · 分派版本 ${assignment.assignment_version}`
           : assignment.routing_mode === "CONFIGURED"
@@ -45,7 +44,6 @@ export function RoutingAssignment({ assignment, taskId, onSaved, onDenied, compa
           <CandidateTable candidates={assignment.candidates ?? []} />
         </>
       )}
-      </>}
       {assignment.can_reassign && <Button aria-label="改派" onClick={() => setOpen(true)}>改派</Button>}
       {open && (
         <Modal

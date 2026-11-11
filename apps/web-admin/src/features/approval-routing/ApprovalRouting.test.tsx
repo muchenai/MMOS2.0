@@ -1,7 +1,7 @@
 import { ConfigProvider } from "antd";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { RoutingTaskQueue } from "./RoutingTaskQueue";
+import { RoutingAssignment } from "./RoutingAssignment";
 import ProjectGroupSettings from "../project-groups/ProjectGroupSettings";
 import { legacyCapabilities } from "../../test/fixtures";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -9,7 +9,7 @@ const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put:
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const policy = { project_type: "ORDINARY", configured: false, enabled: false, version: 0, person_ids: [], departments: [], candidates: [], history: [] };
-const candidate = { person_id: 7, user_id: 8, name: "候选甲", sources: [{ kind: "person", id: 7, name: "候选甲", include_descendants: false }], eligible: true, exclusion_reason: "", can_approve: true, can_return: true };
+const candidate = { person_id: 7, user_id: 8, name: "候选甲", sources: [{ kind: "person" as const, id: 7, name: "候选甲", include_descendants: false }], eligible: true, exclusion_reason: "", can_approve: true, can_return: true };
 const caps = { ...legacyCapabilities, operations: { "approval.configure_project_approval": true } };
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("project-routing") ? { items: [policy], count: 1 } : { items: [{ id: 7, name: "候选甲" }], count: 1 }))); post.mockResolvedValue(ok({ candidates: [candidate], preview_token: "preview" })); put.mockResolvedValue(ok({ ...policy, configured: true, version: 1 })); });
 it("reloads a selected empty department name without loading its option page or a directory", async () => {
@@ -61,16 +61,7 @@ it("discards late previews after edits and permission refresh", async () => {
  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
  await screen.findByLabelText("变更原因"); expect(screen.getByRole("button", { name: "发布配置" })).toBeDisabled();
 });
-it("management queue keeps assignment details collapsed", async () => {
- get.mockResolvedValue(ok({ count: 1, items: [{ id: 3, title: "改派任务", application_id: 9, initiator_id: 1, routing_mode: "CONFIGURED", assignment_version: 2, candidates: [candidate], can_reassign: true }] }));
- render(<ConfigProvider theme={{ token: { motion: false } }}><RoutingTaskQueue /></ConfigProvider>);
- expect(await screen.findByText("改派任务")).toBeInTheDocument();
- expect(get.mock.calls.every(([path]) => path.endsWith("project-routing-tasks"))).toBe(true);
- expect(within(screen.getByRole("row", { name: /改派任务/ })).getByRole("button", { name: "改派" })).toBeEnabled();
- expect(screen.queryByRole("columnheader", { name: "冻结来源" })).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole("button", { name: "查看分派" }));
- await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("columnheader", { name: "冻结来源" })).toBeVisible());
-});
+
 
 it("removes reassignment tasks from project configuration", async () => {
  render(<ProjectGroupSettings capabilities={{ ...caps, operations: { ...caps.operations, "approval.reassign_project_approval": true } }} />);
@@ -79,21 +70,8 @@ it("removes reassignment tasks from project configuration", async () => {
  expect(get.mock.calls.some(([path]) => path.endsWith("project-routing-tasks"))).toBe(false);
 });
 
-it("searches management tasks on the server and starts from the first page", async () => {
- sessionStorage.setItem("mmos.todo-page.management", JSON.stringify({ page: 2, pageSize: 10 }));
- get.mockResolvedValue(ok({ count: 21, items: [] }));
- render(<ConfigProvider theme={{ token: { motion: false } }}><RoutingTaskQueue /></ConfigProvider>);
- await waitFor(() => expect(get).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ params: { query: { offset: 10, limit: 10, search: "", task_type: "" } } })));
- fireEvent.change(screen.getByRole("searchbox", { name: "搜索审批" }), { target: { value: "林清" } });
- fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索审批" }), { key: "Enter", code: "Enter", charCode: 13 });
- await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { offset: 0, limit: 10, search: "林清", task_type: "" } } })));
-});
-it("distinguishes quote and amendment objects in the reassignment queue", async () => {
- get.mockResolvedValue(ok({ count: 2, items: [{ id: 3, title: "首次报价任务", object_type: "project_quote", object_id: 21, routing_mode: "QUOTATION_POLICY", assignment_version: 2, candidates: [], can_reassign: false }, { id: 4, title: "调价任务", object_type: "quotation_amendment", object_id: 22, routing_mode: "QUOTATION_POLICY", assignment_version: 1, candidates: [], can_reassign: false }] }));
- render(<ConfigProvider theme={{ token: { motion: false } }}><RoutingTaskQueue /></ConfigProvider>);
- expect(await screen.findByText("首次报价")).toBeInTheDocument();
- expect(screen.getByText("报价修改")).toBeInTheDocument();
-});
+
+
 
 it("prevents publishing an enabled pool with only return candidates", async () => {
  post.mockResolvedValue(ok({ candidates: [{ ...candidate, can_approve: false }], preview_token: "return" }));
@@ -148,7 +126,7 @@ it("ignores a pending save after authorization refresh without clearing the newl
 });
 it("reassignment previews use assignment version and omit policy-only input", async () => {
  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("project-routing-tasks") ? { count: 1, items: [{ id: 3, title: "改派任务", application_id: 9, initiator_id: 1, routing_mode: "CONFIGURED", assignment_version: 2, candidates: [candidate], can_reassign: true }] } : { count: 1, items: [{ id: 7, name: "候选甲" }] })));
- render(<ConfigProvider theme={{ token: { motion: false } }}><RoutingTaskQueue /></ConfigProvider>);
+ render(<ConfigProvider theme={{ token: { motion: false } }}><RoutingAssignment assignment={{ routing_mode: "CONFIGURED", assignment_version: 2, candidates: [candidate], can_reassign: true }} taskId={3} onSaved={vi.fn()} onDenied={vi.fn()} /></ConfigProvider>);
  fireEvent.click(await screen.findByRole("button", { name: "改派" })); const dialog = await screen.findByRole("dialog");
  expect(within(dialog).getByText("改派审批任务", { exact: true })).toBeInTheDocument();
  fireEvent.change(within(dialog).getByLabelText("变更原因"), { target: { value: "轮换" } }); fireEvent.click(within(dialog).getByRole("button", { name: "预览候选" }));
