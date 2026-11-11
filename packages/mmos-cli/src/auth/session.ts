@@ -6,7 +6,15 @@ const base = '/api/v1/iam/cli';
 function requireState(state: Credentials | null): Credentials {
   if (!state) throw new CliError('LOGIN_REQUIRED', 3, 'Run auth login');
   if (state.repair_required) throw new CliError('REPAIR_REQUIRED', 3, 'Credential result was lost. Run auth login to pair again');
+  if (state.auth_invalid) throw new CliError('LOGIN_REQUIRED', 3, 'Server rejected this grant. Run auth login');
   return state;
+}
+function invalidAuthentication(error: unknown): boolean {
+  return error instanceof CliError && error.exitCode === 3 && !!error.envelope &&
+    ['AUTHENTICATION_REQUIRED', 'REFRESH_REUSED'].includes(error.code);
+}
+function recoveryInfo(state: Credentials, origin: string): object {
+  return state.recovery ? { ...state.recovery, revoke_uri: `${origin}/cli/devices` } : {};
 }
 function verifyTokens(tokens: Tokens | undefined, state: Credentials): Tokens {
   const strings: (keyof Tokens)[] = ['instance_id', 'grant_id', 'access_token', 'refresh_token'];
@@ -36,7 +44,15 @@ export class Session {
           state.repair_required = false;
           await this.store.save(state);
           return refreshed.access_token;
-        } catch { throw new CliError('REPAIR_REQUIRED', 3, 'Refresh result is unavailable. Run auth login to pair again'); }
+        } catch (error) {
+          if (invalidAuthentication(error)) {
+            state.auth_invalid = true;
+            state.repair_required = false;
+            await this.store.save(state);
+            throw error;
+          }
+          throw new CliError('REPAIR_REQUIRED', 3, 'Refresh result is unavailable. Run auth login to pair again');
+        }
       });
     });
   }
@@ -44,17 +60,30 @@ export class Session {
     return this.store.lock(async () => {
       const previous = await this.store.load();
       const liveGrant = previous?.tokens && Date.parse(verifyTokens(previous.tokens, previous).grant_expires_at) > Date.now();
-      if (liveGrant && !previous?.repair_required) throw new CliError('LOGOUT_REQUIRED', 3, 'Run auth logout before pairing another grant');
-      if (previous?.pending) {
+      if (previous?.tokens && liveGrant && !previous.repair_required && !previous.auth_invalid) {
+        try {
+          const session = await this.http.request<{ instance_id: string }>(`${base}/session`, undefined, previous.tokens.access_token);
+          if (session.data?.instance_id !== previous.instance_id) throw new CliError('INSTANCE_MISMATCH', 3);
+        } catch (error) {
+          if (!invalidAuthentication(error)) throw error;
+          previous.auth_invalid = true;
+          previous.repair_required = false;
+          await this.store.save(previous);
+        }
+        if (!previous.auth_invalid) throw new CliError('LOGOUT_REQUIRED', 3, 'Run auth logout before pairing another grant');
+      }
+      let recovery = previous?.recovery;
+      if (previous?.pending && Date.parse(previous.pending.expires_at) <= Date.now()) {
+        recovery = { ...recovery, previous_request_id: recovery?.previous_request_id ?? previous.pending.id };
+      } else if (previous?.pending) {
         try {
           const cancelled = await this.http.request<{ cancelled: boolean }>(`${base}/device-requests/${encodeURIComponent(previous.pending.id)}/cancel`, { device_secret: previous.pending.device_secret });
           if (cancelled.data?.cancelled !== true) throw new CliError('PROTOCOL_MISMATCH', 6);
         } catch { throw new CliError('PAIRING_CANCEL_FAILED', 6, `Previous pairing could not be cancelled. Review and revoke devices at ${this.http.origin}/cli/devices. Local pending credentials were retained at ${this.store.path}`); }
       }
-      let recovery = previous?.recovery;
-      if (liveGrant && previous?.repair_required && previous.tokens) {
-        if (recovery && recovery.previous_grant_id !== previous.tokens.grant_id) throw new CliError('RECOVERY_REVIEW_REQUIRED', 3, `Review previous grants at ${this.http.origin}/cli/devices before replacing local recovery state at ${this.store.path}`);
-        recovery = { previous_grant_id: previous.tokens.grant_id };
+      if (liveGrant && previous?.repair_required && !previous.auth_invalid && previous.tokens) {
+        if (recovery?.previous_grant_id && recovery.previous_grant_id !== previous.tokens.grant_id) throw new CliError('RECOVERY_REVIEW_REQUIRED', 3, `Review previous grants at ${this.http.origin}/cli/devices before replacing local recovery state at ${this.store.path}`);
+        recovery = { ...recovery, previous_grant_id: previous.tokens.grant_id };
       }
       const response = await this.http.request<Device>(`${base}/device-requests`, { device_name: `mmos-cli ${process.platform}`, scopes: ['project:read', 'quotation:read'] });
       const device = response.data;
@@ -62,7 +91,7 @@ export class Session {
       const verification = new URL(device.verification_uri, this.http.origin);
       if (verification.origin !== this.http.origin) throw new CliError('ORIGIN_MISMATCH', 6);
       await this.store.save({ origin: this.http.origin, instance_id: device.instance_id, pending: { ...device, next_poll_at: Date.now() + device.interval * 1000 }, ...(recovery ? { recovery } : {}) });
-      return { ...response, data: { request_id: device.id, verification_uri: verification.href, verification_code: device.verification_code, expires_at: device.expires_at, interval: device.interval, ...(recovery ? { previous_grant_id: recovery.previous_grant_id, revoke_uri: `${this.http.origin}/cli/devices` } : {}) } };
+      return { ...response, data: { request_id: device.id, verification_uri: verification.href, verification_code: device.verification_code, expires_at: device.expires_at, interval: device.interval, ...(recovery ? { ...recovery, revoke_uri: `${this.http.origin}/cli/devices` } : {}) } };
     });
   }
   async wait(requestId?: string): Promise<Envelope> {
@@ -83,7 +112,7 @@ export class Session {
           delete state.pending;
           state.repair_required = false;
           await this.store.save(state);
-          return { ...response, data: { authenticated: true, instance_id: state.instance_id, grant_id: state.tokens.grant_id, ...(state.recovery ? { previous_grant_id: state.recovery.previous_grant_id, revoke_uri: `${this.http.origin}/cli/devices` } : {}) } };
+          return { ...response, data: { authenticated: true, instance_id: state.instance_id, grant_id: state.tokens.grant_id, ...recoveryInfo(state, this.http.origin) } };
         } catch (error) {
           if (!(error instanceof CliError) || !['AUTHORIZATION_PENDING', 'SLOW_DOWN'].includes(error.code)) throw new CliError('REPAIR_REQUIRED', 3, 'Pairing ended or its result was lost. Run auth login again');
           if (error.code === 'SLOW_DOWN') device.interval = Math.min(60, device.interval + 5);
@@ -95,8 +124,23 @@ export class Session {
       throw new CliError('PAIRING_EXPIRED', 3);
     });
   }
+  async request<T>(path: string, body?: unknown): Promise<Envelope<T>> {
+    const token = await this.token();
+    try { return await this.http.request<T>(path, body, token); }
+    catch (error) {
+      if (invalidAuthentication(error)) await this.store.lock(async () => {
+        const state = await this.store.load();
+        if (state?.tokens?.access_token === token) {
+          state.auth_invalid = true;
+          state.repair_required = false;
+          await this.store.save(state);
+        }
+      });
+      throw error;
+    }
+  }
   async status(): Promise<Envelope> {
-    const response = await this.http.request<{ instance_id: string }>(`${base}/session`, undefined, await this.token());
+    const response = await this.request<{ instance_id: string }>(`${base}/session`);
     const state = requireState(await this.store.load());
     if (response.data?.instance_id !== state.instance_id) throw new CliError('INSTANCE_MISMATCH', 3);
     return response;
@@ -105,6 +149,13 @@ export class Session {
     return this.store.lock(async () => {
       const state = await this.store.load();
       if (!state) return result({ authenticated: false });
+      if (!state.tokens && state.pending && Date.parse(state.pending.expires_at) <= Date.now()) {
+        state.recovery = { ...state.recovery, previous_request_id: state.recovery?.previous_request_id ?? state.pending.id };
+        delete state.pending;
+        delete state.repair_required;
+        await this.store.save(state);
+        return result({ authenticated: false, ...recoveryInfo(state, this.http.origin) });
+      }
       let response: Envelope<{ revoked?: boolean; cancelled?: boolean }>;
       if (state.tokens) {
         response = await this.http.request(`${base}/logout`, { refresh_token: state.tokens.refresh_token });
@@ -112,10 +163,10 @@ export class Session {
       } else if (state.pending) {
         response = await this.http.request(`${base}/device-requests/${encodeURIComponent(state.pending.id)}/cancel`, { device_secret: state.pending.device_secret });
         if (response.data?.cancelled !== true) throw new CliError('PROTOCOL_MISMATCH', 6);
-      } else return result({ authenticated: false, ...(state.recovery ? { previous_grant_id: state.recovery.previous_grant_id, revoke_uri: `${this.http.origin}/cli/devices` } : {}) });
+      } else return result({ authenticated: false, ...recoveryInfo(state, this.http.origin) });
       if (state.recovery) {
         await this.store.save({ origin: state.origin, instance_id: state.instance_id, recovery: state.recovery });
-        return { ...response, data: { ...response.data, previous_grant_id: state.recovery.previous_grant_id, revoke_uri: `${this.http.origin}/cli/devices` } };
+        return { ...response, data: { ...response.data, ...recoveryInfo(state, this.http.origin) } };
       }
       await this.store.clear();
       return response;

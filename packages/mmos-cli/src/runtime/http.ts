@@ -37,7 +37,7 @@ export class HttpClient {
       if (typeof envelope.ok !== 'boolean' || typeof envelope.meta?.request_id !== 'string' || envelope.meta.contract_version !== '1') throw new CliError('PROTOCOL_MISMATCH', 6);
       if (!response.ok || !envelope.ok) {
         if (!envelope.error || !/^[A-Z][A-Z0-9_]*$/.test(envelope.error.code)) throw new CliError('PROTOCOL_MISMATCH', 6);
-        const exitCode = ({ 401: 3, 403: 4, 409: 5, 429: 6, 503: 6 } as Record<number, number>)[response.status] ?? 2;
+        const exitCode = response.status >= 500 ? 6 : (({ 401: 3, 403: 4, 409: 5, 429: 6 } as Record<number, number>)[response.status] ?? 2);
         throw new CliError(envelope.error.code, exitCode, envelope.error.hint, envelope);
       }
       return envelope;

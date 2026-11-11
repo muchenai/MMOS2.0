@@ -48,7 +48,7 @@ async function payload(command: Parsed): Promise<Record<string, unknown>> {
 interface Page { count: number; items: unknown[]; has_more: boolean; next_offset: number | null; pages_read: number; truncated: boolean }
 async function invoke(command: Parsed, params: Record<string, unknown>, session: Session): Promise<Envelope> {
   const spec = commandSpec(command.id!);
-  const send = async (value: Record<string, unknown>) => session.http.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, { params: value, operation_revision: spec.operation_revision }, await session.token());
+  const send = async (value: Record<string, unknown>) => session.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, { params: value, operation_revision: spec.operation_revision });
   const response = await send(params);
   if (spec.pagination_mode !== 'offset' || !command.flags['page-all']) return response;
   const page = response.data;
@@ -57,9 +57,9 @@ async function invoke(command: Parsed, params: Record<string, unknown>, session:
   const maximum = Number(command.flags['max-pages'] ?? 10);
   let offset = Number(params.offset ?? 0);
   while (merged.has_more && merged.pages_read < maximum) {
-    if (!Number.isSafeInteger(merged.next_offset) || merged.next_offset! <= offset || merged.next_offset! > 100000) throw new CliError('INVALID_PAGINATION', 6);
-    offset = merged.next_offset!;
     try {
+      if (!Number.isSafeInteger(merged.next_offset) || merged.next_offset! <= offset || merged.next_offset! > 100000) throw new CliError('INVALID_PAGINATION', 6);
+      offset = merged.next_offset!;
       const next = await send({ ...params, offset });
       if (!next.data || !Array.isArray(next.data.items) || typeof next.data.has_more !== 'boolean') throw new CliError('PROTOCOL_MISMATCH', 6);
       merged.items.push(...next.data.items);
@@ -124,7 +124,7 @@ async function run(command: Parsed): Promise<Envelope> {
     const status = await session.status();
     return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: 'Windows CurrentUser DPAPI', session: status.data } };
   }
-  if (command.path[0] === 'capabilities') return session.http.request('/api/v1/assistant/commands', undefined, await session.token());
+  if (command.path[0] === 'capabilities') return session.request('/api/v1/assistant/commands');
   if (command.id) return invoke(command, command.params, session);
   throw new CliError('UNKNOWN_COMMAND');
 }

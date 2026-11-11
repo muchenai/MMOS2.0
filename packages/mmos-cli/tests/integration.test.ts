@@ -49,11 +49,87 @@ it('no-wait stores private device state securely and prints only safe verificati
 
 it('requires logout before replacing usable credentials', async () => {
   let calls = 0;
-  const context = await setup((_, response) => { calls++; json(response, result({})); });
+  const context = await setup((_, response) => { calls++; json(response, result({ instance_id: 'instance' })); });
   await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
   await expect(context.session.login()).rejects.toMatchObject({ code: 'LOGOUT_REQUIRED' });
-  expect(calls).toBe(0);
+  expect(calls).toBe(1);
   expect((await context.store.load())?.tokens?.grant_id).toBe('grant');
+});
+
+it('expired pending pairing permits new login and preserves unresolved request guidance', async () => {
+  const paths: string[] = [];
+  const context = await setup((request, response) => {
+    paths.push(request.url!);
+    json(response, result({ id: 'new-device', instance_id: 'instance', device_secret: 'new-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: future() }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', pending: { id: 'expired-device', instance_id: 'instance', device_secret: 'old-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: new Date(0).toISOString(), device_name: 'test', scopes: [], status: 'PENDING', object_scope: 'all' } });
+  expect((await context.session.login()).data).toMatchObject({ request_id: 'new-device', previous_request_id: 'expired-device', revoke_uri: `${context.origin}/cli/devices` });
+  expect(paths).toEqual(['/api/v1/iam/cli/device-requests']);
+  expect((await context.store.load())?.recovery).toMatchObject({ previous_request_id: 'expired-device' });
+});
+
+it('expired pending logout retains only management guidance without claiming cancellation', async () => {
+  let calls = 0;
+  const context = await setup((_, response) => { calls++; json(response, result({})); });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', pending: { id: 'expired-device', instance_id: 'instance', device_secret: 'old-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: new Date(0).toISOString(), device_name: 'test', scopes: [], status: 'PENDING', object_scope: 'all' } });
+  const response = await context.session.logout();
+  expect(response.data).toMatchObject({ authenticated: false, previous_request_id: 'expired-device', revoke_uri: `${context.origin}/cli/devices` });
+  expect(response.data).not.toHaveProperty('cancelled');
+  expect(calls).toBe(0);
+  expect((await context.store.load())?.pending).toBeUndefined();
+});
+
+it('login directly verifies a browser-revoked grant before replacing it', async () => {
+  const context = await setup((request, response) => {
+    if (request.url?.endsWith('/session')) json(response, { ...result(null), ok: false, error: { type: 'authorization', code: 'AUTHENTICATION_REQUIRED', retryable: false, hint: 'Invalid grant' } }, 401);
+    else json(response, result({ id: 'new-device', instance_id: 'instance', device_secret: 'new-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: future() }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  expect((await context.session.login()).data).toMatchObject({ request_id: 'new-device' });
+});
+
+it('confirmed revoked status permits immediate re-pair without uncertainty metadata', async () => {
+  const context = await setup((request, response) => {
+    if (request.url?.endsWith('/session')) json(response, { ...result(null), ok: false, error: { type: 'authorization', code: 'AUTHENTICATION_REQUIRED', retryable: false, hint: 'Invalid grant' } }, 401);
+    else json(response, result({ id: 'new-device', instance_id: 'instance', device_secret: 'new-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: future() }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  await expect(context.session.status()).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+  expect(await context.store.load()).toMatchObject({ auth_invalid: true, repair_required: false });
+  const login = await context.session.login();
+  expect(login.data).toMatchObject({ request_id: 'new-device' });
+  expect(login.data).not.toHaveProperty('previous_grant_id');
+});
+
+it('login probes apparently live grant and preserves it on transport failure', async () => {
+  const context = await setup(request => request.socket.destroy());
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  await expect(context.session.login()).rejects.toMatchObject({ code: 'TRANSPORT_ERROR' });
+  expect((await context.store.load())?.auth_invalid).toBeUndefined();
+});
+
+it('business revocation marks auth invalid and enables immediate re-pair', async () => {
+  const context = await setup((request, response) => {
+    if (request.url?.includes('/assistant/')) json(response, { ...result(null), ok: false, error: { type: 'authorization', code: 'AUTHENTICATION_REQUIRED', retryable: false, hint: 'Invalid grant' } }, 401);
+    else json(response, result({ id: 'new-device', instance_id: 'instance', device_secret: 'new-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: future() }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  expect((await invoke(context.directory, ['project', 'get', '--id', '1'])).code).toBe(3);
+  expect((await context.store.load())?.auth_invalid).toBe(true);
+  expect((await invoke(context.directory, ['auth', 'login', '--no-wait'])).code).toBe(0);
+});
+
+it('pagination beyond the schema offset boundary preserves read data and exits 12', async () => {
+  const context = await setup((_, response) => json(response, result({ count: 100001, items: [{ project_id: 1 }], has_more: true, next_offset: 100001 })));
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const response = await invoke(context.directory, ['project', 'list', '--page-all']);
+  expect(response.code).toBe(12);
+  expect(JSON.parse(response.stdout).data).toMatchObject({ items: [{ project_id: 1 }], truncated: true, next_offset: 100001 });
+});
+
+it.each([500, 502, 504])('valid HTTP %s envelopes use exit 6 and preserve request ID', async status => {
+  const context = await setup((_, response) => json(response, { ...result(null), ok: false, error: { type: 'request_error', code: 'SERVER_FAILURE', retryable: true, hint: 'Unavailable' } }, status));
+  await expect(new HttpClient(context.origin).request('/failure')).rejects.toMatchObject({ exitCode: 6, envelope: { error: { code: 'SERVER_FAILURE' }, meta: { contract_version: '1' } } });
 });
 
 it('permits fresh pairing after the absolute grant expiry', async () => {

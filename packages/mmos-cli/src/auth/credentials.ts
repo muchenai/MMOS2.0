@@ -10,8 +10,8 @@ export type Tokens = components['schemas']['TokenPair'];
 export type Device = components['schemas']['DeviceCreated'];
 export interface Credentials {
   origin: string; instance_id: string; tokens?: Tokens;
-  pending?: Device & { next_poll_at?: number }; repair_required?: boolean;
-  recovery?: { previous_grant_id: string };
+  pending?: Device & { next_poll_at?: number }; repair_required?: boolean; auth_invalid?: boolean;
+  recovery?: { previous_grant_id?: string; previous_request_id?: string };
 }
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
