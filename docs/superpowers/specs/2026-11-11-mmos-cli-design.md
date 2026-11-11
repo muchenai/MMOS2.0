@@ -507,4 +507,3 @@ M3新增验收：关联版本变化、命令修订变化、同计划不同键并
 shortcut每部分标记ok/forbidden/not_applicable/unavailable/error；主对象无权限整体拒绝，不能通过子查询泄漏存在性。主对象成功、部分失败时partial=true。多个查询不是一致快照，每部分带读取时间及可用版本。
 
 分页返回has_more、truncated、pages_read及可用下一页参数；达到max-pages不能伪装全量。部分失败或截断使用退出码12并保留可用数据。
-

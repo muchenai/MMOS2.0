@@ -59,3 +59,5 @@ pnpm test:e2e:cli
 E2E 使用 Pytest 创建的专属数据库、合成 SSO Session、随机 Django/Vite 端口和真实 CLI 子进程；不会调用真实飞书。覆盖配对、浏览器授权、三种查询、撤销后拒绝访问，以及1440/768/390宽度。该测试需要已安装 Chromium；不要配置外部 E2E_BASE_URL。
 
 部署前仍需按仓库工程规则执行后端 pytest/check/Migration漂移检查、前端 ESLint/TypeScript/Vitest 和对应 CI。局部通过不代表全仓或远端 CI 通过。不要把本地演示测试库当作正式运行环境。
+
+本次实际执行结果及全仓测试限制见 [本地交付验证](mmos-cli-validation.md)。
