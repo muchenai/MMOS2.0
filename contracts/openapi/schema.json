@@ -15604,6 +15604,10 @@
             "title": "Configure",
             "type": "boolean"
           },
+          "delete": {
+            "title": "Delete",
+            "type": "boolean"
+          },
           "history": {
             "title": "History",
             "type": "boolean"
@@ -15626,7 +15630,8 @@
           "configure",
           "sync",
           "retry",
-          "history"
+          "history",
+          "delete"
         ],
         "title": "ContractCapabilities",
         "type": "object"
@@ -16871,6 +16876,27 @@
           "limit"
         ],
         "title": "ContractSourceConfigurationPage",
+        "type": "object"
+      },
+      "ContractSourceDeleteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ContractSourceDeleteInput",
         "type": "object"
       },
       "ContractSourceInput": {
@@ -92800,6 +92826,104 @@
           }
         ],
         "summary": "Contract Configure",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/contract-sources/{source_id}/delete": {
+      "post": {
+        "operationId": "modules_integration_contract_api_contract_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Source Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSourceDeleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractQueued"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Delete",
         "tags": [
           "integration"
         ]

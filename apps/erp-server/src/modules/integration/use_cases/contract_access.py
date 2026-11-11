@@ -40,6 +40,7 @@ def contract_capabilities(actor):
     for name, code in {
         "view": "annotation.view_contracts",
         "configure": "integration.configure_contract_sources",
+        "delete": "integration.delete_contract_sources",
         "sync": "integration.sync_contracts",
         "retry": "integration.retry_contract_sync",
         "history": "integration.view_contract_sync",
@@ -50,6 +51,14 @@ def contract_capabilities(actor):
         except PermissionDenied:
             result[name] = False
     return result
+
+
+def authorize_contract_configuration_read(actor):
+    """Deletion requires identifying the exact configuration and its version."""
+    try:
+        return authorize_contract(actor, "integration.configure_contract_sources")
+    except PermissionDenied:
+        return authorize_contract(actor, "integration.delete_contract_sources")
 
 
 def contract_source_page(actor, mode, *, offset=0, limit=50):
@@ -71,9 +80,13 @@ def contract_source_page(actor, mode, *, offset=0, limit=50):
         or not 1 <= limit <= 100
     ):
         raise ValueError("contract_query_invalid")
-    _, company_id = authorize_contract(actor, codes[mode])
+    _, company_id = (
+        authorize_contract_configuration_read(actor)
+        if mode == "configure"
+        else authorize_contract(actor, codes[mode])
+    )
     rows = ContractSource.objects.filter(
-        company__organization_type="COMPANY", company__status="ACTIVE"
+        company__organization_type="COMPANY", company__status="ACTIVE", deleted_at__isnull=True
     ).order_by("pk")
     if company_id is not None:
         rows = rows.filter(company_id=company_id)

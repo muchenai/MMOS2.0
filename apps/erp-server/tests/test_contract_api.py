@@ -108,6 +108,7 @@ def test_capabilities_do_not_grant_contract_values(client, settings, source):
     assert caps == {
         "view": False,
         "configure": False,
+        "delete": False,
         "sync": True,
         "retry": False,
         "history": False,

@@ -46,7 +46,7 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const denyAll = useCallback((error: Error) => { setSyncOpen(false); setSelected(undefined); setRevoked(true); denyState(error); }, [denyState]);
   if (revoked) return <PageState state="forbidden" />;
   const caps = capabilities.contracts ?? {};
-  const canManage = caps.configure || caps.sync || caps.retry || caps.history;
+  const canManage = caps.configure || caps.delete || caps.sync || caps.retry || caps.history;
   if (!canView && !canManage) return <PageState state="forbidden" />;
   return <div className="contracts"><EntityListPage title="合同管理" actions={canManage && <Button onClick={() => setSyncOpen(true)}>同步管理</Button>} filters={canView &&
     <FilterPanel><Space wrap>

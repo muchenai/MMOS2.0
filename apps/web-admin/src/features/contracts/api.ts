@@ -64,6 +64,10 @@ export const contractsApi = {
     }), signal),
   create: (body: Schema['ContractSourceInput']) =>
     result(erpApi.POST('/api/v1/integrations/contract-sources', { body })),
+  remove: (source_id: number, body: Schema['ContractSourceDeleteInput']) =>
+    result(erpApi.POST('/api/v1/integrations/contract-sources/{source_id}/delete', {
+      params: { path: { source_id } }, body,
+    })),
   configure: (source_id: number, body: Schema['ContractConfigInput']) =>
     result(erpApi.PUT('/api/v1/integrations/contract-sources/{source_id}', {
       params: { path: { source_id } }, body,

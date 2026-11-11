@@ -744,6 +744,8 @@ BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "
 BUSINESS_ACTIONS.add("position_cost_import.applied")
 BUSINESS_FIELDS["contract_source"] = {"mapping_version", "generation", "sync_enabled", "job_id"}
 BUSINESS_ACTIONS.add("contract_source.configured")
+BUSINESS_ACTIONS.add("contract_source.deleted")
+BUSINESS_FIELDS["contract_source"].add("deleted_at")
 BUSINESS_ACTIONS.add("contract_sync.requested")
 BUSINESS_FIELDS["contract_attachment"] = {"contract_id", "size"}
 BUSINESS_FIELDS["contract_source"].update(

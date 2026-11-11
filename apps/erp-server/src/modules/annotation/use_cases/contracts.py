@@ -72,7 +72,11 @@ def apply_contract_source_row(source_id, source_record_id, generation, values, f
         .filter(pk=source_id)
         .first()
     )
-    if source is None or source.company.organization_type != "COMPANY":
+    if (
+        source is None
+        or source.deleted_at is not None
+        or source.company.organization_type != "COMPANY"
+    ):
         raise ValueError("contract_source_invalid")
     mapping = validate_contract_mapping(source.field_mapping)
     if (

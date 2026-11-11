@@ -738,6 +738,13 @@ for _code, _name, _object, _action, _status in (
         "integrated",
     ),
     ("integration.sync_contracts", "同步合同", "contract_sync", "sync", "integrated"),
+    (
+        "integration.delete_contract_sources",
+        "删除合同同步配置",
+        "contract_source",
+        "delete",
+        "integrated",
+    ),
     ("integration.retry_contract_sync", "重试合同同步", "contract_sync", "retry", "integrated"),
     ("integration.view_contract_sync", "查看合同同步", "contract_sync", "view", "integrated"),
 ):

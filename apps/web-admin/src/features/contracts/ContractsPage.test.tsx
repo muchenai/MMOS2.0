@@ -41,7 +41,7 @@ it('allows a configuration-only actor without loading contract values', async ()
   }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
-  fireEvent.click(screen.getByRole('button', { name: '新增来源' }));
+  fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '公司' }));
   expect(await screen.findByText('公司 A')).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path === '/api/v1/annotation-projects/contracts')).toBe(false);
@@ -127,7 +127,7 @@ it('retains the source version on configuration conflict and displays the error'
   fireEvent.click(screen.getByRole('button', { name: '保存调度' }));
   expect(await screen.findByText('配置已变更或校验失败，请重新读取后检查')).toBeInTheDocument();
   expect(put.mock.calls[0][1].body.expected_version).toBe(7);
-  expect(screen.getByText('来源 3 调度（Asia/Shanghai）')).toBeInTheDocument();
+  expect(screen.getByText('编辑调度（北京时间）')).toBeInTheDocument();
 });
 
 
@@ -237,7 +237,7 @@ it('identifies authorized configured sources by company and source coordinates',
   fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   expect(await screen.findByText(/合成公司/)).toBeInTheDocument();
   expect(screen.queryByText(/base-a/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '来源详情' }));
+  fireEvent.click(screen.getByRole('button', { name: '配置详情' }));
   expect(screen.getByText(/base-a/)).toHaveTextContent('tenant-a');
   expect(screen.getByText(/base-a/)).toHaveTextContent('app-a');
   expect(screen.getByText(/base-a/)).toHaveTextContent('table-a');
@@ -322,7 +322,7 @@ it('cancels an in-flight preset read on permission changes', async () => {
   try {
     render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
     fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
-    fireEvent.click(screen.getByRole('button', { name: '新增来源' }));
+    fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
     fireEvent.click(screen.getByRole('button', { name: '选择 35 字段预设' }));
     act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
     await act(async () => {
@@ -342,7 +342,7 @@ it('does not abort an active preset lookup on a duplicate click', async () => {
   });
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
-  fireEvent.click(screen.getByRole('button', { name: '新增来源' }));
+  fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
   const button = screen.getByRole('button', { name: '选择 35 字段预设' });
   fireEvent.click(button);
   fireEvent.click(button);

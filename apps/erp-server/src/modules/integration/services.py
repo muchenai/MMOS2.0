@@ -675,6 +675,15 @@ def list_contract_sources(*args, **kwargs):
 __all__ += ["list_contract_sources"]
 
 
+def delete_contract_source(*args, **kwargs):
+    from .use_cases.contract_configuration import delete_contract_source as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["delete_contract_source"]
+
+
 def preflight_contract_source(*args, **kwargs):
     from .use_cases.contract_configuration import preflight_contract_source as execute
 

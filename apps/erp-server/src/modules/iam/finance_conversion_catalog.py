@@ -377,6 +377,7 @@ PATHS = tuple(PATHS)
 GATE_ONLY = (
     "annotation.delete_customer",
     "integration.configure_contract_sources",
+    "integration.delete_contract_sources",
     "integration.sync_contracts",
     "integration.retry_contract_sync",
     "integration.view_contract_sync",

@@ -222,6 +222,7 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.retry_position_cost_recalculation",
             "annotation.view_contracts",
             "integration.configure_contract_sources",
+            "integration.delete_contract_sources",
             "integration.sync_contracts",
             "integration.retry_contract_sync",
             "integration.view_contract_sync",

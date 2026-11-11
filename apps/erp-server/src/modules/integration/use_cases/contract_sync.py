@@ -65,7 +65,12 @@ def _authorized_source(actor, source_id, permission):
     actor, company_id = authorize_contract(actor, permission)
     source = (
         ContractSource.objects.select_for_update()
-        .filter(pk=source_id, company__organization_type="COMPANY", company__status="ACTIVE")
+        .filter(
+            pk=source_id,
+            company__organization_type="COMPANY",
+            company__status="ACTIVE",
+            deleted_at__isnull=True,
+        )
         .first()
     )
     if source is None or (company_id is not None and source.company_id != company_id):
@@ -123,7 +128,7 @@ def claim_contract_sync(job_id):
     )
     source = ContractSource.objects.select_for_update().filter(pk=source_id).first()
     job = ContractSyncJob.objects.select_for_update().filter(pk=job_id, source=source).first()
-    if source is None or job is None:
+    if source is None or job is None or source.deleted_at is not None:
         return None
     now = timezone.now()
     eligible = job.state == "PENDING" and (
@@ -253,6 +258,7 @@ def _lease_locked(job_id, lease_token):
     job = ContractSyncJob.objects.select_for_update().filter(pk=job_id, source=source).first()
     if (
         source is None
+        or source.deleted_at is not None
         or job is None
         or job.state != "RUNNING"
         or job.lease_token is None
@@ -522,13 +528,15 @@ def schedule_contract_syncs(*, now=None):
         ContractSyncScheduleCursor.objects.get_or_create(pk=1)
         cursor = ContractSyncScheduleCursor.objects.select_for_update().get(pk=1)
         source_ids = list(
-            ContractSource.objects.filter(sync_enabled=True, pk__gt=cursor.last_source_id)
+            ContractSource.objects.filter(
+                sync_enabled=True, deleted_at__isnull=True, pk__gt=cursor.last_source_id
+            )
             .order_by("pk")
             .values_list("pk", flat=True)[:_SOURCE_SCAN_LIMIT]
         )
         if not source_ids:
             source_ids = list(
-                ContractSource.objects.filter(sync_enabled=True)
+                ContractSource.objects.filter(sync_enabled=True, deleted_at__isnull=True)
                 .order_by("pk")
                 .values_list("pk", flat=True)[:_SOURCE_SCAN_LIMIT]
             )
@@ -542,6 +550,7 @@ def schedule_contract_syncs(*, now=None):
                 .filter(
                     pk=source_id,
                     sync_enabled=True,
+                    deleted_at__isnull=True,
                     company__organization_type="COMPANY",
                     company__status="ACTIVE",
                 )
@@ -593,6 +602,7 @@ def recover_contract_syncs(*, now=None):
             | Q(state="PENDING", next_attempt_at__lte=now)
             | Q(state="RUNNING", lease_until__lte=now)
         )
+        .filter(source__deleted_at__isnull=True)
         .order_by("created_at")
         .values_list("pk", flat=True)[:100]
     )
@@ -632,6 +642,7 @@ def get_contract_sync_status(actor, job_id):
         permitted = False
     can_retry = (
         permitted
+        and job.source.deleted_at is None
         and job.state in ("FAILED", "PARTIAL")
         and job.generation == job.source.generation
         and job.configuration == _configuration(job.source)
@@ -676,7 +687,7 @@ def list_contract_sync_sources(actor, *, offset=0, limit=100):
     if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 100:
         raise ValueError("contract_query_invalid")
     rows = ContractSource.objects.filter(
-        company__organization_type="COMPANY", company__status="ACTIVE"
+        company__organization_type="COMPANY", company__status="ACTIVE", deleted_at__isnull=True
     ).order_by("pk")
     if company_id is not None:
         rows = rows.filter(company_id=company_id)
@@ -729,6 +740,7 @@ def contract_retry_options_page(actor, *, offset=0, limit=50):
     rows = (
         ContractSyncJob.objects.filter(
             state__in=["FAILED", "PARTIAL"],
+            source__deleted_at__isnull=True,
             generation=F("source__generation"),
             source__company__organization_type="COMPANY",
             source__company__status="ACTIVE",

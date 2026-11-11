@@ -48,6 +48,7 @@ class ContractCapabilities(Schema):
     sync: bool
     retry: bool
     history: bool
+    delete: bool
 
 
 class ContractSourceOption(Schema):
@@ -129,6 +130,23 @@ class ContractConfigInput(StrictSchema):
     scheduled_time: time | None
 
 
+class ContractSourceDeleteInput(StrictSchema):
+    expected_version: StrictInt = Field(ge=1)
+    reason: str = Field(default="", max_length=1000)
+
+
+@router.post("{source_id}/delete", response={200: ContractQueued, **ERRORS})
+def contract_delete(request, source_id: PositiveId, payload: ContractSourceDeleteInput):
+    try:
+        source = services.delete_contract_source(request.auth, source_id, **payload.model_dump())
+    except ValueError as exc:
+        message = "配置已变更，请刷新后重试"
+        if str(exc) == "contract_source_busy":
+            message = "仍有同步或附件归档任务进行中，请等待任务结束后再删除"
+        raise HttpError(409, message) from None
+    return {"id": str(source.pk), "state": "DELETED"}
+
+
 class ContractPreflight(Schema):
     schema_digest: str
     field_status: dict[str, dict[str, str | None]]
@@ -206,7 +224,9 @@ def contract_preflight(request, payload: ContractSourceInput):
 def contract_provision(request, payload: ContractSourceInput):
     try:
         source = services.provision_contract_source(request.auth, **payload.model_dump())
-    except ValueError:
+    except ValueError as exc:
+        if str(exc) == "contract_source_exists":
+            raise HttpError(409, "已有合同同步配置，请先删除原配置后再配置") from None
         raise HttpError(422, "来源配置或元数据校验失败") from None
     return {"id": str(source.pk), "state": "DISABLED"}
 
