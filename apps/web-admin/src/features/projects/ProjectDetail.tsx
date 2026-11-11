@@ -20,7 +20,6 @@ import { ProjectMaintenance } from "./ProjectMaintenance";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
-import { AcceptanceEditor } from "../settlement/AcceptanceActions";
 import { AcceptanceV2Editor } from "../settlement/AcceptanceV2";
 import type { Acceptance } from "../settlement/api";
 import { ProjectDetailOverview } from "./detail/ProjectDetailOverview";
@@ -64,7 +63,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
   const canCreateAcceptance = currentRead(project.can_create_acceptance, "annotation.create_acceptance");
   const acceptanceSaved = (batch?: Acceptance) => {
-    void message?.success(batch?.status === "SUBMITTED" ? "验收已提交" : project.commercial_workflow_version === 2 ? "验收草稿已保存" : "验收批次已创建");
+    void message?.success(batch?.status === "SUBMITTED" ? "验收已提交" : "验收草稿已保存");
     refresh();
   };
   const financePermissions = {
@@ -95,9 +94,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}
           {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button type={can("annotation.change_quotation") && !canCreateAcceptance ? "primary" : "default"} onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? "提交项目报价" : "查看项目报价"}</Button>}
-          {canCreateAcceptance && (project.commercial_workflow_version === 2
-            ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
-            : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
+          {canCreateAcceptance && <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />}
           <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version} flowRevision={project.flow_revision}
             canCreateChild={can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
             canAmend={Boolean(project.quotation_summary?.quote_id && !project.quotation_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}

@@ -108,10 +108,8 @@ def acceptance_task_scope(actor, *, review, authorization=None):
             except PermissionDenied:
                 return rows.none().values("pk")
         projects = visible_projects(actor, authorization=context)
-        if review:
-            if not context.manager:
-                return rows.none().values("pk")
-            projects = projects.filter(commercial_workflow_version=2)
+        if review and not context.manager:
+            return rows.none().values("pk")
         return rows.filter(project__in=projects).values("pk")
     if business_permissions_enabled():
         from ..models import Project
@@ -132,10 +130,8 @@ def acceptance_task_scope(actor, *, review, authorization=None):
         except PermissionDenied:
             return rows.none().values("pk")
     projects = visible_projects(actor)
-    if review:
-        if not manages_projects(actor):
-            return AcceptanceBatch.objects.none().values("pk")
-        projects = projects.filter(commercial_workflow_version=2)
+    if review and not manages_projects(actor):
+        return AcceptanceBatch.objects.none().values("pk")
     return AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2).values("pk")
 
 
@@ -164,7 +160,9 @@ def _authorize(actor, project, *, review=False, operation=None):
         raise PermissionDenied
     if not business_permissions_enabled() and review and not manages_projects(actor):
         raise PermissionDenied
-    if project.is_legacy or project.commercial_workflow_version != 2:
+    # The batch owns its acceptance workflow. An active V1 project can start a
+    # full-form V2 batch without converting quotations or existing V1 batches.
+    if project.is_legacy or project.commercial_workflow_version not in {1, 2}:
         raise HttpError(409, "当前项目不支持新版验收")
 
 
@@ -263,7 +261,7 @@ def acceptance_create_v2(actor, data):
         raise HttpError(409, "业务已完成，不可新增验收批次")
     if (
         data["is_final"]
-        and AcceptanceBatch.objects.filter(project=project, workflow_version=2, is_final=True)
+        and AcceptanceBatch.objects.filter(project=project, is_final=True)
         .exclude(status=S.VOIDED)
         .exists()
     ):
@@ -311,7 +309,7 @@ def acceptance_update_v2(actor, acceptance_id, data):
     if (
         data["is_final"]
         and not batch.is_final
-        and AcceptanceBatch.objects.filter(project=batch.project, workflow_version=2, is_final=True)
+        and AcceptanceBatch.objects.filter(project=batch.project, is_final=True)
         .exclude(pk=batch.pk)
         .exclude(status=S.VOIDED)
         .exists()
@@ -424,6 +422,13 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
         _validate({"period_start": start, "period_end": end})
         before = _snapshot(batch)
         if payload["approve"]:
+            if (
+                batch.is_final
+                and AcceptanceBatch.objects.filter(project=batch.project, workflow_version=1)
+                .exclude(status__in={S.ACCEPTED, S.VOIDED})
+                .exists()
+            ):
+                raise HttpError(409, "仍有旧版验收批次未完成，请先完成或作废后再通过最终验收")
             approved_company = require_frozen_company(batch, batch.project)
             batch.period_start = start
             batch.period_end = end

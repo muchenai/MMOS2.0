@@ -409,7 +409,9 @@ def acceptance_create(actor, data):
     data = validated(AcceptanceCreate, data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
     require_operation(actor, project, "annotation.create_acceptance")
-    if project.commercial_workflow_version == 2:
+    # New UI always requests the complete V2 form. Keep unversioned historical
+    # clients compatible without discarding the fields of an explicit V2 request.
+    if data["workflow_version"] == 2 or project.commercial_workflow_version == 2:
         from .acceptance_v2 import acceptance_create_v2
 
         data.pop("workflow_version", None)
