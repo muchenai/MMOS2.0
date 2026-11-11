@@ -127,7 +127,7 @@ it("closes create-only overlays and removes their private inputs after a denied 
   const chooser = screen.getByRole("dialog");
   fireEvent.mouseDown(within(chooser).getByRole("combobox", { name: "项目" }));
   fireEvent.click(await screen.findByText("创建项目"));
-  fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
+  await screen.findByLabelText("验收类型");
   fireEvent.mouseDown(screen.getByLabelText("验收类型"));
   fireEvent.click(await screen.findByText("阶段验收"));
   fireEvent.change(screen.getByLabelText("备注（选填）"), { target: { value: "私有批次资料" } });
@@ -148,7 +148,8 @@ it.each([1, 2])("uses the full editor for workflow %s from acceptance management
   fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
   fireEvent.mouseDown(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "项目" }));
   fireEvent.click(await screen.findByText("P7 · 统一验收项目"));
-  fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
+  await screen.findByLabelText("验收类型");
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
   const form = within(screen.getAllByRole("dialog").at(-1)!);
   expect(form.getByLabelText("验收类型")).toBeInTheDocument();
   expect(form.getByLabelText("验收数据量")).toBeInTheDocument();

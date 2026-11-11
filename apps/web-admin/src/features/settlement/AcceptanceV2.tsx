@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Modal, Space, Typography, type ButtonProps } from "antd";
 import dayjs from "dayjs";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -8,9 +8,9 @@ import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFie
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceReview } from "./AcceptanceReview";
 
-type Props = { batch?: Acceptance; allowed?: boolean; canSubmit?: boolean; triggerLabel?: string; triggerType?: ButtonProps["type"]; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: (batch?: Acceptance) => void; onDenied: (error: Error) => void };
+type Props = { autoOpen?: boolean; onCancel?: () => void; canViewSummary?: boolean; batch?: Acceptance; allowed?: boolean; canSubmit?: boolean; triggerLabel?: string; triggerType?: ButtonProps["type"]; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: (batch?: Acceptance) => void; onDenied: (error: Error) => void };
 
-export function AcceptanceV2Editor({ batch, allowed = true, canSubmit = true, triggerLabel, triggerType, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
+export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary = false, batch, allowed = true, canSubmit = true, triggerLabel, triggerType, projectId, projectSource, acceptanceSource, onChanged, onDenied }: Props) {
   const saveAllowed = allowed && (!batch || batch.can_edit);
   const submitAllowed = batch ? batch.can_submit : canSubmit;
   const authority = useRef({ save: saveAllowed, submit: submitAllowed });
@@ -18,7 +18,18 @@ export function AcceptanceV2Editor({ batch, allowed = true, canSubmit = true, tr
     authority.current = { save: saveAllowed, submit: submitAllowed };
     return () => { authority.current = { save: false, submit: false }; };
   }, [saveAllowed, submitAllowed, projectId]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
+  const [loadedSource, setLoadedSource] = useState<{ projectId: number; source?: Record<string, unknown> }>();
+  const [contextError, setContextError] = useState<Error>();
+  useEffect(() => {
+    if (!open || !canViewSummary || acceptanceSource || batch) return;
+    const controller = new AbortController();
+    settlementApi.summary(projectId, controller.signal).then(summary => {
+      if (!controller.signal.aborted) setLoadedSource({ projectId, source: summary.acceptance_source });
+    }).catch((error: Error) => { if (!controller.signal.aborted) setContextError(error); });
+    return () => controller.abort();
+  }, [open, canViewSummary, projectId, acceptanceSource, batch]);
+  const contextSource = acceptanceSource ?? (canViewSummary && loadedSource?.projectId === projectId ? loadedSource.source : undefined);
   const [evidenceId, setEvidenceId] = useState<number | null>(batch?.evidence_file_id ?? null);
   const [attachmentId, setAttachmentId] = useState<number | null>(batch?.acceptance_file_id ?? null);
   const [evidenceUploading, setEvidenceUploading] = useState(false);
@@ -66,12 +77,13 @@ export function AcceptanceV2Editor({ batch, allowed = true, canSubmit = true, tr
   };
   if (open && !saveAllowed) setOpen(false);
   if (!saveAllowed) return null;
-  return <><Button type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>
-    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={() => !mutation.pending && !uploading && setOpen(false)}>
+  return <>{!autoOpen && <Button type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>}
+    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={() => { if (!mutation.pending && !uploading) { setOpen(false); onCancel?.(); } }}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
-      {(projectSource || acceptanceSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(acceptanceSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(acceptanceSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(acceptanceSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(acceptanceSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(acceptanceSource?.pricing_method || "—") }, { key: "unit-price", label: "报价单价", children: acceptanceSource?.unit_price == null ? "—" : `${String(acceptanceSource.unit_price)} ${String(acceptanceSource.currency || "CNY")}` }]} />}
+      {contextError && <Alert type="warning" showIcon title="项目计价信息加载失败" description={contextError.message} />}
+      {(projectSource || contextSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(contextSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(contextSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(contextSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(contextSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(contextSource?.pricing_method || "暂无可用计价信息") }, { key: "unit-price", label: "报价单价", children: contextSource?.unit_price == null ? "暂无可用报价单价" : `${String(contextSource.unit_price)} ${String(contextSource.currency || "CNY")}` }]} />}
       <Typography.Title level={5}>{submitAllowed ? "填写后提交" : "填写后保存草稿"}</Typography.Title>
-      <Form form={form} layout="vertical" disabled={mutation.pending}>
+      <Form form={form} layout="vertical" initialValues={{ amount: "0" }} disabled={mutation.pending}>
         <AcceptanceFormFields projectId={projectId} pending={mutation.pending} requireSubmit={requireSubmit}
           evidenceId={evidenceId} attachmentId={attachmentId} evidenceName={batch?.evidence_file_name} attachmentName={batch?.acceptance_file_name}
           missingEvidence={missingEvidence} onEvidenceChange={(id) => { setEvidenceId(id); if (id != null) setMissingEvidence(false); }}

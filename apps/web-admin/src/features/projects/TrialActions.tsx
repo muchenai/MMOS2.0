@@ -4,7 +4,7 @@ import { api, type Schema } from "./api";
 import type { useMutation } from "./useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
-import { ProjectOutputConfig } from "./ProjectOutputConfig";
+import { OutputSourceModal } from "../output/OutputSourceModal";
 
 type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_record_failure" | "can_complete_retrospective" |
@@ -87,7 +87,8 @@ export function TrialActions({ trial, onChanged, mutation }: {
 
   return (
     <>
-      {trial.can_configure_output && trial.project_id && <><Button onClick={() => setOutputOpen(true)}>配置产出表</Button><Modal title="试标产出来源" open={outputOpen} destroyOnHidden footer={null} onCancel={() => setOutputOpen(false)}>{outputOpen && <ProjectOutputConfig projectId={trial.project_id} embedded onSaved={() => { setOutputOpen(false); changed(); }} />}</Modal></>}
+      {trial.can_configure_output && trial.project_id && <><Button onClick={() => setOutputOpen(true)}>配置产出表</Button>{outputOpen && <OutputSourceModal projectId={trial.project_id} projectCode={"project_code" in trial ? String(trial.project_code) : undefined} projectName={"project_name" in trial ? String(trial.project_name) : undefined} onClose={() => setOutputOpen(false)} onDenied={() => { setOutputOpen(false); changed(); }} onSaved={() => { setOutputOpen(false); onChanged(); }} />}</>}
+
       <Space wrap>
         {"can_retry_work" in trial && trial.can_retry_work && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.retryTrialReviewWork(trial.trial_id), changed)}>重试待办更新</Button>}
         {"can_start_retrospective" in trial && trial.can_start_retrospective && <Button loading={mutation.pending} onClick={() => void mutation.run(() => api.startTrialRetrospective(trial.trial_id, trial.version), changed)}>启动试标复盘</Button>}

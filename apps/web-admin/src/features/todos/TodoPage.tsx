@@ -1,18 +1,17 @@
+import { AcceptanceReview, AcceptanceReviewContext } from "../settlement/AcceptanceReview";
 import RecruitmentPage from "../recruitment/RecruitmentPage";
-import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { AttendanceMonthTodo } from "../attendance-month/AttendanceMonthTodo";
 import { RoutingAssignment } from "../approval-routing/RoutingAssignment";
 import { personName } from "../../shared/presentation/personName";
 import { useCallback, useEffect, useRef } from "react";
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Typography } from "antd";
-import { DateInput, ReviewWorkspace, PageState } from "@mmos/ui";
+import { ReviewWorkspace, PageState } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { todoApi, refreshTodos } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
-import { safeLink } from "../projects/fieldDefinitions";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList } from "./TodoList";
 import "./todos.css";
@@ -49,53 +48,14 @@ function ReadonlyDecision() {
 }
 
 function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["AcceptanceTodoDetail"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
-  const mutation = useMutation(deny);
-  const [form] = Form.useForm<{ reason: string; period_start: string; period_end: string }>();
-  const snapshot = task.submitted_snapshot;
-  const value = (key: string, fallback: unknown = "—") => String(snapshot[key] ?? fallback ?? "—");
-  const evidenceId = Number(snapshot.evidence_file_id ?? task.acceptance.evidence_file_id ?? 0);
-  const attachmentId = Number(snapshot.acceptance_file_id ?? task.acceptance.acceptance_file_id ?? 0);
-  const documentUrl = value("acceptance_url", task.acceptance.acceptance_url || "");
-  const review = (decision: "APPROVE" | "RETURN") => {
-    if (!task.can_review || !(decision === "APPROVE" ? task.acceptance.can_approve : task.acceptance.can_return)) return;
-    const reason = (form.getFieldValue("reason") || "").trim();
-    if (decision === "RETURN" && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
-    const start = form.getFieldValue("period_start") || "";
-    const end = form.getFieldValue("period_end") || "";
-    if (start && end && end < start) { form.setFields([{ name: "period_end", errors: ["结束日期不能早于开始日期"] }]); return; }
-    const period = start !== (task.acceptance.period_start || "") || end !== (task.acceptance.period_end || "") ? { period_start: start || null, period_end: end || null } : {};
-    void mutation.run(() => todoApi.review(task.id, task.acceptance.version, decision, reason, period), () => { refreshTodos(); reload(); });
-  };
   return <ReviewWorkspace title={task.title} description="验收审核 · 以本次提交快照为准"
     back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
     actions={task.project_id && <Button onClick={() => navigate(`/projects/${task.project_id}/acceptances`)}>查看项目验收</Button>}
-    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} stickyDecision decisionLayout={task.can_review ? "sidebar" : "summary"} historyExpanded={!task.can_review}
-    history={task.acceptance.revisions.length ? <Table rowKey="id" size="small" pagination={false} scroll={{ x: 480 }} dataSource={task.acceptance.revisions} columns={[{ title: "时间", dataIndex: "recorded_at", render: date, width: 150 }, { title: "动作", dataIndex: "action", width: 100 }, { title: "原因", dataIndex: "reason" }]} /> : <p className="review-history-empty">暂无处理记录</p>}
-    decision={<>{mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-      {task.can_review && (task.acceptance.can_approve || task.acceptance.can_return) ? <>
-        <h2>验收审核</h2>
-        <Form form={form} layout="vertical" initialValues={{ period_start: task.acceptance.period_start || "", period_end: task.acceptance.period_end || "" }} disabled={mutation.pending}>
-          <div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div>
-          <Form.Item name="reason" label="处理原因" extra="退回时必填；修改周期时请说明原因。"><Input.TextArea showCount rows={4} maxLength={1000} /></Form.Item>
-          <Space wrap>{task.acceptance.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review("APPROVE")}>通过验收</Button>}{task.acceptance.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review("RETURN")}>退回验收</Button>}</Space>
-        </Form>
-      </> : <ReadonlyDecision />}
-    </>}>
-    <ReviewFacts title="验收信息" fields={[
-      { key: "title", label: "批次名称", value: value("title", task.acceptance.title), wide: true },
-      { key: "no", label: "验收编号", value: <span className="review-identifier">{value("acceptance_no", task.acceptance.acceptance_no)}</span> },
-      { key: "period", label: "验收周期", value: `${value("period_start", task.acceptance.period_start)} 至 ${value("period_end", task.acceptance.period_end)}` },
-      { key: "amount", label: "金额（CNY）", value: <span className="review-number">{value("amount", task.acceptance.amount)}</span> },
-    ]} />
-    <ReviewFacts title="交付内容" fields={[
-      { key: "quantity", label: "数据量描述", value: value("quantity_description", task.acceptance.quantity_description), wide: true },
-      { key: "scope", label: "交付范围", value: value("delivery_scope", task.acceptance.delivery_scope), wide: true },
-      { key: "remarks", label: "备注", value: value("remarks", task.acceptance.remarks), wide: true },
-    ]} />
-    <ReviewFacts title="附件与凭证" fields={[
-      { key: "evidence", label: "验收截图", value: evidenceId ? <FilePreviewLink fileId={evidenceId} label="查看截图" /> : "—" },
-      { key: "document", label: "验收文件", value: attachmentId ? <FilePreviewLink fileId={attachmentId} label="查看文件" /> : safeLink(documentUrl) ? <a href={documentUrl} target="_blank" rel="noreferrer">打开链接</a> : "—" },
-    ]} />
+    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} history={null}
+    decision={<AcceptanceReview batch={task.acceptance} canReview={task.can_review} submittedSnapshot={task.submitted_snapshot}
+      submitReview={({ version, approve, reason, ...period }) => todoApi.review(task.id, version, approve ? "APPROVE" : "RETURN", reason, period)} onChanged={reload} onDenied={deny} />}>
+    <RoutingAssignment assignment={task} taskId={task.id} onSaved={reload} onDenied={deny} />
+    <AcceptanceReviewContext batch={task.acceptance} snapshot={task.submitted_snapshot} />
   </ReviewWorkspace>;
 }
 

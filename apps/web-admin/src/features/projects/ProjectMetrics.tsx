@@ -58,7 +58,7 @@ export function ProjectMetrics({ projectId, navigate, onDocuments, active = true
     </> : <Alert type="info" title="无权查看产出数据" />}
     {!data.attendance && <Alert type="info" title="无权查看出勤数据" />}
     {items.length > 0 && <Tabs activeKey={currentTab} onChange={setTab} items={items} destroyOnHidden />}
-    <Modal title="手动同步产出" open={open} footer={null} destroyOnHidden onCancel={() => setOpen(false)}>{open && <ProjectMetricSync projectId={projectId} from={data.date_from} to={data.date_to} onSaved={() => { setOpen(false); reload(); }} onDenied={error => { setOpen(false); state.deny(error); }} />}</Modal>
+    {open && <ProjectMetricSync projectId={projectId} from={data.date_from} to={data.date_to} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); reload(); }} onDenied={error => { setOpen(false); state.deny(error); }} />}
     <Modal title="人员类型待核对" open={issuesOpen && Boolean(output)} width={1100} footer={null} destroyOnHidden onCancel={() => setIssuesOpen(false)}>
       {issuesOpen && output && <ProjectPersonTypeIssues key={`${projectId}:${month}:${confirmation}:${refresh}`} projectId={projectId} month={month} confirmation={confirmation} onDenied={error => { setIssuesOpen(false); setDataIssuesOpen(false); state.deny(error); }} />}
     </Modal>

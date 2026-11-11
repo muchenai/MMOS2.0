@@ -3,6 +3,7 @@ import { Button, Space } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { ApiError, type Capabilities, type Project } from "../projects/api";
+import { canUseObjectAction } from "../projects/permissions";
 import { settlementApi } from "./api";
 import { AcceptanceTable } from "./AcceptancePage";
 import { AcceptanceV2Editor } from "./AcceptanceV2";
@@ -17,7 +18,7 @@ export function ProjectAcceptances({ projectId, projectSource, capabilities, can
   const refresh = () => { state.reload(); onChanged(); };
   return <><Space wrap style={{ marginBottom: 16 }}>
     {canView && <Button onClick={state.reload}>刷新验收</Button>}
-    {canCreate && <AcceptanceV2Editor canSubmit={!capabilities || capabilities.permissions_mode === "LEGACY" || capabilities.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={projectSource} onChanged={refresh} onDenied={state.deny} />}
+    {canCreate && <AcceptanceV2Editor canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", projectSource?.can_view_settlement_summary === true)} canSubmit={!capabilities || capabilities.permissions_mode === "LEGACY" || capabilities.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={projectSource} onChanged={refresh} onDenied={state.deny} />}
   </Space>{canView && state.data && <><AcceptanceTable capabilities={capabilities} projectScoped items={state.data.items} navigate={navigate} onChanged={refresh} onDenied={state.deny} />
     <Space><Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</Button><span>第 {page} 页 · 共 {state.data.count} 条</span><Button disabled={page * 20 >= state.data.count} onClick={() => setPage(page + 1)}>下一页</Button></Space></>}</>;
 }

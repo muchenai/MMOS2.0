@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it } from "vitest";
 import { PilotNavigationProvider } from "./PilotNavigationProvider";
-import { usePilotFilters, useProjectListReturn } from "./pilotNavigation";
+import { usePilotFilters, useProjectListReturn, useQuotationReturn } from "./pilotNavigation";
 import { initialPilotFilters } from "./pilotNavigation";
 import { BEFORE_NAVIGATE, canLeavePage } from "../navigationGuard";
 
@@ -82,4 +82,29 @@ it("does not reuse another project's quotation origin", () => {
   const view = render(<PilotNavigationProvider path="/quotations/13/edit"><Detail /></PilotNavigationProvider>);
   view.rerender(<PilotNavigationProvider path="/projects/12"><Detail /></PilotNavigationProvider>);
   expect(screen.getByRole("status")).toHaveTextContent("/projects");
+});
+
+function QuotationReturn() { return <output>{useQuotationReturn(12)}</output>; }
+it.each(["/projects", "/acceptances", "/quotations"])("preserves %s as the project's list origin across a quotation round trip", origin => {
+  const view = render(<PilotNavigationProvider path={origin}><Detail /></PilotNavigationProvider>);
+  for (const path of ["/projects/12", "/projects/12/stages", "/quotations/12/edit", "/quotations/12", "/projects/12/stages", "/projects/12"]) {
+    view.rerender(<PilotNavigationProvider path={path}><Detail /></PilotNavigationProvider>);
+  }
+  expect(screen.getByRole("status")).toHaveTextContent(origin);
+});
+it("retains the project source through legacy quotation redirects and clears unrelated navigation", () => {
+  const view = render(<PilotNavigationProvider path="/projects/12/stages"><QuotationReturn /></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/quotations/12/edit"><QuotationReturn /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("/projects/12/stages");
+  view.rerender(<PilotNavigationProvider path="/quotations/12"><QuotationReturn /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("/projects/12/stages");
+  view.rerender(<PilotNavigationProvider path="/quotations"><QuotationReturn /></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/quotations/12"><QuotationReturn /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("/quotations");
+});
+
+it.each(["/trials", "/trials/12"])("returns a quotation to its trial source %s", path => {
+  const view = render(<PilotNavigationProvider path={path}><QuotationReturn /></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/quotations/12"><QuotationReturn /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent(path);
 });

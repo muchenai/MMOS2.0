@@ -1,4 +1,4 @@
-import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
+import { usePilotFilters, useQuotationReturn } from "../../shared/navigation/pilotNavigation";
 import { useCallback } from "react";
 import { Button, Input, Table } from "antd";
 import { CommercialWorkbench, PageState, ProjectNameCell } from "@mmos/ui";
@@ -18,6 +18,8 @@ import "./quotations.css";
 
 export default function QuotationPage({ path, navigate }: { path: string; navigate: (path: string, options?: { replace?: boolean }) => void }) {
   const [filters, setFilters] = usePilotFilters("quotations");
+  const projectId = Number(/^\/quotations\/(\d+)/.exec(path)?.[1]);
+  const returnTo = useQuotationReturn(projectId);
   const amendment = /^\/quotations\/(\d+)\/amend$/.exec(path);
   if (amendment) return <QuotationAmendmentPage key={amendment[1]} projectId={Number(amendment[1])} navigate={navigate} />;
   const review = /^\/quotations\/(\d+)\/amendments\/(\d+)$/.exec(path);
@@ -29,17 +31,14 @@ export default function QuotationPage({ path, navigate }: { path: string; naviga
   const entry = /^\/quotations\/(\d+)\/edit$/.exec(path);
   if (entry) return <QuotationEntryPage key={entry[1]} projectId={Number(entry[1])} navigate={navigate} />;
   const match = /^\/quotations\/(\d+)$/.exec(path);
-  if (match) return <QuotationDetailPage projectId={Number(match[1])} onClose={() => navigate("/quotations")} navigate={navigate} />;
+  if (match) return <QuotationDetailPage projectId={Number(match[1])} onClose={() => navigate(returnTo)} backLabel={returnTo.startsWith("/projects/") ? "返回项目详情" : returnTo.startsWith("/trials") ? "返回试标" : "返回列表"} navigate={navigate} />;
   if (path !== "/quotations") return <PageState state="forbidden" />;
   return <QuotationList navigate={navigate} filters={filters} onFilter={change => setFilters(previous => ({ ...previous, ...change }))} />;
 }
 
 type Filters = { stage: QuoteStage; search: string; page: number };
 function destination(row: Schema["QuotationListItem"]) {
-  const canWrite = row.capabilities.can_create || row.capabilities.can_edit || row.capabilities.can_requote;
-  return row.stage === "SUCCEEDED" ? `/projects/${row.project_id}`
-    : ["WAITING_QUOTE", "DRAFT", "RETURNED"].includes(row.stage) && (canWrite || !row.quote_id) ? `/quotations/${row.project_id}/edit`
-    : `/quotations/${row.project_id}`;
+  return `/quotations/${row.project_id}`;
 }
 function QuotationList({ navigate, filters, onFilter }: { navigate: (path: string) => void; filters: Filters; onFilter: (change: Partial<Filters>) => void }) {
   const { stage, search, page } = filters;
@@ -60,7 +59,7 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
       { title: "计价方式", dataIndex: "pricing_method", width: 100, render: (value: string | null) => value || "—" }, { title: "单价（CNY）", dataIndex: "unit_price", width: 120, render: (value: string | null) => value ?? "—" },
       { title: "报价次数", dataIndex: "submitted_round_count", width: 100 }, { title: "项目状态", dataIndex: "project_status", width: 110, render: (value: string) => <EnumTag domain="project" value={value} /> },
       { title: "报价状态", dataIndex: "stage", width: 100, render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "更新时间", dataIndex: "updated_at", width: 160, render: formatDateTime },
-      { title: "操作", fixed: "right", width: 150, render: (_, row) => <Button type="link" onClick={() => navigate(destination(row))}>{row.stage === "SUCCEEDED" ? "查看项目" : row.capabilities.can_create || row.capabilities.can_edit || row.capabilities.can_requote ? "提交项目报价" : row.capabilities.can_review ? "审核报价" : "查看详情"}</Button> },
+      { title: "操作", fixed: "right", width: 150, render: (_, row) => <Button type="link" onClick={() => navigate(destination(row))}>{row.stage === "SUCCEEDED" ? "查看详情" : row.capabilities.can_create || row.capabilities.can_edit || row.capabilities.can_requote ? "提交项目报价" : row.capabilities.can_review ? "审核报价" : "查看详情"}</Button> },
     ]} />}
   </CommercialWorkbench>;
 }

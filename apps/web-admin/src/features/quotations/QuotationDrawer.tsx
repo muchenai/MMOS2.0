@@ -127,8 +127,8 @@ export function QuotationDrawer({ projectId, onClose, onChanged, navigate }: { p
   return <Drawer title="项目报价" open onClose={onClose} size="min(760px, 100vw)" className="quotation-drawer" destroyOnHidden><Content key={projectId} projectId={projectId} onChanged={onChanged} navigate={navigate} /></Drawer>;
 }
 
-export function QuotationDetailPage({ projectId, onClose, navigate }: { projectId: number; onClose: () => void; navigate?: (path: string) => void }) {
-  return <div className="quotation-detail-page"><CommercialDetail title="项目报价" onBack={onClose}><Content key={projectId} projectId={projectId} onChanged={() => {}} navigate={navigate} /></CommercialDetail></div>;
+export function QuotationDetailPage({ projectId, onClose, navigate, backLabel }: { projectId: number; onClose: () => void; navigate?: (path: string) => void; backLabel?: string }) {
+  return <div className="quotation-detail-page"><CommercialDetail title="项目报价" onBack={onClose} backLabel={backLabel}><Content key={projectId} projectId={projectId} onChanged={() => {}} navigate={navigate} /></CommercialDetail></div>;
 }
 
 function AdjustmentLink({ projectId, navigate, onDenied }: { projectId: number; navigate: (path: string) => void; onDenied: (e: Error) => void }) {

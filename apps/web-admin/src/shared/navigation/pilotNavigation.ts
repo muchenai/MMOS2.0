@@ -4,6 +4,7 @@ import type { Schema } from "../../features/projects/api";
 import type { ApprovalQuery } from "../../features/hr/api";
 
 export type HrFilterSlot = "hrProbation" | "hrTransfer" | "hrResignation";
+export type QuotationReturnContext = { projectId: string; path: string; projectList?: "/projects" | "/acceptances" | "/quotations" };
 type HrFilters = Pick<ApprovalQuery, "q" | "offset" | "limit" | "feishu_status" | "erp_status" | "received_from" | "received_to">;
 
 export type PilotFilters = {
@@ -26,6 +27,7 @@ export const PilotNavigationContext = createContext<{
   filters: PilotFilters;
   setFilters: Dispatch<SetStateAction<PilotFilters>>;
   quotationProject?: string;
+  quotationReturn?: QuotationReturnContext;
   acceptanceProject?: string;
 } | null>(null);
 
@@ -43,4 +45,9 @@ export function usePilotFilters<K extends keyof PilotFilters>(key: K): [PilotFil
 export function useProjectListReturn(projectId: number): "/quotations" | "/acceptances" | "/projects" {
   const context = useContext(PilotNavigationContext);
   return context?.quotationProject === String(projectId) ? "/quotations" : context?.acceptanceProject === String(projectId) ? "/acceptances" : "/projects";
+}
+
+export function useQuotationReturn(projectId: number): string {
+  const context = useContext(PilotNavigationContext);
+  return context?.quotationReturn?.projectId === String(projectId) ? context.quotationReturn.path : "/quotations";
 }

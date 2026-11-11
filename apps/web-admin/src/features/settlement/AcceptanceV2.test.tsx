@@ -8,7 +8,7 @@ import type { Acceptance } from "./api";
 const { post, patch } = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { POST: post, PATCH: patch } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch = { acceptance_id: 5, project_id: 12, workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "1000", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
+const batch = { acceptance_id: 5, project_id: 12, project_name: "验收项目", project_code: "P12", workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "1000", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
 it("explains immediate project closure for revision7 final approval", async () => {
@@ -244,4 +244,14 @@ it("preserves legacy quantity text but requires correction before an edit can be
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   expect(await screen.findByText("验收数据量必须是大于 0 的数字")).toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
+});
+
+it("review modal contains current evidence context and submits adjusted dates", async () => {
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, revisions: [], can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(screen.getByText("一期数据")).toBeInTheDocument();
+  const { fillDateInput } = await import("../../test/dateInput");
+  fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
+  fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: true, reason: "", period_start: "2026-10-01", period_end: "2026-10-09" } })));
 });

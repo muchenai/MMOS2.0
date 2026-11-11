@@ -21,11 +21,7 @@ const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED
 
 const shownDate = formatDateTime;
 
-export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (path: string) => void; canViewQuotation?: boolean }) {
-  const [page, setPage] = useState(1);
-  const [summaryRevision, setSummaryRevision] = useState(0);
-  const [status, setStatus] = useState<TrialStatus>();
-  const [mutationTrialId, setMutationTrialId] = useState<number | null>(null);
+function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: string) => void) {
   const [quotationNotice, setQuotationNotice] = useState<string>();
   const quotationCheck = useRef<AbortController | null>(null);
   const quotationAccess = useRef(canViewQuotation);
@@ -33,6 +29,29 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
     quotationAccess.current = canViewQuotation;
     return () => { quotationCheck.current?.abort(); };
   }, [canViewQuotation]);
+  const afterResult = (result?: Schema["TrialOut"]) => {
+    setQuotationNotice(undefined);
+    quotationCheck.current?.abort();
+    if (result?.result !== "SUCCESS" || !quotationAccess.current) return;
+    const controller = new AbortController();
+    quotationCheck.current = controller;
+    // Operation permission alone does not guarantee access to this project's quotation.
+    void quotationApi.context(result.project_id, controller.signal).then(() => {
+      if (!controller.signal.aborted) navigate(`/quotations/${result.project_id}`);
+    }, () => {
+      if (!controller.signal.aborted)
+        setQuotationNotice("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
+    });
+  };
+  return { quotationNotice, afterResult };
+}
+
+export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (path: string) => void; canViewQuotation?: boolean }) {
+  const [page, setPage] = useState(1);
+  const [summaryRevision, setSummaryRevision] = useState(0);
+  const [status, setStatus] = useState<TrialStatus>();
+  const [mutationTrialId, setMutationTrialId] = useState<number | null>(null);
+  const { quotationNotice, afterResult: openQuotation } = useTrialQuotationResult(canViewQuotation, navigate);
   const changeStatus = (value: TrialStatus | undefined) => {
     setStatus(value);
     setPage(1);
@@ -52,18 +71,7 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
   const afterResult = (result?: Schema["TrialOut"]) => {
     state.reload();
     setSummaryRevision(value => value + 1);
-    setQuotationNotice(undefined);
-    quotationCheck.current?.abort();
-    if (result?.result !== "SUCCESS" || !quotationAccess.current) return;
-    const controller = new AbortController();
-    quotationCheck.current = controller;
-    // Operation permission alone does not guarantee access to this project's quotation.
-    void quotationApi.context(result.project_id, controller.signal).then(() => {
-      if (!controller.signal.aborted) navigate(`/quotations/${result.project_id}/edit`);
-    }, () => {
-      if (!controller.signal.aborted)
-        setQuotationNotice("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
-    });
+    openQuotation(result);
   };
 
   return (
@@ -148,10 +156,13 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
 export function TrialDetail({
   id,
   navigate,
+  canViewQuotation = false,
 }: {
   id: number;
   navigate: (path: string) => void;
+  canViewQuotation?: boolean;
 }) {
+  const { quotationNotice, afterResult } = useTrialQuotationResult(canViewQuotation, navigate);
   const state = useResource(
     useCallback((signal: AbortSignal) => api.trial(id, signal), [id]),
     { refreshOnPermissionsChanged: true },
@@ -170,11 +181,12 @@ export function TrialDetail({
       actions={
         <Space wrap>
           <RecruitmentEntry source="TRIAL" projectId={trial.project_id} />
-          <TrialActions trial={trial} onChanged={state.reload} mutation={mutation} />
+          <TrialActions trial={trial} onChanged={result => { state.reload(); afterResult(result); }} mutation={mutation} />
         </Space>
       }
     >
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      {quotationNotice && <Alert type="info" showIcon title={quotationNotice} />}
       <TrialOverview trial={trial} />
     </ObjectDetailPage></div>
   );

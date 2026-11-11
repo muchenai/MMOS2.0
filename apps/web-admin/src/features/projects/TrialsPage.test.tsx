@@ -130,7 +130,7 @@ it("opens the returned project's quotation page after a successful result surviv
   await screen.findByText("没有符合条件的试标");
   expect(navigate).not.toHaveBeenCalled();
   await act(async () => { committed = true; finish?.(ok({ ...trialItem, project_id: 15, status: "SUCCEEDED", result: "SUCCESS" })); });
-  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/15/edit"));
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/15"));
 });
 
 it("stays on trial management when result submission fails", async () => {
@@ -190,6 +190,17 @@ it("does not redirect after leaving while quotation access is being checked", as
   expect(signal?.aborted).toBe(true);
   await act(async () => finish?.(ok({ project_id: 12 })));
   expect(navigate).not.toHaveBeenCalled();
+});
+
+it("opens the canonical quotation after a successful trial detail result with quotation access", async () => {
+  const navigate = vi.fn();
+  const active = { ...trial, status: "IN_PROGRESS", result: "", can_record_result: true };
+  get.mockImplementation(() => Promise.resolve(ok(active)));
+  post.mockResolvedValue(ok({ ...active, status: "SUCCEEDED", result: "SUCCESS" }));
+  render(<TrialDetail id={12} navigate={navigate} canViewQuotation />);
+  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12"));
 });
 
 it("reloads the trial detail when a pending result completes after a permission refresh", async () => {

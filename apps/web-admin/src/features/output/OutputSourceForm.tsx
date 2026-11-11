@@ -139,9 +139,12 @@ export function OutputSourceForm({
   const [options, setOptions] = useState<Schema["OutputSourceOption"][]>([]);
   const [selected, setSelected] = useState<string>();
   const dirty = Boolean(watchedValues && sourceFingerprint(watchedValues, mapping, selected) !== sourceFingerprint(config, config.field_mapping || {}));
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  const [basisPending, setBasisPending] = useState(false);
+  const [basisDirty, setBasisDirty] = useState(false);
+  useEffect(() => { onDirtyChange?.(dirty || basisDirty); }, [dirty, basisDirty, onDirtyChange]);
   const [resolving, setResolving] = useState(false);
-  useEffect(() => { onPendingChange?.(pending || resolving); }, [pending, resolving, onPendingChange]);
+  const sourceLocked = disabled || basisPending || basisDirty;
+  useEffect(() => { onPendingChange?.(pending || resolving || basisPending); }, [pending, resolving, basisPending, onPendingChange]);
   const generation = useRef(0);
   const lock = useRef(false),
     active = useRef(true);
@@ -175,7 +178,7 @@ export function OutputSourceForm({
     } else setError(failure);
   };
   const upload = async (file: File) => {
-    if (lock.current || !config.can_edit || !active.current) return;
+    if (sourceLocked || lock.current || !config.can_edit || !active.current) return;
     if (!/\.(csv|xlsx)$/i.test(file.name)) {
       setError(new Error("产出文件仅支持 CSV、XLSX"));
       return;
@@ -230,7 +233,7 @@ export function OutputSourceForm({
     return first.canonical_url;
   };
   const discover = async () => {
-    if (resolving || lock.current || !active.current || !config.can_edit) return;
+    if (sourceLocked || resolving || lock.current || !active.current || !config.can_edit) return;
     const requestGeneration = generation.current;
     setResolving(true);
     setError(undefined);
@@ -256,7 +259,7 @@ export function OutputSourceForm({
     }
   };
   const inspect = async () => {
-    if (resolving || lock.current || !active.current || !config.can_edit) return;
+    if (sourceLocked || resolving || lock.current || !active.current || !config.can_edit) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
@@ -277,7 +280,7 @@ export function OutputSourceForm({
     }
   };
   const save = async () => {
-    if (resolving || lock.current || !config.can_edit || !active.current) return;
+    if (sourceLocked || resolving || lock.current || !config.can_edit || !active.current) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
@@ -300,7 +303,7 @@ export function OutputSourceForm({
     }
   };
   const refreshVersion = async (propagate = false) => {
-    if (lock.current || !active.current) return;
+    if (sourceLocked || lock.current || !active.current) return;
     lock.current = true;
     setPending(true);
     try {
@@ -324,7 +327,7 @@ export function OutputSourceForm({
     }
   };
   const disable = async () => {
-    if (lock.current || !active.current || !config.can_edit) return;
+    if (sourceLocked || lock.current || !active.current || !config.can_edit) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
@@ -349,7 +352,7 @@ export function OutputSourceForm({
     refreshVersion: () => refreshVersion(true),
     getDraft: async () => {
       if (!config.can_edit || sourceFingerprint(form.getFieldsValue(), mapping, selected) === sourceFingerprint(config, config.field_mapping || {})) return null;
-      if (!active.current || lock.current || resolving) throw new Error("请等待产出来源处理完成");
+      if (sourceLocked || !active.current || lock.current || resolving) throw new Error("请等待产出来源处理完成");
       try {
         const values = await form.validateFields();
         const resolvedUrl = await resolveSelection(values);
@@ -382,12 +385,12 @@ export function OutputSourceForm({
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
     <>
-    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
+    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} onPendingChange={setBasisPending} onDirtyChange={setBasisDirty} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
     <Form
       form={form}
       className="output-source-form"
       layout="vertical"
-      disabled={pending || disabled}
+      disabled={pending || sourceLocked}
       onValuesChange={() => {
         generation.current += 1;
         setOptions([]);
@@ -454,7 +457,7 @@ export function OutputSourceForm({
             aria-label="上传产出文件"
             type="file"
             accept=".csv,.xlsx"
-            disabled={pending || disabled}
+            disabled={pending || sourceLocked}
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void upload(file);
@@ -520,7 +523,7 @@ export function OutputSourceForm({
               description="核对后采用并保存。未映射字段保持为空，不计为 0。"
               action={
                 <Button
-                  disabled={pending || disabled}
+                  disabled={pending || sourceLocked}
                   onClick={() => {
                     setMapping((current) => ({
                       ...current,
@@ -552,7 +555,7 @@ export function OutputSourceForm({
                 <Select
                   aria-label={`字段映射：${target}`}
                   allowClear
-                  disabled={disabled || pending || preview.actual_columns.includes(target)}
+                  disabled={sourceLocked || pending || preview.actual_columns.includes(target)}
                   value={mapping[target]}
                   placeholder={
                     preview.actual_columns.includes(target)
@@ -621,9 +624,9 @@ export function OutputSourceForm({
             title="停用当前产出来源？"
             description="历史产出保留，后续任务不再使用此配置。"
             onConfirm={() => void disable()}
-            disabled={pending}
+            disabled={pending || sourceLocked}
           >
-            <Button danger disabled={pending}>
+            <Button danger disabled={pending || sourceLocked}>
               停用来源
             </Button>
           </Popconfirm>

@@ -94,7 +94,7 @@ it("loads startup documents and lifecycle tools in their categories and discards
   fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
   const input = await screen.findByLabelText("项目管理文档链接");
   fireEvent.change(input, { target: { value: "https://example.com/unsaved-management" } });
-  await waitFor(() => expect(screen.getByText("报价与启动资料齐全后自动启动")).toBeVisible());
+  await waitFor(() => expect(screen.getByText("启动条件全部满足后自动启动")).toBeVisible());
   expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
 
   fireEvent.click(screen.getByRole("button", { name: /Close|关闭/ }));
@@ -123,14 +123,16 @@ it("consumes startup auto-open once across a successful save and parent reload",
   expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
 });
 it("opens again only when the startup route intent changes after cancellation", async () => {
-  const startup = { project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START", links: {}, missing_conditions: ["OUTPUT"], progression_status: "COMPLETE", can_submit_management: true, can_view_output: false, can_retry: false };
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? startup : project, response: new Response() }));
+  const startup = { project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START", links: {}, missing_conditions: ["OUTPUT"], progression_status: "COMPLETE", can_submit_management: true, can_view_output: true, can_retry: false };
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? startup : path.endsWith("/output-config") ? { project_id: 42, version: 0, can_edit: false, status: "UNCONFIGURED", table_url: "", missing_columns: [], present_columns: [], field_mapping: {} } : project, response: new Response() }));
   const navigate = vi.fn();
   const view = render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="MANAGEMENT" manageAll={false} navigate={navigate} /></ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "取消" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
   view.rerender(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="OUTPUT" manageAll={false} navigate={navigate} /></ConfigProvider>);
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "维护文档" })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole("dialog", { name: "产出来源配置" })).toBeVisible());
+  expect(await screen.findByText("保存时校验")).toBeInTheDocument();
+  expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
 });
 
 it("lets the responsible PM edit basic fields and select named project roles without a purpose", async () => {

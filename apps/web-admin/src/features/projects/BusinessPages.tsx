@@ -170,7 +170,7 @@ function BusinessRoute({
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
   if (trial && can("annotation.view_trial"))
-    return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} />;
+    return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && can("annotation.view_application"))
     return <ApplicationDetail key={path} id={Number(application[1])} navigate={navigate} />;

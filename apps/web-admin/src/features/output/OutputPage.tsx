@@ -2,7 +2,6 @@ import { usePilotFilters, type PilotFilters } from "../../shared/navigation/pilo
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
-  App,
   Button,
   Card,
   Input,
@@ -15,8 +14,8 @@ import {
 import dayjs from "dayjs";
 import { clickableRow, DateRangePicker, ProjectNameCell } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
-import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
-import { OutputSyncForm } from "./OutputSyncForm";
+import { OutputSourceModal } from "./OutputSourceModal";
+import { OutputSyncModal } from "./OutputSyncModal";
 import { jobStatuses, outputValue, outputJobStatus, outputRuntimeIssues } from "./presentation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
@@ -24,7 +23,6 @@ import {
   hasBusinessAccess,
   PERMISSIONS_CHANGED_EVENT,
 } from "../projects/permissions";
-import { refreshTodos } from "../todos/api";
 import { ApiError, type Capabilities, type Schema } from "../projects/api";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
@@ -43,42 +41,6 @@ type SyncDraft = {
   project: Schema["OutputProjectDetail"];
   dates: [string, string];
 };
-function SourceEditor({
-  projectId,
-  editable,
-  saved,
-  denied,
-}: {
-  projectId: number;
-  editable: boolean;
-  saved: () => void;
-  denied: (error: Error) => void;
-}) {
-  const state = useResource(
-    useCallback(
-      (signal: AbortSignal) => outputApi.config(projectId, signal),
-      [projectId],
-    ),
-    { refreshOnPermissionsChanged: true },
-  );
-  useEffect(() => {
-    if (state.error) denied(state.error);
-  }, [state.error, denied]);
-  if (!state.data)
-    return <ResourceState error={state.error} reload={state.reload} />;
-  return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
-      <OutputSourceSummary config={state.data} />
-      {editable && state.data.can_edit && (
-        <OutputSourceForm
-          config={state.data}
-          onSaved={saved}
-          onDenied={denied}
-        />
-      )}
-    </Space>
-  );
-}
 function BindingPicker({ select }: { select: (row: Item) => void }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1);
@@ -144,7 +106,6 @@ function Workspace({
   navigate: (path: string) => void;
   capabilities?: Capabilities;
 }) {
-  const { message } = App.useApp();
   const [filters, setFilters] = usePilotFilters("outputs");
   const { search, source, syncStatus, projectId, page, dates } = filters;
   const changeFilter = <K extends keyof PilotFilters["outputs"]>(key: K, value: PilotFilters["outputs"][K]) => setFilters(previous => ({ ...previous, [key]: value }));
@@ -547,69 +508,13 @@ function Workspace({
           />
         )}
       </Modal>
-      {selected && (
-        <Modal
-          {...workspaceModalBounds}
-          title="产出来源配置"
-          open
-          footer={null}
-          destroyOnHidden
-          width={760}
-          onCancel={() => setSelected(undefined)}
-        >
-          {selected && (
-            <>
-              <p>
-                {selected.project_code} · {selected.project_name}
-              </p>
-              <SourceEditor
-                projectId={selected.project_id}
-                editable={canEdit && selected.can_edit_source}
-                denied={deny}
-                saved={() => {
-                  setSelected(undefined);
-                  refresh();
-                  refreshTodos();
-                }}
-              />
-            </>
-          )}
-        </Modal>
-      )}
-      {sync && canSync && !terminalDenial && (
-        <Modal
-          {...workspaceModalBounds}
-          title="同步产出"
-          open
-          footer={null}
-          destroyOnHidden
-          onCancel={() => setSync(undefined)}
-        >
-          <Alert
-            type="info"
-            title={`${sync.project.project_code} · ${sync.project.project_name}`}
-          />
-          <OutputSyncForm
-            project={sync.project}
-            defaultDates={sync.dates}
-            onDenied={deny}
-            onRefresh={() => {
-              setSync(undefined);
-              refresh();
-            }}
-            onAccepted={(job) => {
-              setSync(undefined);
-              refresh();
-              refreshTodos();
-              void message.success(
-                job.status === "PENDING_APPROVAL"
-                  ? "补采申请已提交，等待审核"
-                  : "同步任务已受理，完成后更新统计",
-              );
-            }}
-          />
-        </Modal>
-      )}
+      {selected && <OutputSourceModal projectId={selected.project_id} projectCode={selected.project_code} projectName={selected.project_name} editable={canEdit && selected.can_edit_source}
+        onClose={() => setSelected(undefined)} onDenied={deny}
+        onSaved={() => { setSelected(undefined); refresh(); }} />}
+      {sync && canSync && !terminalDenial && <OutputSyncModal projectId={sync.project.project_id} project={sync.project}
+        dates={sync.dates} onClose={() => setSync(undefined)} onDenied={deny}
+        onSaved={() => { setSync(undefined); refresh(); }} />}
+
     </Card>
   );
 }

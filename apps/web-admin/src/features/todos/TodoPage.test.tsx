@@ -137,9 +137,10 @@ it("keeps a read-only decision summary beside handled material without creating 
 it.each([true, false])("acceptance todo only offers its allowed decision (approve=%s)", async (approve) => {
   get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", acceptance: { acceptance_id: 30, version: 4, title: "验收", amount: "0.00", revisions: [], can_approve: approve, can_return: !approve } }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "审核验收" }));
   await screen.findByRole("button", { name: approve ? "通过验收" : "退回验收" });
   expect(screen.queryByRole("button", { name: approve ? "退回验收" : "通过验收" })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "精确处理" } });
+  fireEvent.change(screen.getByLabelText("审核意见"), { target: { value: "精确处理" } });
   fireEvent.click(screen.getByRole("button", { name: approve ? "通过验收" : "退回验收" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 4, decision: approve ? "APPROVE" : "RETURN", reason: "精确处理" } })));
 });
@@ -206,9 +207,15 @@ it("shows a quotation snapshot attachment as a read-only association", async () 
 });
 
 it.each([false, true])("routes V2 acceptance approval and date-only adjustments through the unified todo (adjust=%s)", async (adjust) => {
-  get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收", acceptance_no: "2610000001", amount: "0.00" }, acceptance: { acceptance_id: 30, version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31, can_approve: true, can_return: true } }));
+  get.mockResolvedValue(ok({ ...task, type: "PROJECT_ACCEPTANCE", project_id: 12, acceptance_id: 30, submitted_snapshot: { title: "十月验收提交快照", acceptance_no: "2610000001", amount: "0.00", quantity_description: "提交数据量" }, acceptance: { acceptance_id: 30, title: "后来改名", quantity_description: "后来数据量", version: 4, workflow_version: 2, revisions: [], period_start: "2026-10-01", period_end: "2026-10-07", evidence_file_id: 31, can_approve: true, can_return: true } }));
   render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
   expect(await screen.findByText("2610000001")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  const review = within(screen.getByRole("dialog"));
+  expect(review.getByText("十月验收提交快照")).toBeInTheDocument();
+  expect(review.getByText("提交数据量")).toBeInTheDocument();
+  expect(review.queryByText("后来改名")).not.toBeInTheDocument();
   if (adjust) {
     fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
   }

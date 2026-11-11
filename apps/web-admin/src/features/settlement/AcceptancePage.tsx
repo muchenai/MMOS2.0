@@ -63,12 +63,12 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     </Drawer>
   </>;
 }
-function CreateForSelectedProject({ projectId, capabilities, onChanged, onDenied }: { projectId: number; capabilities?: Capabilities; onChanged: () => void; onDenied: (error: Error) => void }) {
+function CreateForSelectedProject({ projectId, capabilities, onCancel, onChanged, onDenied }: { projectId: number; capabilities?: Capabilities; onCancel: () => void; onChanged: () => void; onDenied: (error: Error) => void }) {
   const granular = capabilities?.permissions_mode === "GRANULAR";
   const state = useResource(useCallback(async (signal: AbortSignal) => { const [project, summary] = await Promise.all([api.project(projectId, signal), granular ? Promise.resolve(null) : settlementApi.summary(projectId, signal)]); return { project, summary }; }, [projectId, granular]));
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && state.data.project.can_create_acceptance : state.data.summary?.can_create_acceptance)) return <Alert type="warning" title="该项目当前不可发起验收，请重新选择项目。" />;
-  return <AcceptanceV2Editor canSubmit={!granular || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} />;
+  return <AcceptanceV2Editor autoOpen onCancel={onCancel} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", state.data.project.can_view_settlement_summary === true)} canSubmit={!granular || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} />;
 }
 function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
   const [filters, setFilters] = usePilotFilters("acceptances");
@@ -90,7 +90,9 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
     tabs={{ activeKey: stage, onChange: key => { setFilters(previous => ({ ...previous, stage: key as typeof stage, status: undefined, page: 1 })); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<><Input.Search placeholder="搜索验收编号、项目、客户、PM" allowClear value={searchInput} onChange={event => setSearchInput(event.target.value)} onSearch={(v) => { setSearchInput(v.trim()); setFilters(previous => ({ ...previous, search: v.trim(), page: 1 })); }} /><ProjectSelect value={projectId} onChange={(v) => { setFilters(previous => ({ ...previous, projectId: v, page: 1 })); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 })); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /></>}>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !canView ? <Alert type="info" title="可发起验收，但无权查看验收列表。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} /></>}
-    {!state.error && <Modal width={720} title="选择验收项目" open={creating && (!canView || !!state.data)} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><Space orientation="vertical" style={{ width: "100%" }}><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} />{createProject && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onChanged={() => { setCreating(false); state.reload(); }} onDenied={state.deny} />}</Space></Modal>}
+    {!state.error && creating && createProject === undefined && <Modal width={720} title="选择验收项目" open={!canView || !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} /></Modal>}
+    {!state.error && creating && createProject !== undefined && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onCancel={() => { setCreating(false); setCreateProject(undefined); }} onChanged={() => { setCreating(false); setCreateProject(undefined); state.reload(); }} onDenied={state.deny} />}
+
   </CommercialWorkbench>;
 }
 

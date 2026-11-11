@@ -1,26 +1,58 @@
-import { reasonTextAreaProps } from "@mmos/ui";
+import { DateInput, reasonTextAreaProps } from "@mmos/ui";
+import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
+import { safeLink } from "../projects/fieldDefinitions";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useState } from "react";
-import { Alert, Button, Form, Input, Modal, Space } from "antd";
+import { Alert, Button, Form, Input, Modal, Space, Descriptions, Table } from "antd";
 import { useMutation } from "../projects/useResource";
 import { refreshTodos } from "../todos/api";
 import { settlementApi, type Acceptance } from "./api";
 
-export function AcceptanceReview({ batch, onChanged, onDenied }: { batch: Acceptance; onChanged: () => void; onDenied: (error: Error) => void }) {
+export function AcceptanceReview({ batch, canReview = batch.can_review, submittedSnapshot, submitReview, onChanged, onDenied }: { batch: Acceptance; canReview?: boolean; submittedSnapshot?: Record<string, unknown>; submitReview?: (body: { version: number; approve: boolean; reason: string; period_start?: string | null; period_end?: string | null }) => Promise<unknown>; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
-  const [form] = Form.useForm<{ reason: string }>();
+  const [form] = Form.useForm<{ reason: string; period_start: string; period_end: string }>();
   const mutation = useMutation(onDenied);
   const review = (approve: boolean) => {
-    if (!batch.can_review || !(approve ? batch.can_approve : batch.can_return)) return;
+    if (mutation.pending || !canReview || !(approve ? batch.can_approve : batch.can_return)) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (!approve && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
-    void mutation.run(() => settlementApi.review(batch.acceptance_id, { version: batch.version, approve, reason }), () => { setOpen(false); refreshTodos(); onChanged(); });
+    const start = form.getFieldValue("period_start") || "";
+    const end = form.getFieldValue("period_end") || "";
+    if (start && end && end < start) { form.setFields([{ name: "period_end", errors: ["结束日期不能早于开始日期"] }]); return; }
+    const period = start !== (batch.period_start || "") || end !== (batch.period_end || "") ? { period_start: start || null, period_end: end || null } : {};
+    const body = { version: batch.version, approve, reason, ...period };
+    void mutation.run(() => submitReview ? submitReview(body) : settlementApi.review(batch.acceptance_id, body), () => { setOpen(false); refreshTodos(); onChanged(); });
   };
-  return <><Button type="link" onClick={() => { form.resetFields(); setOpen(true); }}>审核验收</Button>
-    <Modal title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
-      <p>{batch.title} · {batch.amount} CNY</p>
+  if (!canReview) return null;
+  return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue({ period_start: batch.period_start || "", period_end: batch.period_end || "" }); setOpen(true); }}>审核验收</Button>
+    <Modal width="min(1080px, calc(100vw - 32px))" title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
+      <AcceptanceReviewContext batch={batch} snapshot={submittedSnapshot} />
       {(batch.flow_revision ?? 1) >= 7 && <Alert type="info" showIcon title={batch.is_final ? "最终验收通过后项目立即结束；其他原有申请和财务事项继续独立处理。" : "阶段验收通过只更新本申请，不覆盖项目当前的暂停或交付状态。"} />}
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" disabled={mutation.pending}><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
+      <Form form={form} layout="vertical" disabled={mutation.pending}><div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
       <Space>{batch.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button>}{batch.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button>}</Space>
     </Modal></>;
+}
+
+export function AcceptanceReviewContext({ batch, snapshot = {} }: { batch: Acceptance; snapshot?: Record<string, unknown> }) {
+  const value = (key: string) => snapshot[key] ?? batch[key as keyof Acceptance] ?? batch.source?.[key];
+  const text = (key: string) => String(value(key) ?? "—");
+  const evidence = Number(value("evidence_file_id") || 0);
+  const attachment = Number(value("acceptance_file_id") || 0);
+  const url = String(value("acceptance_url") || "");
+  return <><Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+    { key: "project", label: "项目", children: `${text("project_code")} · ${text("project_name")}` },
+    { key: "customer", label: "客户", children: text("customer_name") },
+    { key: "pm", label: "PM", children: text("pm_name") },
+    { key: "title", label: "批次名称", children: text("title") },
+    { key: "number", label: "验收编号", children: text("acceptance_no") },
+    { key: "amount", label: "金额（CNY）", children: text("amount") },
+    { key: "period", label: "验收周期", children: `${text("period_start")} 至 ${text("period_end")}` },
+    { key: "quantity", label: "数据量描述", children: text("quantity_description") },
+    { key: "scope", label: "交付范围", children: text("delivery_scope") },
+    { key: "remarks", label: "备注", children: text("remarks") },
+    { key: "evidence", label: "验收截图", children: evidence ? <FilePreviewLink fileId={evidence} label="查看截图" /> : "—" },
+    { key: "attachment", label: "验收文件", children: attachment ? <FilePreviewLink fileId={attachment} label="查看文件" /> : safeLink(url) ? <a href={url} target="_blank" rel="noreferrer">打开链接</a> : "—" },
+  ]} />
+  {batch.revisions?.length ? <Table rowKey="id" size="small" pagination={false} scroll={{ x: 480 }} dataSource={batch.revisions} columns={[{ title: "时间", dataIndex: "recorded_at", render: formatDateTime }, { title: "动作", dataIndex: "action" }, { title: "原因", dataIndex: "reason" }]} /> : <p>暂无处理记录</p>}</>;
 }
