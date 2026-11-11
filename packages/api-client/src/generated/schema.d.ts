@@ -9991,6 +9991,11 @@ export interface components {
         /** AttendanceTestClockInput */
         AttendanceTestClockInput: {
             /**
+             * Acknowledge Business Data
+             * @default false
+             */
+            acknowledge_business_data: boolean;
+            /**
              * Business Now
              * Format: date-time
              */
@@ -10023,6 +10028,12 @@ export interface components {
             enabled: boolean;
             /** Expires At */
             expires_at: string | null;
+            /**
+             * Mode
+             * @default DISABLED
+             * @enum {string}
+             */
+            mode: "DISABLED" | "ISOLATED_TEST" | "BUSINESS";
             /**
              * Real Now
              * Format: date-time
