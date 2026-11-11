@@ -50,7 +50,7 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`cash-opening-${width}.png`), animations: "disabled" });
     await dialog.getByRole("button", { name: "确认并保存", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText("1150.00", { exact: true })).toHaveCount(2);
+    await expect(page.getByText("1,150.00", { exact: true })).toHaveCount(2);
     expect(writes).toHaveLength(1);
     expect(reads.length).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

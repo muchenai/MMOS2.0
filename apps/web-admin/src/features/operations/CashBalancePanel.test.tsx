@@ -66,7 +66,8 @@ it("lets balance-only readers use the overview without querying journal facts", 
 
 it("retries a confirmation with the same identity after a lost response", async () => {
   render(<AppProviders><CashBalancePanel enabled /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "更正期初余额" }));
+  fireEvent.click(await screen.findByRole("button", { name: "余额管理" }));
+  fireEvent.click(await screen.findByText("更正期初余额"));
   fireEvent.change(screen.getByLabelText("核对依据"), { target: { value: "核对汇总依据" } });
   fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "期初汇总修正" } });
   previewOpening.mockResolvedValue({ ...ready, preview_token: "signed-preview", source_count: 2, source_income: "200.00", source_expense: "50.00" });
@@ -85,7 +86,8 @@ it("retries a confirmation with the same identity after a lost response", async 
 
 it("requires a fresh preview after a stale confirmation while keeping entered evidence", async () => {
   render(<AppProviders><CashBalancePanel enabled /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "更正期初余额" }));
+  fireEvent.click(await screen.findByRole("button", { name: "余额管理" }));
+  fireEvent.click(await screen.findByText("更正期初余额"));
   fireEvent.change(screen.getByLabelText("核对依据"), { target: { value: "保留这份核对依据" } });
   fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "期初汇总修正" } });
   previewOpening.mockResolvedValue({ ...ready, preview_token: "stale", source_count: 2, source_income: "200.00", source_expense: "50.00" });
@@ -95,4 +97,11 @@ it("requires a fresh preview after a stale confirmation while keeping entered ev
   await screen.findByText("资金记录已变化，请重新预览");
   expect(screen.queryByRole("button", { name: "确认并保存" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("核对依据")).toHaveValue("保留这份核对依据");
+});
+
+it("keeps cash analysis visible when independent balance access is revoked", async () => {
+  balance.mockRejectedValue(new ApiError(403, "无权访问"));
+  render(<AppProviders><CashBalancePanel enabled renderLayout={(summary, trend) => <>{summary}<div>收支分析独立内容</div>{trend}</>} /></AppProviders>);
+  expect(await screen.findByText("收支分析独立内容")).toBeVisible();
+  await waitFor(() => expect(screen.queryByLabelText("公司总余额")).not.toBeInTheDocument());
 });

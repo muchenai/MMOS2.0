@@ -9,3 +9,13 @@
 .cash-opening-preview { margin-bottom: 16px; }
 @media (max-width: 1100px) { .cash-balance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cash-balance-metric--current { grid-column: 1 / -1; } }
 @media (max-width: 540px) { .cash-balance-metrics { grid-template-columns: 1fr; } }
+/* One primary balance, with period movements kept in a compact ledger strip. */
+.cash-balance-panel { border:1px solid var(--mmos-border,#d9e7f5); border-radius:12px; padding:20px 24px; background:linear-gradient(110deg,#f3f8ff,#f6fcfd 60%,#fff); gap:16px; }
+.cash-eyebrow { display:block; color:var(--mmos-text-secondary,#64748b); font-size:12px; margin-bottom:4px; }
+.cash-balance-metrics { grid-template-columns:minmax(0,1.45fr) repeat(4,minmax(0,1fr)); gap:0; align-items:center; }
+.cash-balance-metric { background:transparent; border:0; border-radius:0; padding:8px 18px; border-left:1px solid #dbe6f1; }
+.cash-balance-metric--current { padding-left:0; border:0; background:transparent; }
+.cash-balance-metric strong { font-size:clamp(18px,1.5vw,24px); }
+.cash-balance-metric--current strong { font-size:clamp(26px,2.5vw,38px); color:#205bb4; letter-spacing:-.6px; }
+@media(max-width:1100px) { .cash-balance-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:18px; } .cash-balance-metric--current { grid-column:1 / -1; } .cash-balance-metric:nth-child(2) { border-left:0; padding-left:0; } }
+@media(max-width:600px) { .cash-balance-panel { padding:16px; } .cash-balance-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .cash-balance-metric { padding:8px 12px; } .cash-balance-metric:nth-child(4) { border-left:0; padding-left:0; } }
