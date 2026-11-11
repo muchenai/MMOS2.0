@@ -12,6 +12,7 @@
     "lint": "eslint src --config ../../apps/web-admin/eslint.config.js --max-warnings 0"
   },
   "peerDependencies": {
+    "@ant-design/icons": "^6.0.0",
     "antd": "^6.0.0",
     "dayjs": "^1.11.23",
     "react": "^19.2.0",

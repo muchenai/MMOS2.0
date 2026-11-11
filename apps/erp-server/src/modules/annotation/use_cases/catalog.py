@@ -434,7 +434,12 @@ def delete_customer(actor, customer_id, *, version):
         get_object_or_404(Customer, pk=customer_id)
     if row.version != expected_version:
         raise HttpError(409, "客户资料已更新，请重新读取后删除")
-    conflict = "客户已被需求、项目、立项申请或财务记录引用，不能删除；请先核对并处理关联记录"
+    if row.contacts.exists():
+        raise HttpError(409, "客户存在关联联系人，不能删除")
+    conflict = (
+        "客户已被联系人、公司主体、需求、项目、立项申请或财务记录引用，不能删除；"
+        "请先核对并处理关联记录"
+    )
     # Include historical/withdrawn applications: these snapshots remain business evidence.
     references = Q()
     for path in (
