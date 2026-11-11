@@ -3,6 +3,7 @@
 import hashlib
 import json
 from functools import wraps
+from inspect import signature
 
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
@@ -91,15 +92,37 @@ def _audit(actor, operation, object_id=0, *, before=None, after=None, reason="")
 def _audited(function):
     """Persist refusal outside the write transaction, without recording visit content."""
 
+    call_signature = signature(function)
+    parameters = tuple(call_signature.parameters)
+    # Detail operations take the target immediately after actor; list filters and
+    # create payloads are not target objects, even when they contain related IDs.
+    target_parameter = (
+        parameters[1]
+        if len(parameters) > 1 and parameters[1] in {"contact_id", "visit_id", "project_id"}
+        else None
+    )
+
     @wraps(function)
     def wrapped(actor, *args, **kwargs):
         actor = _actor(actor)
         try:
             return function(actor, *args, **kwargs)
         except Exception as error:
+            object_id = 0
+            if target_parameter:
+                try:
+                    requested_id = call_signature.bind_partial(
+                        actor, *args, **kwargs
+                    ).arguments.get(target_parameter)
+                except TypeError:
+                    pass  # Invalid call arguments must not mask the original failure.
+                else:
+                    if type(requested_id) is int and 0 < requested_id < 2**63:
+                        object_id = requested_id
             _audit(
                 actor,
                 "denied" if isinstance(error, PermissionDenied) else "failed",
+                object_id=object_id,
                 after={"operation": function.__name__},
                 reason=type(error).__name__,
             )

@@ -160,6 +160,85 @@ def test_trimmed_names_unique_within_customer_and_idempotency(contacts):
     assert models.CustomerContact.objects.count() == 2
 
 
+@pytest.mark.parametrize(
+    "method,target_id,status,reason",
+    [
+        ("patch", 6, 403, "PermissionDenied"),
+        ("get", 10, 404, "Http404"),
+    ],
+)
+def test_contact_failure_http_audit_keeps_requested_id(
+    contacts, settings, client, method, target_id, status, reason
+):
+    from modules.iam.models import FeishuIdentity
+
+    f = contacts
+    activate_granular_permissions()
+    grant_operation(f.person, "iam.access_finance")
+    grant_operation(f.person, "annotation.view_project", "self")
+    contact = models.CustomerContact.objects.create(
+        pk=target_id, customer=f.customer, company=f.company, name="受限联系人姓名"
+    )
+    client.force_login(f.pm)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.pm).pk
+    session["iam_auth_version"] = f.pm.auth_version
+    session.save()
+    url = f"/api/v1/annotation-projects/customer-contacts/{target_id}"
+    response = (
+        client.patch(
+            url,
+            {"version": 1, "name": "拒绝修改姓名", "company_id": f.company.pk},
+            content_type="application/json",
+        )
+        if method == "patch"
+        else client.get(url)
+    )
+
+    assert response.status_code == status
+    contact.refresh_from_db()
+    assert contact.name == "受限联系人姓名"
+    assert contact.version == 1
+    event = BusinessOperation.objects.filter(
+        actor=f.pm,
+        action="customer_contacts.denied" if method == "patch" else "customer_contacts.failed",
+    ).get()
+    assert event.reason == reason
+    assert event.object_id == target_id
+    assert event.after == {
+        "operation": "update_customer_contact" if method == "patch" else "customer_contact_detail"
+    }
+    assert event.before == {}
+    assert "受限联系人姓名" not in response.content.decode()
+
+
+def test_contact_failure_audit_binds_keyword_id_without_using_payload_or_filters(contacts):
+    f = contacts
+    contact = add_contact(f)
+    with pytest.raises(PermissionDenied):
+        domain.update_customer_contact(
+            actor=f.pm, contact_id=contact["id"], data={"version": 1, "name": "不能修改"}
+        )
+    event = BusinessOperation.objects.filter(action="customer_contacts.denied").latest("pk")
+    assert event.object_id == contact["id"]
+
+    with pytest.raises(HttpError):
+        domain.customer_contacts(f.pm, customer_id=f.customer.pk, limit=0)
+    assert (
+        BusinessOperation.objects.filter(action="customer_contacts.failed").latest("pk").object_id
+        == 0
+    )
+
+
+def test_visit_failure_audit_keeps_visit_target_id(contacts):
+    f = contacts
+    row = visit(f, add_contact(f)["id"], "2026-10-20")
+    with pytest.raises(PermissionDenied):
+        domain.customer_visit_history(f.pm, visit_id=row["id"])
+    event = BusinessOperation.objects.filter(action="customer_contacts.denied").latest("pk")
+    assert event.object_id == row["id"]
+
+
 def test_contact_summary_queries_do_not_grow_per_contact(contacts):
     f = contacts
     rows = models.CustomerContact.objects.bulk_create(

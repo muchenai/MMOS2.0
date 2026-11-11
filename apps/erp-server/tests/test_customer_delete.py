@@ -176,3 +176,41 @@ def test_unrelated_snapshot_does_not_block_delete(actor):
     )
     ProjectInitiationRequest.objects.create(snapshot={"customer_id": customer.pk + 1})
     assert services.delete_customer(user, customer.pk, version=customer.version)["deleted"] is True
+
+
+@pytest.mark.parametrize("with_company", [False, True])
+def test_contact_delete_message_identifies_contact_reference(actor, client, with_company):
+    from modules.annotation.models import CustomerCompany, CustomerContact
+    from modules.iam.models import FeishuIdentity
+
+    user, _ = actor
+    customer = Customer.objects.create(customer_code="CONTACT-DELETE", customer_name="联系人客户")
+    company = (
+        CustomerCompany.objects.create(
+            customer=customer,
+            company_code="CONTACT-CO",
+            short_name="主体",
+            full_name="测试主体",
+            taxpayer_id="CONTACT-TAX",
+        )
+        if with_company
+        else None
+    )
+    contact = CustomerContact.objects.create(customer=customer, company=company, name="保留联系人")
+    client.force_login(user)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=user).pk
+    session["iam_auth_version"] = user.auth_version
+    session.save()
+
+    response = client.delete(
+        f"/api/v1/annotation-projects/customers/{customer.pk}",
+        {"version": customer.version},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 409
+    assert "联系人" in response.json()["detail"]
+    assert Customer.objects.filter(pk=customer.pk).exists()
+    assert CustomerContact.objects.filter(pk=contact.pk).exists()
+    assert not BusinessOperation.objects.filter(action="customer.deleted").exists()
