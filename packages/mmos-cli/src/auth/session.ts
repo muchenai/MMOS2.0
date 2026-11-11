@@ -27,33 +27,34 @@ function verifyTokens(tokens: Tokens | undefined, state: Credentials): Tokens {
 export class Session {
   constructor(public http: HttpClient, public store: CredentialStore) {}
   async token(): Promise<string> {
-    return this.store.lock(async () => {
-      const state = requireState(await this.store.load());
-      const tokens = verifyTokens(state.tokens, state);
-      if (Date.parse(tokens.refresh_expires_at) <= Date.now()) throw new CliError('LOGIN_REQUIRED', 3);
-      if (Date.parse(tokens.access_expires_at) > Date.now() + 30_000) return tokens.access_token;
-      return withLock(this.store.directory, `${this.http.origin}\n${state.instance_id}\n${tokens.grant_id}`, async () => {
-        // Persist uncertainty before the single-use request, including process termination.
-        state.repair_required = true;
+    return this.store.lock(async () => this.accessToken(requireState(await this.store.load())));
+  }
+  // Call while holding the profile lock, including login's existing-state probe.
+  private async accessToken(state: Credentials): Promise<string> {
+    const tokens = verifyTokens(state.tokens, state);
+    if (Date.parse(tokens.refresh_expires_at) <= Date.now()) throw new CliError('LOGIN_REQUIRED', 3);
+    if (Date.parse(tokens.access_expires_at) > Date.now() + 30_000) return tokens.access_token;
+    return withLock(this.store.directory, `${this.http.origin}\n${state.instance_id}\n${tokens.grant_id}`, async () => {
+      // Persist uncertainty before the single-use request, including process termination.
+      state.repair_required = true;
+      await this.store.save(state);
+      try {
+        const response = await this.http.request<Tokens>(`${base}/tokens/refresh`, { refresh_token: tokens.refresh_token });
+        const refreshed = verifyTokens(response.data, state);
+        if (refreshed.grant_id !== tokens.grant_id) throw new CliError('INSTANCE_MISMATCH', 3);
+        state.tokens = refreshed;
+        state.repair_required = false;
         await this.store.save(state);
-        try {
-          const response = await this.http.request<Tokens>(`${base}/tokens/refresh`, { refresh_token: tokens.refresh_token });
-          const refreshed = verifyTokens(response.data, state);
-          if (refreshed.grant_id !== tokens.grant_id) throw new CliError('INSTANCE_MISMATCH', 3);
-          state.tokens = refreshed;
+        return refreshed.access_token;
+      } catch (error) {
+        if (invalidAuthentication(error)) {
+          state.auth_invalid = true;
           state.repair_required = false;
           await this.store.save(state);
-          return refreshed.access_token;
-        } catch (error) {
-          if (invalidAuthentication(error)) {
-            state.auth_invalid = true;
-            state.repair_required = false;
-            await this.store.save(state);
-            throw error;
-          }
-          throw new CliError('REPAIR_REQUIRED', 3, 'Refresh result is unavailable. Run auth login to pair again');
+          throw error;
         }
-      });
+        throw new CliError('REPAIR_REQUIRED', 3, 'Refresh result is unavailable. Run auth login to pair again');
+      }
     });
   }
   async login(): Promise<Envelope> {
@@ -62,7 +63,8 @@ export class Session {
       const liveGrant = previous?.tokens && Date.parse(verifyTokens(previous.tokens, previous).grant_expires_at) > Date.now();
       if (previous?.tokens && liveGrant && !previous.repair_required && !previous.auth_invalid) {
         try {
-          const session = await this.http.request<{ instance_id: string }>(`${base}/session`, undefined, previous.tokens.access_token);
+          const token = await this.accessToken(previous);
+          const session = await this.http.request<{ instance_id: string }>(`${base}/session`, undefined, token);
           if (session.data?.instance_id !== previous.instance_id) throw new CliError('INSTANCE_MISMATCH', 3);
         } catch (error) {
           if (!invalidAuthentication(error)) throw error;

@@ -88,6 +88,42 @@ it('login directly verifies a browser-revoked grant before replacing it', async 
   expect((await context.session.login()).data).toMatchObject({ request_id: 'new-device' });
 });
 
+it('login refreshes expired access and immediately replaces a browser-revoked grant', async () => {
+  const paths: string[] = [];
+  const context = await setup((request, response) => {
+    paths.push(request.url!);
+    if (request.url?.endsWith('/tokens/refresh')) json(response, { ...result(null), ok: false, error: { type: 'authorization', code: 'AUTHENTICATION_REQUIRED', retryable: false, hint: 'Invalid grant' } }, 401);
+    else if (request.url?.endsWith('/session')) json(response, { ...result(null), ok: false, error: { type: 'authorization', code: 'ACCESS_EXPIRED', retryable: false, hint: 'Expired access' } }, 401);
+    else json(response, result({ id: 'new-device', instance_id: 'instance', device_secret: 'new-secret', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: future() }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: { ...tokens(), access_expires_at: new Date(0).toISOString() } });
+  expect((await context.session.login()).data).toMatchObject({ request_id: 'new-device' });
+  expect(paths).toEqual(['/api/v1/iam/cli/tokens/refresh', '/api/v1/iam/cli/device-requests']);
+});
+
+it('login refreshes expired access but still requires logout for an active grant', async () => {
+  const paths: string[] = [];
+  const context = await setup((request, response) => {
+    paths.push(request.url!);
+    if (request.url?.endsWith('/tokens/refresh')) json(response, result({ ...tokens(), access_token: 'new-access', refresh_token: 'new-refresh' }));
+    else json(response, result({ instance_id: 'instance' }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: { ...tokens(), access_expires_at: new Date(0).toISOString() } });
+  await expect(context.session.login()).rejects.toMatchObject({ code: 'LOGOUT_REQUIRED' });
+  expect(paths).toEqual(['/api/v1/iam/cli/tokens/refresh', '/api/v1/iam/cli/session']);
+  expect((await context.store.load())?.tokens?.refresh_token).toBe('new-refresh');
+});
+
+it('login preserves refresh uncertainty when expired-access refresh loses its response', async () => {
+  let calls = 0;
+  const context = await setup(request => { calls++; request.socket.destroy(); });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: { ...tokens(), access_expires_at: new Date(0).toISOString() } });
+  await expect(context.session.login()).rejects.toMatchObject({ code: 'REPAIR_REQUIRED' });
+  expect(await context.store.load()).toMatchObject({ repair_required: true });
+  expect((await context.store.load())?.auth_invalid).not.toBe(true);
+  expect(calls).toBe(1);
+});
+
 it('confirmed revoked status permits immediate re-pair without uncertainty metadata', async () => {
   const context = await setup((request, response) => {
     if (request.url?.endsWith('/session')) json(response, { ...result(null), ok: false, error: { type: 'authorization', code: 'AUTHENTICATION_REQUIRED', retryable: false, hint: 'Invalid grant' } }, 401);
