@@ -424,3 +424,9 @@ if ATTENDANCE_MONTH_ENABLED:
     }
 
 MMOS_CLI_INSTANCE_ID = os.getenv("MMOS_CLI_INSTANCE_ID", "")
+
+MMOS_CLI_TRUSTED_PROXY_CIDRS = [
+    value.strip()
+    for value in os.getenv("MMOS_CLI_TRUSTED_PROXY_CIDRS", "").split(",")
+    if value.strip()
+]

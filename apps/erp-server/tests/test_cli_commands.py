@@ -164,3 +164,46 @@ def test_real_quotation_context_projection(client, ctx, settings):
     assert response.status_code == 200, response.content
     assert response.json()["data"]["project_id"] == ctx.project.pk
     assert response.json()["data"]["effective_actions"] == []
+
+
+@pytest.mark.parametrize(
+    "command,key", [("project.get", "id"), ("quotation.context", "project_id")]
+)
+@pytest.mark.parametrize("missing", [True, False])
+def test_not_found_commands_always_use_cli_envelope(client, ctx, settings, command, key, missing):
+    from django.test import Client
+
+    from granular_helpers import grant_operation
+    from modules.iam.models import FeishuIdentity
+
+    settings.FEISHU_SSO_ENABLED = True
+    settings.MMOS_CLI_INSTANCE_ID = "not-found-test"
+    browser = Client()
+    browser.force_login(ctx.actor)
+    session = browser.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.actor).pk
+    session["iam_auth_version"] = ctx.actor.auth_version
+    session.save()
+    grant_operation(ctx.person, "annotation.view_project", "self")
+    grant_operation(ctx.person, "annotation.view_quotation", "self")
+    _, tokens = pair(client, browser)
+    if missing:
+        project_id = ctx.project.pk + 99999
+    else:
+        ctx.project.pm = ctx.other_person
+        ctx.project.save(update_fields=["pm"])
+        project_id = ctx.project.pk
+    response = post(
+        client,
+        f"{ASSISTANT}/{command}/invoke",
+        {"params": {key: project_id}},
+        HTTP_AUTHORIZATION="Bearer " + tokens["access_token"],
+    )
+    assert response.status_code == 404, response.content
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+    assert response.json()["ok"] is False
+    assert response.json()["meta"]["request_id"] == response["X-Request-ID"]
+    suffix = "" if command == "project.get" else "/quotation-context"
+    browser_response = browser.get(f"/api/v1/annotation-projects/projects/{project_id}{suffix}")
+    assert browser_response.status_code == 404
+    assert browser_response.json() == {"detail": "Not Found"}

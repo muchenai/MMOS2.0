@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 from datetime import timedelta
+from ipaddress import ip_address, ip_network
 from uuid import UUID
 
 from django.conf import settings
@@ -46,6 +47,23 @@ def rate_limit(key, maximum, seconds):
         raise CliError("RATE_LIMITED", 429)
 
 
+def client_address(request):
+    try:
+        peer = ip_address(request.META.get("REMOTE_ADDR", ""))
+    except ValueError:
+        return "unknown"
+    try:
+        trusted_proxies = [ip_network(value) for value in settings.MMOS_CLI_TRUSTED_PROXY_CIDRS]
+    except ValueError:
+        raise CliError("CLI_UNAVAILABLE", 503) from None
+    if any(peer in network for network in trusted_proxies):
+        try:
+            return str(ip_address(request.META.get("HTTP_X_REAL_IP", "")))
+        except ValueError:
+            pass
+    return str(peer)
+
+
 def checked_scopes(scopes):
     if not scopes or not set(scopes) <= SCOPES:
         raise CliError("INVALID_SCOPE", 422)
@@ -55,6 +73,7 @@ def checked_scopes(scopes):
 def device_info(device):
     return {
         "id": str(device.pk),
+        "instance_id": device.instance_id,
         "device_name": device.device_name,
         "verification_code": device.verification_code,
         "scopes": device.scopes,
@@ -68,7 +87,7 @@ def create_device(request, *, device_name, scopes):
     reject_mixed(request, anonymous=True)
     deployment = instance_id()
     scopes = checked_scopes(scopes)
-    rate_limit("create:" + request.META.get("REMOTE_ADDR", ""), 10, 300)
+    rate_limit("create:" + client_address(request), 10, 300)
     secret = secrets.token_urlsafe(32)
     device = CliDeviceRequest.objects.create(
         instance_id=deployment,
@@ -175,10 +194,10 @@ def issue(grant):
 @transaction.atomic
 def exchange(request, device_id, secret, *, cancel=False):
     reject_mixed(request, anonymous=True)
-    rate_limit("exchange:" + request.META.get("REMOTE_ADDR", ""), 150, 60)
     device = device_query(device_id).select_for_update().first()
     if not device or not secrets.compare_digest(device.secret_hash, digest(secret)):
         raise CliError("INVALID_DEVICE_SECRET")
+    rate_limit("exchange:" + str(device.pk), 150, 60)
     if device.expires_at <= timezone.now():
         raise CliError("EXPIRED_REQUEST", 410)
     if device.instance_id != instance_id():
@@ -237,8 +256,8 @@ def authenticate_access(request, token):
 @sensitive_variables()
 def refresh(request, token, *, logout=False):
     reject_mixed(request, anonymous=True)
-    rate_limit("refresh:" + request.META.get("REMOTE_ADDR", ""), 60, 60)
     row = credential(token, "refresh")
+    rate_limit("refresh:" + str(row.grant_id), 60, 60)
     with transaction.atomic():
         grant = CliGrant.objects.select_for_update().select_related("actor").get(pk=row.grant_id)
         row.refresh_from_db()

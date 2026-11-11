@@ -376,3 +376,149 @@ def test_configuration_unavailable_prevents_pairing(client, settings):
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "CLI_UNAVAILABLE"
     assert response["Cache-Control"] == "no-store"
+
+
+@pytest.mark.parametrize("trusted", [True, False])
+def test_creation_only_trusts_forwarded_client_from_configured_proxy(
+    client, employee, settings, trusted
+):
+    settings.MMOS_CLI_TRUSTED_PROXY_CIDRS = ["10.0.0.0/24"]
+    peer = "10.0.0.5" if trusted else "198.51.100.1"
+    for _ in range(10):
+        response = post(
+            client,
+            BASE + "/device-requests",
+            {"device_name": "PC", "scopes": ["project:read"]},
+            REMOTE_ADDR=peer,
+            HTTP_X_REAL_IP="203.0.113.1",
+        )
+        assert response.status_code == 200
+    response = post(
+        client,
+        BASE + "/device-requests",
+        {"device_name": "PC", "scopes": ["project:read"]},
+        REMOTE_ADDR=peer,
+        HTTP_X_REAL_IP="203.0.113.2",
+    )
+    assert response.status_code == (200 if trusted else 429)
+
+
+@pytest.mark.parametrize("forwarded", ["invalid", "203.0.113.1, 203.0.113.2", ""])
+def test_invalid_forwarded_ip_shares_proxy_bucket(client, employee, settings, forwarded):
+    settings.MMOS_CLI_TRUSTED_PROXY_CIDRS = ["10.0.0.0/24"]
+    for _ in range(10):
+        assert (
+            post(
+                client,
+                BASE + "/device-requests",
+                {"device_name": "PC", "scopes": ["project:read"]},
+                REMOTE_ADDR="10.0.0.5",
+                HTTP_X_REAL_IP=forwarded,
+            ).status_code
+            == 200
+        )
+    assert (
+        post(
+            client,
+            BASE + "/device-requests",
+            {"device_name": "PC", "scopes": ["project:read"]},
+            REMOTE_ADDR="10.0.0.5",
+            HTTP_X_REAL_IP="invalid",
+        ).status_code
+        == 429
+    )
+
+
+def test_poll_and_refresh_budgets_are_independent_behind_shared_proxy(client, employee):
+    from modules.iam.use_cases.cli_credentials import digest
+
+    _, browser = employee
+    # Exhausting the old peer-wide bucket must not block unrelated credentials.
+    cache.set("cli-rate:" + digest("exchange:127.0.0.1"), 150, 60)
+    cache.set("cli-rate:" + digest("refresh:127.0.0.1"), 60, 60)
+    device, tokens = pair(client, browser)
+    response = post(client, BASE + "/tokens/refresh", {"refresh_token": tokens["refresh_token"]})
+    assert response.status_code == 200, response.content
+    assert (
+        browser.get(f"{BASE}/device-requests/{device['id']}/consent").json()["data"]["instance_id"]
+        == "test-instance"
+    )
+
+
+def test_invalid_pairing_secret_does_not_consume_valid_device_budget(client, employee, mocker):
+    from modules.iam.use_cases import cli_credentials
+
+    device = post(
+        client, BASE + "/device-requests", {"device_name": "PC", "scopes": ["project:read"]}
+    ).json()["data"]
+    limiter = mocker.spy(cli_credentials, "rate_limit")
+    response = post(
+        client, f"{BASE}/device-requests/{device['id']}/token", {"device_secret": "wrong-secret"}
+    )
+    assert response.status_code == 401
+    limiter.assert_not_called()
+
+
+def test_consent_exposes_stored_deployment_identity(client, employee, settings):
+    _, browser = employee
+    device = post(
+        client, BASE + "/device-requests", {"device_name": "PC", "scopes": ["project:read"]}
+    ).json()["data"]
+    settings.MMOS_CLI_INSTANCE_ID = "changed-deployment"
+    response = browser.get(f"{BASE}/device-requests/{device['id']}/consent")
+    assert response.json()["data"]["instance_id"] == "test-instance"
+
+
+def test_verified_device_and_grant_limits_do_not_block_other_devices(client, employee):
+    from modules.iam.use_cases.cli_credentials import digest
+
+    _, browser = employee
+    first_device, first_tokens = pair(client, browser)
+    cache.set("cli-rate:" + digest("exchange:" + first_device["id"]), 150, 60)
+    cache.set("cli-rate:" + digest("refresh:" + first_tokens["grant_id"]), 60, 60)
+    assert (
+        post(
+            client,
+            f"{BASE}/device-requests/{first_device['id']}/token",
+            {"device_secret": first_device["device_secret"]},
+        ).status_code
+        == 429
+    )
+    assert (
+        post(
+            client, BASE + "/tokens/refresh", {"refresh_token": first_tokens["refresh_token"]}
+        ).status_code
+        == 429
+    )
+    _, second_tokens = pair(client, browser)
+    assert (
+        post(
+            client, BASE + "/tokens/refresh", {"refresh_token": second_tokens["refresh_token"]}
+        ).status_code
+        == 200
+    )
+
+
+def test_unconfigured_proxy_trust_ignores_forged_header(client, employee, settings):
+    settings.MMOS_CLI_TRUSTED_PROXY_CIDRS = []
+    for _ in range(10):
+        assert (
+            post(
+                client,
+                BASE + "/device-requests",
+                {"device_name": "PC", "scopes": ["project:read"]},
+                REMOTE_ADDR="10.0.0.5",
+                HTTP_X_REAL_IP="203.0.113.1",
+            ).status_code
+            == 200
+        )
+    assert (
+        post(
+            client,
+            BASE + "/device-requests",
+            {"device_name": "PC", "scopes": ["project:read"]},
+            REMOTE_ADDR="10.0.0.5",
+            HTTP_X_REAL_IP="203.0.113.2",
+        ).status_code
+        == 429
+    )

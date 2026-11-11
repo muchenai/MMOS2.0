@@ -16234,13 +16234,13 @@
         },
         "required": [
           "id",
+          "instance_id",
           "device_name",
           "verification_code",
           "scopes",
           "status",
           "expires_at",
           "object_scope",
-          "instance_id",
           "device_secret",
           "interval",
           "verification_uri"
@@ -16260,6 +16260,10 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "title": "Instance Id",
             "type": "string"
           },
           "object_scope": {
@@ -16284,6 +16288,7 @@
         },
         "required": [
           "id",
+          "instance_id",
           "device_name",
           "verification_code",
           "scopes",

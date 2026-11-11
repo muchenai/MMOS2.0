@@ -59,3 +59,18 @@ The first baseline attempt collided with the parent's concurrent test process an
 ## Limitations and follow-up ownership
 
 Full repository backend pytest and remote CI have not been claimed. Parent owns full-suite validation and final integration review. No frontend/CLI implementation is included in this task. Existing browser `can_*` capabilities in quotation output remain domain facts, with `effective_actions:[]` indicating the CLI exposes no mutation actions. Refresh/claim response loss requires cancellation/re-pairing as designed.
+
+## Review fixes after task1 handoff
+
+Confirmed and fixed three review findings.
+
+- Creation rate limits derive a validated client IP from X-Real-IP only when the actual REMOTE_ADDR belongs to an explicitly configured `MMOS_CLI_TRUSTED_PROXY_CIDRS` network. The default allowlist is empty. Malformed forwarded values fall back to the actual peer bucket. Invalid configured CIDRs reject creation. Environment/Compose wiring is included.
+- Pairing polling budgets are now keyed to the device after secret verification. Refresh budgets are keyed to the verified credential's grant. Independent devices/grants behind a shared reverse proxy retain independent budgets. Invalid device secrets cannot consume the valid device's budget.
+- Django Http404 from real project/quotation domain queries now produces the CLI NOT_FOUND envelope. Browser routes retain Django Ninja's original detail response including its DEBUG behavior.
+- Consent DeviceInfo now includes the request's persisted instance_id. Changing the configured deployment identifier does not rewrite the deployment displayed for an existing pairing request.
+
+Fresh TDD evidence used a separate PostgreSQL base database `mmos_cli_fix` and Redis databases3/4/5 while the parent owned the original full-suite database. The initial review regression run produced8 expected failures and28 passes. After the fixes,36 tests passed. After adding default-deny proxy and independent-budget assertions, the expanded CLI+SSO+service-boundary run passed105 tests in11.08s.
+
+Real query regressions cover both nonexistent and out-of-scope IDs for project.get and quotation.context, verify the CLI machine error/correlation ID and verify browser404 compatibility. Proxy regressions cover distinct trusted client addresses, untrusted forged headers, an empty trusted-proxy configuration and malformed X-Real-IP values.
+
+`manage.py check` passed. Migration drift reported no changes. `pnpm api-client:generate` and `pnpm contracts:check` passed. Final `pnpm verify:static` rerun passed Python Ruff lint/format and frontend ESLint under session19505. Generated OpenAPI/API client include the consent deployment field. Full backend suite results remain owned and reported by the parent. The unrelated baseline output-normalization failure was not changed.

@@ -5,6 +5,7 @@ from ninja import Schema
 
 class DeviceInfo(Schema):
     id: str
+    instance_id: str
     device_name: str
     verification_code: str
     scopes: list[str]
@@ -14,7 +15,6 @@ class DeviceInfo(Schema):
 
 
 class DeviceCreated(DeviceInfo):
-    instance_id: str
     device_secret: str
     interval: int
     verification_uri: str

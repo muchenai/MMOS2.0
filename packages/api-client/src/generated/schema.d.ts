@@ -12440,6 +12440,8 @@ export interface components {
             expires_at: string;
             /** Id */
             id: string;
+            /** Instance Id */
+            instance_id: string;
             /** Object Scope */
             object_scope: string;
             /** Scopes */

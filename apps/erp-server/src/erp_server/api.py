@@ -1,7 +1,9 @@
 import json
 import re
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from ninja import NinjaAPI, Schema
 from ninja.errors import HttpError
 from ninja.errors import ValidationError as NinjaValidationError
@@ -78,6 +80,18 @@ def dto_validation_failed(request, exc):
 @api.exception_handler(CliError)
 def cli_error(request, exc):
     return api.create_response(request, envelope(request, error=exc), status=exc.status)
+
+
+@api.exception_handler(Http404)
+def object_not_found(request, exc):
+    if is_cli_request(request):
+        return api.create_response(
+            request, envelope(request, error=CliError("NOT_FOUND", 404)), status=404
+        )
+    message = "Not Found"
+    if settings.DEBUG:
+        message += f": {exc}"
+    return api.create_response(request, {"detail": message}, status=404)
 
 
 @api.exception_handler(HttpError)
