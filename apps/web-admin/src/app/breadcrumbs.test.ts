@@ -158,3 +158,13 @@ it("places position costs under finance", () => {
 it("uses the granted runtime status label for its breadcrumb", () => {
   expect(buildBreadcrumbs("/system-status", "MMOS", [{ key: "/system-status", label: "运行状态" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "运行状态" }]);
 });
+
+it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels authorized recruitment detail %s with its list parent", path => {
+  const navigation = [{ key: "recruitment", label: "招聘", children: [{ key: "/recruitment-requests", label: "招聘提报" }] }];
+  expect(buildBreadcrumbs(path, "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "招聘提报", href: "/recruitment-requests" }, { label: "招聘提报详情" },
+  ]);
+  expect(buildBreadcrumbs(path, "MMOS", [])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
+  ]);
+});

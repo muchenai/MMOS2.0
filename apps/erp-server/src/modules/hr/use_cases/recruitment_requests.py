@@ -219,14 +219,28 @@ def _require_manager(actor, action):
 
 def _conditional(department_id):
     ids = getattr(settings, "RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS", {})
+    current = Organization.objects.filter(pk=department_id, status="ACTIVE").first()
+    ancestors = set()
+    if current:
+        # Only inherit through active departments belonging to the applicant's company.
+        parents = dict(
+            Organization.objects.filter(
+                company_id=current.company_id, status="ACTIVE", organization_type="DEPARTMENT"
+            ).values_list("pk", "parent_id")
+        )
+        while department_id in parents:
+            if department_id in ancestors:
+                raise HttpError(422, "申请部门层级存在循环，请联系组织管理员核对")
+            ancestors.add(department_id)
+            department_id = parents[department_id]
 
     def department(name):
         return ids.get(name) or _configured_id(
             "_UNUSED_RECRUITMENT_DEPARTMENT", Organization, "organization_name", name
         )
 
-    technical = department_id in {department("开发部"), department("AI数据交付中心")}
-    equipment = department_id in {department("AI数据交付中心"), department("IT部")}
+    technical = bool(ancestors & {department("开发部"), department("AI数据交付中心")})
+    equipment = bool(ancestors & {department("AI数据交付中心"), department("IT部")})
     visible = [key for key in CONDITIONAL if (equipment if key == "own_equipment" else technical)]
     return visible, ["project_overview", "confidentiality"] if technical else []
 

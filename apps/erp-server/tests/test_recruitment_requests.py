@@ -466,3 +466,103 @@ def test_functional_ownership_honors_self_and_all_scopes(recruitment_context):
     all_departments = domain.recruitment_request_options(manager)["ownerships"]
     assert other.pk not in {row["id"] for row in own if row["type"] == "DEPARTMENT"}
     assert other.pk in {row["id"] for row in all_departments if row["type"] == "DEPARTMENT"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "parent_name,technical,equipment",
+    [
+        ("开发部", True, False),
+        ("AI数据交付中心", True, True),
+        ("IT部", False, True),
+        ("行政部", False, False),
+    ],
+)
+def test_recruitment_fields_inherit_department_ancestors(parent_name, technical, equipment):
+    from modules.hr.use_cases.recruitment_requests import _conditional
+    from modules.organization.models import Organization
+
+    parent = Organization.objects.create(organization_code="COND-P", organization_name=parent_name)
+    child = Organization.objects.create(
+        organization_code="COND-C", organization_name="下属组", parent=parent
+    )
+    leaf = Organization.objects.create(
+        organization_code="COND-L", organization_name="下属小组", parent=child
+    )
+    for department in [parent, child, leaf]:
+        visible, required = _conditional(department.pk)
+        assert ("written_test" in visible) is technical
+        assert ("face_verification" in visible) is technical
+        assert ("own_equipment" in visible) is equipment
+        assert required == (["project_overview", "confidentiality"] if technical else [])
+
+
+@pytest.mark.django_db
+def test_subdepartment_submission_keeps_original_department_and_enforces_inherited_fields(
+    recruitment_context,
+):
+    from modules.hr.models import RecruitmentRequest
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.organization.models import Organization
+
+    owner, _, _, _, values = recruitment_context
+    child = Organization.objects.get(pk=values["department_id"])
+    parent = Organization.objects.create(
+        organization_code="DEV", organization_name="开发部", company_id=child.company_id
+    )
+    child.parent = parent
+    child.organization_name = "开发组"
+    child.save()
+    options = domain.recruitment_request_options(owner)
+    assert options["department_id"] == child.pk
+    assert options["department_name"] == "开发组"
+    assert "written_test" in options["conditional_fields"]
+    with pytest.raises(HttpError):
+        domain.submit_recruitment_request(owner, {"idempotency_key": "child", "form": values})
+    values.update(
+        project_overview="https://example.com/project",
+        confidentiality="L2",
+        written_test="https://example.com/test",
+        face_verification="无需",
+    )
+    result = domain.submit_recruitment_request(owner, {"idempotency_key": "child", "form": values})
+    saved = RecruitmentRequest.objects.get(pk=result["id"])
+    assert saved.department_id == child.pk
+    assert saved.snapshot["form"]["written_test"] == values["written_test"]
+    assert saved.snapshot["form"]["face_verification"] == "无需"
+
+
+@pytest.mark.django_db
+def test_conditional_department_explicit_id_survives_rename(settings):
+    from modules.hr.use_cases.recruitment_requests import _conditional
+    from modules.organization.models import Organization
+
+    parent = Organization.objects.create(organization_code="RENAMED", organization_name="研发部")
+    child = Organization.objects.create(organization_code="CHILD", parent=parent)
+    settings.RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS = {"开发部": parent.pk}
+    assert "written_test" in _conditional(child.pk)[0]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("invalid_parent", ["inactive", "other_company", "cycle"])
+def test_conditional_department_does_not_inherit_invalid_hierarchy(invalid_parent):
+    from modules.hr.use_cases.recruitment_requests import _conditional
+    from modules.organization.models import Organization
+
+    parent = Organization.objects.create(organization_code="PARENT", organization_name="开发部")
+    child = Organization.objects.create(organization_code="CHILD", parent=parent)
+    if invalid_parent == "inactive":
+        parent.status = "INACTIVE"
+    elif invalid_parent == "other_company":
+        company = Organization.objects.create(
+            organization_code="OTHER", organization_type="COMPANY"
+        )
+        parent.company = company
+    else:
+        parent.parent = child
+    parent.save()
+    if invalid_parent == "cycle":
+        with pytest.raises(HttpError, match="层级存在循环"):
+            _conditional(child.pk)
+    else:
+        assert _conditional(child.pk) == ([], [])
