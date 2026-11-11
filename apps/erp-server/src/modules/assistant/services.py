@@ -1,1 +1,45 @@
-"""Assistant能力编排入口；只能调用各领域模块公开服务，不得直接写其他模块模型。"""
+"""Explicit read registry. Domain services retain current object authorization."""
+
+from pydantic import ValidationError
+
+from erp_server.cli import CliError
+from modules.annotation import services as annotation
+from modules.audit.services import record_security_event
+
+
+def command_specs():
+    return {spec.command_id: spec for spec in annotation.cli_operations()}
+
+
+def command_manifest():
+    return {
+        "contract_version": "1",
+        "commands": [spec.manifest() for spec in command_specs().values()],
+    }
+
+
+def command_schema(command_id):
+    spec = command_specs().get(command_id)
+    if not spec:
+        raise CliError("UNKNOWN_COMMAND", 404)
+    return spec.manifest()
+
+
+def invoke(request, command_id, params, operation_revision):
+    spec = command_specs().get(command_id)
+    if not spec:
+        raise CliError("UNKNOWN_COMMAND", 404)
+    if spec.scope not in request.auth.scopes:
+        raise CliError("SCOPE_DENIED", 403)
+    if operation_revision != spec.operation_revision:
+        raise CliError("CONTRACT_MISMATCH", 409)
+    try:
+        arguments = spec.input_schema.model_validate(params).model_dump()
+    except ValidationError:
+        raise CliError("INVALID_PARAMS", 422) from None
+    record_security_event(
+        "cli_command", command_id, actor=request.auth.actor, request_id=request.request_id
+    )
+    output = annotation.cli_read(request.auth.actor, command_id, arguments)
+    # Existing explicit domain DTOs project permitted fields and preserve nulls/decimals.
+    return spec.output_schema.model_validate(output).model_dump(mode="json")

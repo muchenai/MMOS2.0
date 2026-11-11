@@ -51,6 +51,16 @@ from .use_cases.business_authorization import (  # noqa: F401
     business_permissions_enabled,
     require_business_permission,
 )
+from .use_cases.cli_credentials import authenticate_access as cli_authenticate_access  # noqa: F401
+from .use_cases.cli_credentials import cli_session as cli_session  # noqa: F401
+from .use_cases.cli_credentials import consent as cli_consent  # noqa: F401
+from .use_cases.cli_credentials import consent_info as cli_consent_info  # noqa: F401
+from .use_cases.cli_credentials import create_device as cli_create_device  # noqa: F401
+from .use_cases.cli_credentials import exchange as cli_exchange  # noqa: F401
+from .use_cases.cli_credentials import grants as cli_grants  # noqa: F401
+from .use_cases.cli_credentials import refresh as cli_refresh  # noqa: F401
+from .use_cases.cli_credentials import reject_mixed as cli_reject_mixed  # noqa: F401
+from .use_cases.cli_credentials import revoke as cli_revoke  # noqa: F401
 from .use_cases.company_qualification import (
     company_assignment_options_context as company_assignment_options_context,
 )
@@ -329,13 +339,10 @@ def complete_login(request, *, state, code, error=""):
     return safe_return_to(return_to)
 
 
-def current_actor(request):
-    user = request.user
-    if not user.is_authenticated:
-        return None
+def validate_interactive_identity(user, identity_id, auth_version):
     # 普通 Django admin/password session 不能作为业务 API 的认证旁路。
     identity = FeishuIdentity.objects.filter(
-        pk=request.session.get("iam_identity_id"),
+        pk=identity_id,
         user=user,
         is_active=True,
         user__is_integration_principal=False,
@@ -344,15 +351,24 @@ def current_actor(request):
         tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
     ).first()
     grant = LoginGrant.objects.filter(user=user, is_active=True).first()
-    if (
+    return not (
         not settings.FEISHU_SSO_ENABLED
         or not identity
         or not grant
         or not user.is_active
-        or user.auth_version != request.session.get("iam_auth_version")
+        or user.auth_version != auth_version
         or grant.employee_no != identity.employee_no
         or grant.tenant_key != identity.tenant_key
         or person_access_ended(user.pk)
+    )
+
+
+def current_actor(request):
+    user = request.user
+    if not user.is_authenticated:
+        return None
+    if not validate_interactive_identity(
+        user, request.session.get("iam_identity_id"), request.session.get("iam_auth_version")
     ):
         record_security_event("session_revoked", actor=user, request_id=request.request_id)
         logout(request)

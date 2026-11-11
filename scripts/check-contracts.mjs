@@ -31,11 +31,12 @@ function run(command, args, cwd) {
 const tempDirectory = await mkdtemp(join(tmpdir(), 'mmos-contracts-'));
 const tempSchema = join(tempDirectory, 'schema.json');
 const tempClient = join(tempDirectory, 'schema.d.ts');
+const tempManifest = join(tempDirectory, 'manifest.json');
 
 try {
   run(
     process.platform === 'win32' ? 'uv.exe' : 'uv',
-    ['run', 'python', 'scripts/export_openapi.py', '--output', tempSchema],
+    ['run', 'python', 'scripts/export_openapi.py', '--output', tempSchema, '--cli-output', tempManifest],
     backend,
   );
   run(
@@ -61,6 +62,11 @@ try {
   ]);
   if (!expectedSchema.equals(actualSchema) || !expectedClient.equals(actualClient)) {
     throw new Error('OpenAPI snapshot or TypeScript client is stale; run pnpm api-client:generate');
+  }
+  const expectedManifest = await readFile(join(workspace, 'contracts', 'cli', 'manifest.json'));
+  const actualManifest = await readFile(tempManifest);
+  if (!expectedManifest.equals(actualManifest)) {
+    throw new Error('CLI manifest is stale; run pnpm api-client:generate');
   }
   console.log('OpenAPI snapshot and TypeScript client are up to date.');
 } finally {

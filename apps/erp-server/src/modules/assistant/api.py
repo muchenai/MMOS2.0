@@ -1,5 +1,11 @@
 from ninja import Router, Schema
 
+from erp_server.business import StrictSchema
+from erp_server.cli import CLI_ERRORS, CliEnvelope, envelope
+from modules.iam.types import cli_bearer
+
+from . import services
+
 router = Router(tags=["assistant"])
 
 
@@ -18,3 +24,32 @@ def health(request):
         "service": "erp-assistant",
         "actor_id": request.user.pk,
     }
+
+
+class InvokeInput(StrictSchema):
+    params: dict
+    operation_revision: str = "1"
+
+
+@router.get("/commands", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
+def commands(request):
+    return envelope(request, services.command_manifest())
+
+
+@router.get(
+    "/commands/{command_id}/schema",
+    auth=cli_bearer,
+    response={200: CliEnvelope[dict], **CLI_ERRORS},
+)
+def command_schema(request, command_id: str):
+    return envelope(request, services.command_schema(command_id))
+
+
+@router.post(
+    "/commands/{command_id}/invoke",
+    auth=cli_bearer,
+    response={200: CliEnvelope[dict], **CLI_ERRORS},
+)
+def invoke(request, command_id: str, payload: InvokeInput):
+    data = services.invoke(request, command_id, **payload.model_dump())
+    return envelope(request, data, command=command_id)

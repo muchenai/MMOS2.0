@@ -20,7 +20,7 @@
     "test:e2e:project": "uv run --project apps/erp-server python tests/e2e/run-project-e2e.py",
     "test:e2e:sync": "uv run --project apps/erp-server python tests/e2e/run-sync-e2e.py",
     "test:e2e:hr": "uv run --project apps/erp-server python tests/e2e/run-hr-e2e.py",
-    "openapi:export": "cd apps/erp-server && uv run python scripts/export_openapi.py --output ../../contracts/openapi/schema.json",
+    "openapi:export": "cd apps/erp-server && uv run python scripts/export_openapi.py --output ../../contracts/openapi/schema.json --cli-output ../../contracts/cli/manifest.json",
     "api-client:generate": "pnpm openapi:export && pnpm --filter @mmos/api-client generate",
     "contracts:check": "node scripts/check-contracts.mjs",
     "verify:frontend": "pnpm lint && pnpm typecheck && pnpm test:web && pnpm build:web",

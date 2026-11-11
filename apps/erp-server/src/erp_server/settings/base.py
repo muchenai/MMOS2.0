@@ -422,3 +422,5 @@ if ATTENDANCE_MONTH_ENABLED:
         "task": "modules.annotation.tasks.recover_attendance_month_changes_task",
         "schedule": 60.0,
     }
+
+MMOS_CLI_INSTANCE_ID = os.getenv("MMOS_CLI_INSTANCE_ID", "")

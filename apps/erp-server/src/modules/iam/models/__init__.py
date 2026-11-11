@@ -1,5 +1,6 @@
 """本模块模型的显式导出。"""
 
+from .cli import CliCredential, CliDeviceRequest, CliGrant
 from .directory_accounts import DirectoryAccountReceipt
 from .identity import (
     FeishuIdentity,
@@ -42,3 +43,6 @@ __all__ += ["AuthorizationBinding", "AuthorizationRevision", "PermissionScope", 
 
 __all__ += ["ProjectAuthorizationPolicy"]
 __all__ += ["BusinessPermissionCutover"]
+
+
+__all__ += ["CliCredential", "CliDeviceRequest", "CliGrant"]

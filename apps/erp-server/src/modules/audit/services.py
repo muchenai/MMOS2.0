@@ -18,6 +18,14 @@ def security_event_page(actor, *, page=1):
 
 
 SECURITY_ACTIONS = {
+    "cli_pairing_created",
+    "cli_consent",
+    "cli_tokens_issued",
+    "cli_cancelled",
+    "cli_refresh_reused",
+    "cli_refreshed",
+    "cli_revoked",
+    "cli_command",
     "login_started",
     "login_succeeded",
     "login_failed",

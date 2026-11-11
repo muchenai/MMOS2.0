@@ -14,6 +14,8 @@ from .attendance_queries import (
     monthly_attendance_rows,
 )
 from .attendance_roster import monthly_attendance_roster
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .project_flow_preflight import project_flow_rev7_preflight
 from .subproject_queries import (
     subproject_field_options,

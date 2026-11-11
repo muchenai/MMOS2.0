@@ -1,0 +1,716 @@
+{
+  "commands": [
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "project",
+        "list"
+      ],
+      "command_id": "project.list",
+      "confirmation_mode": "none",
+      "http_reference": "GET /api/v1/annotation-projects/projects",
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 100000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "ProjectListInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliParent": {
+            "properties": {
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "project_code",
+              "project_name"
+            ],
+            "title": "CliParent",
+            "type": "object"
+          },
+          "CliProjectOut": {
+            "properties": {
+              "can_view_finance": {
+                "title": "Can View Finance",
+                "type": "boolean"
+              },
+              "commercial_workflow_version": {
+                "title": "Commercial Workflow Version",
+                "type": "integer"
+              },
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "customer_name": {
+                "title": "Customer Name",
+                "type": "string"
+              },
+              "effective_actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Effective Actions",
+                "type": "array"
+              },
+              "non_applicable_stages": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Non Applicable Stages",
+                "type": "array"
+              },
+              "parent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CliParent"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pm_name": {
+                "title": "Pm Name",
+                "type": "string"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "project_type": {
+                "enum": [
+                  "ORDINARY",
+                  "SUBPROJECT"
+                ],
+                "title": "Project Type",
+                "type": "string"
+              },
+              "requirement_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Requirement Id"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "project_id",
+              "project_code",
+              "project_name",
+              "project_type",
+              "parent",
+              "requirement_id",
+              "status",
+              "version",
+              "commercial_workflow_version",
+              "non_applicable_stages",
+              "customer_name",
+              "pm_name",
+              "created_at",
+              "updated_at",
+              "can_view_finance"
+            ],
+            "title": "CliProjectOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CliProjectOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "items",
+          "has_more",
+          "next_offset"
+        ],
+        "title": "CliProjectPage",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "risk": "read",
+      "scope": "project:read"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "project",
+        "get"
+      ],
+      "command_id": "project.get",
+      "confirmation_mode": "none",
+      "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}",
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ProjectGetInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliParent": {
+            "properties": {
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "project_code",
+              "project_name"
+            ],
+            "title": "CliParent",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_view_finance": {
+            "title": "Can View Finance",
+            "type": "boolean"
+          },
+          "commercial_workflow_version": {
+            "title": "Commercial Workflow Version",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "non_applicable_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Non Applicable Stages",
+            "type": "array"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliParent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pm_name": {
+            "title": "Pm Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "project_type": {
+            "enum": [
+              "ORDINARY",
+              "SUBPROJECT"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
+          "requirement_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_code",
+          "project_name",
+          "project_type",
+          "parent",
+          "requirement_id",
+          "status",
+          "version",
+          "commercial_workflow_version",
+          "non_applicable_stages",
+          "customer_name",
+          "pm_name",
+          "created_at",
+          "updated_at",
+          "can_view_finance"
+        ],
+        "title": "CliProjectOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "risk": "read",
+      "scope": "project:read"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "quotation",
+        "context"
+      ],
+      "command_id": "quotation.context",
+      "confirmation_mode": "none",
+      "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/quotation-context",
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "QuotationContextInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliQuotationCapabilities": {
+            "properties": {
+              "can_confirm_signing": {
+                "title": "Can Confirm Signing",
+                "type": "boolean"
+              },
+              "can_create": {
+                "title": "Can Create",
+                "type": "boolean"
+              },
+              "can_edit": {
+                "title": "Can Edit",
+                "type": "boolean"
+              },
+              "can_requote": {
+                "title": "Can Requote",
+                "type": "boolean"
+              },
+              "can_review": {
+                "title": "Can Review",
+                "type": "boolean"
+              },
+              "can_submit": {
+                "title": "Can Submit",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "can_create",
+              "can_edit",
+              "can_submit",
+              "can_review",
+              "can_requote",
+              "can_confirm_signing"
+            ],
+            "title": "CliQuotationCapabilities",
+            "type": "object"
+          },
+          "CliQuotationSource": {
+            "properties": {
+              "initiation_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Initiation Id"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "project_type": {
+                "enum": [
+                  "ORDINARY",
+                  "SUBPROJECT"
+                ],
+                "title": "Project Type",
+                "type": "string"
+              },
+              "requirement_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Requirement Id"
+              },
+              "trial_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Trial Id"
+              }
+            },
+            "required": [
+              "project_type",
+              "project_id",
+              "project_code",
+              "project_name",
+              "requirement_id",
+              "initiation_id",
+              "trial_id"
+            ],
+            "title": "CliQuotationSource",
+            "type": "object"
+          },
+          "CliQuote": {
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "pricing_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Pricing Method"
+              },
+              "project_type": {
+                "enum": [
+                  "ORDINARY",
+                  "SUBPROJECT"
+                ],
+                "title": "Project Type",
+                "type": "string"
+              },
+              "quote_id": {
+                "title": "Quote Id",
+                "type": "integer"
+              },
+              "requires_signing_confirmation": {
+                "title": "Requires Signing Confirmation",
+                "type": "boolean"
+              },
+              "round": {
+                "title": "Round",
+                "type": "integer"
+              },
+              "signing_confirmation_result": {
+                "title": "Signing Confirmation Result",
+                "type": "string"
+              },
+              "source_application_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Application Id"
+              },
+              "source_type": {
+                "enum": [
+                  "ORDINARY",
+                  "SUBPROJECT"
+                ],
+                "title": "Source Type",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "unit_price": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Unit Price"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "quote_id",
+              "project_type",
+              "source_type",
+              "source_application_id",
+              "status",
+              "round",
+              "version",
+              "currency",
+              "unit_price",
+              "pricing_method",
+              "requires_signing_confirmation",
+              "signing_confirmation_result"
+            ],
+            "title": "CliQuote",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "blocked_reason": {
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "capabilities": {
+            "$ref": "#/$defs/CliQuotationCapabilities"
+          },
+          "commercial_workflow_version": {
+            "title": "Commercial Workflow Version",
+            "type": "integer"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "flow_revision": {
+            "title": "Flow Revision",
+            "type": "integer"
+          },
+          "latest_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pricing_methods": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pricing Methods",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "requires_signing_confirmation": {
+            "title": "Requires Signing Confirmation",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/$defs/CliQuotationSource"
+          }
+        },
+        "required": [
+          "project_id",
+          "commercial_workflow_version",
+          "flow_revision",
+          "requires_signing_confirmation",
+          "eligible",
+          "blocked_reason",
+          "source",
+          "latest_quote",
+          "pricing_methods",
+          "capabilities"
+        ],
+        "title": "CliQuotationContext",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "risk": "read",
+      "scope": "quotation:read"
+    }
+  ],
+  "contract_version": "1"
+}
