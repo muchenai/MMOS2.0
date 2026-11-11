@@ -44,9 +44,20 @@ def _active(state, real_now):
     return bool(state and state.frozen_at and state.expires_at > real_now)
 
 
+def attendance_clock_mode():
+    if getattr(settings, "ATTENDANCE_BUSINESS_CLOCK_ENABLED", False):
+        database = getattr(settings, "ATTENDANCE_BUSINESS_CLOCK_DATABASE", "")
+        return (
+            "BUSINESS"
+            if database and database == str(connection.settings_dict["NAME"])
+            else "DISABLED"
+        )
+    return "ISOLATED_TEST" if test_clock_enabled() else "DISABLED"
+
+
 def attendance_now(*, real_now=None):
     real_now = real_now if real_now is not None else timezone.now()
-    if not test_clock_enabled():
+    if attendance_clock_mode() == "DISABLED":
         return real_now
     state = AttendanceTestClock.objects.filter(pk=1).first()
     return state.frozen_at.astimezone(SHANGHAI) if _active(state, real_now) else real_now
@@ -75,6 +86,7 @@ def _status(*, enabled, state=None, actor=None, real_now=None):
     active = _active(state, real_now)
     return {
         "enabled": enabled,
+        "mode": attendance_clock_mode() if enabled else "DISABLED",
         "active": active,
         "can_manage": bool(enabled and actor and _can_manage(actor)),
         "real_now": real_now,
@@ -88,7 +100,7 @@ def _status(*, enabled, state=None, actor=None, real_now=None):
 def attendance_test_clock_status(actor):
     if not getattr(actor, "is_authenticated", False) or not getattr(actor, "is_active", True):
         raise PermissionDenied
-    if not test_clock_enabled():
+    if attendance_clock_mode() == "DISABLED":
         return _status(enabled=False)
     fresh = _fresh_actor(actor)
     return _status(
@@ -98,6 +110,7 @@ def attendance_test_clock_status(actor):
 
 def _audit_state(state):
     return {
+        "mode": attendance_clock_mode(),
         "frozen_at": state.frozen_at,
         "expires_at": state.expires_at,
         "revision": state.revision,
@@ -105,15 +118,18 @@ def _audit_state(state):
 
 
 def _mutate(actor, data, *, reset):
-    if not test_clock_enabled():
+    mode = attendance_clock_mode()
+    if mode == "DISABLED":
         raise PermissionDenied
     schema = AttendanceTestClockResetInput if reset else AttendanceTestClockInput
     data = validated(schema, data)
     with transaction.atomic():
         fresh = _fresh_actor(actor, manage=True)
+        if not reset and mode == "BUSINESS" and not data["acknowledge_business_data"]:
+            raise HttpError(422, "请确认出勤记录将写入当前业务库，恢复时间不会撤销记录")
         state, _ = AttendanceTestClock.objects.select_for_update().get_or_create(pk=1)
         if state.revision != data["revision"]:
-            raise HttpError(409, "测试业务时间已被修改，请刷新后重试")
+            raise HttpError(409, "出勤业务时间已被修改，请刷新后重试")
         before = _audit_state(state)
         real_now = timezone.now()
         state.frozen_at = None if reset else data["business_now"].astimezone(SHANGHAI)
