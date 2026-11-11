@@ -496,8 +496,12 @@ def project_delivery_action(actor, project_id, data):
     elif action == "FINAL_REVIEW":
         if not data["scope_complete"]:
             raise HttpError(422, "请明确确认全部交付范围已提交")
+        if any(b.workflow_version == 2 and b.status != "ACCEPTED" for b in batches):
+            raise HttpError(409, "新版验收请在验收管理中完成审核，无需进入旧版最终验收流程")
         if not any(
-            b.is_final and b.status in {"SUBMITTED", "INTERNAL_APPROVED", "ACCEPTED"}
+            b.workflow_version == 1
+            and b.is_final
+            and b.status in {"SUBMITTED", "INTERNAL_APPROVED", "ACCEPTED"}
             for b in batches
         ):
             raise HttpError(409, "请先提交最终验收批次")

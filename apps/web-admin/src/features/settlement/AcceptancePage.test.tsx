@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { EMPTY_CAPABILITIES } from "../projects/permissions";
+import { projectFixture } from "../../test/fixtures";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceReview } from "./AcceptanceReview";
@@ -125,11 +128,32 @@ it("closes create-only overlays and removes their private inputs after a denied 
   fireEvent.mouseDown(within(chooser).getByRole("combobox", { name: "项目" }));
   fireEvent.click(await screen.findByText("创建项目"));
   fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
-  fireEvent.change(screen.getByLabelText("批次名称"), { target: { value: "私有批次资料" } });
-  fireEvent.change(screen.getByLabelText("交付范围"), { target: { value: "私有范围" } });
-  fireEvent.change(screen.getByLabelText("验收金额（CNY）"), { target: { value: "120" } });
-  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+  fireEvent.mouseDown(screen.getByLabelText("验收类型"));
+  fireEvent.click(await screen.findByText("阶段验收"));
+  fireEvent.change(screen.getByLabelText("备注（选填）"), { target: { value: "私有批次资料" } });
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "120" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.queryByDisplayValue("私有批次资料")).not.toBeInTheDocument();
+});
+
+it.each([1, 2])("uses the full editor for workflow %s from acceptance management", async workflow => {
+  const caps = { ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true, "annotation.submit_acceptance": true } };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")
+    ? { ...projectFixture, project_id: 7, project_name: "统一验收项目", commercial_workflow_version: workflow, can_create_acceptance: true }
+    : path.endsWith("/project-options") ? { count: 1, items: [{ id: 7, label: "P7 · 统一验收项目" }] }
+    : { count: 0, items: [] }));
+  render(<AppProviders><AcceptancePage capabilities={caps} canCreate canView={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  fireEvent.mouseDown(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("P7 · 统一验收项目"));
+  fireEvent.click(await screen.findByRole("button", { name: "新增验收批次" }));
+  const form = within(screen.getAllByRole("dialog").at(-1)!);
+  expect(form.getByLabelText("验收类型")).toBeInTheDocument();
+  expect(form.getByLabelText("验收数据量")).toBeInTheDocument();
+  expect(form.getByText("验收依据截图")).toBeInTheDocument();
+  expect(form.getByRole("button", { name: "保存草稿" })).toBeInTheDocument();
+  expect(form.getByRole("button", { name: "提交验收" })).toBeInTheDocument();
+  expect(form.queryByLabelText("批次名称")).not.toBeInTheDocument();
 });
