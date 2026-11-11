@@ -463,7 +463,7 @@ def project_routing_options(actor, *, kind="person", search="", offset=0, limit=
     }
 
 
-def reassignable_project_tasks(actor, *, offset=0, limit=50):
+def reassignable_project_tasks(actor, *, offset=0, limit=50, search="", task_type=""):
     from django.db.models import F
 
     from modules.iam.services import active_person_id, project_authorization_summary
@@ -478,13 +478,22 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
     if authorization["scopes"].get("approval.reassign_project_approval", "none") == "none":
         raise PermissionDenied
     authorization.update(granular=granular, person_id=active_person_id(actor))
-    tasks = list(
-        ApprovalTask.objects.filter(
-            Q(routing_version__isnull=False) | Q(quotation_policy_version__isnull=False),
-            status="PENDING",
+    query = ApprovalTask.objects.filter(
+        Q(routing_version__isnull=False) | Q(quotation_policy_version__isnull=False),
+        status="PENDING",
+    )
+    if task_type:
+        query = query.filter(instance__object_type=task_type)
+    if search.strip():
+        query = query.filter(
+            Q(details__snapshot__project_name__icontains=search.strip())
+            | Q(details__snapshot__initiator_name__icontains=search.strip())
+            | Q(initiator__logingrant__display_name__icontains=search.strip())
         )
-        .select_related("instance", "quotation_policy_version__policy")
-        .order_by("-pk")
+    tasks = list(
+        query.select_related(
+            "instance", "quotation_policy_version__policy", "initiator__logingrant"
+        ).order_by("-pk")
     )
     quotation_task_access_projection(
         actor,
@@ -519,6 +528,9 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
                 "object_type": task.instance.object_type,
                 "object_id": task.instance.object_id,
                 "initiator_id": task.initiator_id,
+                "initiator_name": task.details.get("snapshot", {}).get("initiator_name")
+                or getattr(getattr(task.initiator, "logingrant", None), "display_name", ""),
+                "created_at": task.created_at,
                 **projection,
                 **task_assignment_metadata(actor, task, authorization=authorization),
             }

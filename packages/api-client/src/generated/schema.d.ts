@@ -22523,10 +22523,20 @@ export interface components {
             can_reassign: boolean;
             /** Candidates */
             candidates?: components["schemas"]["RoutingCandidate"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Id */
             id: number;
             /** Initiator Id */
             initiator_id: number;
+            /**
+             * Initiator Name
+             * @default
+             */
+            initiator_name: string;
             /** Object Id */
             object_id?: number | null;
             /**
@@ -46992,6 +47002,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                search?: string;
+                task_type?: "" | "project_initiation_request" | "project_quote" | "quotation_amendment";
             };
             header?: never;
             path?: never;

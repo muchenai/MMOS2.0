@@ -209,8 +209,18 @@ def project_routing_options(
 
 
 @router.get("project-routing-tasks", response={200: RoutingTaskPage, **ERRORS})
-def reassignable_project_tasks(request, offset: Offset = 0, limit: Limit = 50):
-    return services.reassignable_project_tasks(request.auth, offset=offset, limit=limit)
+def reassignable_project_tasks(
+    request,
+    offset: Offset = 0,
+    limit: Limit = 50,
+    search: str = "",
+    task_type: Literal[
+        "", "project_initiation_request", "project_quote", "quotation_amendment"
+    ] = "",
+):
+    return services.reassignable_project_tasks(
+        request.auth, offset=offset, limit=limit, search=search, task_type=task_type
+    )
 
 
 @router.get("project-routing/{project_type}", response={200: RoutingPolicyOut, **ERRORS})

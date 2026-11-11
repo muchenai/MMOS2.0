@@ -262,7 +262,7 @@ export function RoutingEditor<T extends Draft>({
           </dl>
         </aside>
       </div> : <>
-        <Alert type="info" showIcon title="配置不会授予审批权限；多人候选中一人通过或退回即结束本轮。" description="提交时冻结人员和来源。候选资格以预览时为准，处理时仍校验当前身份、权限与部门；变更仅影响新提交。" />
+        <Alert type="info" showIcon title="配置不会授予审批权限；多人候选中一人通过或退回即结束本轮。" description={reassignment ? "改派仅调整当前待审批任务的处理人；已完成任务不受影响，实际处理时仍校验身份和权限。" : "提交时冻结人员和来源。候选资格以预览时为准，处理时仍校验当前身份、权限与部门；变更仅影响新提交。"} />
         {modeSetting}
         {enabledControl && <Form.Item label="启用审批配置">{enabledControl}<p className="group-note">{enabledDescription}</p></Form.Item>}
         {sources}

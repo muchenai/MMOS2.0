@@ -45320,6 +45320,11 @@
             "title": "Candidates",
             "type": "array"
           },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -45327,6 +45332,11 @@
           "initiator_id": {
             "title": "Initiator Id",
             "type": "integer"
+          },
+          "initiator_name": {
+            "default": "",
+            "title": "Initiator Name",
+            "type": "string"
           },
           "object_id": {
             "anyOf": [
@@ -45410,7 +45420,8 @@
           "id",
           "title",
           "application_id",
-          "initiator_id"
+          "initiator_id",
+          "created_at"
         ],
         "title": "RoutingTaskOut",
         "type": "object"
@@ -85507,6 +85518,32 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "project_initiation_request",
+                "project_quote",
+                "quotation_amendment"
+              ],
+              "title": "Task Type",
+              "type": "string"
             }
           }
         ],

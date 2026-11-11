@@ -66,3 +66,5 @@
 .erp-content :is(.todo-center, .review-workspace, .attendance-todo) .ant-table-tbody > tr > td { background-image: none; }
 .erp-content :is(.todo-center, .review-workspace, .attendance-todo) .ant-btn-default { box-shadow: none; }
 .review-workspace, .attendance-todo { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.approval-management-toolbar .ant-input-search { width: min(300px, 100%); }
+.approval-management-toolbar .ant-select { min-width: 150px; }

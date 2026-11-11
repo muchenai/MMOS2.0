@@ -11,7 +11,7 @@ export const routingApi = {
  options: (kind: "person" | "department", search: string, offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/project-routing/options", { params: { query: { kind, search, offset, limit: 50 } }, signal })),
  preview: (project_type: Policy["project_type"], body: Schema["RoutingPolicyInput"]) => result(erpApi.POST("/api/v1/approvals/project-routing/{project_type}/preview", { params: { path: { project_type } }, body })),
  save: (project_type: Policy["project_type"], body: Schema["RoutingPolicySave"]) => result(erpApi.PUT("/api/v1/approvals/project-routing/{project_type}", { params: { path: { project_type } }, body })),
- tasks: (offset: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/project-routing-tasks", { params: { query: { offset, limit: 20 } }, signal })),
+ tasks: (offset: number, signal: AbortSignal, filters: { search: string; task_type: "" | "project_initiation_request" | "project_quote" | "quotation_amendment"; limit: number }) => result(erpApi.GET("/api/v1/approvals/project-routing-tasks", { params: { query: { offset, ...filters } }, signal })),
  previewReassignment: (task_id: number, body: Sources) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/reassignment/preview", { params: { path: { task_id } }, body })),
  reassign: (task_id: number, body: Schema["RoutingReassignmentSave"]) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/reassignment", { params: { path: { task_id } }, body })),
 };
