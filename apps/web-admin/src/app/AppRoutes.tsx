@@ -10,6 +10,9 @@ import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
+const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
+const CliDevicesPage = lazy(() => import('../features/cli/CliDevicesPage').then(module => ({ default: module.CliDevicesPage })));
+
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
     default: module.SecurityEventsPage,
@@ -74,6 +77,11 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <OutputAttendancePage path={path} navigate={navigate} capabilities={capabilities} />;
   }
+  if (path === '/cli/authorize') {
+    const requestId = new URLSearchParams(window.location.search).get('request_id') ?? '';
+    return <CliAuthorizePage key={requestId} user={user} requestId={requestId} />;
+  }
+  if (path === '/cli/devices') return <CliDevicesPage />;
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/settings") return <PersonalSettingsPage />;
   if (path === "/system") return <SystemPage />;

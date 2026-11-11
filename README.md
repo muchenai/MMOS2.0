@@ -222,3 +222,7 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff
 lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
 范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
+
+### MMOS CLI（M0 + M1a）
+
+仓库内独立包 `packages/mmos-cli` 提供员工授权的只读项目查询。凭据和命令入口由现有 IAM/Assistant 模块承载，不直接访问数据库。首版支持 Windows DPAPI、设备授权/撤销及项目列表、详情、报价上下文；业务写入尚未开放。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
