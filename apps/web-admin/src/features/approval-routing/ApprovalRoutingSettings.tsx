@@ -29,7 +29,6 @@ export function ApprovalRoutingSettings() {
         />
         {policy && <div className="routing-policy-status" aria-label="已发布配置状态">
           <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}</Tag>
-          <span className="group-note">配置版本 {policy.version}</span>
         </div>}
       </div>
       {selected === "SUBPROJECT" && <Alert className="routing-legacy-notice" type="info" showIcon title="旧子项目立项配置仅供历史待办使用" description="新子项目的立项及初始报价统一使用“报价审批”中的复合策略，请在那里配置新提交的审批人员。" />}
@@ -61,7 +60,6 @@ export function ApprovalRoutingSettings() {
             pagination={false}
             scroll={{ x: 500 }}
             columns={[
-              { title: "版本", dataIndex: "version" },
               { title: "时间", dataIndex: "created_at", render: formatDateTime },
               { title: "操作人 ID", dataIndex: "actor_id" },
               { title: "状态", render: (_, row) => row.enabled ? "启用" : "停用" },
