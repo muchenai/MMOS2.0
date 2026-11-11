@@ -10,6 +10,7 @@ import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { TrialOverview } from "./TrialOverview";
+import { RecruitmentEntry } from "../recruitment/RecruitmentEntry";
 import { TrialActions } from "./TrialActions";
 import { TrialSummary } from "./WorkflowSummary";
 import { quotationApi } from "../quotations/api";
@@ -168,6 +169,7 @@ export function TrialDetail({
       description={`项目 #${trial.project_id} · 试标 #${trial.trial_id}`}
       actions={
         <Space wrap>
+          <RecruitmentEntry source="TRIAL" projectId={trial.project_id} />
           <TrialActions trial={trial} onChanged={state.reload} mutation={mutation} />
         </Space>
       }

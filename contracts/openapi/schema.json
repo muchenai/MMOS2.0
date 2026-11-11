@@ -1545,6 +1545,17 @@
             ],
             "title": "Quote Id"
           },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -6791,6 +6802,17 @@
             ],
             "title": "Quote Id"
           },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -7982,6 +8004,17 @@
               }
             ],
             "title": "Quote Id"
+          },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
           },
           "round": {
             "title": "Round",
@@ -29147,6 +29180,17 @@
             ],
             "title": "Quote Id"
           },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -41261,6 +41305,17 @@
             ],
             "title": "Quote Id"
           },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -43295,6 +43350,17 @@
             ],
             "title": "Quote Id"
           },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -43701,6 +43767,949 @@
           "candidates"
         ],
         "title": "RecommendationRequestOut",
+        "type": "object"
+      },
+      "RecruitmentAssign": {
+        "properties": {
+          "hr_person_id": {
+            "title": "Hr Person Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentAssignItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "hr_person_id",
+          "items"
+        ],
+        "title": "RecruitmentAssign",
+        "type": "object"
+      },
+      "RecruitmentAssignItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "RecruitmentAssignItem",
+        "type": "object"
+      },
+      "RecruitmentAssignmentBatch": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentAssignmentResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "results"
+        ],
+        "title": "RecruitmentAssignmentBatch",
+        "type": "object"
+      },
+      "RecruitmentAssignmentResult": {
+        "properties": {
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecruitmentRequestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "success"
+        ],
+        "title": "RecruitmentAssignmentResult",
+        "type": "object"
+      },
+      "RecruitmentCapabilities": {
+        "properties": {
+          "can_assign": {
+            "default": false,
+            "title": "Can Assign",
+            "type": "boolean"
+          },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_resubmit": {
+            "default": false,
+            "title": "Can Resubmit",
+            "type": "boolean"
+          },
+          "can_retry": {
+            "default": false,
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "can_review": {
+            "default": false,
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
+          }
+        },
+        "title": "RecruitmentCapabilities",
+        "type": "object"
+      },
+      "RecruitmentChoice": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RecruitmentChoice",
+        "type": "object"
+      },
+      "RecruitmentDeliveryOut": {
+        "properties": {
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_message": {
+            "title": "Error Message",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "operation",
+          "status",
+          "version",
+          "assignment_version",
+          "error_code",
+          "error_message",
+          "record_id"
+        ],
+        "title": "RecruitmentDeliveryOut",
+        "type": "object"
+      },
+      "RecruitmentEventOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "actor_id",
+          "actor_name",
+          "version",
+          "details",
+          "created_at"
+        ],
+        "title": "RecruitmentEventOut",
+        "type": "object"
+      },
+      "RecruitmentForm": {
+        "properties": {
+          "age": {
+            "title": "Age",
+            "type": "string"
+          },
+          "byte_account": {
+            "default": "",
+            "title": "Byte Account",
+            "type": "string"
+          },
+          "capability_direction": {
+            "title": "Capability Direction",
+            "type": "string"
+          },
+          "confidentiality": {
+            "default": "",
+            "title": "Confidentiality",
+            "type": "string"
+          },
+          "currently_employed": {
+            "title": "Currently Employed",
+            "type": "string"
+          },
+          "deadline": {
+            "format": "date",
+            "title": "Deadline",
+            "type": "string"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "earliest_entry_date": {
+            "format": "date",
+            "title": "Earliest Entry Date",
+            "type": "string"
+          },
+          "education": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Education",
+            "type": "array"
+          },
+          "employment_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Employment Types",
+            "type": "array"
+          },
+          "experience": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Experience",
+            "type": "array"
+          },
+          "face_verification": {
+            "default": "",
+            "title": "Face Verification",
+            "type": "string"
+          },
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "headcount": {
+            "exclusiveMinimum": 0,
+            "title": "Headcount",
+            "type": "integer"
+          },
+          "institution_levels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Institution Levels",
+            "type": "array"
+          },
+          "job_hopping": {
+            "title": "Job Hopping",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "majors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Majors",
+            "type": "array"
+          },
+          "network_security": {
+            "default": "",
+            "title": "Network Security",
+            "type": "string"
+          },
+          "own_equipment": {
+            "default": "",
+            "title": "Own Equipment",
+            "type": "string"
+          },
+          "ownership_id": {
+            "title": "Ownership Id",
+            "type": "integer"
+          },
+          "ownership_type": {
+            "enum": [
+              "PROJECT",
+              "DEPARTMENT"
+            ],
+            "title": "Ownership Type",
+            "type": "string"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "project_overview": {
+            "default": "",
+            "title": "Project Overview",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "test_answer": {
+            "default": "",
+            "title": "Test Answer",
+            "type": "string"
+          },
+          "test_reviewer_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Test Reviewer Ids",
+            "type": "array"
+          },
+          "work_location_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Work Location Ids",
+            "type": "array"
+          },
+          "workplace_details": {
+            "default": "",
+            "title": "Workplace Details",
+            "type": "string"
+          },
+          "written_test": {
+            "default": "",
+            "title": "Written Test",
+            "type": "string"
+          }
+        },
+        "required": [
+          "department_id",
+          "work_location_ids",
+          "position_id",
+          "ownership_type",
+          "ownership_id",
+          "capability_direction",
+          "priority",
+          "headcount",
+          "earliest_entry_date",
+          "deadline",
+          "employment_types",
+          "age",
+          "currently_employed",
+          "majors",
+          "institution_levels",
+          "keywords",
+          "gender",
+          "job_hopping",
+          "education",
+          "experience"
+        ],
+        "title": "RecruitmentForm",
+        "type": "object"
+      },
+      "RecruitmentOptions": {
+        "properties": {
+          "applicant_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applicant Id"
+          },
+          "applicant_name": {
+            "title": "Applicant Name",
+            "type": "string"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/RecruitmentCapabilities"
+          },
+          "conditional_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conditional Fields",
+            "type": "array"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "fixed_options": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Fixed Options",
+            "type": "object"
+          },
+          "hr_people": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentChoice"
+            },
+            "title": "Hr People",
+            "type": "array"
+          },
+          "ownerships": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentOwnershipChoice"
+            },
+            "title": "Ownerships",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentChoice"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "required_conditional_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Conditional Fields",
+            "type": "array"
+          },
+          "reviewers": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentChoice"
+            },
+            "title": "Reviewers",
+            "type": "array"
+          },
+          "work_locations": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentChoice"
+            },
+            "title": "Work Locations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "applicant_id",
+          "applicant_name",
+          "department_id",
+          "department_name",
+          "conditional_fields",
+          "required_conditional_fields",
+          "fixed_options",
+          "positions",
+          "work_locations",
+          "ownerships",
+          "reviewers",
+          "hr_people",
+          "capabilities"
+        ],
+        "title": "RecruitmentOptions",
+        "type": "object"
+      },
+      "RecruitmentOwnershipChoice": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "PROJECT",
+              "DEPARTMENT"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "title": "RecruitmentOwnershipChoice",
+        "type": "object"
+      },
+      "RecruitmentReassign": {
+        "properties": {
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "hr_person_id": {
+            "title": "Hr Person Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "assignment_version",
+          "idempotency_key",
+          "hr_person_id",
+          "reason"
+        ],
+        "title": "RecruitmentReassign",
+        "type": "object"
+      },
+      "RecruitmentRequestOut": {
+        "properties": {
+          "applicant_id": {
+            "title": "Applicant Id",
+            "type": "integer"
+          },
+          "applicant_name": {
+            "title": "Applicant Name",
+            "type": "string"
+          },
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/RecruitmentCapabilities"
+          },
+          "deadline": {
+            "format": "date",
+            "title": "Deadline",
+            "type": "string"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentDeliveryOut"
+            },
+            "title": "Deliveries",
+            "type": "array"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "end_reason": {
+            "title": "End Reason",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "external_number": {
+            "title": "External Number",
+            "type": "string"
+          },
+          "external_record_id": {
+            "title": "External Record Id",
+            "type": "string"
+          },
+          "form": {
+            "$ref": "#/components/schemas/RecruitmentForm"
+          },
+          "headcount": {
+            "title": "Headcount",
+            "type": "integer"
+          },
+          "hr_name": {
+            "title": "Hr Name",
+            "type": "string"
+          },
+          "hr_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hr Person Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latest_submitted_at": {
+            "format": "date-time",
+            "title": "Latest Submitted At",
+            "type": "string"
+          },
+          "ownership_name": {
+            "title": "Ownership Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "rejection_reason": {
+            "title": "Rejection Reason",
+            "type": "string"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentRevisionOut"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "snapshot": {
+            "additionalProperties": true,
+            "title": "Snapshot",
+            "type": "object"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status",
+          "source",
+          "applicant_id",
+          "applicant_name",
+          "department_name",
+          "ownership_name",
+          "position_name",
+          "headcount",
+          "deadline",
+          "submitted_at",
+          "latest_submitted_at",
+          "form",
+          "snapshot",
+          "rejection_reason",
+          "hr_person_id",
+          "hr_name",
+          "assignment_version",
+          "ended_at",
+          "end_reason",
+          "external_record_id",
+          "external_number",
+          "capabilities",
+          "events",
+          "revisions",
+          "deliveries"
+        ],
+        "title": "RecruitmentRequestOut",
+        "type": "object"
+      },
+      "RecruitmentRequestPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecruitmentRequestOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "RecruitmentRequestPage",
+        "type": "object"
+      },
+      "RecruitmentResubmit": {
+        "properties": {
+          "form": {
+            "$ref": "#/components/schemas/RecruitmentForm"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "source": {
+            "default": "RECRUITMENT",
+            "enum": [
+              "RECRUITMENT",
+              "TRIAL",
+              "PROJECT"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "form",
+          "version"
+        ],
+        "title": "RecruitmentResubmit",
+        "type": "object"
+      },
+      "RecruitmentReview": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "idempotency_key"
+        ],
+        "title": "RecruitmentReview",
+        "type": "object"
+      },
+      "RecruitmentRevisionOut": {
+        "properties": {
+          "snapshot": {
+            "additionalProperties": true,
+            "title": "Snapshot",
+            "type": "object"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitted_by_id": {
+            "title": "Submitted By Id",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "snapshot",
+          "submitted_at",
+          "submitted_by_id"
+        ],
+        "title": "RecruitmentRevisionOut",
+        "type": "object"
+      },
+      "RecruitmentSubmit": {
+        "properties": {
+          "form": {
+            "$ref": "#/components/schemas/RecruitmentForm"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "source": {
+            "default": "RECRUITMENT",
+            "enum": [
+              "RECRUITMENT",
+              "TRIAL",
+              "PROJECT"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "form"
+        ],
+        "title": "RecruitmentSubmit",
         "type": "object"
       },
       "ReminderOut": {
@@ -49337,6 +50346,29 @@
             ],
             "title": "Quote Id"
           },
+          "recruitment_request": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request"
+          },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
           "review_history": {
             "items": {
               "$ref": "#/components/schemas/TodoReviewRecord"
@@ -49567,6 +50599,17 @@
               }
             ],
             "title": "Quote Id"
+          },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
           },
           "round": {
             "title": "Round",
@@ -86954,6 +87997,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuotationAmendmentOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecruitmentRequestOut"
                     }
                   ],
                   "title": "Response"
@@ -88142,6 +89188,907 @@
         "summary": "Personnel Change Detail",
         "tags": [
           "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests": {
+      "get": {
+        "operationId": "recruitmentRequestList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delivery_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Delivery Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hr_person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hr Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "submitted_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submitted From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "submitted_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submitted To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Requests",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      },
+      "post": {
+        "operationId": "recruitmentRequestCreate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecruitmentSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create Request",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/assign": {
+      "post": {
+        "operationId": "recruitmentRequestAssign",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecruitmentAssign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentAssignmentBatch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Assign",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/options": {
+      "get": {
+        "operationId": "recruitmentRequestOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Options",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/{request_id}": {
+      "get": {
+        "operationId": "recruitmentRequestDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Detail",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/{request_id}/reassign": {
+      "post": {
+        "operationId": "recruitmentRequestReassign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecruitmentReassign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reassign",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/{request_id}/resubmit": {
+      "post": {
+        "operationId": "recruitmentRequestResubmit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecruitmentResubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Resubmit",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/{request_id}/retry": {
+      "post": {
+        "operationId": "recruitmentRequestRetry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry",
+        "tags": [
+          "hr",
+          "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/recruitment-requests/{request_id}/review": {
+      "post": {
+        "operationId": "recruitmentRequestReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecruitmentReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruitmentRequestOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Review",
+        "tags": [
+          "hr",
+          "recruitment"
         ]
       }
     },

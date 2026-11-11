@@ -5,29 +5,24 @@ import { ProjectRecruitment } from "./ProjectRecruitment";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+vi.mock("../recruitment/RecruitmentEntry", () => ({ RecruitmentEntry: () => <button>招聘提报</button> }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok([])); post.mockResolvedValue(ok({ demand_id: 7, dispatch_status: "NOT_CONFIGURED" })); });
 
-it("submits only the confirmed staffing fields with a project-scoped idempotency key", async () => {
+it("routes new requests to the unified form without the historical staffing inputs", async () => {
   render(<AppProviders><ProjectRecruitment projectId={12} canEdit operating /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "提交招聘需求" }));
-  expect(await screen.findByText("请输入需求人数")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "招聘提报" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("需求人数")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("人员要求")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("需求人数"), { target: { value: "3" } });
-  fireEvent.change(screen.getByLabelText("人员要求"), { target: { value: "需有标注经验，10月20日到位" } });
-  fireEvent.click(screen.getByRole("button", { name: "提交招聘需求" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), {
-    params: { path: { project_id: 12 } },
-    body: { headcount: 3, requirement_text: "需有标注经验，10月20日到位", idempotency_key: expect.any(String) },
-  }));
 });
 
-it("keeps existing recruitment visible while paused without allowing a new request", async () => {
+it("keeps historical recruitment and the unified entry visible while paused", async () => {
   get.mockResolvedValue(ok([{ demand_id: 7, headcount: 3, requirement_text: "现有招聘", confirmed_count: 1, dispatch_status: "NOT_CONFIGURED", can_retry: false }]));
   render(<AppProviders><ProjectRecruitment projectId={12} canEdit operating={false} /></AppProviders>);
   expect(await screen.findByText("现有招聘")).toBeInTheDocument();
   expect(screen.getByText("未配置", { exact: true })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "提交招聘需求" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "招聘提报" })).toBeInTheDocument();
 });
 
 it("allows retry without request permission", async () => {

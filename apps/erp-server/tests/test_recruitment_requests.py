@@ -1,0 +1,468 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.hr.models import RecruitmentDelivery, RecruitmentRequest
+from modules.hr.recruitment_schemas import RecruitmentForm
+from modules.hr.use_cases.recruitment_requests import (
+    end_recruitment_request,
+    validate_recruitment_form,
+)
+
+
+@pytest.fixture
+def recruitment_context(settings, monkeypatch):
+    from modules.hr.models import EmploymentAssignment, Person
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.iam.models import User
+    from modules.organization.models import Organization, Position
+
+    department = Organization.objects.create(
+        organization_code="D", organization_name="行政与职场运营部"
+    )
+    hr_department = Organization.objects.create(
+        organization_code="HR", organization_name="人才开发部"
+    )
+    company = Organization.objects.create(
+        organization_code="COMPANY", organization_name="公司", organization_type="COMPANY"
+    )
+    Organization.objects.filter(pk__in=[department.pk, hr_department.pk]).update(
+        company=company, parent=company
+    )
+    department.refresh_from_db()
+    hr_department.refresh_from_db()
+    position = Position.objects.create(position_code="P", position_name="招聘经理", company=company)
+    owner = User.objects.create_user(username="owner")
+    other = User.objects.create_user(username="other")
+    manager = User.objects.create_user(username="manager")
+    person = Person.objects.create(name="owner", employment_status="EMPLOYED", employee_no="owner")
+    manager_person = Person.objects.create(
+        name="manager", employment_status="EMPLOYED", employee_no="manager"
+    )
+    hr = Person.objects.create(name="hr", employment_status="EMPLOYED", employee_no="hr")
+    Person.objects.filter(pk__in=[person.pk, manager_person.pk, hr.pk]).update(company=company)
+    for p, dep in [(person, department), (manager_person, department), (hr, hr_department)]:
+        EmploymentAssignment.objects.create(
+            person=p,
+            organization=dep,
+            company=company,
+            position=position,
+            effective_from=timezone.localdate(),
+        )
+    settings.RECRUITMENT_MANAGER_POSITION_ID = position.pk
+    settings.RECRUITMENT_HR_DEPARTMENT_ID = hr_department.pk
+    settings.RECRUITMENT_WORK_LOCATIONS = [{"id": 1, "name": "线上"}]
+    monkeypatch.setattr(
+        domain,
+        "active_person_id",
+        lambda actor: manager_person.pk if actor.pk == manager.pk else person.pk,
+    )
+    monkeypatch.setattr(
+        domain, "_scope", lambda actor, action: "all" if actor.pk == manager.pk else "self"
+    )
+    monkeypatch.setattr(domain, "_projects", lambda actor: [])
+    monkeypatch.setattr(domain, "_schedule", lambda job_id: None)
+    monkeypatch.setattr("modules.iam.services.active_person_id", lambda actor: person.pk)
+    values = form_values()
+    values.update(department_id=department.pk, ownership_id=department.pk, position_id=position.pk)
+    return owner, other, manager, hr, values
+
+
+@pytest.mark.django_db
+def test_submit_idempotence_scope_reject_revision_batch_and_reassign(recruitment_context):
+    from django.http import Http404
+
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, other, manager, hr, values = recruitment_context
+    command = {"idempotency_key": "first", "form": values}
+    first = domain.submit_recruitment_request(owner, command)
+    assert domain.submit_recruitment_request(owner, command)["id"] == first["id"]
+    with pytest.raises(Http404):
+        domain.recruitment_request_detail(other, first["id"])
+    with pytest.raises(HttpError):
+        domain.review_recruitment_request(
+            manager,
+            first["id"],
+            {
+                "version": 1,
+                "decision": "REJECTED",
+                "reason": " ",
+                "idempotency_key": "reject-empty",
+            },
+        )
+    rejected = domain.review_recruitment_request(
+        manager,
+        first["id"],
+        {"version": 1, "decision": "REJECTED", "reason": "补充说明", "idempotency_key": "reject"},
+    )
+    assert rejected["status"] == "REJECTED"
+    revised = domain.resubmit_recruitment_request(
+        owner, first["id"], {"version": 1, "idempotency_key": "revision", "form": values}
+    )
+    assert revised["version"] == 2
+    domain.review_recruitment_request(
+        manager, first["id"], {"version": 2, "decision": "APPROVED", "idempotency_key": "approve"}
+    )
+    batch = domain.assign_recruitment_requests(
+        manager,
+        {
+            "idempotency_key": "batch",
+            "hr_person_id": hr.pk,
+            "items": [{"id": first["id"], "version": 2}, {"id": 99999, "version": 1}],
+        },
+    )
+    assert [r["success"] for r in batch["results"]] == [True, False]
+    assert RecruitmentDelivery.objects.count() == 1
+    row = RecruitmentRequest.objects.get(pk=first["id"])
+    row.external_record_id = "rec-existing"
+    row.save()
+    reassigned = domain.reassign_recruitment_request(
+        manager,
+        first["id"],
+        {
+            "version": 2,
+            "assignment_version": 1,
+            "idempotency_key": "reassign",
+            "hr_person_id": hr.pk,
+            "reason": "调整",
+        },
+    )
+    assert reassigned["assignment_version"] == 2
+    assert RecruitmentDelivery.objects.latest("pk").operation == "UPDATE_HR"
+    assert row.revisions.count() == 2
+    assert revised["snapshot"]["submitted_at"] == first["snapshot"]["submitted_at"]
+    with pytest.raises(HttpError):
+        domain.reassign_recruitment_request(
+            manager,
+            first["id"],
+            {
+                "version": 2,
+                "assignment_version": 1,
+                "idempotency_key": "stale-reassign",
+                "hr_person_id": hr.pk,
+                "reason": "过期调整",
+            },
+        )
+
+
+@pytest.mark.django_db
+def test_manager_eligibility_requires_current_position_and_role_permission(
+    recruitment_context, monkeypatch
+):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.organization.models import Position
+
+    _, _, manager, _, _ = recruitment_context
+    assert domain.recruitment_manager_eligible(manager)
+    monkeypatch.setattr(domain, "_scope", lambda actor, action: "none")
+    with pytest.raises(PermissionDenied):
+        domain._require_manager(manager, "review_recruitment_request")
+    Position.objects.filter(position_name="招聘经理").update(status="INACTIVE")
+    assert not domain.recruitment_manager_eligible(manager)
+
+
+@pytest.mark.django_db
+def test_retry_self_scope_denies_other_applicants(recruitment_context, monkeypatch):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, _, manager, _, values = recruitment_context
+    detail = domain.submit_recruitment_request(owner, {"idempotency_key": "scope", "form": values})
+    row = RecruitmentRequest.objects.get(pk=detail["id"])
+    RecruitmentDelivery.objects.create(
+        request=row, version=1, assignment_version=0, operation="CREATE", status="FAILED"
+    )
+    monkeypatch.setattr(
+        domain,
+        "_scope",
+        lambda actor, action: "self" if action == "retry_recruitment_request" else "all",
+    )
+    assert not domain.recruitment_request_detail(manager, row.pk)["capabilities"]["can_retry"]
+    with pytest.raises(PermissionDenied):
+        domain.retry_recruitment_request(manager, row.pk)
+
+
+@pytest.mark.django_db
+def test_hr_primary_assignment_cannot_borrow_current_secondary_end_date(recruitment_context):
+    from modules.hr.models import EmploymentAssignment
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    _, _, _, hr, values = recruitment_context
+    assignment = EmploymentAssignment.objects.get(person=hr)
+    assignment.effective_to = timezone.localdate() - timedelta(days=1)
+    assignment.save()
+    EmploymentAssignment.objects.create(
+        person=hr,
+        organization_id=values["department_id"],
+        position_id=values["position_id"],
+        effective_from=timezone.localdate(),
+        is_primary=False,
+    )
+    assert not domain._hr_people().filter(pk=hr.pk).exists()
+
+
+@pytest.mark.django_db
+def test_company_level_positions_available_and_cross_company_positions_denied(recruitment_context):
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.organization.models import Organization, Position
+
+    owner, _, manager, _, values = recruitment_context
+    own_position = Position.objects.get(pk=values["position_id"])
+    assert own_position.organization_id is None
+    other_company = Organization.objects.create(
+        organization_code="OTHER-COMPANY", organization_name="另一公司", organization_type="COMPANY"
+    )
+    foreign = Position.objects.create(
+        position_code="FOREIGN", position_name="其他公司岗位", company=other_company
+    )
+    for actor in (owner, manager):
+        choices = domain.recruitment_request_options(actor)["positions"]
+        assert own_position.pk in {choice["id"] for choice in choices}
+        assert foreign.pk not in {choice["id"] for choice in choices}
+    foreign_form = {**values, "position_id": foreign.pk}
+    with pytest.raises(HttpError):
+        domain.submit_recruitment_request(
+            owner, {"idempotency_key": "cross-company", "form": foreign_form}
+        )
+    assert not RecruitmentRequest.objects.filter(idempotency_key="cross-company").exists()
+
+
+@pytest.mark.django_db
+def test_http_contract_uses_real_iam_grants_and_manager_position(settings):
+    from django.test import Client
+
+    from granular_helpers import (
+        activate_granular_permissions,
+        attach_company_fixture,
+        create_ready_actor,
+        grant_operation,
+    )
+    from modules.hr.models import Person
+    from modules.iam.models import FeishuIdentity
+    from modules.organization.models import Position
+
+    actor, person = create_ready_actor(settings, suffix="recruit-http")
+    manager, manager_person = create_ready_actor(settings, suffix="recruit-manager-http")
+    attach_company_fixture(person)
+    attach_company_fixture(manager_person)
+    Person.objects.filter(pk__in=[person.pk, manager_person.pk]).update(
+        employment_status="EMPLOYED"
+    )
+    Position.objects.filter(pk=manager_person.position_id).update(position_name="招聘经理")
+    settings.RECRUITMENT_MANAGER_POSITION_ID = manager_person.position_id
+    settings.RECRUITMENT_WORK_LOCATIONS = [{"id": 1, "name": "线上"}]
+    activate_granular_permissions()
+    grant_operation(person, "hr.view_recruitment_requests", "self")
+    grant_operation(person, "hr.submit_recruitment_request", "self")
+    grant_operation(manager_person, "hr.view_recruitment_requests", "all")
+    grant_operation(manager_person, "hr.review_recruitment_request", "all")
+
+    def authenticated(user):
+        client = Client()
+        client.force_login(user)
+        session = client.session
+        session["iam_identity_id"] = FeishuIdentity.objects.get(user=user).pk
+        session["iam_auth_version"] = user.auth_version
+        session.save()
+        return client
+
+    client = authenticated(actor)
+    base = "/api/v1/hr/recruitment-requests"
+    options = client.get(base + "/options")
+    assert options.status_code == 200, options.content
+    values = form_values()
+    values.update(
+        department_id=person.organization_id,
+        ownership_id=person.organization_id,
+        position_id=person.position_id,
+    )
+    response = client.post(
+        base,
+        {"idempotency_key": "http", "form": RecruitmentForm(**values).model_dump(mode="json")},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    detail = response.json()
+    denied = client.post(
+        f"{base}/{detail['id']}/review",
+        {"version": 1, "decision": "APPROVED", "idempotency_key": "denied"},
+        content_type="application/json",
+    )
+    assert denied.status_code == 403
+    approved = authenticated(manager).post(
+        f"{base}/{detail['id']}/review",
+        {"version": 1, "decision": "APPROVED", "idempotency_key": "http-review"},
+        content_type="application/json",
+    )
+    assert approved.status_code == 200, approved.content
+    assert approved.json()["status"] == "PENDING_ASSIGNMENT"
+
+
+@pytest.mark.django_db
+def test_only_final_accepted_batch_fully_invoiced_ends_project(recruitment_context):
+    from modules.annotation.models import AcceptanceBatch, AcceptanceEvent, Customer, Project
+    from modules.annotation.models.billing_requests import AcceptanceBillingRequest
+    from modules.hr.models import Person
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, _, _, _, _ = recruitment_context
+    person = Person.objects.get(employee_no="owner")
+    customer = Customer.objects.create(customer_code="C", customer_name="客户")
+    project = Project.objects.create(
+        project_code="P", project_name="项目", customer=customer, status="PAUSED", is_legacy=True
+    )
+    batch = AcceptanceBatch.objects.create(
+        project=project,
+        sequence=1,
+        title="阶段",
+        delivery_scope="范围",
+        amount=1,
+        status="ACCEPTED",
+        effective_at=timezone.now(),
+        recorded_by=owner,
+    )
+    event = AcceptanceEvent.objects.create(batch=batch, action="ACCEPT", recorded_by=owner)
+    billing = AcceptanceBillingRequest.objects.create(
+        batch=batch,
+        project=project,
+        customer=customer,
+        pm=person,
+        amount=1,
+        approved_at=timezone.now(),
+        source_event=event,
+        created_by=owner,
+        status="COMPLETED",
+    )
+    assert not domain.recruitment_project_completed(project.pk)
+    batch.is_final = True
+    batch.save()
+    billing.status = "PENDING"
+    billing.save()
+    assert not domain.recruitment_project_completed(project.pk)
+    billing.status = "COMPLETED"
+    billing.save()
+    assert domain.recruitment_project_completed(project.pk)
+
+
+def form_values():
+    return dict(
+        department_id=1,
+        work_location_ids=[1],
+        position_id=1,
+        ownership_type="DEPARTMENT",
+        ownership_id=1,
+        capability_direction="AI",
+        priority="常规招聘",
+        headcount=2,
+        earliest_entry_date=timezone.localdate(),
+        deadline=timezone.localdate(),
+        employment_types=["全职"],
+        age="不限",
+        currently_employed="不限",
+        majors=["不限"],
+        institution_levels=["不限"],
+        keywords=["不限"],
+        gender="不限",
+        job_hopping="不限",
+        education=["不限"],
+        experience=["不限"],
+    )
+
+
+@pytest.mark.parametrize(
+    "field", ["majors", "institution_levels", "keywords", "education", "experience"]
+)
+def test_unlimited_is_exclusive(field):
+    values = form_values()
+    values[field] = ["不限", "其他"]
+    with pytest.raises(HttpError):
+        validate_recruitment_form(
+            RecruitmentForm(**values), conditional_fields=[], required_fields=[]
+        )
+
+
+def test_deadline_is_inclusive_and_dates_ordered():
+    values = form_values()
+    validate_recruitment_form(RecruitmentForm(**values), conditional_fields=[], required_fields=[])
+    values["deadline"] -= timedelta(days=1)
+    with pytest.raises(HttpError):
+        validate_recruitment_form(
+            RecruitmentForm(**values), conditional_fields=[], required_fields=[]
+        )
+
+
+def test_optional_department_values_are_cleared():
+    values = form_values()
+    values["project_overview"] = "https://example.com"
+    result = validate_recruitment_form(
+        RecruitmentForm(**values), conditional_fields=[], required_fields=[]
+    )
+    assert result["project_overview"] == ""
+
+
+@pytest.mark.django_db
+def test_ended_request_stops_unsent_creation_but_keeps_known_record_update():
+    from modules.hr.models import Person
+    from modules.iam.models import User
+    from modules.organization.models import Organization, Position
+
+    actor = User.objects.create_user(username="request-owner")
+    department = Organization.objects.create(
+        organization_code="request-dept", organization_name="人才开发部"
+    )
+    position = Position.objects.create(position_code="request-position", position_name="招聘经理")
+    person = Person.objects.create(name="申请人")
+    row = RecruitmentRequest.objects.create(
+        applicant=actor,
+        applicant_person=person,
+        department=department,
+        position=position,
+        ownership_type="DEPARTMENT",
+        ownership_id=department.pk,
+        headcount=1,
+        deadline=timezone.localdate() - timedelta(days=1),
+        idempotency_key="end",
+        request_hash="hash",
+        submitted_at=timezone.now(),
+        latest_submitted_at=timezone.now(),
+        status="ACTIVE",
+    )
+    create = RecruitmentDelivery.objects.create(
+        request=row, version=1, assignment_version=1, operation="CREATE"
+    )
+    update = RecruitmentDelivery.objects.create(
+        request=row, version=1, assignment_version=2, operation="UPDATE_HR", record_id="rec1"
+    )
+    with patch("modules.approval.services.finish_business_task"):
+        end_recruitment_request(row)
+    row.refresh_from_db()
+    create.refresh_from_db()
+    update.refresh_from_db()
+    assert row.status == "ENDED"
+    assert create.status == "STOPPED"
+    assert update.status == "PENDING"
+
+
+@pytest.mark.django_db
+def test_functional_ownership_honors_self_and_all_scopes(recruitment_context):
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.organization.models import Organization
+
+    owner, _, manager, _, values = recruitment_context
+    department = Organization.objects.get(pk=values["department_id"])
+    other = Organization.objects.create(
+        organization_code="OTHER-FUNC",
+        organization_name="财务部门",
+        company_id=department.company_id,
+    )
+    own = domain.recruitment_request_options(owner)["ownerships"]
+    all_departments = domain.recruitment_request_options(manager)["ownerships"]
+    assert other.pk not in {row["id"] for row in own if row["type"] == "DEPARTMENT"}
+    assert other.pk in {row["id"] for row in all_departments if row["type"] == "DEPARTMENT"}

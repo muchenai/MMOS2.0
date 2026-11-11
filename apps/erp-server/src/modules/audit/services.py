@@ -30,6 +30,18 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "recruitment_request": {
+        "actor_name",
+        "version",
+        "status",
+        "reason",
+        "previous_status",
+        "decision",
+        "request_hash",
+        "before",
+        "after",
+        "delivery_id",
+    },
     "cash_book": {"version", "opening_version"},
     "billing_application": {"status", "version"},
     "attendance_test_clock": {"frozen_at", "expires_at", "revision"},
@@ -383,6 +395,13 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "hr.recruitment_request.submitted",
+    "hr.recruitment_request.resubmitted",
+    "hr.recruitment_request.reviewed",
+    "hr.recruitment_request.assigned",
+    "hr.recruitment_request.reassigned",
+    "hr.recruitment_request.ended",
+    "hr.recruitment_request.retry",
     "cash_balance.opening_confirmed",
     "billing_application.submitted",
     "billing_application.returned",
@@ -616,6 +635,7 @@ def record_business_operation(
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
+        ("hr.recruitment_request.ended", "recruitment_request"),
         ("project.output_recovery", "project"),
         ("lifecycle.processing_blocked", "personnel_change"),
         ("finance_approval.queued", "finance_approval_record"),

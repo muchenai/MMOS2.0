@@ -69,6 +69,21 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    "hr.view_recruitment_requests": PermissionDefinition(
+        "查看招聘提报", "recruitment_request", "view", ("self", "all"), "integrated"
+    ),
+    "hr.submit_recruitment_request": PermissionDefinition(
+        "提交招聘提报", "recruitment_request", "submit", ("self", "all"), "integrated"
+    ),
+    "hr.review_recruitment_request": PermissionDefinition(
+        "审批招聘提报", "recruitment_request", "review", ("all",), "integrated"
+    ),
+    "hr.assign_recruitment_request": PermissionDefinition(
+        "分配招聘HR", "recruitment_request", "assign", ("all",), "integrated"
+    ),
+    "hr.retry_recruitment_request": PermissionDefinition(
+        "重试招聘回写", "recruitment_request", "retry", ("self", "all"), "integrated"
+    ),
     "annotation.reconcile_customer_companies": PermissionDefinition(
         "人工核对历史客户公司主体归属", "company_history", "reconcile", ("all",), "integrated"
     ),
@@ -498,6 +513,13 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
     if permission_code in FINANCE_PERMISSION_CODES:
         return finance_permission_dependencies(permission_code)
+    if permission_code.startswith("hr.") and permission_code in {
+        "hr.submit_recruitment_request",
+        "hr.review_recruitment_request",
+        "hr.assign_recruitment_request",
+        "hr.retry_recruitment_request",
+    }:
+        return ("hr.view_recruitment_requests",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":

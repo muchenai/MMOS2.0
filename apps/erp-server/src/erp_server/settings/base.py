@@ -430,3 +430,37 @@ if ATTENDANCE_MONTH_ENABLED:
         "task": "modules.annotation.tasks.recover_attendance_month_changes_task",
         "schedule": 60.0,
     }
+
+# Recruitment rollout is separate from deploying code. No real Feishu writes by default.
+RECRUITMENT_REQUESTS_ENABLED = os.getenv("RECRUITMENT_REQUESTS_ENABLED", "false").lower() == "true"
+RECRUITMENT_MANAGER_POSITION_ID = int(os.getenv("RECRUITMENT_MANAGER_POSITION_ID", "0"))
+RECRUITMENT_HR_DEPARTMENT_ID = int(os.getenv("RECRUITMENT_HR_DEPARTMENT_ID", "0"))
+RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS = json.loads(
+    os.getenv("RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS", "{}")
+)
+# Explicit source-document catalog until a shared company workplace catalog is available.
+RECRUITMENT_WORK_LOCATIONS = [
+    {"id": index, "name": name}
+    for index, name in enumerate(
+        (
+            "渝-渝中挑花厂",
+            "川-成都太平洋",
+            "渝-南岸千方产业园",
+            "川-德阳",
+            "线上",
+            "渝-汉国中心",
+            "渝-金山中心",
+            "驻场",
+        ),
+        start=1,
+    )
+]
+FEISHU_RECRUITMENT_WRITE_ENABLED = (
+    os.getenv("FEISHU_RECRUITMENT_WRITE_ENABLED", "false").lower() == "true"
+)
+FEISHU_RECRUITMENT_TENANT_KEY = os.getenv("FEISHU_RECRUITMENT_TENANT_KEY", "")
+if RECRUITMENT_REQUESTS_ENABLED:
+    CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
+        "task": "modules.hr.tasks.maintain_recruitment_requests_task",
+        "schedule": 60.0,
+    }

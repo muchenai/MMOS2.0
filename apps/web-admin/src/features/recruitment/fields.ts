@@ -1,0 +1,15 @@
+export const formFields = [
+  ["capability_direction", "能力方向", "select"], ["project_overview", "项目概览", "url"],
+  ["priority", "申请优先级", "select"], ["headcount", "人数", "number"],
+  ["earliest_entry_date", "最早入项时间", "date"], ["deadline", "截止入项时间", "date"],
+  ["employment_types", "用工类型", "multi"], ["age", "年龄", "text"],
+  ["currently_employed", "是否在职", "select"], ["majors", "专业", "multi"],
+  ["institution_levels", "院校层次", "multi"], ["keywords", "关键词", "multi"],
+  ["gender", "性别", "select"], ["job_hopping", "跳槽频率", "select"],
+  ["education", "学历要求", "multi"], ["experience", "经验要求", "multi"],
+  ["written_test", "招聘笔试题", "url"], ["test_answer", "测试答案", "text"],
+  ["test_reviewer_ids", "测试题审核人", "people"], ["byte_account", "是否开通字节账号", "select"],
+  ["confidentiality", "职场密级要求", "select"], ["network_security", "项目网络安全要求", "text"],
+  ["workplace_details", "工作地点（是否驻场等）", "text"], ["face_verification", "是否需要人脸验证", "text"],
+  ["own_equipment", "有无需要自带设备（耳机、电脑等）", "text"], ["remarks", "其他特殊要求备注", "text"],
+] as const;

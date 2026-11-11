@@ -14,6 +14,7 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
+from modules.hr.types import RecruitmentRequestOut
 
 from . import services
 from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview
@@ -25,6 +26,7 @@ from .routing_schemas import RoutingAssignmentOut  # noqa: E402
 
 
 class TodoOut(RoutingAssignmentOut):
+    recruitment_request_id: int | None = None
     amendment_id: int | None = None
     type: str
     customer_name: str
@@ -66,6 +68,7 @@ class TodoReviewRecord(Schema):
 
 
 class TodoDetail(TodoOut):
+    recruitment_request: dict | None = None
     application: ApprovalApplicationOut | None
     submitted_snapshot: dict
     review_history: list[TodoReviewRecord] = Field(default_factory=list)
@@ -168,7 +171,8 @@ def todo_detail(request, task_id: int):
         | OutputJobOut
         | AttendanceSubmissionOut
         | AttendanceMonthChangeOut
-        | QuotationAmendmentOut,
+        | QuotationAmendmentOut
+        | RecruitmentRequestOut,
         **ERRORS,
     },
 )

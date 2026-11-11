@@ -21,6 +21,10 @@ from .trial_recruitment import _result
 
 @transaction.atomic
 def create_execution_recruitment(*, actor, project_id, application_id, command):
+    from django.conf import settings
+
+    if getattr(settings, "RECRUITMENT_REQUESTS_ENABLED", False):
+        raise HttpError(409, "请使用招聘提报统一表单提交，并由招聘经理审批分配")
     payload = validated(TrialRecruitmentCommand, command)
     canonical = json.dumps(
         {

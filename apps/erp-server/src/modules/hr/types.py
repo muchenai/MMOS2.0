@@ -40,3 +40,6 @@ class DirectoryPersonResult:
     assignment_id: int
     result_version: int
     changed: bool
+
+
+from .recruitment_schemas import RecruitmentRequestOut as RecruitmentRequestOut  # noqa: E402

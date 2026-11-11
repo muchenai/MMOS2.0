@@ -4,6 +4,7 @@ from .adapters import trial_resource_capabilities
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from .feishu.recruitment_client import RecruitmentDeliveryError
 from .use_cases.approval_display import (
     approval_display_detail,
     approval_display_page,
@@ -1007,3 +1008,36 @@ def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
     from .use_cases.finance_payment_targets import finance_payment_target_for_cash_write as execute
 
     return execute(actor, record_id, lock=lock)
+
+
+def prepare_recruitment_delivery(*args, **kwargs):
+    from .use_cases.recruitment_delivery import prepare_recruitment_delivery as execute
+
+    return execute(*args, **kwargs)
+
+
+def send_recruitment_delivery(*args, **kwargs):
+    from .use_cases.recruitment_delivery import send_recruitment_delivery as execute
+
+    return execute(*args, **kwargs)
+
+
+def read_recruitment_delivery(*args, **kwargs):
+    from .use_cases.recruitment_delivery import read_recruitment_delivery as execute
+
+    return execute(*args, **kwargs)
+
+
+def send_recruitment_failure_notification(*args, **kwargs):
+    from .use_cases.recruitment_delivery import send_recruitment_failure_notification as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "RecruitmentDeliveryError",
+    "prepare_recruitment_delivery",
+    "send_recruitment_delivery",
+    "read_recruitment_delivery",
+    "send_recruitment_failure_notification",
+]

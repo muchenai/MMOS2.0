@@ -26,6 +26,10 @@ from .types import AssignmentCommand
 
 router = Router(tags=["hr"])
 
+from .recruitment_api import router as recruitment_router  # noqa: E402
+
+router.add_router("/recruitment-requests", recruitment_router)
+
 
 @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
 def person_detail(request, person_id: int):

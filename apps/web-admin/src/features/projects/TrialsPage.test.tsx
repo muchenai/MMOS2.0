@@ -7,6 +7,8 @@ import type { Capabilities } from "./api";
 import { TrialDetail, TrialsList } from "./TrialsPage";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
+vi.mock("../recruitment/RecruitmentEntry", () => ({ RecruitmentEntry: () => <button>招聘提报</button> }));
+
 const { get, post, patch } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),

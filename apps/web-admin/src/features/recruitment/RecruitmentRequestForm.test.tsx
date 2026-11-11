@@ -1,0 +1,32 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { RecruitmentRequestForm } from "./RecruitmentRequestForm";
+import type { RecruitmentOptions } from "./api";
+
+const options: RecruitmentOptions = {
+  applicant_id: 1, applicant_name: "张经理", department_id: 2, department_name: "开发部",
+  conditional_fields: ["project_overview", "confidentiality", "written_test", "face_verification"],
+  required_conditional_fields: ["project_overview", "confidentiality"],
+  fixed_options: { capability_direction: ["AI"], priority: ["常规招聘"], employment_types: ["全职"], currently_employed: ["不限"], majors: ["不限"], institution_levels: ["不限"], keywords: ["不限"], gender: ["不限"], job_hopping: ["不限"], education: ["不限"], experience: ["不限"], confidentiality: ["L1"] },
+  positions: [], work_locations: [], ownerships: [], reviewers: [], hr_people: [],
+  capabilities: { can_submit: true, can_review: false, can_assign: false, can_resubmit: false, can_reassign: false, can_retry: false },
+};
+it("uses server department applicability and preserves mandatory validation before submission", async () => {
+  const submit = vi.fn();
+  render(<AppProviders><RecruitmentRequestForm options={options} onSubmit={submit} pending={false} /></AppProviders>);
+  expect(screen.getByDisplayValue("张经理")).toBeInTheDocument();
+  expect(screen.getByLabelText("项目概览")).toBeInTheDocument();
+  expect(screen.getByLabelText("是否需要人脸验证")).toBeInTheDocument();
+  expect(screen.queryByLabelText("有无需要自带设备（耳机、电脑等）")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("请填写项目概览")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("rejects fractional headcount without rounding it into a valid request", async () => {
+  render(<AppProviders><RecruitmentRequestForm options={options} onSubmit={vi.fn()} pending={false} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("人数"), { target: { value: "1.5" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("人数必须为大于零的整数")).toBeInTheDocument();
+});

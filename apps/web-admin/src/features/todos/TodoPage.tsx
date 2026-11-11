@@ -1,3 +1,4 @@
+import RecruitmentPage from "../recruitment/RecruitmentPage";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { AttendanceMonthTodo } from "../attendance-month/AttendanceMonthTodo";
 import { RoutingAssignment } from "../approval-routing/RoutingAssignment";
@@ -111,6 +112,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
   if ("attendance_month_change" in task) return <AttendanceMonthTodo task={task} navigate={navigate} reload={state.reload} />;
   if ('attendance_request' in task) return <AttendanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;

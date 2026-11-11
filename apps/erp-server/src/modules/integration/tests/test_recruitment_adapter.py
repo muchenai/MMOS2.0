@@ -1,0 +1,362 @@
+"""Recruitment adapter tests use only in-memory HTTP transports."""
+
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from modules.integration.feishu.recruitment_client import (
+    FeishuRecruitmentClient,
+    RecruitmentDeliveryError,
+)
+from modules.integration.use_cases import recruitment_delivery as delivery
+
+TOKEN = "8ca3b7cc-267e-48ec-9c47-74d2e84d1027"
+HR_FIELD = {
+    "field_id": "fldklnKdsO",
+    "field_name": "新HR名称",
+    "type": 3,
+    "property": {"options": [{"name": "张三"}]},
+}
+SYNC_FIELD = {
+    "field_id": "fldaUWJ5FF",
+    "field_name": "已同步",
+    "type": 3,
+    "property": {"options": [{"name": "是"}]},
+}
+FIELDS = {"新HR名称": "张三", "已同步": "是"}
+
+
+@pytest.fixture(autouse=True)
+def config(settings):
+    settings.FEISHU_RECRUITMENT_WRITE_ENABLED = True
+    settings.FEISHU_HR_APP_ID = "hr-app"
+    settings.FEISHU_HR_APP_SECRET = "secret"
+    settings.FEISHU_RECRUITMENT_TENANT_KEY = "tenant"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+
+
+def transport(write_response=None, read_response=None, metadata=None):
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields"):
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": metadata
+                        if metadata is not None
+                        else [
+                            HR_FIELD,
+                            SYNC_FIELD,
+                            {"field_id": "fldU4ZpYnR", "field_name": "需求提报ID", "type": 1005},
+                        ],
+                        "has_more": False,
+                    },
+                },
+            )
+        if request.method in ("POST", "PUT"):
+            if isinstance(write_response, Exception):
+                raise write_response
+            return write_response or httpx.Response(
+                200, json={"code": 0, "data": {"record": {"record_id": "rec123"}}}
+            )
+        return read_response or httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "record": {"record_id": "rec123", "fields": {**FIELDS, "需求提报ID": "REQ-123"}}
+                },
+            },
+        )
+
+    return httpx.MockTransport(handle), calls
+
+
+def test_write_timeout_is_unknown():
+    mock, calls = transport(write_response=httpx.ReadTimeout("timeout"))
+    with pytest.raises(RecruitmentDeliveryError) as result:
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN)
+    assert result.value.unknown
+    assert len([r for r in calls if r.method == "POST" and r.url.path.endswith("/records")]) == 1
+
+
+def test_disabled_never_calls_network(settings):
+    settings.FEISHU_RECRUITMENT_WRITE_ENABLED = False
+
+    def handle(request):
+        pytest.fail("network called")
+
+    with pytest.raises(RecruitmentDeliveryError, match="回写开关"):
+        FeishuRecruitmentClient(httpx.MockTransport(handle)).send({}, client_token="")
+
+
+def test_create_exact_payload_token_and_readback():
+    mock, calls = transport()
+    result = FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN)
+    write = next(r for r in calls if r.url.path.endswith("/records"))
+    assert json.loads(write.content) == {"fields": FIELDS}
+    assert write.url.params["client_token"] == TOKEN
+    assert write.url.params["user_id_type"] == "user_id"
+    assert result == {"record_id": "rec123", "external_number": "REQ-123"}
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(503),
+        httpx.Response(200, text="bad"),
+        httpx.Response(200, json={"code": 0, "data": {}}),
+    ],
+)
+def test_uncertain_write_is_never_retried(response):
+    mock, calls = transport(write_response=response)
+    with pytest.raises(RecruitmentDeliveryError) as result:
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN)
+    assert result.value.unknown
+    assert len([r for r in calls if r.url.path.endswith("/records")]) == 1
+
+
+def test_readback_failure_retains_created_id():
+    mock, _ = transport(read_response=httpx.Response(503))
+    with pytest.raises(RecruitmentDeliveryError) as result:
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN)
+    assert result.value.record_id == "rec123"
+    assert result.value.unknown
+
+
+def test_update_targets_same_record():
+    mock, calls = transport()
+    FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, record_id="rec123")
+    write = next(r for r in calls if r.method == "PUT")
+    assert write.url.path.endswith("/records/rec123")
+    assert "client_token" not in write.url.params
+
+
+def test_removed_option_never_reaches_write():
+    mock, calls = transport(metadata=[{**HR_FIELD, "property": {"options": []}}, SYNC_FIELD])
+    with pytest.raises(RecruitmentDeliveryError, match="既有选项"):
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN)
+    assert not any(r.url.path.endswith("/records") for r in calls)
+
+
+def test_update_cannot_write_business_fields():
+    mock, _ = transport(
+        metadata=[HR_FIELD, SYNC_FIELD, {"field_id": "fldGpqg331", "field_name": "年龄", "type": 1}]
+    )
+    with pytest.raises(RecruitmentDeliveryError, match="目标字段"):
+        FeishuRecruitmentClient(mock).send({"年龄": "20"}, client_token=TOKEN, record_id="rec123")
+
+
+def test_prepare_uses_current_field_names_and_frozen_hr(monkeypatch):
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda *args, **kwargs: SimpleNamespace(person=SimpleNamespace(name="后来改名")),
+    )
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: [HR_FIELD, SYNC_FIELD])
+    assert (
+        delivery.prepare_recruitment_delivery(
+            {}, 1, update_only=True, hr_snapshot={"id": 1, "name": "张三", "employee_no": "E1"}
+        )
+        == FIELDS
+    )
+
+
+def test_bad_tenant_blocks_before_identity_or_http(settings):
+    settings.FEISHU_RECRUITMENT_TENANT_KEY = "other"
+    with pytest.raises(RecruitmentDeliveryError, match="招聘回写租户"):
+        delivery.prepare_recruitment_delivery({}, 1, update_only=True)
+
+
+def test_live_tenant_mismatch_stops_before_metadata():
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        return httpx.Response(200, json={"code": 0, "data": {"tenant": {"tenant_key": "wrong"}}})
+
+    with pytest.raises(RecruitmentDeliveryError) as result:
+        FeishuRecruitmentClient(httpx.MockTransport(handle)).fields()
+    assert result.value.code == "tenant_invalid"
+    assert not any("bitable" in str(request.url) for request in calls)
+
+
+def test_explicit_rejected_update_retains_id_and_is_known_failure():
+    mock, _ = transport(write_response=httpx.Response(200, json={"code": 1254302}))
+    with pytest.raises(RecruitmentDeliveryError) as result:
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, record_id="rec123")
+    assert result.value.record_id == "rec123"
+    assert not result.value.unknown
+    assert "1254302" in str(result.value)
+
+
+def test_renamed_automatic_number_uses_field_id():
+    metadata = [
+        HR_FIELD,
+        SYNC_FIELD,
+        {"field_id": "fldU4ZpYnR", "field_name": "新版编号", "type": 1005},
+    ]
+    read = httpx.Response(
+        200,
+        json={
+            "code": 0,
+            "data": {"record": {"record_id": "rec123", "fields": {**FIELDS, "新版编号": "NEW-1"}}},
+        },
+    )
+    mock, _ = transport(metadata=metadata, read_response=read)
+    assert (
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN)["external_number"] == "NEW-1"
+    )
+
+
+def test_complete_create_maps_all_approved_fields(monkeypatch):
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    form = {
+        "capability_direction": "AI",
+        "project_overview": "https://example.com/概览",
+        "priority": "高优-1级",
+        "headcount": 3,
+        "earliest_entry_date": "2026-11-11",
+        "deadline": "2026-12-11",
+        "employment_types": ["全职"],
+        "age": "20岁以上",
+        "currently_employed": "不限",
+        "majors": ["不限"],
+        "institution_levels": ["985"],
+        "keywords": ["agent"],
+        "gender": "不限",
+        "job_hopping": "不限",
+        "education": ["本科"],
+        "experience": ["3-5 年", "3-5 年"],
+        "written_test": "https://example.com/笔试",
+        "test_answer": "答案文本",
+        "byte_account": "马甲",
+        "confidentiality": "L2",
+        "network_security": "内网",
+        "workplace_details": "驻场",
+        "face_verification": "需要",
+        "own_equipment": "电脑",
+        "remarks": "其他要求",
+    }
+    snapshot = {
+        "form": form,
+        "applicant": {"id": 1, "employee_no": "E1"},
+        "department": {"name": "智能产品方案部"},
+        "position": {"name": "工程师"},
+        "ownership": {"type": "DEPARTMENT", "name": "人才开发部"},
+        "work_locations": [{"name": "线上"}],
+        "test_reviewers": [{"id": 2}],
+        "submitted_at": "2026-11-11T09:30:00+08:00",
+    }
+    values = {
+        **form,
+        "applicant": [{"id": "u1"}],
+        "department": "AI产品与应用部",
+        "position": ["工程师"],
+        "ownership": "工程师",
+        "work_locations": ["线上"],
+        "test_reviewers": [{"id": "u2"}],
+        "hr": "张三",
+        "synchronized": "是",
+        "submitted_at": snapshot["submitted_at"],
+    }
+    metadata = []
+    for key, field_id, kind in DEFINITIONS:
+        choices = values[key] if isinstance(values[key], list) else [values[key]]
+        metadata.append(
+            {
+                "field_id": field_id,
+                "field_name": "当前" + key,
+                "type": kind,
+                "property": {"options": [{"name": v} for v in choices]},
+            }
+        )
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: metadata)
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda person_id, **kwargs: SimpleNamespace(
+            user_id=f"u{person_id}", person=SimpleNamespace(name="张三")
+        ),
+    )
+    result = delivery.prepare_recruitment_delivery(snapshot, 3)
+    assert len(result) == 34
+    assert result["当前applicant"] == [{"id": "u1"}]
+    assert result["当前test_reviewers"] == [{"id": "u2"}]
+    assert result["当前department"] == "AI产品与应用部"
+    assert result["当前position"] == ["工程师"]
+    assert result["当前ownership"] == "工程师"
+    assert result["当前experience"] == ["3-5 年"]
+    assert result["当前headcount"] == 3
+    assert result["当前earliest_entry_date"] == 1794326400000
+    assert result["当前project_overview"] == "https://example.com/概览"
+
+
+def test_before_send_false_blocks_write_after_reads():
+    mock, calls = transport()
+
+    def stop():
+        assert any(request.url.path.endswith("/fields") for request in calls)
+        assert any(request.url.path.endswith("/tenant/query") for request in calls)
+        return False
+
+    with pytest.raises(RecruitmentDeliveryError) as result:
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, before_send=stop)
+    assert result.value.code == "delivery_stopped"
+    assert not result.value.unknown
+    assert not any(request.url.path.endswith("/records") for request in calls)
+
+
+def test_before_send_exception_propagates_without_write():
+    mock, calls = transport()
+
+    def fail():
+        raise RuntimeError("eligibility check failed")
+
+    with pytest.raises(RuntimeError, match="eligibility check failed"):
+        FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, before_send=fail)
+    assert not any(request.url.path.endswith("/records") for request in calls)
+
+
+def test_before_send_runs_once_immediately_before_write():
+    mock, calls = transport()
+    callback_positions = []
+
+    def allow():
+        callback_positions.append(len(calls))
+        return True
+
+    FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, before_send=allow)
+    assert len(callback_positions) == 1
+    assert calls[callback_positions[0]].url.path.endswith("/records")
+    assert calls[callback_positions[0]].method == "POST"
+
+
+def test_persist_created_identity_before_any_readback():
+    mock, calls = transport()
+    persisted = []
+
+    def persist(record_id):
+        assert calls[-1].method == "POST"
+        assert calls[-1].url.path.endswith("/records")
+        persisted.append(record_id)
+
+    result = FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, on_written=persist)
+    assert persisted == ["rec123"]
+    assert result["record_id"] == "rec123"
+    assert calls[-1].url.path.endswith("/records/rec123")

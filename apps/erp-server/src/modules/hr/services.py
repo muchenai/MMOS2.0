@@ -111,3 +111,131 @@ __all__ += ["group_people", "group_department_staff", "group_person_options"]
 
 
 __all__ += ["operating_position_projection"]
+
+__all__ += [
+    "assign_recruitment_requests",
+    "end_recruitment_request",
+    "recruitment_end_reason",
+    "recruitment_manager_eligible",
+    "recruitment_request_detail",
+    "recruitment_request_options",
+    "recruitment_requests_page",
+    "recruitment_task_scope",
+    "resubmit_recruitment_request",
+    "retry_recruitment_request",
+    "review_recruitment_request",
+    "submit_recruitment_request",
+    "dispatch_recruitment_delivery",
+    "recover_recruitment_deliveries",
+    "schedule_recruitment_delivery",
+    "expire_recruitment_requests",
+]
+
+
+def dispatch_recruitment_delivery(job_id):
+    from .use_cases.recruitment_delivery import dispatch_recruitment_delivery as dispatch
+
+    return dispatch(job_id)
+
+
+def import_recruitment_history(*args, **kwargs):
+    from .use_cases.recruitment_import import import_recruitment_history as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["import_recruitment_history"]
+
+
+def recover_recruitment_deliveries():
+    from .use_cases.recruitment_delivery import recover_recruitment_deliveries as recover
+
+    return recover()
+
+
+def schedule_recruitment_delivery(job_id):
+    from .use_cases.recruitment_delivery import schedule_recruitment_delivery as schedule
+
+    return schedule(job_id)
+
+
+def expire_recruitment_requests():
+    from .models import RecruitmentRequest
+
+    count = 0
+    for row in RecruitmentRequest.objects.exclude(status="ENDED").iterator():
+        ended = end_recruitment_request(row)
+        count += ended.status == "ENDED"
+    return count
+
+
+def assign_recruitment_requests(*args, **kwargs):
+    from .use_cases.recruitment_requests import assign_recruitment_requests as execute
+
+    return execute(*args, **kwargs)
+
+
+def end_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import end_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
+def recruitment_end_reason(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_end_reason as execute
+
+    return execute(*args, **kwargs)
+
+
+def recruitment_manager_eligible(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_manager_eligible as execute
+
+    return execute(*args, **kwargs)
+
+
+def recruitment_request_detail(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_request_detail as execute
+
+    return execute(*args, **kwargs)
+
+
+def recruitment_request_options(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_request_options as execute
+
+    return execute(*args, **kwargs)
+
+
+def recruitment_requests_page(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_requests_page as execute
+
+    return execute(*args, **kwargs)
+
+
+def recruitment_task_scope(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_task_scope as execute
+
+    return execute(*args, **kwargs)
+
+
+def resubmit_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import resubmit_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
+def retry_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import retry_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
+def review_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import review_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
+def submit_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import submit_recruitment_request as execute
+
+    return execute(*args, **kwargs)

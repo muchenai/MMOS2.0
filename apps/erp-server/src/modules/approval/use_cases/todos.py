@@ -44,6 +44,8 @@ def _read_authorization(actor):
             actor,
             granular=granular,
             permission_codes=(
+                "hr.view_recruitment_requests",
+                "hr.review_recruitment_request",
                 # Superset of the application detail projection delegated below.
                 "annotation.assign_application_pm",
                 "approval.reassign_project_approval",
@@ -117,6 +119,10 @@ def _old_initiation_query(actor, tab, authorization, query):
     scope = authorization["scopes"]["annotation.view_project"]
     if scope == "none":
         if _has_output_scope(authorization) or not query.exists():
+            return query.none()
+        from modules.hr.services import recruitment_task_scope
+
+        if recruitment_task_scope(actor, tab=tab, authorization=authorization).exists():
             return query.none()
         raise PermissionDenied
     apps = ProjectInitiationRequest.objects.all()
@@ -281,6 +287,7 @@ def _todo_query(actor, tab, authorization, *, task_id=None):
     from django.db.models import Q
 
     from modules.annotation import services as annotation_services
+    from modules.hr import services as hr_services
 
     initiation = _initiation_query(actor, tab, authorization, task_id=task_id)
     quote_ids = annotation_services.quotation_task_scope(
@@ -374,8 +381,21 @@ def _todo_query(actor, tab, authorization, *, task_id=None):
     if task_id is not None:
         configured_query = configured_query.filter(pk=task_id)
     quotation_ids = _quotation_policy_task_ids(actor, tab, authorization, configured_query)
+    recruitment = ApprovalTask.objects.filter(
+        instance__approval_type="RECRUITMENT_REQUEST",
+        instance__object_id__in=hr_services.recruitment_task_scope(
+            actor, tab=tab, authorization=authorization
+        ),
+    )
+    if tab == "PENDING":
+        recruitment = recruitment.filter(status="PENDING")
+    elif tab == "HANDLED":
+        recruitment = recruitment.filter(handled_by=actor).exclude(status="PENDING")
+    else:
+        recruitment = recruitment.filter(initiator=actor)
     return ApprovalTask.objects.filter(
-        Q(pk__in=initiation.values("pk"))
+        Q(pk__in=recruitment.values("pk"))
+        | Q(pk__in=initiation.values("pk"))
         | Q(pk__in=quotes.values("pk"))
         | Q(pk__in=acceptances.values("pk"))
         | Q(pk__in=outputs.values("pk"))
@@ -421,6 +441,9 @@ def _todo_result(actor, task, *, can_review, authorization=None):
             "initiator_department", ""
         ),
         "id": task.pk,
+        "recruitment_request_id": task.instance.object_id
+        if task.instance.approval_type == "RECRUITMENT_REQUEST"
+        else None,
         "application_id": task.instance.object_id,
         "amendment_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_QUOTATION_AMENDMENT"
@@ -447,7 +470,9 @@ def _todo_result(actor, task, *, can_review, authorization=None):
         "initiator_id": task.initiator_id,
         "created_at": task.created_at,
         "handled_at": task.handled_at,
-        "can_review": task.status == "PENDING" and task.initiator_id != actor.pk and can_review,
+        "can_review": task.status == "PENDING"
+        and (task.instance.approval_type == "RECRUITMENT_REQUEST" or task.initiator_id != actor.pk)
+        and can_review,
     }
 
 
@@ -567,6 +592,7 @@ def todo_detail(actor, task_id):
         ApprovalTask.objects.select_related("instance"),
         pk=task_id,
         instance__approval_type__in=[
+            "RECRUITMENT_REQUEST",
             "PROJECT_INITIATION",
             "PROJECT_QUOTATION",
             "PROJECT_QUOTATION_AMENDMENT",
@@ -577,6 +603,22 @@ def todo_detail(actor, task_id):
         ],
     )
     authorization = _read_authorization(actor)
+    if task.instance.approval_type == "RECRUITMENT_REQUEST":
+        from modules.hr import services as hr_services
+
+        detail = hr_services.recruitment_request_detail(actor, task.instance.object_id)
+        task.refresh_from_db()
+        return {
+            **_todo_result(
+                actor,
+                task,
+                can_review=detail["capabilities"]["can_review"] and task.round == detail["version"],
+                authorization=authorization,
+            ),
+            "application": None,
+            "submitted_snapshot": task.details.get("snapshot", {}),
+            "recruitment_request": detail,
+        }
     detail_query = (
         _initiation_query if task.instance.approval_type == "PROJECT_INITIATION" else _todo_query
     )
@@ -671,6 +713,27 @@ def todo_detail(actor, task_id):
 
 @transaction.atomic
 def review_todo(actor, task_id, data):
+    recruitment_task = (
+        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="RECRUITMENT_REQUEST")
+        .select_related("instance")
+        .first()
+    )
+    if recruitment_task:
+        from modules.hr import services as hr_services
+
+        return hr_services.review_recruitment_request(
+            actor,
+            recruitment_task.instance.object_id,
+            {
+                "version": data["version"],
+                "decision": "APPROVED" if data["decision"] == "APPROVE" else "REJECTED",
+                "reason": data.get("reason", ""),
+                "idempotency_key": str(
+                    data.get("idempotency_key") or f"todo-{task_id}-{data['version']}"
+                ),
+            },
+            task_id=task_id,
+        )
     from django.core.exceptions import PermissionDenied
 
     from modules.annotation import services as annotation_services
