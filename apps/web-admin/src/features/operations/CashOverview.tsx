@@ -74,7 +74,6 @@ function LoadedCashOverview({ cashAccess, overviewAccess, canViewBalance = false
         const percent = total > 0 ? `${(Number(item.amount) / total * 100).toFixed(1)}%` : "—";
         return <li key={item.category}><button disabled={!canDrill({ category: item.category!, direction: "expense" })} onClick={() => openDrill(`${item.category}明细`, { category: item.category!, direction: "expense" })}><span>{item.category}</span><span><strong>{formatCashDisplay(item.amount)}</strong> <small>{percent}</small></span></button></li>;
       })}</ul></div></Card>}{canReadField(data.field_access, "payer_amount") && canReadField(data.field_access, "payer") && <Card size="small" title="付款人收入排行"><OperatingChart title="付款人收入排行" option={payers} onSelect={canDrill({ payer: "", direction: "income" }) ? (_label, index) => { const payer = data.payers[index]; if (payer?.payer != null) openDrill(`${payer.label}收入明细`, { payer: payer.payer, direction: "income" }); } : undefined} /></Card>}</div>
-      <Card title="现金收支明细" size="small">{canList ? <CashRecords query={listQuery} canManage={canAllocate} onChanged={state.reload} /> : <Alert type="info" showIcon title="当前权限不能查看与汇总口径一致的有效交易明细。" />}</Card>
     </>}
     {!data && balanceTrend}
     <Drawer title={<span id="cash-drill-title">{drill?.title}</span>} aria-labelledby="cash-drill-title" open={Boolean(drill)} onClose={() => setDrill(undefined)} size={1100} destroyOnHidden>

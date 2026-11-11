@@ -22,7 +22,6 @@ it.each(['income', 'expense', 'status', 'is_opening'])('preserves aggregates wit
     expect(button).toBeDisabled(); fireEvent.click(button);
   }
   expect(get.mock.calls.filter(([path]) => path.endsWith('cash-journal'))).toHaveLength(0);
-  expect(screen.getByText('当前权限不能查看与汇总口径一致的有效交易明细。')).toBeVisible();
 });
 it.each(['business_date', 'payer', 'category', 'allocation_amount'])('intersects the exact cash %s query prerequisites for chart drills and controls', async key => {
   const denied = { read: 'hidden' as const, editable: false, exportable: false };
