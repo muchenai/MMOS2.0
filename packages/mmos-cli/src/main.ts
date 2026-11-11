@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+import { readFile } from 'node:fs/promises';
+import { parseCommand, manifest, commandSpec, mergePayload, validateParams, type Parsed } from './commands.js';
+import { CliError, result, failure, render, type Envelope } from './runtime/output.js';
+import { ProfileStore } from './runtime/profile.js';
+import { HttpClient } from './runtime/http.js';
+import { CredentialStore } from './auth/credentials.js';
+import { Session } from './auth/session.js';
+
+const skills = ['mmos-shared', 'mmos-project', 'mmos-quotation'];
+const help = `mmos-cli — employee-delegated read-only MMOS client
+
+profile add NAME --url URL | profile list | profile use NAME
+auth login [--no-wait] | auth wait [--request-id ID] | auth status | auth logout
+whoami | doctor | capabilities | schema [ID] | skills list | skills read NAME
+project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-pages 1..100]
+project get --id ID | quotation context --project-id ID
+call ID --data @file.json|- [--dry-run]
+
+Global options --profile NAME, --json (default), --format table, --help, --version.
+Business commands support --data @file.json|- and local-only --dry-run.
+Exit codes 0 success, 2 arguments, 3 login, 4 permission, 5 conflict,
+6 transport/local failure, 12 partial or truncated result.
+Authentication requires Windows CurrentUser DPAPI. MMOS_CLI_HOME selects the config directory.
+`;
+
+async function payload(command: Parsed): Promise<Record<string, unknown>> {
+  const source = command.flags.data;
+  if (!source) return command.params;
+  if (typeof source !== 'string' || !(source === '-' || source.startsWith('@'))) throw new CliError('INVALID_DATA_SOURCE', 2, 'Use --data @file.json or --data -');
+  try {
+    let text = '';
+    if (source === '-') {
+      process.stdin.setEncoding('utf8');
+      for await (const chunk of process.stdin) {
+        text += chunk;
+        if (text.length > 1_000_000) throw new CliError('PAYLOAD_TOO_LARGE');
+      }
+    } else text = await readFile(source.slice(1), 'utf8');
+    if (text.length > 1_000_000) throw new CliError('PAYLOAD_TOO_LARGE');
+    return mergePayload(command, JSON.parse(text));
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError('INVALID_JSON_INPUT');
+  }
+}
+
+interface Page { count: number; items: unknown[]; has_more: boolean; next_offset: number | null; pages_read: number; truncated: boolean }
+async function invoke(command: Parsed, params: Record<string, unknown>, session: Session): Promise<Envelope> {
+  const spec = commandSpec(command.id!);
+  const send = async (value: Record<string, unknown>) => session.http.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, { params: value, operation_revision: spec.operation_revision }, await session.token());
+  const response = await send(params);
+  if (spec.pagination_mode !== 'offset' || !command.flags['page-all']) return response;
+  const page = response.data;
+  if (!page || !Array.isArray(page.items) || typeof page.has_more !== 'boolean') throw new CliError('PROTOCOL_MISMATCH', 6);
+  const merged: Page = { ...page, items: [...page.items], pages_read: 1, truncated: false };
+  const maximum = Number(command.flags['max-pages'] ?? 10);
+  let offset = Number(params.offset ?? 0);
+  while (merged.has_more && merged.pages_read < maximum) {
+    if (!Number.isSafeInteger(merged.next_offset) || merged.next_offset! <= offset || merged.next_offset! > 100000) throw new CliError('INVALID_PAGINATION', 6);
+    offset = merged.next_offset!;
+    try {
+      const next = await send({ ...params, offset });
+      if (!next.data || !Array.isArray(next.data.items) || typeof next.data.has_more !== 'boolean') throw new CliError('PROTOCOL_MISMATCH', 6);
+      merged.items.push(...next.data.items);
+      merged.has_more = next.data.has_more;
+      merged.next_offset = next.data.next_offset;
+      merged.count = next.data.count;
+      merged.pages_read++;
+      response.meta = next.meta;
+    } catch (error) {
+      merged.truncated = true;
+      const partial = { ...response, ok: false, data: merged, error: { type: 'partial_result', code: 'PARTIAL_RESULT', retryable: false, hint: 'A later page failed. Available data and the next offset are preserved' } };
+      throw new CliError(error instanceof CliError ? error.code : 'PARTIAL_RESULT', 12, 'Partial result', partial);
+    }
+  }
+  merged.truncated = merged.has_more;
+  response.data = merged;
+  if (merged.truncated) process.exitCode = 12;
+  return response;
+}
+
+async function run(command: Parsed): Promise<Envelope> {
+  if (command.path[0] === 'schema') return result(command.path[1] ? commandSpec(command.path[1]) : manifest);
+  if (command.path[0] === 'skills') {
+    if (command.path[1] === 'list') return result({ items: skills });
+    const name = command.path[2];
+    if (!skills.includes(name)) throw new CliError('SKILL_NOT_FOUND');
+    return result({ name, content: await readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8') });
+  }
+  if (command.id) {
+    const params = await payload(command);
+    validateParams(command.id, params);
+    if (command.flags['dry-run']) return result({ command_id: command.id, params, operation_revision: commandSpec(command.id).operation_revision, dry_run: true });
+    command.params = params;
+  }
+  const profiles = new ProfileStore();
+  if (command.path[0] === 'profile') {
+    const [, action, name] = command.path;
+    if (action === 'list') return result(await profiles.load());
+    if (action === 'add') {
+      if (!command.flags.url) throw new CliError('URL_REQUIRED');
+      await profiles.add(name, String(command.flags.url));
+    } else await profiles.use(name);
+    return result(await profiles.load());
+  }
+  const selected = await profiles.select(typeof command.flags.profile === 'string' ? command.flags.profile : undefined);
+  const session = new Session(new HttpClient(selected.origin), new CredentialStore(profiles.directory, selected.name, selected.origin));
+  if (command.path[0] === 'auth') {
+    switch (command.path[1]) {
+      case 'login': {
+        const login = await session.login();
+        if (command.flags['no-wait']) return login;
+        process.stderr.write(JSON.stringify(login.data) + '\n');
+        return session.wait();
+      }
+      case 'wait': return session.wait(typeof command.flags['request-id'] === 'string' ? command.flags['request-id'] : undefined);
+      case 'status': return session.status();
+      case 'logout': return session.logout();
+    }
+  }
+  if (command.path[0] === 'whoami') return session.status();
+  if (command.path[0] === 'doctor') {
+    const status = await session.status();
+    return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: 'Windows CurrentUser DPAPI', session: status.data } };
+  }
+  if (command.path[0] === 'capabilities') return session.http.request('/api/v1/assistant/commands', undefined, await session.token());
+  if (command.id) return invoke(command, command.params, session);
+  throw new CliError('UNKNOWN_COMMAND');
+}
+
+try {
+  const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
+  if (command.flags.help) process.stdout.write(help);
+  else if (command.flags.version) process.stdout.write('0.1.0\n');
+  else process.stdout.write(render(await run(command), command.format) + '\n');
+} catch (error) {
+  const failed = failure(error);
+  process.exitCode = failed.exitCode;
+  process.stdout.write(JSON.stringify(failed.envelope) + '\n');
+}

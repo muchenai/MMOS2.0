@@ -1,0 +1,104 @@
+import { readFileSync } from 'node:fs';
+import { CliError } from './runtime/output.js';
+
+interface Field { type: string; minimum?: number; maximum?: number; exclusiveMinimum?: number; maxLength?: number }
+interface CommandSpec {
+  command_id: string; cli_path: string[]; operation_revision: string; pagination_mode: string;
+  input_schema: { properties: Record<string, Field>; required?: string[] };
+}
+// The build copies the server-owned contract. Source execution is used by Vitest only.
+const manifestUrl = new URL(import.meta.url.includes('/dist/') ? './manifest.json' : '../../../contracts/cli/manifest.json', import.meta.url);
+export const manifest = JSON.parse(readFileSync(manifestUrl, 'utf8')) as { contract_version: string; commands: CommandSpec[] };
+
+export function commandSpec(id: string): CommandSpec {
+  const spec = manifest.commands.find(command => command.command_id === id);
+  if (!spec) throw new CliError('UNKNOWN_COMMAND', 2, 'Use schema to list available operation IDs');
+  return spec;
+}
+export function validateParams(id: string, params: unknown): asserts params is Record<string, unknown> {
+  const schema = commandSpec(id).input_schema;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) throw new CliError('INVALID_PARAMS');
+  const object = params as Record<string, unknown>;
+  for (const required of schema.required ?? []) {
+    if (!Object.hasOwn(object, required)) throw new CliError('MISSING_PARAMETER', 2, `Required parameter ${required}`);
+  }
+  for (const [key, value] of Object.entries(object)) {
+    const field = schema.properties[key];
+    if (!field) throw new CliError('UNKNOWN_PARAMETER', 2, `Unknown parameter ${key}`);
+    if (field.type === 'integer') {
+      if (!Number.isSafeInteger(value) || (field.minimum !== undefined && (value as number) < field.minimum) ||
+          (field.maximum !== undefined && (value as number) > field.maximum) ||
+          (field.exclusiveMinimum !== undefined && (value as number) <= field.exclusiveMinimum)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
+    } else if (field.type === 'string') {
+      if (typeof value !== 'string' || (field.maxLength !== undefined && value.length > field.maxLength)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
+    } else throw new CliError('UNSUPPORTED_SCHEMA', 6);
+  }
+}
+
+export interface Parsed {
+  path: string[]; id?: string; params: Record<string, unknown>;
+  flags: Record<string, string | boolean>; format: string;
+}
+const booleanFlags = new Set(['json', 'dry-run', 'page-all', 'no-wait', 'help', 'version']);
+const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id']);
+const globalFlags = ['profile', 'json', 'format', 'help', 'version'];
+export function parseCommand(argv: string[]): Parsed {
+  const flags: Parsed['flags'] = {};
+  const path: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const argument = argv[i];
+    if (!argument.startsWith('--')) { path.push(argument); continue; }
+    const name = argument.slice(2);
+    if (Object.hasOwn(flags, name)) throw new CliError('DUPLICATE_FLAG');
+    if (booleanFlags.has(name)) flags[name] = true;
+    else if (valueFlags.has(name) && argv[i + 1] && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
+    else throw new CliError('INVALID_FLAG', 2, `Invalid flag ${name}`);
+  }
+  const format = String(flags.format ?? 'json');
+  if (!['json', 'table'].includes(format) || (flags.json && flags.format)) throw new CliError('INVALID_FORMAT');
+  if (flags.help || flags.version) return { path, params: {}, flags, format };
+  let id: string | undefined;
+  let allowed: string[] = [];
+  if (path[0] === 'call' && path.length === 2) id = commandSpec(path[1]).command_id;
+  else id = manifest.commands.find(command => command.cli_path.join(' ') === path.join(' '))?.command_id;
+  const params: Record<string, unknown> = {};
+  if (id) {
+    const properties = commandSpec(id).input_schema.properties;
+    allowed = ['data', 'dry-run', ...Object.keys(properties).map(key => key.replaceAll('_', '-'))];
+    if (commandSpec(id).pagination_mode === 'offset') allowed.push('page-all', 'max-pages');
+    for (const [name, field] of Object.entries(properties)) {
+      const value = flags[name.replaceAll('_', '-')];
+      if (value !== undefined) params[name] = field.type === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
+    }
+    if (!flags.data) validateParams(id, params);
+  } else {
+    const key = path.slice(0, 2).join(' ');
+    if (path[0] === 'schema' && path.length <= 2) { if (path[1]) commandSpec(path[1]); }
+    else if (['whoami', 'doctor', 'capabilities'].includes(path[0]) && path.length === 1) { /* no command flags */ }
+    else if (key === 'profile add' && path.length === 3) allowed = ['url'];
+    else if (key === 'profile use' && path.length === 3) { /* positional name */ }
+    else if (key === 'profile list' && path.length === 2) { /* no arguments */ }
+    else if (key === 'auth login' && path.length === 2) allowed = ['no-wait'];
+    else if (key === 'auth wait' && path.length === 2) allowed = ['request-id'];
+    else if (['auth status', 'auth logout', 'skills list'].includes(key) && path.length === 2) { /* no arguments */ }
+    else if (key === 'skills read' && path.length === 3) { /* positional skill */ }
+    else throw new CliError('UNKNOWN_COMMAND');
+  }
+  for (const flag of Object.keys(flags)) {
+    if (![...globalFlags, ...allowed].includes(flag)) throw new CliError('UNSUPPORTED_FLAG', 2, `Unsupported flag ${flag}`);
+  }
+  if (flags['max-pages'] !== undefined && (!/^\d+$/.test(String(flags['max-pages'])) || Number(flags['max-pages']) < 1 || Number(flags['max-pages']) > 100)) throw new CliError('INVALID_MAX_PAGES');
+  return { path, id, params, flags, format };
+}
+
+export function mergePayload(command: Parsed, payload: unknown): Record<string, unknown> {
+  if (!command.id) throw new CliError('UNKNOWN_COMMAND');
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new CliError('INVALID_PARAMS');
+  const merged: Record<string, unknown> = { ...payload };
+  for (const [key, value] of Object.entries(command.params)) {
+    if (Object.hasOwn(merged, key) && merged[key] !== value) throw new CliError('PARAMETER_CONFLICT', 2, `Conflicting parameter ${key}`);
+    merged[key] = value;
+  }
+  validateParams(command.id, merged);
+  return merged;
+}
