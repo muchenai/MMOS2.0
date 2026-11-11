@@ -82,6 +82,7 @@ from .use_cases.work_locations import (
 from .use_cases.work_locations import (
     save_work_location as save_work_location,
 )
+from .use_cases.work_locations import selectable_work_location as selectable_work_location
 from .use_cases.work_locations import work_location_for_business as work_location_for_business
 
 _STRUCTURE_LOCK_ID = 815174221

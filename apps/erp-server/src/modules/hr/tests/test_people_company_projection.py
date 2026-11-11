@@ -1,6 +1,7 @@
 """人员目录查询契约：明确公司任职、异常提示，不猜测或修补事实。"""
 
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from django.db import connection
@@ -13,6 +14,7 @@ from modules.audit.models import BusinessOperation
 from modules.hr import services
 from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
 from modules.iam.models import LoginGrant
+from modules.organization.models import WorkLocation
 
 from . import test_company_assignment as assignments
 
@@ -61,6 +63,7 @@ def test_people_http_returns_company_coordinates_version_and_qualification(_admi
         ("future", "NO_CURRENT_ASSIGNMENT", "没有当前有效主任职"),
         ("projection", "PROJECTION_CONFLICT", "当前任职与人员资料不一致"),
         ("inactive_position", "STRUCTURE_INVALID", "公司、部门、职位或主管关系无效"),
+        ("inactive_position_preserved", "VALID", None),
         ("left", "PERSON_INELIGIBLE", "人员状态不符合有效内部人员要求"),
         ("duplicate", "ASSIGNMENT_CONFLICT", "存在多个当前有效主任职"),
     ],
@@ -78,9 +81,11 @@ def test_people_http_reports_anomaly_without_repairing_records(
         )
     elif kind == "projection":
         Person.objects.filter(pk=r.person.pk).update(organization_id=r.second.pk)
-    elif kind == "inactive_position":
+    elif kind in {"inactive_position", "inactive_position_preserved"}:
+        # 停用岗位只有在明确保留已有任职时，才继续通过资格判断。
         r.position.status = "INACTIVE"
-        r.position.save(update_fields=["status"])
+        r.position.assignment_access_preserved = kind == "inactive_position_preserved"
+        r.position.save(update_fields=["status", "assignment_access_preserved"])
     elif kind == "left":
         Person.objects.filter(pk=r.person.pk).update(employment_status="LEFT")
     else:
@@ -217,3 +222,175 @@ def test_people_projection_marks_changed_assignment_during_query(roster, monkeyp
     assert row["assignment_issue"] == "读取期间任职资料发生变化，请重新查询"
     r.person.refresh_from_db()
     assert r.person.assignment_version == 2 and r.person.organization_id == r.second.pk
+
+
+def test_people_list_filters_before_pagination_and_rejects_reversed_dates(_admin_client):
+    wanted = Person.objects.create(
+        employee_no="FILTER-1",
+        name="筛选甲",
+        employment_status="EMPLOYED",
+        probation_status="PROBATION",
+        hire_date="2026-11-01",
+    )
+    Person.objects.create(
+        employee_no="FILTER-2",
+        name="筛选乙",
+        employment_status="EMPLOYED",
+        probation_status="REGULAR",
+        hire_date="2026-11-01",
+    )
+    Person.objects.create(
+        employee_no="FILTER-3",
+        name="筛选丙",
+        employment_status="LEFT",
+        probation_status="PROBATION",
+        hire_date="2026-11-01",
+    )
+    Person.objects.create(
+        employee_no="FILTER-4",
+        name="筛选丁",
+        employment_status="EMPLOYED",
+        probation_status="PROBATION",
+        hire_date="2026-10-31",
+    )
+    query = {
+        "search": "FILTER-",
+        "employment_status": "EMPLOYED",
+        "probation_status": "PROBATION",
+        "hire_from": "2026-11-01",
+        "hire_to": "2026-11-01",
+        "limit": 1,
+    }
+    response = _admin_client.get("/api/v1/hr/people", query)
+    assert response.status_code == 200, response.content
+    assert response.json()["count"] == 1
+    assert [item["person_id"] for item in response.json()["items"]] == [wanted.pk]
+    row = response.json()["items"][0]
+    assert row["personnel_stage"] == "PROBATION"
+    assert row["onboarding_contract_status"] is None
+
+    query["hire_to"] = "2026-10-31"
+    response = _admin_client.get("/api/v1/hr/people", query)
+    assert response.status_code == 422, response.content
+
+
+def test_people_filters_use_assignment_ids_and_keep_options_when_no_row_matches(
+    _admin_client, roster
+):
+    r = roster
+    assignments.change(r)
+    location = WorkLocation.objects.create(
+        name="筛选地点",
+        code="LOC-FILTER",
+        status="IN_USE",
+        validity_mode="ALWAYS_ENABLED",
+        creation_key=uuid4(),
+        created_by=r.actor,
+    )
+    Person.objects.filter(pk=r.person.pk).update(work_location_ref=location)
+    query = {
+        "department_id": r.first.pk,
+        "position_id": r.position.pk,
+        "work_location_id": location.pk,
+        "employment_type": "FULL_TIME",
+        "include_filter_options": True,
+        "limit": 1,
+    }
+    response = _admin_client.get("/api/v1/hr/people", query)
+    assert response.status_code == 200, response.content
+    payload = response.json()
+    assert payload["count"] == 1
+    assert payload["items"][0]["person_id"] == r.person.pk
+    options = payload["filter_options"]
+    assert [item["id"] for item in options["departments"]] == [r.first.pk]
+    assert [item["id"] for item in options["positions"]] == [r.position.pk]
+    assert [item["id"] for item in options["work_locations"]] == [location.pk]
+    assert "FULL_TIME" in options["employment_types"]
+
+    response = _admin_client.get("/api/v1/hr/people", {**query, "department_id": r.second.pk})
+    assert response.status_code == 200, response.content
+    assert response.json() == {"items": [], "count": 0, "filter_options": options}
+
+
+def test_granular_people_routes_block_direct_creation_and_edit(_admin_client, roster):
+    person = roster.person
+    response = _admin_client.post(
+        "/api/v1/hr/people",
+        {"employee_no": "DIRECT-1", "name": "直接建档"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403, response.content
+    assert not Person.objects.filter(employee_no="DIRECT-1").exists()
+
+    response = _admin_client.patch(
+        f"/api/v1/hr/people/{person.pk}",
+        {"name": "直接更正", "status": "INACTIVE"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403, response.content
+    person.refresh_from_db()
+    assert person.name == "成员"
+    assert person.status == "ACTIVE"
+
+
+def test_historical_import_preserves_dates_audit_and_replay(_admin_client, roster, monkeypatch):
+    from modules.hr.use_cases import historical_person
+
+    r = roster
+    data = {
+        "employee_no": "MCE00000125",
+        "name": "历史测试人员",
+        "employment_type": "FULL_TIME",
+        "company_id": r.company.pk,
+        "department_id": r.first.pk,
+        "position_id": r.position.pk,
+        "hire_date": "2020-01-01",
+        "assignment_date": "2021-03-05",
+        "source_reference": "synthetic-archive-125",
+        "account_evidence_reference": "synthetic-account-check-125",
+        "confirmed_prelaunch_employment": True,
+    }
+    base = "/api/v1/hr/historical-people"
+    response = _admin_client.post(base + "/preview", data, content_type="application/json")
+    assert response.status_code == 409, response.content
+    response = _admin_client.post(
+        base, {**data, "preview_token": "unverified"}, content_type="application/json"
+    )
+    assert response.status_code == 409, response.content
+    assert not Person.objects.filter(employee_no=data["employee_no"]).exists()
+    # 模拟可信来源已接入，独立验证其后的事务及幂等行为。
+    monkeypatch.setattr(historical_person, "historical_person_source_ready", lambda: True)
+    response = _admin_client.post(base + "/preview", data, content_type="application/json")
+    assert response.status_code == 200, response.content
+    preview = response.json()
+    assert preview["department"] == r.first.organization_name
+    assert not Person.objects.filter(employee_no=data["employee_no"]).exists()
+    body = {**data, "preview_token": preview["preview_token"]}
+    response = _admin_client.post(
+        base, {**body, "name": "改动预览"}, content_type="application/json"
+    )
+    assert response.status_code == 409, response.content
+    response = _admin_client.post(base, body, content_type="application/json")
+    assert response.status_code == 200, response.content
+    result = response.json()
+    person = Person.objects.get(pk=result["person_id"])
+    assignment = EmploymentAssignment.objects.get(pk=result["assignment_id"])
+    assert person.hire_date.isoformat() == data["hire_date"]
+    assert person.employment_status == "EMPLOYED"
+    assert assignment.effective_from.isoformat() == data["assignment_date"]
+    event = BusinessOperation.objects.get(action="person.historical_imported", object_id=person.pk)
+    assert event.after["source_reference"] == data["source_reference"]
+    assert event.after["account_evidence_reference"] == data["account_evidence_reference"]
+    assert _admin_client.post(base, body, content_type="application/json").json() == result
+
+    body = {**data, "employee_no": "MCE00000126", "source_reference": "synthetic-archive-126"}
+    preview = _admin_client.post(base + "/preview", body, content_type="application/json").json()
+    body["preview_token"] = preview["preview_token"]
+
+    def reject_audit(**kwargs):
+        raise RuntimeError("synthetic audit failure")
+
+    monkeypatch.setattr(historical_person, "record_business_operation", reject_audit)
+    with pytest.raises(RuntimeError, match="synthetic audit failure"):
+        _admin_client.post(base, body, content_type="application/json")
+    assert not Person.objects.filter(employee_no=body["employee_no"]).exists()

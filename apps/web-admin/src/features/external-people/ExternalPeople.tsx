@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DetailPageHeader, EntityListPage, FilterPanel } from "@mmos/ui";
-import { Alert, Button, Descriptions, Flex, Input, Space, Table, Tag, Typography } from "antd";
-import { ApiError } from "../projects/api";
+import { Alert, Button, Descriptions, Flex, Input, Segmented, Select, Space, Table, Typography } from "antd";
+import { api, ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { externalPeopleApi, type ExternalPerson, type ExternalPersonRow } from "./api";
@@ -14,13 +14,31 @@ const dates = [
 ];
 
 export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => void }) {
-  const projectId = Number(new URLSearchParams(window.location.search).get("project_id")) || undefined;
-  const [query, setQuery] = useState({ search: "", offset: 0, limit: 20 });
-  const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.list({ ...query, ...(projectId ? { project_id: projectId } : {}) }, signal), [query, projectId]), { refreshOnPermissionsChanged: true });
-  return <EntityListPage title="外部人员库" description="查看可访问项目的外部产出人员、来源身份与参与历史。" filters={<FilterPanel>
+  const [projectId, setProjectId] = useState<number | undefined>(() =>
+    Number(new URLSearchParams(window.location.search).get("project_id")) || undefined);
+  const [projectSearch, setProjectSearch] = useState("");
+  const [pickerOpened, setPickerOpened] = useState(false);
+  const projects = useResource(useCallback(async (signal: AbortSignal) =>
+    pickerOpened ? (await api.projects({ search: projectSearch, offset: 0, limit: 30 }, signal)).items : [],
+  [pickerOpened, projectSearch]), { refreshOnPermissionsChanged: true });
+  const [query, setQuery] = useState({ search: "", current_only: true, offset: 0, limit: 20 });
+  const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.list(
+    { ...query, ...(projectId ? { project_id: projectId } : {}) }, signal,
+  ), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
+  return <EntityListPage title="外部人员库" description="查看当前在项的外部人员，或切换到参与历史。" filters={<FilterPanel>
     <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
-    {projectId && <Tag>当前项目</Tag>}
+    <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={query.current_only ? "当前在项" : "参与历史"}
+      onChange={value => setQuery(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />
+    <Select aria-label="筛选项目" placeholder="全部项目" allowClear showSearch filterOption={false}
+      style={{ minWidth: 200 }} value={projectId} onOpenChange={open => { if (open) setPickerOpened(true); }} onSearch={setProjectSearch}
+      loading={pickerOpened && projects.loading} notFoundContent={projects.error ? "项目读取失败" : "无匹配项目"}
+      options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))}
+      labelRender={({ value, label }) => label ?? `项目 #${value}`}
+      onChange={value => { setProjectId(value); setQuery(previous => ({ ...previous, offset: 0 })); }} />
+    <Button onClick={state.reload} loading={state.loading}>刷新名单</Button>
   </FilterPanel>}>
+    {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"
+      action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1000 }}
       pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setQuery(value => ({ ...value, offset: (page - 1) * value.limit })) }}
       columns={[

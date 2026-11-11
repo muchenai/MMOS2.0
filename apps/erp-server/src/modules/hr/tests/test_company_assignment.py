@@ -22,6 +22,7 @@ from modules.hr import services
 from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
 from modules.iam.models import BusinessPermissionCutover, User
 from modules.organization import services as organization
+from modules.organization.models import WorkLocation
 from modules.organization.types import CompanyCommand, DepartmentCommand, PositionCommand
 
 pytestmark = pytest.mark.django_db
@@ -109,6 +110,31 @@ def test_shared_company_position_can_move_between_departments(roster):
         action="assignment.changed", object_id=r.person.pk
     ).last()
     assert log.after["company_id"] == r.company.pk and log.after["assignment_version"] == 2
+
+
+def test_assignment_preserves_location_name_after_location_rename(roster):
+    r = roster
+    location = WorkLocation.objects.create(
+        name="测试总部",
+        code="LOC-HISTORY",
+        status="IN_USE",
+        validity_mode="ALWAYS_ENABLED",
+        creation_key=uuid4(),
+        created_by=r.actor,
+    )
+    r.person.work_location_ref = location
+    r.person.save(update_fields=["work_location_ref"])
+    first = change(r)
+    location.name = "测试新总部"
+    location.save(update_fields=["name"])
+    second = change(r, department_id=r.second.pk, expected_version=1, idempotency_key="assign-2")
+
+    first.refresh_from_db()
+    assert first.work_location_id == second.work_location_id == location.pk
+    assert first.work_location_name_snapshot == "测试总部"
+    assert second.work_location_name_snapshot == "测试新总部"
+    rows = services.assignment_history(r.actor, r.person.pk)["items"]
+    assert [row["work_location_name_snapshot"] for row in rows] == ["测试新总部", "测试总部"]
 
 
 def test_replay_returns_original_assignment_even_after_later_change(roster):

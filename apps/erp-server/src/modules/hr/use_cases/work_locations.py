@@ -1,13 +1,21 @@
 """人员地点接入底座：准备服务只校验，不保存、不代表审批通过。"""
 
+from zoneinfo import ZoneInfo
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
 
-from ..models import Person
-from ..work_location_schemas import WorkLocationPreparationInput
+from ..models import PendingOnboarding, Person
+from ..work_location_schemas import (
+    OnboardingWorkLocationApplyInput,
+    OnboardingWorkLocationInput,
+    WorkLocationPreparationInput,
+)
+from .assignment_preview import current_for_change
 
 
 @transaction.atomic
@@ -50,6 +58,146 @@ def prepare_person_work_location(actor, person_id, payload):
         "ready_to_apply": False,
         "blocked_reason": "onboarding_or_verified_approval_required",
     }
+
+
+def _people_for_onboarding(actor):
+    from modules.iam.services import business_object_scope, business_read_scope
+
+    view = business_read_scope(actor, "hr.view_people")
+    edit = business_object_scope(actor, "hr.edit_person")
+    return Person.objects.filter(view.people_filter(), edit.people_filter())
+
+
+def _onboarding_for_location(actor, onboarding_id, *, lock=False):
+    people = _people_for_onboarding(actor)
+    rows = PendingOnboarding.objects.filter(person_id__in=people.values("pk"))
+    if lock:
+        rows = rows.select_for_update()
+    row = get_object_or_404(rows, pk=onboarding_id)
+    if lock:
+        # 只锁该记录关联的人，避免把其他有权限查看的人员一并锁住。
+        get_object_or_404(people.select_for_update(), pk=row.person_id)
+    return row
+
+
+def _onboarding_location(row):
+    return {
+        "onboarding_id": row.pk,
+        "work_location_id": row.work_location_id,
+        "version": row.work_location_version,
+        "applied_at": row.work_location_applied_at,
+    }
+
+
+def person_onboarding_work_locations(actor, person_id):
+    person = get_object_or_404(_people_for_onboarding(actor), pk=person_id)
+    rows = PendingOnboarding.objects.filter(person=person, status="ACTIVE").order_by("-pk")
+    return [_onboarding_location(row) for row in rows]
+
+
+def onboarding_work_location(actor, onboarding_id):
+    return _onboarding_location(_onboarding_for_location(actor, onboarding_id))
+
+
+@transaction.atomic
+def save_onboarding_work_location(actor, onboarding_id, payload):
+    from modules.audit import services as audit
+    from modules.organization import services as organization
+
+    data = validated(OnboardingWorkLocationInput, payload)
+    organization.lock_structure_mutation()
+    row = _onboarding_for_location(actor, onboarding_id, lock=True)
+    if row.status != "ACTIVE" or row.work_location_applied_at is not None:
+        raise HttpError(409, "该入职记录已停止办理")
+    if row.work_location_version != data["expected_version"]:
+        raise HttpError(409, "入职地点已变化，请重新读取核对")
+    # 相同地点重复保存不增加版本或审计记录。
+    if row.work_location_id == data["work_location_id"]:
+        return _onboarding_location(row)
+    organization.work_location_for_business(
+        actor,
+        data["work_location_id"],
+        business_day=timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+    )
+    before = _onboarding_location(row)
+    row.work_location_id = data["work_location_id"]
+    row.work_location_version += 1
+    row.save(update_fields=["work_location", "work_location_version", "updated_at"])
+    after = _onboarding_location(row)
+    audit.record_business_operation(
+        actor=actor,
+        action="onboarding.work_location_saved",
+        object_type="pending_onboarding",
+        object_id=row.pk,
+        before=before,
+        after=after,
+    )
+    return after
+
+
+@transaction.atomic
+def apply_onboarding_work_location(actor, onboarding_id, payload):
+    """经明确关联的入职记录，首次为已经建档的人员登记地点。"""
+    from modules.audit import services as audit
+    from modules.organization import services as organization
+
+    data = validated(OnboardingWorkLocationApplyInput, payload)
+    organization.lock_structure_mutation()
+    row = _onboarding_for_location(actor, onboarding_id, lock=True)
+    if row.work_location_applied_at is not None:
+        return _onboarding_location(row)
+    if row.status != "ACTIVE" or row.work_location_version != data["expected_version"]:
+        raise HttpError(409, "入职记录已变化，请重新读取核对")
+    person = Person.objects.select_for_update().get(pk=row.person_id)
+    day = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+    if (
+        person.status != "ACTIVE"
+        or person.person_type != "INTERNAL"
+        or person.employment_status not in (None, "EMPLOYED")
+        or person.hire_date is None
+        or person.hire_date > day
+        or not all(
+            (person.company_id, person.organization_id, person.position_id, person.manager_id)
+        )
+    ):
+        raise HttpError(409, "请先核对人员建档日期和任职资料")
+    if person.work_location_ref_id or person.work_location:
+        raise HttpError(409, "人员已有地点资料，请走地点变更或核对流程")
+    if row.work_location_id is None:
+        raise HttpError(422, "请先保存入职地点")
+    assignment = current_for_change(person, day)
+    if assignment is None:
+        raise HttpError(409, "人员缺少有效主任职")
+    if (
+        assignment.effective_from != person.hire_date
+        or assignment.work_location_id
+        or assignment.work_location_name_snapshot
+    ):
+        raise HttpError(409, "当前任职不是地点为空的入职任职，请先核对任职历史")
+    location = organization.work_location_for_business(
+        actor, row.work_location_id, business_day=day
+    )
+    before = _onboarding_location(row)
+    # 首次补录只补入职任职的空字段，后续任职或历史已有地点走变更流程。
+    assignment.work_location_id = location["id"]
+    assignment.work_location_name_snapshot = location["name"]
+    assignment.save(update_fields=["work_location", "work_location_name_snapshot", "updated_at"])
+    person.work_location_ref_id = location["id"]
+    person.assignment_version += 1
+    person.save(update_fields=["work_location_ref", "assignment_version", "updated_at"])
+    row.work_location_applied_at = timezone.now()
+    row.work_location_version += 1
+    row.save(update_fields=["work_location_applied_at", "work_location_version", "updated_at"])
+    after = _onboarding_location(row)
+    audit.record_business_operation(
+        actor=actor,
+        action="onboarding.work_location_applied",
+        object_type="pending_onboarding",
+        object_id=row.pk,
+        before=before | {"person_id": person.pk, "person_location_id": None},
+        after=after | {"person_id": person.pk, "person_location_id": row.work_location_id},
+    )
+    return after
 
 
 def apply_approved_work_location_change(evidence_id):

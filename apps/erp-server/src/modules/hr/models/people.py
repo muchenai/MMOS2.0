@@ -108,6 +108,11 @@ class EmploymentAssignment(models.Model):
     department_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     position_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     manager_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
+    # 任职发生时的地点。已有历史段保留未知，不从当前地点反推。
+    work_location = models.ForeignKey(
+        "organization.WorkLocation", null=True, blank=True, on_delete=models.PROTECT
+    )
+    work_location_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="assignments")
     organization = models.ForeignKey("organization.Organization", on_delete=models.PROTECT)
     position = models.ForeignKey(

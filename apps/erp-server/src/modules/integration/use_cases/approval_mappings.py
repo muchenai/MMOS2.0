@@ -11,6 +11,7 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
+from modules.organization.models import WorkLocation
 from modules.organization.services import lock_structure_mutation
 
 from ..dto.approval_mapping import ApprovalTargetMappingInput
@@ -18,7 +19,7 @@ from ..dto.directory_review import SyncPageQuery
 from ..feishu.approval_field_mapping import MAPPINGS
 from ..models import ApprovalTargetMapping
 from .directory_mappings import _targets
-from .sync_access import current_configs, sync_context
+from .sync_access import current_configs, full_scope, object_scope, sync_context
 
 
 def _mapping_config(actor, config_id, expected_version=None):
@@ -43,9 +44,27 @@ def _mapping_config(actor, config_id, expected_version=None):
 
 
 def _field(kind):
-    if kind not in {"departments", "positions"}:
-        raise HttpError(422, "只支持审批部门和职位选项映射")
-    return "department" if kind == "departments" else "position"
+    fields = {
+        "departments": "department",
+        "positions": "position",
+        "work-locations": "work_location",
+    }
+    if kind not in fields:
+        raise HttpError(422, "不支持该审批选项映射")
+    return fields[kind]
+
+
+def _approval_targets(actor, context, config, kind, *, writing=False):
+    if kind != "work-locations":
+        return _targets(context, config, kind, writing=writing)
+    iam.require_sync_operation(actor, "integration.configure_hr_approvals")
+    rows = WorkLocation.objects.filter(deleted_at__isnull=True)
+    codes = ["integration.view_sync"] + (["integration.manage_mapping"] if writing else [])
+    if context["scopes"].get("organization.view_work_locations") != "all" or not all(
+        full_scope(object_scope(context, code)) for code in codes
+    ):
+        return rows.none()
+    return rows
 
 
 def _result(row, kind, config):
@@ -54,7 +73,14 @@ def _result(row, kind, config):
         id=row.pk,
         kind=kind,
         target_id=target.pk,
-        target_name=target.organization_name if kind == "departments" else target.position_name,
+        target_name=getattr(
+            target,
+            {
+                "departments": "organization_name",
+                "positions": "position_name",
+                "work-locations": "name",
+            }[kind],
+        ),
         employee_no=None,
         external_value=row.external_value,
         external_value_type="APPROVAL_TEXT",
@@ -68,7 +94,7 @@ def approval_target_mappings(actor, config_id, kind, *, limit=20, offset=0, q=""
     data = validated(SyncPageQuery, dict(limit=limit, offset=offset, q=q))
     context = sync_context(actor)
     config = _mapping_config(actor, config_id)
-    targets = _targets(context, config, kind)
+    targets = _approval_targets(actor, context, config, kind)
     rows = ApprovalTargetMapping.objects.filter(
         config=config,
         kind=field.upper(),
@@ -93,9 +119,10 @@ def save_approval_target_mapping(actor, config_id, kind, payload):
     context = sync_context(actor, "integration.manage_mapping")
     iam.require_sync_operation(actor, "integration.view_sync")
     config = _mapping_config(actor, config_id, data["config_version"])
-    allowed = _targets(context, config, kind, writing=True)
+    allowed = _approval_targets(actor, context, config, kind, writing=True)
     target = get_object_or_404(allowed.select_for_update(), pk=data["target_id"])
-    if target.version != data["target_version"] or target.status != "ACTIVE":
+    expected_status = "IN_USE" if kind == "work-locations" else "ACTIVE"
+    if target.version != data["target_version"] or target.status != expected_status:
         raise HttpError(409, "目标组织资料已经变化，请重新选择")
     mapping = MAPPINGS["POSITION_TRANSFER"]
     row = (

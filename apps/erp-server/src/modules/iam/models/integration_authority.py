@@ -8,6 +8,7 @@ class IntegrationAuthorityGrant(models.Model):
     class Operation(models.TextChoices):
         PROBATION_CONVERSION = "PROBATION_CONVERSION", "转正"
         POSITION_TRANSFER = "POSITION_TRANSFER", "调岗"
+        WORK_LOCATION_CHANGE = "WORK_LOCATION_CHANGE", "工作地点变更"
         DEPARTMENT_TRANSFER = "DEPARTMENT_TRANSFER", "调部门"
         RESIGNATION = "RESIGNATION", "离职"
 
@@ -37,6 +38,7 @@ class IntegrationAuthorityGrant(models.Model):
                         "PROBATION_CONVERSION",
                         "POSITION_TRANSFER",
                         "DEPARTMENT_TRANSFER",
+                        "WORK_LOCATION_CHANGE",
                         "RESIGNATION",
                     ]
                 ),

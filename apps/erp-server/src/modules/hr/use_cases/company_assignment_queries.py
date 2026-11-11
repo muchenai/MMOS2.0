@@ -29,6 +29,8 @@ def assignment_history(actor, person_id):
         "department_name_snapshot",
         "position_name_snapshot",
         "manager_name_snapshot",
+        "work_location_id",
+        "work_location_name_snapshot",
     ]
     return {
         "items": [

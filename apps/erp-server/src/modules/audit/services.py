@@ -124,6 +124,14 @@ BUSINESS_FIELDS = {
         "people_linked",
         "ready",
     },
+    "historical_person_import": {
+        "assignment_id",
+        "assignment_date",
+        "hire_date",
+        "source_reference",
+        "account_evidence_reference",
+        "request_digest",
+    },
     "directory_person_import": {
         "company_id",
         "organization_id",
@@ -469,6 +477,7 @@ BUSINESS_ACTIONS = {
     "feishu_directory.import_finished",
     "feishu_directory.import_confirmed",
     "directory_person.applied",
+    "person.historical_imported",
     "feishu_mapping.saved",
     "feishu_directory.requested",
     "feishu_directory.previewed",
@@ -645,6 +654,7 @@ def record_business_operation(
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
         ("project.output_recovery", "project"),
+        ("project.external_member_inactivity_ended", "project_member"),
         ("lifecycle.processing_blocked", "personnel_change"),
         ("finance_approval.queued", "finance_approval_record"),
         ("finance_approval.read_succeeded", "finance_approval_record"),
@@ -1027,3 +1037,16 @@ BUSINESS_ACTIONS.update(
 
 BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"})
 BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
+
+BUSINESS_FIELDS["pending_onboarding"] = {
+    "onboarding_id",
+    "work_location_id",
+    "version",
+    "applied_at",
+    "person_id",
+    "person_location_id",
+}
+BUSINESS_ACTIONS.update({"onboarding.work_location_saved", "onboarding.work_location_applied"})
+
+BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
+BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")

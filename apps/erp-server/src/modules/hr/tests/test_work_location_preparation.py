@@ -9,12 +9,13 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.db.models.deletion import ProtectedError
 from django.http import Http404
+from django.utils import timezone
 from ninja.errors import HttpError
 from tests.granular_helpers import grant_operation
 
 from modules.audit.models import BusinessOperation
 from modules.hr import services
-from modules.hr.models import EmploymentAssignment, Person
+from modules.hr.models import EmploymentAssignment, PendingOnboarding, Person
 from modules.iam.models import PermissionScope
 from modules.iam.tests.test_company_global_qualification import actor as actor
 from modules.organization import services as organization
@@ -151,6 +152,20 @@ def test_person_reference_protects_location_and_retains_old_text(prepared):
     assert person.work_location == "历史地点原文" and person.work_location_ref_id == location.pk
 
 
+def test_directory_reads_confirmed_location_without_promoting_legacy_text(prepared):
+    user, person, location = prepared
+    person.work_location = location.name
+    person.save(update_fields=["work_location"])
+    assert services.person_detail(user, person.pk)["current_work_location"] is None
+
+    person.work_location_ref = location
+    person.save(update_fields=["work_location_ref"])
+    expected = {"id": location.pk, "code": location.code, "name": location.name}
+    assert services.person_detail(user, person.pk)["current_work_location"] == expected
+    page = services.people_page(user, search=person.employee_no)
+    assert page["items"][0]["current_work_location"] == expected
+
+
 @pytest.mark.django_db(transaction=True)
 def test_migration_retains_legacy_text_without_automatic_link():
     executor = MigrationExecutor(connection)
@@ -167,3 +182,83 @@ def test_migration_retains_legacy_text_without_automatic_link():
         assert row.work_location == "保留旧地点" and row.work_location_ref_id is None
     finally:
         MigrationExecutor(connection).migrate(latest)
+
+
+def test_onboarding_location_is_versioned_and_kept_on_the_onboarding_record(prepared):
+    user, person, location = prepared
+    onboarding = PendingOnboarding.objects.create(person=person)
+    data = {"expected_version": 0, "work_location_id": location.pk}
+    saved = services.save_onboarding_work_location(user, onboarding.pk, data)
+    assert saved == {
+        "onboarding_id": onboarding.pk,
+        "work_location_id": location.pk,
+        "version": 1,
+        "applied_at": None,
+    }
+    assert services.onboarding_work_location(user, onboarding.pk) == saved
+    with pytest.raises(HttpError) as exc:
+        services.save_onboarding_work_location(user, onboarding.pk, data)
+    assert exc.value.status_code == 409
+    assert (
+        services.save_onboarding_work_location(user, onboarding.pk, data | {"expected_version": 1})
+        == saved
+    )
+    assert BusinessOperation.objects.filter(action="onboarding.work_location_saved").count() == 1
+    person.refresh_from_db()
+    assert person.work_location_ref_id is None
+
+
+def test_unlinked_or_ineligible_onboarding_location_is_rejected(prepared):
+    user, person, location = prepared
+    unlinked = PendingOnboarding.objects.create()
+    data = {"expected_version": 0, "work_location_id": location.pk}
+    with pytest.raises(Http404):
+        services.save_onboarding_work_location(user, unlinked.pk, data)
+    linked = PendingOnboarding.objects.create(person=person)
+    location.status = "PREPARING"
+    location.save(update_fields=["status"])
+    with pytest.raises(HttpError) as exc:
+        services.save_onboarding_work_location(user, linked.pk, data)
+    assert exc.value.status_code == 422
+    linked.refresh_from_db()
+    assert linked.work_location_id is None and linked.work_location_version == 0
+
+
+def test_onboarding_location_registration_updates_directory_once(prepared):
+    user, person, location = prepared
+    manager = Person.objects.create(name="测试直属经理", company_id=person.company_id)
+    person.manager = manager
+    person.hire_date = timezone.localdate()
+    person.save(update_fields=["manager", "hire_date"])
+    EmploymentAssignment.objects.filter(person=person).update(
+        manager=manager, effective_from=person.hire_date
+    )
+    onboarding = PendingOnboarding.objects.create(person=person, work_location=location)
+
+    result = services.apply_onboarding_work_location(user, onboarding.pk, {"expected_version": 0})
+    assert result["version"] == 1 and result["applied_at"] is not None
+    assert (
+        services.apply_onboarding_work_location(user, onboarding.pk, {"expected_version": 0})
+        == result
+    )
+    assert services.person_detail(user, person.pk)["current_work_location"]["id"] == location.pk
+    person.refresh_from_db()
+    assert person.work_location_ref_id == location.pk
+    assignment = EmploymentAssignment.objects.get(person=person)
+    assert assignment.work_location_id == location.pk
+    assert assignment.work_location_name_snapshot == location.name
+    assert BusinessOperation.objects.filter(action="onboarding.work_location_applied").count() == 1
+    with pytest.raises(HttpError) as exc:
+        services.save_onboarding_work_location(
+            user, onboarding.pk, {"work_location_id": location.pk, "expected_version": 1}
+        )
+    assert exc.value.status_code == 409
+
+
+def test_onboarding_location_registration_requires_complete_assignment(prepared):
+    user, person, location = prepared
+    onboarding = PendingOnboarding.objects.create(person=person, work_location=location)
+    with pytest.raises(HttpError) as exc:
+        services.apply_onboarding_work_location(user, onboarding.pk, {"expected_version": 0})
+    assert exc.value.status_code == 409
+    assert services.person_detail(user, person.pk)["current_work_location"] is None

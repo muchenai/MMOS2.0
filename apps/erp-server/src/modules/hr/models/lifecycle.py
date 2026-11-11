@@ -94,7 +94,12 @@ class PersonnelChange(models.Model):
                     company__isnull=False,
                     effective_at__isnull=False,
                     expected_version__isnull=False,
-                    change_type__in=["PROBATION_CONVERSION", "RESIGNATION", "POSITION_TRANSFER"],
+                    change_type__in=[
+                        "PROBATION_CONVERSION",
+                        "RESIGNATION",
+                        "POSITION_TRANSFER",
+                        "WORK_LOCATION_CHANGE",
+                    ],
                     change_type__isnull=False,
                     status__in=[
                         "WAITING",

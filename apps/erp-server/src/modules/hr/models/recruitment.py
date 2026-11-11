@@ -193,6 +193,13 @@ class Candidate(models.Model):
 class PendingOnboarding(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
+    # 由入职办理明确关联，历史 JSON 记录保持未关联。
+    person = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
+    work_location = models.ForeignKey(
+        "organization.WorkLocation", null=True, blank=True, on_delete=models.PROTECT
+    )
+    work_location_version = models.PositiveIntegerField(default=0)
+    work_location_applied_at = models.DateTimeField(null=True, blank=True, editable=False)
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

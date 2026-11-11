@@ -179,13 +179,18 @@ def delete_work_location(actor, payload, *, location_id):
 def work_location_for_business(actor, location_id, *, business_day):
     """供有权限的人员业务校验新选择；不写人员，也不代替办理/审批权限。"""
     operation_guard(actor)("view_work_locations")
-    row = get_object_or_404(WorkLocation, pk=location_id, deleted_at__isnull=True)
-    entry = _entry(row, business_day)
-    if not entry["selectable"]:
-        raise HttpError(422, "工作地点在对应业务日期不可选")
+    row = selectable_work_location(location_id, business_day=business_day)
     return {
         "id": row.pk,
         "name": row.name,
         "version": row.version,
         "business_day": business_day,
     }
+
+
+def selectable_work_location(location_id, *, business_day):
+    """供已核验执行权限的业务服务验证地点。"""
+    row = get_object_or_404(WorkLocation, pk=location_id, deleted_at__isnull=True)
+    if not _entry(row, business_day)["selectable"]:
+        raise HttpError(422, "工作地点在对应业务日期不可选")
+    return row

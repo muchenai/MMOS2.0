@@ -33,6 +33,14 @@ class ApprovalEvidence(models.Model):
         related_name="position_evidence",
     )
     position_mapping_version = models.PositiveIntegerField(null=True, blank=True)
+    work_location_mapping = models.ForeignKey(
+        "integration.ApprovalTargetMapping",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="work_location_evidence",
+    )
+    work_location_mapping_version = models.PositiveIntegerField(null=True, blank=True)
     person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
     assignment_version = models.PositiveIntegerField()
     change_type = models.CharField(max_length=32)
@@ -49,7 +57,12 @@ class ApprovalEvidence(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(
-                    change_type__in=["PROBATION_CONVERSION", "RESIGNATION", "POSITION_TRANSFER"]
+                    change_type__in=[
+                        "PROBATION_CONVERSION",
+                        "RESIGNATION",
+                        "POSITION_TRANSFER",
+                        "WORK_LOCATION_CHANGE",
+                    ]
                 ),
                 name="approval_evidence_supported_type",
             ),

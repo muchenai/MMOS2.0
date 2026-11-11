@@ -9,12 +9,18 @@ class ApprovalTargetMapping(models.Model):
     approval_code = models.CharField(max_length=128)
     widget_id = models.CharField(max_length=128)
     external_value = models.CharField(max_length=256)
-    kind = models.CharField(max_length=16, choices=[("DEPARTMENT", "部门"), ("POSITION", "职位")])
+    kind = models.CharField(
+        max_length=16,
+        choices=[("DEPARTMENT", "部门"), ("POSITION", "职位"), ("WORK_LOCATION", "工作地点")],
+    )
     department = models.ForeignKey(
         "organization.Organization", null=True, blank=True, on_delete=models.PROTECT
     )
     position = models.ForeignKey(
         "organization.Position", null=True, blank=True, on_delete=models.PROTECT
+    )
+    work_location = models.ForeignKey(
+        "organization.WorkLocation", null=True, blank=True, on_delete=models.PROTECT
     )
     version = models.PositiveIntegerField(default=1)
     is_active = models.BooleanField(default=True)
@@ -32,9 +38,23 @@ class ApprovalTargetMapping(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(
-                    kind="DEPARTMENT", department__isnull=False, position__isnull=True
+                    kind="DEPARTMENT",
+                    department__isnull=False,
+                    position__isnull=True,
+                    work_location__isnull=True,
                 )
-                | models.Q(kind="POSITION", department__isnull=True, position__isnull=False),
+                | models.Q(
+                    kind="POSITION",
+                    department__isnull=True,
+                    position__isnull=False,
+                    work_location__isnull=True,
+                )
+                | models.Q(
+                    kind="WORK_LOCATION",
+                    department__isnull=True,
+                    position__isnull=True,
+                    work_location__isnull=False,
+                ),
                 name="approval_target_mapping_kind",
             ),
             models.CheckConstraint(

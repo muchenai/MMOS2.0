@@ -5252,6 +5252,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/historical-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Historical Person */
+        post: operations["modules_hr_api_apply_historical_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/historical-people/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Historical Person */
+        post: operations["modules_hr_api_preview_historical_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/historical-person-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical Person Check */
+        get: operations["modules_hr_api_historical_person_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding/{onboarding_id}/work-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Onboarding Work Location */
+        get: operations["modules_hr_api_onboarding_work_location"];
+        /** Save Onboarding Work Location */
+        put: operations["modules_hr_api_save_onboarding_work_location"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding/{onboarding_id}/work-location/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Onboarding Work Location */
+        post: operations["modules_hr_api_apply_onboarding_work_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people": {
         parameters: {
             query?: never;
@@ -5317,6 +5403,23 @@ export interface paths {
         put?: never;
         /** Preview Assignment */
         post: operations["modules_hr_api_preview_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/onboarding-work-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Onboarding Work Locations */
+        get: operations["modules_hr_api_person_onboarding_work_locations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12426,6 +12529,10 @@ export interface components {
             position_name_snapshot: string | null;
             /** Status */
             status: string;
+            /** Work Location Id */
+            work_location_id?: number | null;
+            /** Work Location Name Snapshot */
+            work_location_name_snapshot?: string | null;
         };
         /** CompanyAssignmentHistoryPage */
         CompanyAssignmentHistoryPage: {
@@ -15044,6 +15151,101 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** HistoricalPersonCheck */
+        HistoricalPersonCheck: {
+            /** Already Recorded */
+            already_recorded: boolean;
+            /** Source Ready */
+            source_ready: boolean;
+        };
+        /** HistoricalPersonInput */
+        HistoricalPersonInput: {
+            /** Account Evidence Reference */
+            account_evidence_reference: string;
+            /**
+             * Assignment Date
+             * Format: date
+             */
+            assignment_date: string;
+            /** Company Id */
+            company_id: number;
+            /**
+             * Confirmed Prelaunch Employment
+             * @constant
+             */
+            confirmed_prelaunch_employment: true;
+            /** Department Id */
+            department_id: number;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Type */
+            employment_type: string;
+            /**
+             * Hire Date
+             * Format: date
+             */
+            hire_date: string;
+            /** Name */
+            name: string;
+            /** Position Id */
+            position_id: number;
+            /** Source Reference */
+            source_reference: string;
+        };
+        /** HistoricalPersonPreview */
+        HistoricalPersonPreview: {
+            /** Company */
+            company: string;
+            /** Department */
+            department: string;
+            /** Position */
+            position: string;
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** HistoricalPersonResult */
+        HistoricalPersonResult: {
+            /** Assignment Id */
+            assignment_id: number;
+            /** Person Id */
+            person_id: number;
+        };
+        /** HistoricalPersonSubmit */
+        HistoricalPersonSubmit: {
+            /** Account Evidence Reference */
+            account_evidence_reference: string;
+            /**
+             * Assignment Date
+             * Format: date
+             */
+            assignment_date: string;
+            /** Company Id */
+            company_id: number;
+            /**
+             * Confirmed Prelaunch Employment
+             * @constant
+             */
+            confirmed_prelaunch_employment: true;
+            /** Department Id */
+            department_id: number;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Type */
+            employment_type: string;
+            /**
+             * Hire Date
+             * Format: date
+             */
+            hire_date: string;
+            /** Name */
+            name: string;
+            /** Position Id */
+            position_id: number;
+            /** Preview Token */
+            preview_token: string;
+            /** Source Reference */
+            source_reference: string;
+        };
         /** HistoricalProjectImportCapabilities */
         HistoricalProjectImportCapabilities: {
             /** Allowed */
@@ -15651,6 +15853,13 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** MinimalOption */
+        MinimalOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** MonthDaysInput */
         MonthDaysInput: {
             /**
@@ -15747,6 +15956,29 @@ export interface components {
         NotificationUnreadCount: {
             /** Unread Count */
             unread_count: number;
+        };
+        /** OnboardingWorkLocationApplyInput */
+        OnboardingWorkLocationApplyInput: {
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** OnboardingWorkLocationInput */
+        OnboardingWorkLocationInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Work Location Id */
+            work_location_id: number;
+        };
+        /** OnboardingWorkLocationOut */
+        OnboardingWorkLocationOut: {
+            /** Applied At */
+            applied_at?: string | null;
+            /** Onboarding Id */
+            onboarding_id: number;
+            /** Version */
+            version: number;
+            /** Work Location Id */
+            work_location_id: number | null;
         };
         /** OperatingAmountComparison */
         OperatingAmountComparison: {
@@ -18078,10 +18310,22 @@ export interface components {
             /** Project Name */
             project_name: string;
         };
+        /** PeopleFilterOptions */
+        PeopleFilterOptions: {
+            /** Departments */
+            departments: components["schemas"]["CurrentAssignmentResource"][];
+            /** Employment Types */
+            employment_types: string[];
+            /** Positions */
+            positions: components["schemas"]["CurrentAssignmentResource"][];
+            /** Work Locations */
+            work_locations: components["schemas"]["CurrentAssignmentResource"][];
+        };
         /** PeoplePage */
         PeoplePage: {
             /** Count */
             count: number;
+            filter_options?: components["schemas"]["PeopleFilterOptions"] | null;
             /** Items */
             items: components["schemas"]["PersonnelDirectoryEntry"][];
         };
@@ -18189,7 +18433,9 @@ export interface components {
             created_at: string;
             current_company: components["schemas"]["CurrentAssignmentResource"] | null;
             current_department: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_manager?: components["schemas"]["MinimalOption"] | null;
             current_position: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_work_location?: components["schemas"]["CurrentAssignmentResource"] | null;
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
@@ -18204,12 +18450,16 @@ export interface components {
             manager_id: number | null;
             /** Name */
             name: string;
+            /** Onboarding Contract Status */
+            onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
             /** Organization Id */
             organization_id: number | null;
             /** Person Id */
             person_id: number;
             /** Person Type */
             person_type: string;
+            /** Personnel Stage */
+            personnel_stage?: ("INTERNSHIP" | "PROBATION" | "REGULAR" | "REEMPLOYED") | null;
             /** Position Id */
             position_id: number | null;
             /** Position Name */
@@ -18648,7 +18898,7 @@ export interface components {
         /** PersonnelChangeQuery */
         PersonnelChangeQuery: {
             /** Change Type */
-            change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "ASSIGNMENT") | null;
+            change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "WORK_LOCATION_CHANGE" | "ASSIGNMENT") | null;
             /**
              * Limit
              * @default 50
@@ -18693,6 +18943,10 @@ export interface components {
             position_name: string | null;
             /** Probation Status */
             probation_status: ("UNKNOWN" | "PROBATION" | "REGULAR") | null;
+            /** Work Location Id */
+            work_location_id?: number | null;
+            /** Work Location Name */
+            work_location_name?: string | null;
         };
         /** PersonnelChangesPage */
         PersonnelChangesPage: {
@@ -18716,21 +18970,31 @@ export interface components {
             conversion_date: string | null;
             current_company: components["schemas"]["CurrentAssignmentResource"] | null;
             current_department: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_manager?: components["schemas"]["MinimalOption"] | null;
             current_position: components["schemas"]["CurrentAssignmentResource"] | null;
+            current_work_location?: components["schemas"]["CurrentAssignmentResource"] | null;
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
             employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            /** Hire Date */
+            hire_date?: string | null;
             /** Manager Id */
             manager_id: number | null;
             /** Name */
             name: string;
+            /** Onboarding Contract Status */
+            onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
             /** Organization Id */
             organization_id: number | null;
             /** Person Id */
             person_id: number;
             /** Person Type */
             person_type: string;
+            /** Personnel Stage */
+            personnel_stage?: ("INTERNSHIP" | "PROBATION" | "REGULAR" | "REEMPLOYED") | null;
             /** Position Id */
             position_id: number | null;
             /** Position Name */
@@ -33936,6 +34200,7 @@ export interface operations {
                 project_id?: number | null;
                 offset?: number;
                 limit?: number;
+                current_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -48544,12 +48809,435 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_apply_historical_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalPersonSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_preview_historical_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalPersonInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_historical_person_check: {
+        parameters: {
+            query: {
+                employee_no: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonCheck"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_onboarding_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_save_onboarding_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingWorkLocationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_apply_onboarding_work_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingWorkLocationApplyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_people: {
         parameters: {
             query?: {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+                probation_status?: ("UNKNOWN" | "PROBATION" | "REGULAR") | null;
+                department_id?: number | null;
+                position_id?: number | null;
+                work_location_id?: number | null;
+                employment_type?: string | null;
+                include_filter_options?: boolean;
+                hire_from?: string | null;
+                hire_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -49029,6 +49717,73 @@ export interface operations {
             };
         };
     };
+    modules_hr_api_person_onboarding_work_locations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingWorkLocationOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_personnel_changes: {
         parameters: {
             query?: {
@@ -49036,7 +49791,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 person_id?: number | null;
-                change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "ASSIGNMENT") | null;
+                change_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "WORK_LOCATION_CHANGE" | "ASSIGNMENT") | null;
                 status?: ("WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CONFLICT" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
             };
             header?: never;
