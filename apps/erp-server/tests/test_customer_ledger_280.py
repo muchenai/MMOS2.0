@@ -7,11 +7,12 @@ from modules.annotation.schemas import CustomerCreate, CustomerInput, CustomerOu
 def test_customer_normal_contract_rejects_historical_contact_and_manual_identifiers():
     payload = dict(
         customer_name="客户",
+        project_prefix="MC",
         customer_full_name="客户全称",
         taxpayer_id="TAX",
         idempotency_key="create-1",
     )
-    for field in ("contact_name", "customer_code", "project_prefix"):
+    for field in ("contact_name", "customer_code"):
         with pytest.raises(ValidationError):
             CustomerCreate(**payload, **{field: "OLD"})
     assert "contact_name" not in CustomerOut.model_fields
@@ -21,6 +22,7 @@ def test_customer_normal_contract_rejects_historical_contact_and_manual_identifi
 def test_customer_create_accepts_idempotency_and_optional_billing_fields():
     row = CustomerCreate(
         customer_name="客户",
+        project_prefix="MC",
         customer_full_name="客户全称",
         taxpayer_id="TAX",
         idempotency_key="create-1",

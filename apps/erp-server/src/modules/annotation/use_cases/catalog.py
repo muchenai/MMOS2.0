@@ -161,7 +161,13 @@ def customer_detail(actor, customer_id):
 @transaction.atomic
 def save_customer(actor, data, *, customer_id=None):
     lock_structure_mutation()
-    require_payload(actor, "customer", data)
+    if customer_id is not None and "project_prefix" in data:
+        raise HttpError(422, "项目编号前缀创建后不可修改")
+    # A prefix is a creation-only identifier authorized by create_customer, never
+    # a generally editable finance field. Update DTO still forbids it entirely.
+    require_payload(
+        actor, "customer", data, protocol=("project_prefix",) if customer_id is None else ()
+    )
     supplied_fields = set(data)
     legacy_finance = {
         "customer_full_name",
@@ -265,6 +271,11 @@ def save_customer(actor, data, *, customer_id=None):
         names = names.exclude(pk=row.pk)
     if names.exists():
         raise HttpError(409, "客户名称已存在，请使用其他名称")
+    if (
+        row is None
+        and Customer.objects.filter(project_prefix__iexact=data["project_prefix"]).exists()
+    ):
+        raise HttpError(409, "项目编号前缀已被使用")
     before = {k: getattr(row, k) for k in data if k != "version"} if row else {}
     try:
         with transaction.atomic():
@@ -285,14 +296,7 @@ def save_customer(actor, data, *, customer_id=None):
                         if not Customer.objects.filter(customer_code=code).exists():
                             data["customer_code"] = code
                             break
-                if "project_prefix" not in data:
-                    while True:
-                        sequence.project_prefix_value += 1
-                        prefix = f"C{sequence.project_prefix_value:04d}"
-                        if not Customer.objects.filter(project_prefix=prefix).exists():
-                            data["project_prefix"] = prefix
-                            break
-                sequence.save(update_fields=["customer_code_value", "project_prefix_value"])
+                sequence.save(update_fields=["customer_code_value"])
                 data.pop("version", None)
                 row = Customer.objects.create(**data)
     except IntegrityError as exc:

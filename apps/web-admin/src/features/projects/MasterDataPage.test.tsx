@@ -124,7 +124,7 @@ it("filters personnel from a difference link by employee number", async () => {
   }
 });
 
-it("creates a customer in a dialog without asking for generated identifiers", async () => {
+it("creates a customer with a manual prefix and generated customer code", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   post.mockResolvedValue({
     data: {
@@ -148,7 +148,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   expect(screen.queryByRole("button", { name: "删除客户" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "是否需要签单" }));
   expect(screen.queryByRole("textbox", { name: "客户编码" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("textbox", { name: "项目编号前缀" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "项目编号前缀" }), { target: { value: "MC" } });
   fireEvent.change(screen.getByRole("textbox", { name: "客户名称" }), {
     target: { value: "新客户" },
   });
@@ -157,7 +157,7 @@ it("creates a customer in a dialog without asking for generated identifiers", as
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/customers",
-      expect.objectContaining({ body: { idempotency_key: expect.any(String), customer_name: "新客户", requires_quotation_signing: true } }),
+      expect.objectContaining({ body: { idempotency_key: expect.any(String), customer_name: "新客户", project_prefix: "MC", requires_quotation_signing: true } }),
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建客户" })).not.toBeInTheDocument());

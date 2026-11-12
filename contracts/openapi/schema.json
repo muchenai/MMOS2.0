@@ -18983,6 +18983,12 @@
             ],
             "title": "Payment Terms Days"
           },
+          "project_prefix": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Project Prefix",
+            "type": "string"
+          },
           "requires_quotation_signing": {
             "title": "Requires Quotation Signing",
             "type": "boolean"
@@ -19007,6 +19013,7 @@
           }
         },
         "required": [
+          "project_prefix",
           "customer_name"
         ],
         "title": "CustomerCreate",
