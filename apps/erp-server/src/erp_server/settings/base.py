@@ -66,6 +66,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "erp_server.middleware.RequestIdMiddleware",
+    "erp_server.query_observation.QueryObservationMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -75,6 +76,11 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Opt-in only; sampling happens before execution and the threshold after execution.
+QUERY_OBSERVATION_ENABLED = env_bool("QUERY_OBSERVATION_ENABLED")
+QUERY_OBSERVATION_SAMPLE_RATE = os.getenv("QUERY_OBSERVATION_SAMPLE_RATE", "0.01")
+QUERY_OBSERVATION_SLOW_MS = os.getenv("QUERY_OBSERVATION_SLOW_MS", "500")
 
 ROOT_URLCONF = "erp_server.urls"
 WSGI_APPLICATION = "erp_server.wsgi.application"
@@ -325,6 +331,11 @@ LOGGING = {
     "filters": {"safe_request": {"()": "erp_server.logging.SafeRequestLog"}},
     "handlers": {"safe_console": {"class": "logging.StreamHandler", "filters": ["safe_request"]}},
     "loggers": {
+        "erp_server.query_observation": {
+            "handlers": ["safe_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "django.server": {"handlers": ["safe_console"], "level": "INFO", "propagate": False},
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},

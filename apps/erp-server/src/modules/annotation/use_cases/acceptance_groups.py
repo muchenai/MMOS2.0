@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -14,8 +14,10 @@ from ..models import (
     AcceptanceApprovalGroup,
     AcceptanceApprovalMember,
     AcceptanceBatch,
+    AcceptanceGroupHandoffAttempt,
+    SettlementInvoice,
 )
-from .acceptance_company import resolved_company_facts
+from .acceptance_company import CompanyReadFacts, resolved_company_facts
 from .acceptance_v2 import _actor
 from .access import visible_projects
 from .finance_projection import FinanceProjection, require_search
@@ -30,8 +32,8 @@ def group_members(group, *, finance=False):
     return list(rows)
 
 
-def require_group_access(actor, members, *, finance=False, operation=None):
-    authorization = ProjectReadAuthorization(actor)
+def require_group_access(actor, members, *, finance=False, operation=None, authorization=None):
+    authorization = authorization or ProjectReadAuthorization(actor)
     projects = {member.batch.project_id: member.batch.project for member in members}
     visible = set(
         visible_projects(actor, authorization=authorization)
@@ -53,13 +55,47 @@ def require_group_access(actor, members, *, finance=False, operation=None):
     return authorization
 
 
-def group_out(actor, group, *, finance=False, include_invoice_facts=False):
-    members = group_members(group, finance=finance)
-    require_group_access(actor, members, finance=finance)
+class GroupReadProjection:
+    def __init__(self, actor, groups, *, finance, authorization):
+        members = list(
+            AcceptanceApprovalMember.objects.filter(group__in=groups).select_related(
+                "batch__project__mentor_pm", "batch__billing_request"
+            )
+        )
+        if groups:
+            require_group_access(actor, members, finance=finance, authorization=authorization)
+        self.members = {}
+        for member in members:
+            self.members.setdefault(member.group_id, []).append(member)
+        self.history = {}
+        for attempt in (
+            AcceptanceGroupHandoffAttempt.objects.filter(handoff__group__in=groups)
+            .order_by("id")
+            .values("handoff_id", "id", "status", "error_code", "attempted_at")
+        ):
+            handoff_id = attempt.pop("handoff_id")
+            self.history.setdefault(handoff_id, []).append(attempt)
+        self.company_facts = CompanyReadFacts(groups)
+
+
+def group_out(actor, group, *, finance=False, include_invoice_facts=False, projection=None):
+    members = (
+        projection.members.get(group.pk, [])
+        if projection
+        else group_members(group, finance=finance)
+    )
+    if projection is None:
+        require_group_access(actor, members, finance=finance)
+    elif not members:
+        raise PermissionDenied
     handoff = group.handoff
-    company, company_snapshot = resolved_company_facts(group)
+    company, company_snapshot = (
+        projection.company_facts.resolve(group) if projection else resolved_company_facts(group)
+    )
     company_status = company.status if company else None
-    active_invoice = finance and group.invoices.filter(status="ISSUED").exists()
+    active_invoice = finance and (
+        group._active_invoice if projection else group.invoices.filter(status="ISSUED").exists()
+    )
     output = []
     target = Decimal("0.00")
     completed = True
@@ -126,7 +162,9 @@ def group_out(actor, group, *, finance=False, include_invoice_facts=False):
         "finance_status": finance_status,
         "invoice_facts": invoice_facts,
         "members": output,
-        "history": list(
+        "history": projection.history.get(handoff.pk, [])
+        if projection
+        else list(
             handoff.history.order_by("id").values("id", "status", "error_code", "attempted_at")
         ),
     }
@@ -140,8 +178,8 @@ def _read_acceptance_group_detail(actor, group_id, *, finance=False):
     return group_out(actor, group, finance=finance, include_invoice_facts=finance)
 
 
-def scoped_group_rows(actor, *, finance=False, operation=None):
-    authorization = ProjectReadAuthorization(actor)
+def scoped_group_rows(actor, *, finance=False, operation=None, authorization=None):
+    authorization = authorization or ProjectReadAuthorization(actor)
     permission = operation or (
         "annotation.view_settlement_invoice" if finance else "annotation.view_acceptance"
     )
@@ -162,7 +200,16 @@ def _read_acceptance_groups(
     actor, *, finance=False, project_id=None, search="", offset=0, limit=20
 ):
     actor = _actor(actor)
-    rows = scoped_group_rows(actor, finance=finance).select_related("handoff", "company")
+    authorization = ProjectReadAuthorization(actor)
+    rows = (
+        scoped_group_rows(actor, finance=finance, authorization=authorization)
+        .select_related("handoff", "company")
+        .annotate(
+            _active_invoice=Exists(
+                SettlementInvoice.objects.filter(group_id=OuterRef("pk"), status="ISSUED")
+            )
+        )
+    )
     if finance:
         rows = rows.filter(handoff__status="READY")
     if project_id is not None:
@@ -175,9 +222,12 @@ def _read_acceptance_groups(
             | Q(members__snapshot__acceptance_no__icontains=term)
         )
     rows = rows.distinct().order_by("-pk")
+    count = rows.count()
+    page = list(rows[offset : offset + limit])
+    projection = GroupReadProjection(actor, page, finance=finance, authorization=authorization)
     return {
-        "count": rows.count(),
-        "items": [group_out(actor, row, finance=finance) for row in rows[offset : offset + limit]],
+        "count": count,
+        "items": [group_out(actor, row, finance=finance, projection=projection) for row in page],
     }
 
 

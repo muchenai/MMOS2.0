@@ -2,10 +2,11 @@
 
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models import DecimalField, F, Func, JSONField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -22,6 +23,7 @@ from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models import (
     AcceptanceBatch,
     AcceptanceBillingRequest,
+    AcceptanceEvent,
     BillingApplication,
     BillingApplicationEvent,
     BillingApplicationMember,
@@ -32,6 +34,7 @@ from ..models import (
 )
 from .acceptance_billing import _allocated
 from .acceptance_company import (
+    CompanyReadFacts,
     billing_company_values,
     require_billing_company,
     require_frozen_company,
@@ -161,16 +164,29 @@ def ensure_billing_snapshot(actor, batch):
 
 
 def application_members(application):
-    return list(
-        application.members.select_related(
-            "batch__project",
-            "batch__company",
-            "billing_request__company",
-            "billing_request__batch__project",
-            "billing_request__batch__company",
-            "billing_request__batch__approval_group_member__group__company",
-        ).order_by("batch_id")
-    )
+    return list(application_member_rows(application.members.all()))
+
+
+def application_member_rows(rows):
+    return rows.select_related(
+        "batch__project",
+        "batch__company",
+        "billing_request__company",
+        "billing_request__batch__project",
+        "billing_request__batch__company",
+        "billing_request__batch__approval_group_member__group__company",
+    ).order_by("batch_id")
+
+
+def member_company_records(members):
+    records = []
+    for member in members:
+        request = member.billing_request
+        records.extend((member.batch, request, request.batch))
+        old_member = getattr(request.batch, "approval_group_member", None)
+        if old_member is not None:
+            records.append(old_member.group)
+    return records
 
 
 def require_application_access(actor, members, *, finance=False, operation=None):
@@ -260,11 +276,13 @@ def current_target(request):
     )
 
 
-def billing_company_matches(request, company):
+def billing_company_matches(request, company, *, company_facts=None):
     """Read-only equivalent of the company relation guards, including reviewed history."""
     batch = request.batch
-    subject, snapshot = resolved_company_facts(request)
-    batch_subject, batch_snapshot = resolved_company_facts(batch)
+    resolve = company_facts.resolve if company_facts else resolved_company_facts
+    attribution = company_facts.attribution if company_facts else resolved_attribution
+    subject, snapshot = resolve(request)
+    batch_subject, batch_snapshot = resolve(batch)
     if (
         subject is None
         or batch_subject is None
@@ -277,12 +295,12 @@ def billing_company_matches(request, company):
         or request.project_id != batch.project_id
         or batch.project.company_id != company.pk
         or batch.project.customer_id != company.customer_id
-        or (request.customer_id != company.customer_id and resolved_attribution(request) is None)
+        or (request.customer_id != company.customer_id and attribution(request) is None)
     ):
         return False
     old_member = getattr(batch, "approval_group_member", None)
     if old_member is not None:
-        old_subject, old_snapshot = resolved_company_facts(old_member.group)
+        old_subject, old_snapshot = resolve(old_member.group)
         if (
             old_subject is None
             or old_subject.pk != company.pk
@@ -294,17 +312,24 @@ def billing_company_matches(request, company):
     return True
 
 
-def application_snapshots_current(application, members, customer):
-    """Pure comparisons over one allocated-total query; safe for unlocked read projections."""
-    allocated = dict(
-        InvoiceAllocation.objects.filter(
-            batch_id__in=[member.batch_id for member in members], invoice__status="ISSUED"
+def application_snapshots_current(
+    application, members, customer, *, allocated=None, company_facts=None
+):
+    """Compare current facts, accepting batch-loaded dependencies for read projections."""
+    allocated = (
+        allocated
+        if allocated is not None
+        else dict(
+            InvoiceAllocation.objects.filter(
+                batch_id__in=[member.batch_id for member in members], invoice__status="ISSUED"
+            )
+            .values("batch_id")
+            .annotate(total=Sum("amount"))
+            .values_list("batch_id", "total")
         )
-        .values("batch_id")
-        .annotate(total=Sum("amount"))
-        .values_list("batch_id", "total")
     )
-    company, frozen = resolved_company_facts(application)
+    resolve = company_facts.resolve if company_facts else resolved_company_facts
+    company, frozen = resolve(application)
     if (
         not members
         or company is None
@@ -325,7 +350,7 @@ def application_snapshots_current(application, members, customer):
         and member.batch.status == "ACCEPTED"
         and member.billing_request.batch_id == member.batch_id
         and member.batch.project.customer_id == application.customer_id
-        and billing_company_matches(member.billing_request, company)
+        and billing_company_matches(member.billing_request, company, company_facts=company_facts)
         and member.snapshot.get("company_id") == company.pk
         and current_target(member.billing_request)
         == Decimal(member.snapshot["current_target_amount"])
@@ -348,14 +373,19 @@ def validate_application_targets(application, members):
     if application.total_amount > 0 and (
         not company.full_name.strip() or not company.taxpayer_id.strip()
     ):
-        raise HttpError(409, "购方抬头和纳税人识别号未完善，请退回 PMO 核对")
+        raise HttpError(409, "购方抬头和纳税人识别号未完善，请反馈开票问题，由 PMO 核对")
     if not application_snapshots_current(application, members, customer):
-        raise HttpError(409, "申请金额或购方信息已变化，请退回 PMO 重新提交")
+        raise HttpError(409, "申请金额或购方信息已变化，请反馈开票问题，由 PMO 重新安排")
 
 
-def application_out(actor, application, *, finance=False):
+def application_out(actor, application, *, finance=False, project_read=False):
     members = application_members(application)
-    authorization = require_application_access(actor, members, finance=finance)
+    authorization = require_application_access(
+        actor,
+        members,
+        finance=finance,
+        operation="annotation.view_settlement_invoice" if project_read else None,
+    )
     can_finance = finance and all(
         operation_allowed(
             actor,
@@ -386,7 +416,7 @@ def application_out(actor, application, *, finance=False):
         "reason": application.reason,
         "closed_reason": application.closed_reason,
         "invoice_id": invoice.pk if invoice else None,
-        "can_cancel": not finance and pending,
+        "can_cancel": not finance and not project_read and pending,
         "can_return": can_finance and pending,
         "can_create_invoice": can_finance
         and pending
@@ -397,7 +427,7 @@ def application_out(actor, application, *, finance=False):
         and not needs_reconfirmation
         and application.total_amount == 0,
         "needs_reconfirmation": needs_reconfirmation,
-        "reconfirmation_reason": "申请金额或购方资料已变化，请退回 PMO 重新提交"
+        "reconfirmation_reason": "申请金额或购方资料已变化，请反馈开票问题，由 PMO 核对后重新安排"
         if needs_reconfirmation
         else "",
         "members": [
@@ -416,7 +446,34 @@ def application_out(actor, application, *, finance=False):
             )
         ),
     }
+    if project_read:
+        from .finance_projection import project_projection
+
+        result = project_projection(value, actor=actor)
+        for member, source in zip(result["members"], value["members"], strict=True):
+            member["target_amount"] = source["target_amount"]
+        result.update(
+            can_cancel=False,
+            can_return=False,
+            can_create_invoice=False,
+            can_complete_zero=False,
+            application_history=[],
+            needs_reconfirmation=False,
+            reconfirmation_reason="",
+        )
+        return result
     return FinanceProjection(actor, value=value).result("invoice", value) if finance else value
+
+
+def project_billing_application_detail(actor, project_id, application_id):
+    from .project_finance_reads import _project
+
+    actor, _ = _project(actor, project_id, "annotation.view_settlement_invoice")
+    application = get_object_or_404(
+        BillingApplication.objects.filter(members__batch__project_id=project_id).distinct(),
+        pk=application_id,
+    )
+    return application_out(actor, application, project_read=True)
 
 
 def billing_application_detail(actor, application_id, *, finance=False):
@@ -456,6 +513,106 @@ def billing_applications(
             application_out(actor, row, finance=finance) for row in rows[offset : offset + limit]
         ],
     }
+
+
+def _json_id(field):
+    return Func(F(field), function="to_jsonb", output_field=JSONField())
+
+
+def _direct_candidate_eligibility():
+    """The direct-relation equivalent of the read-only company guards."""
+    company = (
+        Q(company__status="ACTIVE")
+        & Q(company_snapshot__company_id=_json_id("company_id"))
+        & Q(company_snapshot__customer_id=_json_id("company__customer_id"))
+        & Q(company_id=F("project__company_id"))
+        & Q(company__customer_id=F("project__customer_id"))
+    )
+    request = (
+        Q(billing_request__company_id=F("company_id"))
+        & Q(billing_request__company_snapshot__company_id=_json_id("company_id"))
+        & Q(billing_request__company_snapshot__customer_id=_json_id("company__customer_id"))
+        & Q(billing_request__project_id=F("project_id"))
+        & Q(billing_request__customer_id=F("company__customer_id"))
+    )
+    group = (
+        Q(approval_group_member__group__company_id=F("company_id"))
+        & Q(approval_group_member__group__company_snapshot__company_id=_json_id("company_id"))
+        & Q(
+            approval_group_member__group__company_snapshot__customer_id=_json_id(
+                "company__customer_id"
+            )
+        )
+        & Q(approval_group_member__snapshot__project_id=_json_id("billing_request__project_id"))
+    )
+    return company & (
+        Q(billing_request__isnull=True)
+        | (request & (Q(approval_group_member__isnull=True) | group))
+    )
+
+
+def _legacy_candidate_ids(rows):
+    """Validate bounded historical facts before count/page without loading full histories."""
+    source = (
+        rows.select_related(
+            "project",
+            "company",
+            "billing_request__company",
+            "approval_group_member__group__company",
+        )
+        .order_by("pk")
+        .iterator(chunk_size=100)
+    )
+    eligible = []
+    while batches := list(islice(source, 100)):
+        records = list(batches)
+        for batch in batches:
+            request = getattr(batch, "billing_request", None)
+            if request is not None:
+                request.batch = batch
+                records.append(request)
+            member = getattr(batch, "approval_group_member", None)
+            if member is not None:
+                records.append(member.group)
+        facts = CompanyReadFacts(records)
+        legacy_ids = [batch.pk for batch in batches if batch.workflow_version == 1]
+        latest = (
+            AcceptanceEvent.objects.filter(
+                batch_id=OuterRef("batch_id"), action="CONFIRM", after__status="ACCEPTED"
+            )
+            .order_by("-pk")
+            .values("pk")[:1]
+        )
+        confirmations = {
+            event.batch_id: event
+            for event in AcceptanceEvent.objects.filter(batch_id__in=legacy_ids)
+            .annotate(_latest_confirmation=Subquery(latest))
+            .filter(pk=F("_latest_confirmation"))
+        }
+        for batch in batches:
+            event = confirmations.get(batch.pk)
+            if (
+                batch.workflow_version == 1
+                and legacy_confirmation_source(batch, events=[event] if event else []) is None
+            ):
+                continue
+            company, frozen = facts.resolve(batch)
+            if (
+                company is None
+                or company.status != "ACTIVE"
+                or frozen.get("company_id") != company.pk
+                or frozen.get("customer_id") != company.customer_id
+                or company.pk != batch.project.company_id
+                or company.customer_id != batch.project.customer_id
+            ):
+                continue
+            request = getattr(batch, "billing_request", None)
+            if request is not None and not billing_company_matches(
+                request, company, company_facts=facts
+            ):
+                continue
+            eligible.append(batch.pk)
+    return eligible
 
 
 def billing_application_candidates(actor, *, customer_id=None, search="", offset=0, limit=50):
@@ -505,35 +662,32 @@ def billing_application_candidates(actor, *, customer_id=None, search="", offset
         Q(candidate_target__gt=F("candidate_invoiced"))
         | (Q(candidate_target=0, candidate_invoiced=0) & ~Q(billing_request__status="COMPLETED"))
     )
-    eligible = []
-    for batch in acceptance_read_rows(rows.order_by("pk")).select_related(
-        "company", "billing_request__company", "approval_group_member__group__company"
-    ):
-        if (
-            batch.workflow_version == 1
-            and legacy_confirmation_source(batch, events=batch.events.all()) is None
-        ):
-            continue
-        company, frozen_company = resolved_company_facts(batch)
-        if (
-            company is None
-            or company.status != "ACTIVE"
-            or frozen_company.get("company_id") != company.pk
-            or frozen_company.get("customer_id") != company.customer_id
-            or company.pk != batch.project.company_id
-            or company.customer_id != batch.project.customer_id
-        ):
-            continue
-        request = getattr(batch, "billing_request", None)
-        if request is not None and not billing_company_matches(request, company):
-            continue
-        eligible.append(
-            (batch, batch.candidate_target - batch.candidate_invoiced, company, frozen_company)
+    direct_facts = (
+        ~Q(workflow_version=1)
+        & Q(company_id__isnull=False)
+        & (Q(billing_request__isnull=True) | Q(billing_request__company_id__isnull=False))
+        & (
+            Q(approval_group_member__isnull=True)
+            | Q(approval_group_member__group__company_id__isnull=False)
         )
-    page = eligible[offset : offset + limit]
+    )
+    legacy_ids = _legacy_candidate_ids(rows.exclude(direct_facts))
+    direct = rows.filter(direct_facts).filter(_direct_candidate_eligibility())
+    eligible = rows.filter(Q(pk__in=direct.values("pk")) | Q(pk__in=legacy_ids))
+    count = eligible.count()
+    batches = list(
+        acceptance_read_rows(eligible.order_by("pk")).select_related("company", "project__company")[
+            offset : offset + limit
+        ]
+    )
+    company_facts = CompanyReadFacts(batches)
+    page = [
+        (batch, batch.candidate_target - batch.candidate_invoiced, *company_facts.resolve(batch))
+        for batch in batches
+    ]
     projection = AcceptanceReadProjection([row[0] for row in page], authorization)
     return {
-        "count": len(eligible),
+        "count": count,
         "items": [
             {
                 **_result(actor, batch, projection=projection),

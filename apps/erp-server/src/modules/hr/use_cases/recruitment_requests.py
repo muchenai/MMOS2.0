@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db import connection, transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -158,10 +158,14 @@ def _scope(actor, action):
 
 
 def _current_assignments(person_id):
+    return _current_assignments_for_people([person_id])
+
+
+def _current_assignments_for_people(person_ids):
     today = timezone.now().astimezone(SHANGHAI).date()
     return (
         EmploymentAssignment.objects.filter(
-            person_id=person_id,
+            person_id__in=person_ids,
             status="ACTIVE",
             is_primary=True,
             effective_from__lte=today,
@@ -207,6 +211,34 @@ def recruitment_manager_eligible(actor):
         and _current_assignments(person_id).filter(position_id=position_id).count() == 1
         and _current_assignments(person_id).count() == 1
     )
+
+
+def recruitment_manager_eligibilities(actors):
+    """请求内批量岗位资格，与单人判断共用当前主任职条件。"""
+    from modules.iam.services import active_person_ids
+
+    actors = list(actors)
+    result = dict.fromkeys((actor.pk for actor in actors), False)
+    if not actors:
+        return result
+    position_id = _configured_id(
+        "RECRUITMENT_MANAGER_POSITION_ID", Position, "position_name", "招聘经理"
+    )
+    if not position_id or not Position.objects.filter(pk=position_id, status="ACTIVE").exists():
+        return result
+    links = active_person_ids(actors)
+    people = Person.objects.filter(
+        pk__in=links.values(), status="ACTIVE", employment_status="EMPLOYED"
+    ).values_list("pk", flat=True)
+    counts = (
+        _current_assignments_for_people(people)
+        .values("person_id")
+        .annotate(total=Count("pk"), matching=Count("pk", filter=Q(position_id=position_id)))
+    )
+    eligible = {row["person_id"] for row in counts if row["total"] == row["matching"] == 1}
+    for actor_id, person_id in links.items():
+        result[actor_id] = person_id in eligible
+    return result
 
 
 def _manager(actor, action):
@@ -301,12 +333,18 @@ def _projects(actor):
     return rows
 
 
-def _project_established(project):
+def _project_established(project, *, approved_ids=None):
     from modules.annotation.models import ProjectInitiationRequest
 
     return bool(
         project.first_started_at
-        or ProjectInitiationRequest.objects.filter(project=project, status="APPROVED").exists()
+        or (
+            project.pk in approved_ids
+            if approved_ids is not None
+            else ProjectInitiationRequest.objects.filter(
+                project=project, status="APPROVED"
+            ).exists()
+        )
         or project.status
         in {
             "ESTABLISHED",
@@ -416,6 +454,8 @@ def _hr_people():
 
 
 def recruitment_request_options(actor):
+    from modules.annotation.models import AcceptanceBatch, ProjectInitiationRequest
+
     if _scope(actor, "view_recruitment_requests") == "none":
         raise PermissionDenied
     person, assignment = _assignment(actor)
@@ -440,10 +480,32 @@ def recruitment_request_options(actor):
     # Positions are company-level resources. Recruitment scope does not grant
     # access to positions owned by another company.
     positions = Position.objects.filter(status="ACTIVE", company_id=company_id)
+    position_context = {"departments": {row.pk: row for row in Organization.objects.all()}}
+    position_context["companies"] = [
+        row
+        for row in position_context["departments"].values()
+        if row.organization_type == "COMPANY"
+    ]
+    projects = list(_projects(actor))
+    project_ids = {project.pk for project in projects}
+    approved_ids = set(
+        ProjectInitiationRequest.objects.filter(
+            project_id__in=project_ids, status="APPROVED"
+        ).values_list("project_id", flat=True)
+    )
+    completed_ids = set(
+        AcceptanceBatch.objects.filter(
+            project_id__in=project_ids,
+            is_final=True,
+            status="ACCEPTED",
+            effective_at__isnull=False,
+            billing_request__status="COMPLETED",
+        ).values_list("project_id", flat=True)
+    )
     ownerships = [
         {"type": "PROJECT", "id": p.pk, "name": p.project_name}
-        for p in _projects(actor)
-        if _project_established(p) and not recruitment_project_completed(p.pk)
+        for p in projects
+        if _project_established(p, approved_ids=approved_ids) and p.pk not in completed_ids
     ]
     departments = Organization.objects.filter(
         organization_type="DEPARTMENT", status="ACTIVE", company_id=company_id
@@ -465,7 +527,9 @@ def recruitment_request_options(actor):
         positions=[
             {"id": p.pk, "name": p.position_name}
             for p in positions
-            if position_is_selectable(p, timezone.localdate(timezone=SHANGHAI))
+            if position_is_selectable(
+                p, timezone.localdate(timezone=SHANGHAI), context=position_context
+            )
         ],
         work_locations=getattr(settings, "RECRUITMENT_WORK_LOCATIONS", []),
         ownerships=ownerships,
@@ -1066,17 +1130,19 @@ def retry_recruitment_request(actor, request_id):
 def recruitment_task_scope(actor, *, tab, authorization=None):
     if authorization is not None:
         scope = authorization["scopes"].get("hr.view_recruitment_requests", "none")
-        if scope == "none" or not RecruitmentRequest.objects.exists():
+        if scope == "none":
             return RecruitmentRequest.objects.none().values("pk")
+        eligible = authorization.get("recruitment_manager_eligible")
+        if eligible is None:
+            eligible = recruitment_manager_eligible(actor)
         rows = RecruitmentRequest.objects.all()
-        if scope != "all" or not recruitment_manager_eligible(actor):
+        if scope != "all" or not eligible:
             rows = rows.filter(applicant=actor)
     else:
         rows = _visible(actor)
     if tab == "PENDING":
         can_review = (
-            authorization["scopes"].get("hr.review_recruitment_request") == "all"
-            and recruitment_manager_eligible(actor)
+            authorization["scopes"].get("hr.review_recruitment_request") == "all" and eligible
             if authorization is not None
             else _manager(actor, "review_recruitment_request")
         )

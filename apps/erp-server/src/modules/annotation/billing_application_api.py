@@ -10,10 +10,65 @@ from .billing_application_schemas import (
     BillingApplicationOut,
     BillingApplicationPage,
     BillingApplicationStatus,
+    InvoiceMatterPage,
+    InvoiceMatterStatus,
 )
 from .schemas import Limit, Offset
 
 router = Router(tags=["annotation-billing-applications"])
+
+
+@router.get("finance/invoice-matters", response={200: InvoiceMatterPage, **ERRORS})
+def invoice_matter_list(
+    request,
+    project_id: PositiveId | None = None,
+    search: str = "",
+    status: InvoiceMatterStatus | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    return services.invoice_matters(
+        request.auth,
+        project_id=project_id,
+        search=search,
+        status=status,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get("projects/{project_id}/invoice-matters", response={200: InvoiceMatterPage, **ERRORS})
+def project_invoice_matter_list(
+    request,
+    project_id: PositiveId,
+    search: str = "",
+    status: InvoiceMatterStatus | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+):
+    from .settlement_api import _project_query
+
+    _project_query(request, ("search", "status", "offset", "limit"))
+    return services.invoice_matters(
+        request.auth,
+        project_id=project_id,
+        search=search,
+        status=status,
+        offset=offset,
+        limit=limit,
+        project_read=True,
+    )
+
+
+@router.get(
+    "projects/{project_id}/billing-applications/{application_id}",
+    response={200: BillingApplicationOut, **ERRORS},
+)
+def project_billing_application_detail(request, project_id: PositiveId, application_id: PositiveId):
+    from .settlement_api import _project_query
+
+    _project_query(request, ())
+    return services.project_billing_application_detail(request.auth, project_id, application_id)
 
 
 @router.get(

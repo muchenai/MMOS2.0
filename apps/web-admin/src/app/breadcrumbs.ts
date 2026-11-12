@@ -112,7 +112,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const startup = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(currentPath);
   if (startup && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" },
     { label: "项目详情", href: `/projects/${startup[1]}` }, { label: startup[2] === "MANAGEMENT" ? "提交项目管理表链接" : "提交产出表链接" }];
-  const projectFinanceRecord = /^\/projects\/(\d+)\/finance\/(invoices|receipts|requests|groups)\/\d+$/.exec(currentPath);
+  const projectFinanceRecord = /^\/projects\/(\d+)\/finance\/(invoices|receipts|requests|groups|applications)\/\d+$/.exec(currentPath);
   if (projectFinanceRecord) return [root, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: `/projects/${projectFinanceRecord[1]}` }, { label: "开票与回款", href: `/projects/${projectFinanceRecord[1]}/finance` }, { label: "项目单据详情" }];
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing|pricing)$/.exec(currentPath);
   if (section?.[2] === "pricing" && !labels.has("/projects")) return [root, { label: "工作台", href: "/" }, { label: "项目计费参数" }];

@@ -117,6 +117,8 @@ def quotation_candidates(
         initiator_id=initiator_id,
         owner_id=owner_id,
         permissions_resolver=permissions,
+        authorization_cache=cache,
+        granular=granular,
     )
 
 
@@ -463,14 +465,9 @@ def quotation_policy_capability(projection, kind, owner_person_id, *, has_bypass
     )
 
 
-def quotation_task_access_projection(actor, tasks, *, authorization):
-    """Bulk live authorization for frozen quote tasks within one read request."""
+def _quotation_task_facts(tasks):
     from modules.annotation.models import ProjectInitiationRequest, ProjectQuote, QuotationAmendment
-    from modules.iam.services import application_scope_allows
 
-    from .routing import routing_subject_matches
-
-    tasks = [task for task in tasks if _quotation_task_kind(task) is not None]
     specs = {
         "project_quote": (
             ProjectQuote,
@@ -500,6 +497,17 @@ def quotation_task_access_projection(actor, tasks, *, authorization):
             task_id__in=[task.pk for task in tasks], version=F("task__assignment_version")
         )
     }
+    return subjects, assignments
+
+
+def quotation_task_access_projection(actor, tasks, *, authorization, facts=None):
+    """Bulk live authorization for frozen quote tasks within one read request."""
+    from modules.iam.services import application_scope_allows
+
+    from .routing import routing_subject_matches
+
+    tasks = [task for task in tasks if _quotation_task_kind(task) is not None]
+    subjects, assignments = facts if facts is not None else _quotation_task_facts(tasks)
     authorization.setdefault("routing_assignments", {}).update(assignments)
     result = {}
     for task in tasks:

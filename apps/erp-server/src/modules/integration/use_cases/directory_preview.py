@@ -61,9 +61,16 @@ def classify_snapshot(batch, config, snapshot):
     }
     numbers = Counter(u["employee_no"] for u in snapshot["users"] if u["employee_no"])
     local_numbers = set(
-        Person.objects.exclude(employee_no__isnull=True).values_list("employee_no", flat=True)
+        Person.objects.filter(employee_no__in=numbers).values_list("employee_no", flat=True)
     )
     identities = list(FeishuIdentity.objects.filter(**scoped))
+    identity_indexes = {
+        field: defaultdict(dict)
+        for field in ("employee_no", "open_id", "feishu_user_id", "union_id")
+    }
+    for identity in identities:
+        for field, index in identity_indexes.items():
+            index[getattr(identity, field)][identity.pk] = identity
     links = dict(
         UserPersonLink.objects.filter(user_id__in=[i.user_id for i in identities]).values_list(
             "user_id", "person_id"
@@ -71,6 +78,7 @@ def classify_snapshot(batch, config, snapshot):
     )
     assignments = defaultdict(list)
     for assignment in EmploymentAssignment.objects.filter(
+        person_id__in={mapping.person_id for mapping in people.values()},
         status="ACTIVE",
         is_primary=True,
         effective_to__isnull=True,
@@ -210,7 +218,16 @@ def classify_snapshot(batch, config, snapshot):
             != (target.company_id, target.organization_id, target.position_id)
         ):
             error = "target_invalid"
-        for identity in identities:
+        candidates = {}
+        for field, value in (
+            ("employee_no", row["employee_no"]),
+            ("open_id", row["open_id"]),
+            ("feishu_user_id", row.get("user_id")),
+            ("union_id", row.get("union_id")),
+        ):
+            if field in {"employee_no", "open_id"} or value:
+                candidates.update(identity_indexes[field].get(value, {}))
+        for identity in candidates.values():
             same_number = identity.employee_no == row["employee_no"]
             same_ids = (
                 identity.open_id == row["open_id"]
@@ -228,6 +245,7 @@ def classify_snapshot(batch, config, snapshot):
                 )
             ):
                 error = error or "identity_conflict"
+                break
         before = (
             dict(
                 name=target.name,

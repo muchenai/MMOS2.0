@@ -403,6 +403,7 @@ it("shows the standard personnel columns and sends the selected employment filte
 });
 
 it("combines department and employment type filters without clearing the other selection", async () => {
+  get.mockClear();
   get.mockResolvedValue({
     data: {
       count: 0, items: [],
@@ -416,8 +417,11 @@ it("combines department and employment type filters without clearing the other s
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选员工类型" }));
   fireEvent.click(await screen.findByText("全职"));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
-    params: { query: expect.objectContaining({ department_id: 7, employment_type: "FULL_TIME", offset: 0, include_filter_options: true }) },
+    params: { query: expect.objectContaining({ department_id: 7, employment_type: "FULL_TIME", offset: 0 }) },
   })));
+  expect(get.mock.calls.filter(([path, options]) => path === "/api/v1/hr/people" && options?.params?.query?.include_filter_options)).toHaveLength(1);
+  act(() => window.dispatchEvent(new Event("erp:permissions-changed")));
+  await waitFor(() => expect(get.mock.calls.filter(([path, options]) => path === "/api/v1/hr/people" && options?.params?.query?.include_filter_options)).toHaveLength(2));
 });
 
 

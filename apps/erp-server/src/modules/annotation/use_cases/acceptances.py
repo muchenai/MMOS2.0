@@ -156,6 +156,21 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             editable = batch.submission_number > 0
         approve = editable and allowed("annotation.approve_acceptance")
         returnable = editable and allowed("annotation.return_acceptance")
+        if authorization and not authorization.granular and not authorization.reviewer_eligible:
+            approve = returnable = False
+        review_todo_id = None
+        if (
+            (approve or returnable)
+            and batch.status == S.SUBMITTED
+            and batch.submitted_by_id != actor.pk
+        ):
+            if projection:
+                review_todo_id = projection.review_tasks.get(batch.pk)
+            else:
+                from modules.approval.services import current_business_task
+
+                task = current_business_task(approval_type="PROJECT_ACCEPTANCE", object_id=batch.pk)
+                review_todo_id = task.pk if task and task.status == "PENDING" else None
         history = not created and allowed("annotation.view_acceptance_history")
         request = getattr(batch, "billing_request", None)
         invoice_status, receipt_status = (
@@ -171,6 +186,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             receipt_status = "HIDDEN"
         return _snapshot(batch) | {
             "flow_revision": batch.project.flow_revision,
+            "review_todo_id": review_todo_id,
             "approval_group_id": getattr(
                 getattr(batch, "approval_group_member", None), "group_id", None
             ),

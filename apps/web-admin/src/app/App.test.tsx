@@ -183,7 +183,7 @@ describe("App", () => {
 
   it.each([
     ["/acceptances", "验收管理", "/api/v1/annotation-projects/acceptances"],
-    ["/invoices", "待开票申请", "/api/v1/annotation-projects/finance/billing-applications"],
+    ["/invoices", "开票事项", "/api/v1/annotation-projects/finance/invoice-matters"],
     ["/receipts", "收款台账", "/api/v1/annotation-projects/settlement/receipts"],
   ])("loads a real paginated ledger at %s", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
@@ -201,7 +201,7 @@ describe("App", () => {
     expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
     expect(screen.queryByText("登记收款")).not.toBeInTheDocument();
     if (path === "/invoices") {
-      fireEvent.click(screen.getByRole("tab", { name: "真实发票" }));
+      fireEvent.click(screen.getByRole("tab", { name: "历史开票" }));
       await waitFor(() => expect(get).toHaveBeenCalledWith(
         "/api/v1/annotation-projects/settlement/invoices",
         expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } }),
@@ -291,7 +291,7 @@ describe("App", () => {
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);
-    expect(await screen.findByRole("heading", { name: "待开票申请" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "开票事项" })).toBeInTheDocument();
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
     expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
 

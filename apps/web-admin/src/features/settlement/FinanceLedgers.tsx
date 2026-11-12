@@ -14,8 +14,7 @@ import { ReverseButton } from "./FinanceEditor";
 import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { ProjectSelect } from "./ProjectSelect";
-import { BillingRequests } from "./BillingRequests";
-import { BillingApplications } from "./BillingApplications";
+import { InvoiceMatters } from "./InvoiceMatters";
 import { billingRequestIdFromLocation } from "./billingLocation";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 type ScopeProps = { projectId?: number; capabilities?: Capabilities; onChanged?: () => void; onDenied?: (error: Error) => void; navigate?: (path: string) => void };
@@ -46,17 +45,26 @@ function openLedger(kind: "invoices" | "receipts", id: number, projectId: number
 }
 const status = (value: string) => <Tag>{value === "POSTED" ? "已登记" : value === "ISSUED" ? "已开票" : value === "REVERSED" ? "已冲销" : value}</Tag>;
 export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded?: boolean }) {
-  const [activeKey, setActiveKey] = useState(() => new URLSearchParams(window.location.search).get("invoice_tab") === "requests" ? "requests" : new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : billingRequestIdFromLocation() ? "requests" : "applications");
+  const { navigate, embedded } = props;
+  const selectedTab = () => new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : "matters";
+  const [activeKey, setActiveKey] = useState(selectedTab);
   useEffect(() => {
-    const onPopState = () => { if (billingRequestIdFromLocation()) setActiveKey("requests"); };
+    const onPopState = () => setActiveKey(selectedTab());
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+  useEffect(() => {
+    const legacyId = billingRequestIdFromLocation();
+    if (!legacyId || embedded) return;
+    const source = new URL(window.location.href);
+    source.searchParams.delete("billing_request_id");
+    const path = withFinanceReturnTo(`/invoices/requests/${legacyId}`, source.pathname + source.search);
+    if (navigate) navigate(path); else window.location.assign(path);
+  }, [navigate, embedded]);
   if (props.embedded) return <InvoiceRecords {...props} />;
   return <Tabs activeKey={activeKey} onChange={key => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); }} destroyOnHidden items={[
-    { key: "applications", label: "待开票申请", children: <BillingApplications finance navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} /> },
-    { key: "requests", label: "历史开票事项", children: <BillingRequests canManage={props.canManage} navigate={props.navigate} /> },
-    { key: "invoices", label: "真实发票", children: <EntityListPage title="真实发票" description="分批开票、分配与冲销均保留真实单据。"><InvoiceRecords {...props} /></EntityListPage> },
+    { key: "matters", label: "开票事项", children: <InvoiceMatters projectId={props.projectId} navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} /> },
+    { key: "invoices", label: "历史开票", children: <EntityListPage title="历史开票"><InvoiceRecords {...props} /></EntityListPage> },
   ]} />;
 }
 function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate }: ScopeProps & { canManage: boolean }) {

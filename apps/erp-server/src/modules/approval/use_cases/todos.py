@@ -2,7 +2,28 @@ from django.db import transaction
 
 from ..models import ApprovalTask
 
+_SUPERVISION_MANAGER_CHUNK = 50
+
 OUTPUT_PERMISSION_CODES = (
+    "annotation.view_project_output_configuration",
+    "annotation.manage_project_output_configuration",
+    "annotation.view_project_output",
+    "annotation.sync_project_output",
+    "annotation.review_project_output_backfill",
+    "annotation.bypass_project_output_backfill",
+    "annotation.view_monthly_attendance",
+    "annotation.submit_monthly_attendance",
+    "annotation.review_monthly_attendance",
+)
+
+
+READ_PERMISSION_CODES = (
+    "hr.view_recruitment_requests",
+    "hr.review_recruitment_request",
+    # Superset of the application detail projection delegated below.
+    "annotation.assign_application_pm",
+    "approval.reassign_project_approval",
+    "annotation.create_subproject",
     "annotation.view_project_output_configuration",
     "annotation.manage_project_output_configuration",
     "annotation.view_project_output",
@@ -43,23 +64,7 @@ def _read_authorization(actor):
         **project_authorization_summary(
             actor,
             granular=granular,
-            permission_codes=(
-                "hr.view_recruitment_requests",
-                "hr.review_recruitment_request",
-                # Superset of the application detail projection delegated below.
-                "annotation.assign_application_pm",
-                "approval.reassign_project_approval",
-                "annotation.create_subproject",
-                "annotation.view_project_output_configuration",
-                "annotation.manage_project_output_configuration",
-                "annotation.view_project_output",
-                "annotation.sync_project_output",
-                "annotation.review_project_output_backfill",
-                "annotation.bypass_project_output_backfill",
-                "annotation.view_monthly_attendance",
-                "annotation.submit_monthly_attendance",
-                "annotation.review_monthly_attendance",
-            ),
+            permission_codes=READ_PERMISSION_CODES,
         ),
         "granular": granular,
         "person_id": active_person_id(actor),
@@ -273,6 +278,13 @@ def _quotation_policy_task_ids(actor, tab, authorization, query):
         rows = rows.filter(handled_by=actor).exclude(status="PENDING")
     else:
         rows = rows.filter(initiator=actor)
+    if "_quotation_access" in authorization:
+        allowed = [
+            pk
+            for pk, item in authorization["_quotation_access"].items()
+            if item["read"] and (tab != "PENDING" or item["approve"] or item["returnable"])
+        ]
+        return rows.filter(pk__in=allowed).values("pk")
     tasks = list(rows.select_related("instance", "quotation_policy_version__policy"))
     access = quotation_task_access_projection(actor, tasks, authorization=authorization)
     return [
@@ -283,13 +295,17 @@ def _quotation_policy_task_ids(actor, tab, authorization, query):
     ]
 
 
-def _todo_query(actor, tab, authorization, *, task_id=None):
+def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=True):
     from django.db.models import Q
 
     from modules.annotation import services as annotation_services
     from modules.hr import services as hr_services
 
-    initiation = _initiation_query(actor, tab, authorization, task_id=task_id)
+    initiation = (
+        _initiation_query(actor, tab, authorization, task_id=task_id)
+        if include_initiation
+        else ApprovalTask.objects.none()
+    )
     quote_ids = annotation_services.quotation_task_scope(
         actor, review=tab != "INITIATED", authorization=authorization
     )
@@ -510,7 +526,6 @@ def todo_count(actor):
 
 def project_manager_todos(actor, *, pm_id=None, offset=0, limit=20):
     """Explicit PMO supervision evaluates real PM queues, without changing action authority."""
-    from django.core.exceptions import PermissionDenied
     from ninja.errors import HttpError
 
     from modules.annotation.services import (
@@ -523,40 +538,136 @@ def project_manager_todos(actor, *, pm_id=None, offset=0, limit=20):
         raise HttpError(422, "分页范围不合法")
     managers = operating_supervision_managers(actor, pm_id=pm_id)
     names = {row["pm_id"]: row["pm__name"] for row in managers}
-    links = UserPersonLink.objects.filter(person_id__in=names, user__is_active=True).select_related(
-        "user"
+    links = list(
+        UserPersonLink.objects.filter(
+            person_id__in=names,
+            user__is_active=True,
+            user__is_integration_principal=False,
+            user__integration_authorities__isnull=True,
+        ).select_related("user")
     )
-    result = {}
+    business = operating_supervision_business_todos(actor, pm_id=pm_id, managers=managers)
+    approval_count, approvals = _supervision_approval_rows(links, names, limit=offset + limit)
+    rows = sorted([*approvals, *business], key=lambda row: (row["created_at"], row["id"]))
+    return {"count": approval_count + len(business), "items": rows[offset : offset + limit]}
+
+
+def _supervision_approval_rows(links, names, *, limit):
+    """Batch each real PM's authority, then page the union of their scoped queues."""
+    from django.core.exceptions import PermissionDenied
+    from django.db.models import BigIntegerField, CharField, Q, Value
+    from django.db.models.functions import Cast, Concat
+
+    from modules.iam.services import (
+        active_person_ids,
+        business_permissions_enabled,
+        project_authorization_summaries,
+    )
+
+    from .quotation_routing import _quotation_task_facts, quotation_task_access_projection
+
+    queue = ApprovalTask.objects.filter(status="PENDING").exclude(
+        instance__approval_type="PROJECT_INITIATION"
+    )
+    types = set(queue.values_list("instance__approval_type", flat=True).distinct())
+    if not types or not links:
+        return 0, []
+    pending = list(
+        queue.filter(
+            Q(quotation_policy_version__isnull=False)
+            | Q(details__snapshot__quotation_composite=True)
+            | (
+                Q(details__snapshot__quotation_policy__isnull=False)
+                & ~Q(details__snapshot__quotation_policy=None)
+            ),
+            instance__approval_type__in=["PROJECT_QUOTATION", "PROJECT_QUOTATION_AMENDMENT"],
+        ).select_related("instance", "quotation_policy_version__policy")
+    )
+    granular = business_permissions_enabled()
+    actors = [link.user for link in links]
+    summaries = project_authorization_summaries(
+        actors, granular=granular, permission_codes=READ_PERMISSION_CODES
+    )
+    people = active_person_ids(actors)
+    facts = _quotation_task_facts(pending)
+    recruitment = {}
+    if "RECRUITMENT_REQUEST" in types:
+        from modules.hr.services import recruitment_manager_eligibilities
+
+        recruitment = recruitment_manager_eligibilities(actors)
+    parts = []
+    count = 0
+    page = []
+
+    def collect():
+        nonlocal count, page
+        union = parts[0].union(*parts[1:], all=True)
+        count += union.count()
+        page = sorted(
+            [*page, *union.order_by("created_at", "supervision_id")[:limit]],
+            key=lambda row: (row["created_at"], row["supervision_id"]),
+        )[:limit]
+        parts.clear()
+
     for link in links:
+        auth = {
+            **summaries[link.user_id],
+            "granular": granular,
+            "person_id": people.get(link.user_id),
+            "actor": link.user,
+            "recruitment_manager_eligible": recruitment.get(link.user_id, False),
+        }
+        auth["_quotation_access"] = quotation_task_access_projection(
+            link.user, pending, authorization=auth, facts=facts
+        )
         try:
-            auth = _read_authorization(link.user)
-            tasks = (
-                _todo_query(link.user, "PENDING", auth)
-                .exclude(instance__approval_type="PROJECT_INITIATION")
-                .select_related("instance")
-            )
-            for task in tasks:
-                snapshot = task.details.get("snapshot", {})
-                key = f"{link.person_id}:{task.pk}"
-                result[key] = {
-                    "id": key,
-                    "task_id": task.pk,
-                    "source": "APPROVAL",
-                    "owner_basis": "REVIEWER",
-                    "pm_id": link.person_id,
-                    "pm_name": names[link.person_id],
-                    "type": task.instance.approval_type,
-                    "title": snapshot.get("project_name", "待审核事项"),
-                    "created_at": task.created_at,
-                    "status": task.status,
-                    "can_review": False,
-                }
+            scoped_tasks = _todo_query(link.user, "PENDING", auth, include_initiation=False)
         except PermissionDenied:
             continue
-    for row in operating_supervision_business_todos(actor, pm_id=pm_id):
-        result[row["id"]] = row
-    rows = sorted(result.values(), key=lambda row: (row["created_at"], row["id"]))
-    return {"count": len(rows), "items": rows[offset : offset + limit]}
+        tasks = (
+            scoped_tasks.filter(
+                status="PENDING",
+                instance__approval_type__in=types,
+            )
+            .annotate(
+                supervision_id=Concat(Value(f"{link.person_id}:"), Cast("pk", CharField())),
+                supervision_pm=Value(link.person_id, output_field=BigIntegerField()),
+            )
+            .order_by()
+            .values(
+                "supervision_id",
+                "supervision_pm",
+                "pk",
+                "instance__approval_type",
+                "details",
+                "created_at",
+                "status",
+            )
+        )
+        parts.append(tasks)
+        if len(parts) == _SUPERVISION_MANAGER_CHUNK:
+            collect()
+    if parts:
+        collect()
+    rows = []
+    for task in page:
+        pm = task["supervision_pm"]
+        rows.append(
+            {
+                "id": task["supervision_id"],
+                "task_id": task["pk"],
+                "source": "APPROVAL",
+                "owner_basis": "REVIEWER",
+                "pm_id": pm,
+                "pm_name": names[pm],
+                "type": task["instance__approval_type"],
+                "title": task["details"].get("snapshot", {}).get("project_name", "待审核事项"),
+                "created_at": task["created_at"],
+                "status": task["status"],
+                "can_review": False,
+            }
+        )
+    return count, rows
 
 
 def _task_review_history(task):

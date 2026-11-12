@@ -4,8 +4,6 @@ import { AppProviders } from "../../app/AppProviders";
 import { fullFinanceAccess } from "../../test/financeFixtures";
 import { fillDateInput } from "../../test/dateInput";
 import { BillingApplicationDetail, BillingApplications, BillingCandidates } from "./BillingApplications";
-import { EMPTY_CAPABILITIES } from "../projects/permissions";
-import { InvoiceLedger } from "./FinanceLedgers";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const company = { company_id: 31, short_name: "开票主体甲", full_name: "甲公司有限公司" };
@@ -51,11 +49,11 @@ it("invoices a fixed application without any financial batch or amount selector"
 it("requires a return reason and retains application version when the server reports stale state", async () => {
   post.mockRejectedValue(new Error("申请版本已变更，请刷新"));
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "退回 PMO" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认退回" }));
+  fireEvent.click(await screen.findByRole("button", { name: "反馈开票问题" }));
+  fireEvent.click(screen.getByRole("button", { name: "提交反馈" }));
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("退回原因"), { target: { value: "购买方需核实" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认退回" }));
+  fireEvent.change(screen.getByLabelText("开票问题说明"), { target: { value: "购买方需核实" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交反馈" }));
   await screen.findByText("申请版本已变更，请刷新");
   expect(post.mock.calls[0][1].body).toMatchObject({ version: 4, reason: "购买方需核实" });
 });
@@ -98,7 +96,7 @@ it("keeps application amounts and invoice controls hidden without field metadata
   expect(screen.queryByText("0.30")).not.toBeInTheDocument();
   expect(screen.queryByText("0.10")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记申请发票" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "退回 PMO" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "反馈开票问题" })).not.toBeInTheDocument();
 });
 it("completes zero amount applications with a reason instead of creating an invoice", async () => {
   get.mockResolvedValue(ok({ ...application, total_amount: "0.00", can_create_invoice: false, can_complete_zero: true }));
@@ -111,9 +109,9 @@ it("completes zero amount applications with a reason instead of creating an invo
   expect(post.mock.calls[0][0]).toContain("/complete-zero");
   expect(post.mock.calls[0][1].body).toMatchObject({ version: 4, reason: "全部批次零金额" });
 });
-it("opens submitted billing applications by default in the invoice ledger", async () => {
+it("keeps submitted billing applications available through their finance list", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [application] }));
-  render(<AppProviders><InvoiceLedger canManage capabilities={{ ...EMPTY_CAPABILITIES, finance_fields: { invoice: fullFinanceAccess("invoice") } }} navigate={vi.fn()} /></AppProviders>);
+  render(<AppProviders><BillingApplications finance access={fullFinanceAccess("invoice")} navigate={vi.fn()} /></AppProviders>);
   await screen.findByText("当前条件共 1 份申请");
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/finance/billing-applications", expect.objectContaining({ params: { query: expect.objectContaining({ status: "SUBMITTED" }) } }));
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
@@ -132,7 +130,7 @@ it("retains a read-only application when the finance viewer cannot register invo
   await screen.findByText("开票申请 #9");
   expect(screen.getByText("0.30")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记申请发票" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "退回 PMO" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "反馈开票问题" })).not.toBeInTheDocument();
 });
 it("identifies historical accepted batches that never had an acceptance number", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ ...members[0], acceptance_no: "" }] }));
@@ -145,7 +143,7 @@ it.each([true, false])("warns before processing a changed application and retain
   render(<AppProviders><BillingApplicationDetail id={9} finance={finance} canManage navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("申请内容已变更，需要重新安排开票")).toBeInTheDocument();
   expect(screen.getByText("验收金额已变化，请由 PMO 重新安排开票。")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: finance ? "退回 PMO" : "取消申请" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: finance ? "反馈开票问题" : "取消申请" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记申请发票" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();

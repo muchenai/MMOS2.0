@@ -38,7 +38,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     { title: "申报金额（CNY）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
     { title: "项目状态", width: 120, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
     { title: "开票结果", width: 130, render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
-    { title: "操作", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions capabilities={capabilities} batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
+    { title: "操作", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions capabilities={capabilities} batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
   ]} />
     <Drawer title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"} open={!!selected} onClose={() => setSelectedId(undefined)} destroyOnHidden size="large" styles={{ wrapper: { maxWidth: "100vw" }, body: { overflowWrap: "anywhere" } }}>
       {selected && <><Descriptions column={1} items={[
@@ -83,7 +83,7 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   if ((state.error && (selected !== undefined || creating)) || (!canView && selected !== undefined)) { setSelected(undefined); setCreating(false); setCreateProject(undefined); }
   const summary = state.data?.summary;
   const sum = (...keys: string[]) => summary ? keys.reduce((total, key) => total + (summary[key] ?? 0), 0) : undefined;
-  if (selected !== undefined) return <AcceptanceDetailPage capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
+  if (selected !== undefined) return <AcceptanceDetailPage navigate={navigate} capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
   return <CommercialWorkbench title="验收管理" description="发起阶段或最终验收，审核生效后，由 PMO 安排开票申请。阶段验收不结束项目。"
     actions={<Space>{canCreate && !state.error && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}</Space>}
     stats={[{ label: "待审核", value: sum("SUBMITTED", "INTERNAL_APPROVED", "PROCESSING") }, { label: "待修改", value: sum("DRAFT", "NEEDS_CHANGES", "WITHDRAWN") }, { label: "已通过", value: sum("ACCEPTED") }]}

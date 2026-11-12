@@ -18,7 +18,12 @@ from ..models import Organization, Position
 from ..types import DepartmentCommand, PositionCommand
 from .department_authorization import department_guard, visible_department
 from .resource_references import first_reference_label
-from .resource_validation import active_company, check_version, operation_guard
+from .resource_validation import (
+    active_company,
+    check_version,
+    operation_guard,
+    structure_read_snapshot,
+)
 from .resource_validity import ValidityMode, resource_is_selectable
 
 
@@ -279,13 +284,12 @@ def delete_structure_resource(actor, payload, *, kind, object_id):
     return {"deleted": True}
 
 
-@transaction.atomic
+@structure_read_snapshot()
 def manager_options(actor, *, company_id, department_id=None, search=""):
     # 只返回配置经理所需的少量资料，不开放员工花名册或敏感字段。
-    _lock()
     if department_id is not None:
         scope, require, _ = department_guard(actor)
-        department = visible_department(scope, department_id)
+        department = visible_department(scope, department_id, lock=False)
         require("edit_department", [department.pk])
         if department.company_id != company_id:
             raise HttpError(422, "部门公司不匹配")
@@ -298,7 +302,7 @@ def manager_options(actor, *, company_id, department_id=None, search=""):
             require("edit_position")
         except PermissionDenied:
             require("create_position")
-    active_company(company_id)
+    active_company(company_id, lock=False)
     people = (
         Person.objects.filter(company_id=company_id, status="ACTIVE", person_type="INTERNAL")
         .exclude(employment_status__in=["LEFT", "LEAVING"])
@@ -315,7 +319,7 @@ def manager_options(actor, *, company_id, department_id=None, search=""):
     ]
 
 
-def position_is_selectable(row, business_day):
+def position_is_selectable(row, business_day, *, context=None):
     """供其他模块调用的判断；没有确认部门/有效期的旧岗位不供新选择。"""
     if (
         row.deleted_at
@@ -325,7 +329,8 @@ def position_is_selectable(row, business_day):
         return False
     from modules.iam.services import company_department_valid
 
-    context = {"departments": {r.pk: r for r in Organization.objects.all()}}
+    if context is None:
+        context = {"departments": {r.pk: r for r in Organization.objects.all()}}
     return company_department_valid(
         row.department_id, row.company_id, context
     ) and resource_is_selectable(

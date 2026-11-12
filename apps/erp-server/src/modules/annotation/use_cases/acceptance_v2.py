@@ -22,6 +22,7 @@ from modules.iam.services import (
     active_person_id,
     business_permissions_enabled,
     project_has_permission,
+    project_reviewer_eligible,
 )
 from modules.integration.services import validate_file_reference
 
@@ -108,7 +109,7 @@ def acceptance_task_scope(actor, *, review, authorization=None):
             except PermissionDenied:
                 return rows.none().values("pk")
         projects = visible_projects(actor, authorization=context)
-        if review and not context.manager:
+        if review and not (context.manager and context.reviewer_eligible):
             return rows.none().values("pk")
         return rows.filter(project__in=projects).values("pk")
     if business_permissions_enabled():
@@ -130,7 +131,7 @@ def acceptance_task_scope(actor, *, review, authorization=None):
         except PermissionDenied:
             return rows.none().values("pk")
     projects = visible_projects(actor)
-    if review and not manages_projects(actor):
+    if review and not (manages_projects(actor) and project_reviewer_eligible(actor)):
         return AcceptanceBatch.objects.none().values("pk")
     return AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2).values("pk")
 
@@ -158,7 +159,11 @@ def _authorize(actor, project, *, review=False, operation=None):
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
-    if not business_permissions_enabled() and review and not manages_projects(actor):
+    if (
+        not business_permissions_enabled()
+        and review
+        and not (manages_projects(actor) and project_reviewer_eligible(actor))
+    ):
         raise PermissionDenied
     # The batch owns its acceptance workflow. An active V1 project can start a
     # full-form V2 batch without converting quotations or existing V1 batches.

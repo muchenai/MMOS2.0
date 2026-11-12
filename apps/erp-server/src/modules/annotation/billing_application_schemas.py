@@ -105,3 +105,40 @@ class BillingApplicationPage(Schema):
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[BillingApplicationOut]
+
+
+InvoiceMatterStatus = Literal["PENDING", "PROCESSING", "COMPLETED", "NEEDS_INFO", "CANCELLED"]
+
+
+class InvoiceMatterMemberOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    batch_id: int | None = None
+    project_id: int | None = None
+    project_code: str | None = None
+    project_name: str | None = None
+    acceptance_no: str | None = None
+    amount: Decimal | None = None
+    current_target_amount: Decimal | None = None
+    customer_name: str | None = None
+
+
+class InvoiceMatterOut(Schema):
+    key: str
+    source_type: Literal["APPLICATION", "REQUEST", "GROUP"]
+    source_id: int
+    target_url: str | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    status: InvoiceMatterStatus | None = None
+    source_status: str | None = None
+    customer_name: str | None = None
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
+    total_amount: Decimal | None = None
+    created_at: datetime
+    members: list[InvoiceMatterMemberOut]
+
+
+class InvoiceMatterPage(Schema):
+    count: int
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    items: list[InvoiceMatterOut]

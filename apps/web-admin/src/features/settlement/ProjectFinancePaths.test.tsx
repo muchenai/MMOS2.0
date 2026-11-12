@@ -22,8 +22,9 @@ it.each([
   ["receipts", "settlement/receipts/{receipt_id}"],
   ["requests", "billing-requests/{request_id}"],
   ["groups", "finance-groups/{group_id}"],
+  ["applications", "billing-applications/{application_id}"],
 ])("keeps %s project detail available without the global financial flags", async (kind, suffix) => {
-  get.mockResolvedValue({ response: new Response(), data: { id: 9, project_id: 7, version: 1, amount: "80.00", total_amount: "80.00", current_target_amount: "80.00", customer_name: "合成客户", project_name: "合成项目", invoice_no: "SYNTHETIC-INV", reference: "SYNTHETIC-RECEIPT", status: "PENDING", allocations: [], members: [], history: [], can_reverse: false, can_record_receipt: false, can_complete_zero: false, can_retry: false } });
+  get.mockResolvedValue({ response: new Response(), data: { id: 9, project_id: 7, version: 1, amount: "80.00", total_amount: "80.00", current_target_amount: "80.00", customer_name: "合成客户", project_name: "合成项目", invoice_no: "SYNTHETIC-INV", reference: "SYNTHETIC-RECEIPT", status: "PENDING", allocations: [], members: [], history: [], application_history: [], can_reverse: false, can_record_receipt: false, can_complete_zero: false, can_retry: false } });
   const navigate = vi.fn();
   render(<AppProviders><BusinessPages path={`/projects/7/finance/${kind}/9`} userId={1} navigate={navigate} capabilities={{ ...legacyCapabilities, finance_access: false, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": false, "annotation.view_settlement_receipt": false } }} /></AppProviders>);
   await waitFor(() => expect(get).toHaveBeenCalledWith(`/api/v1/annotation-projects/projects/{project_id}/${suffix}`, expect.objectContaining({ params: { path: expect.objectContaining({ project_id: 7 }) } })), { timeout: 5000 });

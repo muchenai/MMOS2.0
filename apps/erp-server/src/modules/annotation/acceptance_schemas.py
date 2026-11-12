@@ -116,6 +116,7 @@ class AcceptanceEventOut(Schema):
 
 
 class AcceptanceOut(Schema):
+    review_todo_id: int | None = None
     company_id: int | None = None
     company_snapshot: dict = Field(default_factory=dict)
     approval_group_id: int | None = None

@@ -16,7 +16,7 @@ from modules.audit.services import record_business_operation
 from ..feishu.contract_client import ContractClient, ContractClientError
 from ..feishu.contract_values import metadata_digest
 from ..models import ContractSource, ContractSyncJob, ContractSyncRetryRequest
-from .contract_access import authorize_contract
+from .contract_access import _contract_decisions, authorize_contract
 from .contract_fields import validate_contract_mapping
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,128}\Z", re.ASCII)
@@ -624,31 +624,82 @@ def get_contract_sync_status(actor, job_id):
     )
     if job is None or (company_id is not None and job.source.company_id != company_id):
         raise PermissionDenied
-    errors = job.receipts.filter(seen_attempt=job.attempt_serial, outcome="error").order_by("pk")
-    total = errors.count()
-    historical = list(job.diagnostic_history.order_by("pk")[:_HISTORY_LIMIT])
+    decisions = _contract_decisions(actor, ["integration.retry_contract_sync"])
+    retry = decisions["integration.retry_contract_sync"]
+    return _contract_job_rows([job], retry)[0]
+
+
+def _contract_job_rows(jobs, retry):
+    """Bound child hydration per page with partitioned diagnostic limits."""
+    from collections import defaultdict
+
+    from django.db.models import Count, F, Q, Window
+    from django.db.models.functions import RowNumber
+
+    from ..models import ContractSyncDiagnostic, ContractSyncReceipt
+
+    if not jobs:
+        return []
+    ids = [job.pk for job in jobs]
+    attempts = Q(pk__in=[])
+    for job in jobs:
+        attempts |= Q(job_id=job.pk, seen_attempt=job.attempt_serial)
+    # Match the attempt already used for this DTO, even if a retry starts mid-read.
+    errors = ContractSyncReceipt.objects.filter(attempts, outcome="error")
+    totals = dict(
+        errors.values("job_id").annotate(total=Count("pk")).values_list("job_id", "total")
+    )
+    current = defaultdict(list)
+    for row in (
+        errors.annotate(
+            page_row=Window(RowNumber(), partition_by=[F("job_id")], order_by=F("pk").asc())
+        )
+        .filter(page_row__lte=100)
+        .order_by("job_id", "pk")
+    ):
+        current[row.job_id].append(row)
+    history = defaultdict(list)
+    for row in (
+        ContractSyncDiagnostic.objects.filter(job_id__in=ids)
+        .annotate(page_row=Window(RowNumber(), partition_by=[F("job_id")], order_by=F("pk").asc()))
+        .filter(page_row__lte=_HISTORY_LIMIT)
+        .order_by("job_id", "pk")
+    ):
+        history[row.job_id].append(row)
+    active_sources = (
+        set(
+            ContractSyncJob.objects.filter(
+                source_id__in={job.source_id for job in jobs}, state__in=["PENDING", "RUNNING"]
+            ).values_list("source_id", flat=True)
+        )
+        if retry is not None
+        else set()
+    )
+    return [
+        _contract_job_out(
+            job, current[job.pk], totals.get(job.pk, 0), history[job.pk], retry, active_sources
+        )
+        for job in jobs
+    ]
+
+
+def _contract_job_out(job, errors, total, historical, retry, active_sources):
     diagnostics = [
         {
             "source_record_id": item.source_record_id,
             "code": item.error_code,
             "field": item.error_field or None,
         }
-        for item in errors[:100]
+        for item in errors
     ]
-    try:
-        _, retry_company = authorize_contract(actor, "integration.retry_contract_sync")
-        permitted = retry_company is None or retry_company == job.source.company_id
-    except PermissionDenied:
-        permitted = False
+    permitted = retry is not None and (retry[1] is None or retry[1] == job.source.company_id)
     can_retry = (
         permitted
         and job.source.deleted_at is None
         and job.state in ("FAILED", "PARTIAL")
         and job.generation == job.source.generation
         and job.configuration == _configuration(job.source)
-        and not ContractSyncJob.objects.filter(
-            source=job.source, state__in=["PENDING", "RUNNING"]
-        ).exists()
+        and job.source_id not in active_sources
     )
     return {
         "id": str(job.pk),
@@ -706,7 +757,13 @@ def list_contract_sync_sources(actor, *, offset=0, limit=100):
 
 
 def list_contract_sync_jobs(actor, source_id, *, offset=0, limit=50):
-    _, company_id = authorize_contract(actor, "integration.view_contract_sync")
+    decisions = _contract_decisions(
+        actor, ["integration.view_contract_sync", "integration.retry_contract_sync"]
+    )
+    allowed = decisions["integration.view_contract_sync"]
+    if allowed is None:
+        raise PermissionDenied
+    _, company_id = allowed
     if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 100:
         raise ValueError("contract_query_invalid")
     source = ContractSource.objects.filter(
@@ -714,12 +771,14 @@ def list_contract_sync_jobs(actor, source_id, *, offset=0, limit=50):
     ).first()
     if source is None or (company_id is not None and source.company_id != company_id):
         raise PermissionDenied
-    ids = (
-        ContractSyncJob.objects.filter(source=source)
-        .order_by("-created_at", "-pk")
-        .values_list("pk", flat=True)[offset : offset + limit]
+    jobs = list(
+        ContractSyncJob.objects.filter(source=source).order_by("-created_at", "-pk")[
+            offset : offset + limit
+        ]
     )
-    return [get_contract_sync_status(actor, job_id) for job_id in ids]
+    for job in jobs:
+        job.source = source
+    return _contract_job_rows(jobs, decisions["integration.retry_contract_sync"])
 
 
 def contract_sync_jobs_page(actor, source_id, *, offset=0, limit=50):

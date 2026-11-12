@@ -5,6 +5,40 @@ from ninja.errors import HttpError
 from .customer_companies import basic_company_snapshot, company_for_customer
 
 
+class CompanyReadFacts:
+    """Reviewed company attribution for one read, including explicit missing results."""
+
+    def __init__(self, records):
+        from django.db.models import Q
+
+        from ..models import CompanyHistoricalAttribution
+
+        sources = {}
+        for record in records:
+            if record.company_id is None:
+                sources.setdefault(record._meta.model_name, set()).add(record.pk)
+        query = Q(pk__in=[])
+        for model_name, ids in sources.items():
+            query |= Q(source_model=model_name, source_id__in=ids)
+        self.attributions = {
+            (row.source_model, row.source_id): row
+            for row in CompanyHistoricalAttribution.objects.filter(query, review__status="APPLIED")
+            .select_related("company__customer")
+            .order_by("pk")
+        }
+
+    def attribution(self, record):
+        if record.company_id is not None:
+            return None
+        return self.attributions.get((record._meta.model_name, record.pk))
+
+    def resolve(self, record):
+        if record.company_id is not None:
+            return record.company, record.company_snapshot
+        attribution = self.attribution(record)
+        return (attribution.company, attribution.company_snapshot) if attribution else (None, {})
+
+
 class CompanySubjectConflict(HttpError):
     def __init__(self, message="历史公司主体归属待核对，请财务完成来源核对后重试"):
         super().__init__(409, message)

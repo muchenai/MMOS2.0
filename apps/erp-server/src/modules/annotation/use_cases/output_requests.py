@@ -277,7 +277,9 @@ def output_backfill_task_scope(actor, *, review=False, authorization=None):
 
     from .output_access import REVIEW, output_authorization, output_scope
 
-    actor = fresh_actor(actor)
+    # Approval's read projection already reloaded this actor in the same call.
+    current = authorization.get("actor") if authorization is not None else None
+    actor = current if current is not None and current.pk == actor.pk else fresh_actor(actor)
     snapshot = authorization if authorization is not None else output_authorization(actor)
     jobs = ProjectOutputSyncJob.objects.filter(authority_mode="APPROVAL")
     person = snapshot["person_id"]
