@@ -259,19 +259,14 @@ it("retains existing invoice and receipt status for a financially authorized vie
   expect(within(fields).getByText("未回款")).toBeInTheDocument();
 });
 
-it("configuration panels open and close independently", async () => {
+it("opens recruitment as a peer category and removes the old nested entry", async () => {
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
   await screen.findByRole("heading", { name: "真实语音项目" });
-  expect(screen.queryByRole("button", { name: "执行招聘" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "招聘" })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path === "/api/v1/hr/recruitment-requests")).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "关联记录与配置" }));
-  expect(screen.getByRole("region", { name: "按分类查看" })).toContainElement(screen.getByRole("region", { name: "关联记录" }));
-  const recruitment = screen.getByRole("button", { name: "执行招聘" });
-  expect(screen.queryByRole("button", { name: "产出数据配置" })).not.toBeInTheDocument();
-  fireEvent.click(recruitment);
-  expect(recruitment).toHaveAttribute("aria-expanded", "true");
-
-  fireEvent.click(recruitment);
-  expect(recruitment).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("button", { name: "执行招聘" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "项目人员配置" })).not.toBeInTheDocument();
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {

@@ -12,6 +12,12 @@ const options: RecruitmentOptions = {
   positions: [], work_locations: [], ownerships: [], reviewers: [], hr_people: [],
   capabilities: { can_submit: true, can_review: false, can_assign: false, can_resubmit: false, can_reassign: false, can_retry: false },
 };
+it("locks project ownership while global forms retain the selector", () => {
+  const scoped = { ...options, ownerships: [{ type: "PROJECT" as const, id: 12, name: "当前项目" }, { type: "PROJECT" as const, id: 13, name: "其他项目" }] };
+  render(<AppProviders><RecruitmentRequestForm options={scoped} projectId={12} onSubmit={vi.fn()} pending={false} /></AppProviders>);
+  expect(screen.getByLabelText("需求归属")).toHaveValue("当前项目");
+  expect(screen.getByLabelText("需求归属")).toHaveAttribute("readonly");
+});
 it("uses server department applicability and preserves mandatory validation before submission", async () => {
   const submit = vi.fn();
   render(<AppProviders><RecruitmentRequestForm options={options} onSubmit={submit} pending={false} /></AppProviders>);

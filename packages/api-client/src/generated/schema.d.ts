@@ -23054,6 +23054,8 @@ export interface components {
         };
         /** RecruitmentResubmit */
         RecruitmentResubmit: {
+            /** Context Project Id */
+            context_project_id?: number | null;
             form: components["schemas"]["RecruitmentForm"];
             /** Idempotency Key */
             idempotency_key: string;
@@ -23101,6 +23103,8 @@ export interface components {
         };
         /** RecruitmentSubmit */
         RecruitmentSubmit: {
+            /** Context Project Id */
+            context_project_id?: number | null;
             form: components["schemas"]["RecruitmentForm"];
             /** Idempotency Key */
             idempotency_key: string;
@@ -50896,6 +50900,7 @@ export interface operations {
     recruitmentRequestList: {
         parameters: {
             query?: {
+                project_id?: number | null;
                 status?: string;
                 delivery_status?: string;
                 search?: string;
@@ -51107,7 +51112,9 @@ export interface operations {
     };
     recruitmentRequestOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -51172,7 +51179,9 @@ export interface operations {
     };
     recruitmentRequestDetail: {
         parameters: {
-            query?: never;
+            query?: {
+                project_id?: number | null;
+            };
             header?: never;
             path: {
                 request_id: number;

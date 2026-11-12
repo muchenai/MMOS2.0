@@ -14,6 +14,157 @@ from modules.hr.use_cases.recruitment_requests import (
 
 
 @pytest.fixture
+def project_recruitment_context(recruitment_context, monkeypatch):
+    from modules.annotation.models import Customer, Project
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, _, _, _, values = recruitment_context
+    customer = Customer.objects.create(customer_code="TAB", customer_name="Tab")
+    projects = [
+        Project.objects.create(
+            project_code=f"TAB-{i}",
+            project_name=f"项目{i}",
+            customer=customer,
+            status="ESTABLISHED",
+            is_legacy=False,
+            project_origin="HISTORICAL_IMPORT",
+            pm_id=domain.active_person_id(owner),
+        )
+        for i in range(2)
+    ]
+    monkeypatch.setattr(
+        domain, "_projects", lambda actor: Project.objects.filter(pk__in=[p.pk for p in projects])
+    )
+    records = [
+        domain.submit_recruitment_request(
+            owner,
+            {
+                "idempotency_key": f"tab-{p.pk}",
+                "source": "PROJECT",
+                "form": {**values, "ownership_type": "PROJECT", "ownership_id": p.pk},
+            },
+        )
+        for p in projects
+    ]
+    return owner, projects, records, values
+
+
+@pytest.mark.django_db
+def test_project_list_filters_before_expiry_and_pagination(project_recruitment_context):
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, projects, records, _ = project_recruitment_context
+    RecruitmentRequest.objects.filter(pk=records[1]["id"]).update(
+        deadline=timezone.localdate() - timedelta(days=1)
+    )
+    result = domain.recruitment_requests_page(owner, project_id=projects[0].pk, limit=1)
+    assert result["total"] == 1
+    assert [row["id"] for row in result["items"]] == [records[0]["id"]]
+    assert RecruitmentRequest.objects.get(pk=records[1]["id"]).status == "PENDING_REVIEW"
+
+
+@pytest.mark.django_db
+def test_project_context_rejects_cross_project_detail_and_submit(project_recruitment_context):
+    from django.http import Http404
+
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, projects, records, values = project_recruitment_context
+    with pytest.raises(Http404):
+        domain.recruitment_request_detail(owner, records[1]["id"], project_id=projects[0].pk)
+    before = RecruitmentRequest.objects.count()
+    with pytest.raises(HttpError):
+        domain.submit_recruitment_request(
+            owner,
+            {
+                "idempotency_key": "wrong-context",
+                "context_project_id": projects[0].pk,
+                "source": "PROJECT",
+                "form": {**values, "ownership_type": "PROJECT", "ownership_id": projects[1].pk},
+            },
+        )
+    assert RecruitmentRequest.objects.count() == before
+
+
+@pytest.mark.django_db
+def test_project_context_requires_project_access(project_recruitment_context, monkeypatch):
+    from django.http import Http404
+
+    from modules.annotation.models import Project
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, projects, records, _ = project_recruitment_context
+    monkeypatch.setattr(domain, "_projects", lambda actor: Project.objects.none())
+    with pytest.raises(Http404):
+        domain.recruitment_requests_page(owner, project_id=projects[0].pk)
+    with pytest.raises(Http404):
+        domain.recruitment_request_detail(owner, records[0]["id"], project_id=projects[0].pk)
+
+
+@pytest.mark.django_db
+def test_project_options_and_rejected_resubmit_keep_original_project(
+    project_recruitment_context, recruitment_context
+):
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, projects, records, values = project_recruitment_context
+    manager = recruitment_context[2]
+    options = domain.recruitment_request_options(owner, project_id=projects[0].pk)
+    assert options["ownerships"] == [
+        {"type": "PROJECT", "id": projects[0].pk, "name": projects[0].project_name}
+    ]
+    assert options["capabilities"]["can_submit"] is True
+    domain.review_recruitment_request(
+        manager,
+        records[0]["id"],
+        {
+            "version": 1,
+            "decision": "REJECTED",
+            "reason": "补充",
+            "idempotency_key": "reject-context",
+        },
+    )
+    with pytest.raises(HttpError):
+        domain.resubmit_recruitment_request(
+            owner,
+            records[0]["id"],
+            {
+                "version": 1,
+                "idempotency_key": "resubmit-context",
+                "context_project_id": projects[1].pk,
+                "form": {**values, "ownership_type": "PROJECT", "ownership_id": projects[1].pk},
+            },
+        )
+    row = RecruitmentRequest.objects.get(pk=records[0]["id"])
+    assert row.project_id == projects[0].pk
+    assert row.version == 1
+    assert row.status == "REJECTED"
+
+
+@pytest.mark.django_db
+def test_project_filter_does_not_expand_recruitment_visibility(
+    project_recruitment_context, recruitment_context
+):
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    _, projects, _, _ = project_recruitment_context
+    other = recruitment_context[1]
+    result = domain.recruitment_requests_page(other, project_id=projects[0].pk)
+    assert result["items"] == []
+    assert result["total"] == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("project_id", [0, -1])
+def test_invalid_project_filter_is_rejected(recruitment_context, project_id):
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    with pytest.raises(HttpError) as error:
+        domain.recruitment_requests_page(recruitment_context[0], project_id=project_id)
+    assert error.value.status_code == 422
+
+
+@pytest.fixture
 def recruitment_context(settings, monkeypatch):
     from modules.hr.models import EmploymentAssignment, Person
     from modules.hr.use_cases import recruitment_requests as domain

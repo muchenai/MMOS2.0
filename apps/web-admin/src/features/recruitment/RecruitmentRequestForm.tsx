@@ -9,13 +9,13 @@ const conditional = new Set<string>(["project_overview", "written_test", "test_a
 const optional = new Set<string>([...conditional, "remarks"]);
 const choices = (items: { id: number; name: string }[]) => items.map(item => ({ value: item.id, label: item.name }));
 
-export function RecruitmentRequestForm({ options, initial, projectId, pending, onSubmit }: {
-  options: RecruitmentOptions; initial?: RecruitmentForm; projectId?: number; pending: boolean;
+export function RecruitmentRequestForm({ options, initial, projectId, lockProject = true, pending, onSubmit }: {
+  options: RecruitmentOptions; initial?: RecruitmentForm; projectId?: number; lockProject?: boolean; pending: boolean;
   onSubmit: (form: RecruitmentForm) => void;
 }) {
   const [form] = Form.useForm<RecruitmentForm & { ownership: string }>();
   const submit = (values: RecruitmentForm & { ownership: string }) => {
-    const ownership = options.ownerships.find(item => `${item.type}:${item.id}` === values.ownership);
+    const ownership = options.ownerships.find(item => `${item.type}:${item.id}` === (lockProject && projectId ? `PROJECT:${projectId}` : values.ownership));
     if (!ownership || !options.department_id) return;
     const normalized = { ...values, department_id: options.department_id, ownership_type: ownership.type, ownership_id: ownership.id };
     for (const [name, , kind] of formFields) {
@@ -36,7 +36,7 @@ export function RecruitmentRequestForm({ options, initial, projectId, pending, o
       <Col xs={24} md={12}><Form.Item label="申请部门"><Input value={options.department_name} disabled /></Form.Item></Col>
       <Col xs={24} md={12}><Form.Item name="work_location_ids" label="工作地点" rules={[{ required: true, message: "请选择工作地点" }]}><Select mode="multiple" showSearch optionFilterProp="label" options={choices(options.work_locations)} /></Form.Item></Col>
       <Col xs={24} md={12}><Form.Item name="position_id" label="岗位" rules={[{ required: true, message: "请选择岗位" }]}><Select showSearch optionFilterProp="label" options={choices(options.positions)} /></Form.Item></Col>
-      <Col span={24}><Form.Item name="ownership" label="需求归属" rules={[{ required: true, message: "请选择需求归属" }]}><Select showSearch optionFilterProp="label" options={options.ownerships.map(item => ({ value: `${item.type}:${item.id}`, label: `${item.name}（${item.type === "PROJECT" ? "项目" : "职能部门"}）` }))} /></Form.Item></Col>
+      <Col span={24}>{lockProject && projectId ? <Form.Item label="需求归属" htmlFor="recruitment-project"><Input id="recruitment-project" readOnly value={options.ownerships.find(item => item.type === "PROJECT" && item.id === projectId)?.name ?? initial?.ownership_id?.toString() ?? "当前项目"} /></Form.Item> : <Form.Item name="ownership" label="需求归属" rules={[{ required: true, message: "请选择需求归属" }]}><Select showSearch optionFilterProp="label" options={options.ownerships.map(item => ({ value: `${item.type}:${item.id}`, label: `${item.name}（${item.type === "PROJECT" ? "项目" : "职能部门"}）` }))} /></Form.Item>}</Col>
       {formFields.filter(([name]) => !conditional.has(name) || options.conditional_fields.includes(name)).map(([name, label, kind]) => {
         const required = !optional.has(name) || options.required_conditional_fields.includes(name);
         const input = kind === "number" ? <InputNumber min={1} step={1} changeOnBlur={false} style={{ width: "100%" }} />

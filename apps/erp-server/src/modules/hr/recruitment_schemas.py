@@ -40,6 +40,7 @@ class RecruitmentForm(Schema):
 
 
 class RecruitmentSubmit(Schema):
+    context_project_id: int | None = Field(default=None, gt=0)
     idempotency_key: str = Field(min_length=1, max_length=128)
     source: Literal["RECRUITMENT", "TRIAL", "PROJECT"] = "RECRUITMENT"
     form: RecruitmentForm

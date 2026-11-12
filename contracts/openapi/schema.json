@@ -45859,6 +45859,18 @@
       },
       "RecruitmentResubmit": {
         "properties": {
+          "context_project_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Project Id"
+          },
           "form": {
             "$ref": "#/components/schemas/RecruitmentForm"
           },
@@ -45957,6 +45969,18 @@
       },
       "RecruitmentSubmit": {
         "properties": {
+          "context_project_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Project Id"
+          },
           "form": {
             "$ref": "#/components/schemas/RecruitmentForm"
           },
@@ -92127,6 +92151,22 @@
         "parameters": [
           {
             "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
@@ -92477,7 +92517,24 @@
     "/api/v1/hr/recruitment-requests/options": {
       "get": {
         "operationId": "recruitmentRequestOptions",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -92563,6 +92620,22 @@
             "schema": {
               "title": "Request Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
             }
           }
         ],

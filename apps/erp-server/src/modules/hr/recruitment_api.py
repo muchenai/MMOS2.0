@@ -25,8 +25,8 @@ router = Router(tags=["recruitment"])
     response={200: RecruitmentOptions, **ERRORS},
     operation_id="recruitmentRequestOptions",
 )
-def options(request):
-    return services.recruitment_request_options(request.auth)
+def options(request, project_id: int | None = None):
+    return services.recruitment_request_options(request.auth, project_id=project_id)
 
 
 @router.get(
@@ -34,6 +34,7 @@ def options(request):
 )
 def list_requests(
     request,
+    project_id: int | None = None,
     status: str = "",
     delivery_status: str = "",
     search: str = "",
@@ -45,6 +46,7 @@ def list_requests(
 ):
     return services.recruitment_requests_page(
         request.auth,
+        project_id=project_id,
         status=status,
         delivery_status=delivery_status,
         search=search,
@@ -77,8 +79,8 @@ def assign(request, payload: RecruitmentAssign):
     response={200: RecruitmentRequestOut, **ERRORS},
     operation_id="recruitmentRequestDetail",
 )
-def detail(request, request_id: int):
-    return services.recruitment_request_detail(request.auth, request_id)
+def detail(request, request_id: int, project_id: int | None = None):
+    return services.recruitment_request_detail(request.auth, request_id, project_id=project_id)
 
 
 @router.post(

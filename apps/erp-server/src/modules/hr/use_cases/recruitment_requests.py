@@ -453,11 +453,33 @@ def _hr_people():
     )
 
 
-def recruitment_request_options(actor):
+def _require_project_context(actor, project_id):
+    if type(project_id) is not int or project_id <= 0:
+        raise HttpError(422, "项目编号无效")
+    return get_object_or_404(_projects(actor), pk=project_id)
+
+
+def _validate_project_context(actor, command, row=None):
+    project_id = command.context_project_id
+    if project_id is None:
+        return
+    _require_project_context(actor, project_id)
+    if (
+        command.form.ownership_type != "PROJECT"
+        or command.form.ownership_id != project_id
+        or row is not None
+        and row.project_id != project_id
+    ):
+        raise HttpError(422, "招聘提报必须归属当前项目")
+
+
+def recruitment_request_options(actor, *, project_id=None):
     from modules.annotation.models import AcceptanceBatch, ProjectInitiationRequest
 
     if _scope(actor, "view_recruitment_requests") == "none":
         raise PermissionDenied
+    if project_id is not None:
+        _require_project_context(actor, project_id)
     person, assignment = _assignment(actor)
     company_id = assignment.company_id
     company_valid = (
@@ -516,6 +538,12 @@ def recruitment_request_options(actor):
         {"type": "DEPARTMENT", "id": department.pk, "name": department.organization_name}
         for department in departments
     )
+    capabilities = _capabilities(actor)
+    if project_id is not None:
+        ownerships = [
+            item for item in ownerships if item["type"] == "PROJECT" and item["id"] == project_id
+        ]
+        capabilities["can_submit"] = capabilities["can_submit"] and bool(ownerships)
     return dict(
         applicant_id=person.pk,
         applicant_name=person.name,
@@ -540,7 +568,7 @@ def recruitment_request_options(actor):
         hr_people=[{"id": p.pk, "name": p.name} for p in _hr_people()]
         if _manager(actor, "assign_recruitment_request")
         else [],
-        capabilities=_capabilities(actor),
+        capabilities=capabilities,
     )
 
 
@@ -721,8 +749,15 @@ def _result(actor, row, *, capabilities=None):
 
 
 @transaction.atomic
-def recruitment_request_detail(actor, request_id):
-    row = end_recruitment_request(_get(actor, request_id, lock=True))
+def recruitment_request_detail(actor, request_id, *, project_id=None):
+    if project_id is not None:
+        _require_project_context(actor, project_id)
+    row = _get(actor, request_id, lock=True)
+    if project_id is not None and row.project_id != project_id:
+        from django.http import Http404
+
+        raise Http404
+    row = end_recruitment_request(row)
     return _result(actor, row)
 
 
@@ -730,6 +765,7 @@ def recruitment_request_detail(actor, request_id):
 def recruitment_requests_page(
     actor,
     *,
+    project_id=None,
     status="",
     delivery_status="",
     search="",
@@ -742,6 +778,9 @@ def recruitment_requests_page(
     if offset < 0 or limit < 1 or limit > 100:
         raise HttpError(422, "分页范围无效")
     rows = _visible(actor)
+    if project_id is not None:
+        _require_project_context(actor, project_id)
+        rows = rows.filter(project_id=project_id)
     today = timezone.now().astimezone(SHANGHAI).date()
     for row in (
         rows.exclude(status="ENDED")
@@ -832,7 +871,8 @@ def submit_recruitment_request(actor, command):
     if _scope(actor, "view_recruitment_requests") == "none" or active_person_id(actor) is None:
         raise PermissionDenied
     command = RecruitmentSubmit.model_validate(command)
-    fingerprint = _hash(command.model_dump(exclude={"idempotency_key"}))
+    _validate_project_context(actor, command)
+    fingerprint = _hash(command.model_dump(exclude={"idempotency_key", "context_project_id"}))
     _lock(f"recruitment-submit:{actor.pk}:{command.idempotency_key}")
     previous = RecruitmentRequest.objects.filter(
         applicant=actor, idempotency_key=command.idempotency_key
@@ -870,9 +910,10 @@ def submit_recruitment_request(actor, command):
 def resubmit_recruitment_request(actor, request_id, command):
     command = RecruitmentResubmit.model_validate(command)
     row = _get(actor, request_id, lock=True)
+    _validate_project_context(actor, command, row)
     if row.applicant_id != actor.pk:
         raise PermissionDenied
-    fingerprint = _hash(command.model_dump(exclude={"idempotency_key"}))
+    fingerprint = _hash(command.model_dump(exclude={"idempotency_key", "context_project_id"}))
     previous = row.revisions.filter(idempotency_key=command.idempotency_key).first()
     if previous:
         if previous.request_hash != fingerprint:

@@ -67,3 +67,12 @@ it("shows each result when batch assignment partially succeeds", async () => {
   expect(screen.getByText("该需求已结束")).toBeInTheDocument();
   expect(assign).toHaveBeenCalledWith(expect.objectContaining({ hr_person_id: 9, items: [{ id: 4, version: 2 }, { id: 5, version: 2 }] }));
 });
+
+it("retains external identifiers for imported requests without delivery jobs", async () => {
+  detail.mockResolvedValue({ ...record, external_number: "HR-IMPORT-9", external_record_id: "rec-import-9", deliveries: [] });
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "操作记录" }));
+  fireEvent.click(screen.getByText("回写记录"));
+  expect(await screen.findByText("HR-IMPORT-9")).toBeInTheDocument();
+  expect(screen.getByText("rec-import-9")).toBeInTheDocument();
+});
