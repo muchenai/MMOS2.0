@@ -41,8 +41,8 @@ ATTENDANCE_TEST_CLOCK_FORBIDDEN = False
 # Explicitly bind controlled business time to one database; disabled by default.
 ATTENDANCE_BUSINESS_CLOCK_ENABLED = env_bool("ATTENDANCE_BUSINESS_CLOCK_ENABLED")
 ATTENDANCE_BUSINESS_CLOCK_DATABASE = os.getenv("ATTENDANCE_BUSINESS_CLOCK_DATABASE", "").strip()
-# Opt-in: CLI-compatible computed sheet results have no published stable OpenAPI contract.
-FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED")
+# Compatibility reads remain guarded by completeness checks; explicitly disable for emergencies.
+FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED", True)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
