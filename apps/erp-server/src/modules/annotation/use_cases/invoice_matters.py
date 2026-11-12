@@ -35,10 +35,14 @@ from ..models import (
     BillingApplicationMember,
 )
 from ..models.settlement import InvoiceAllocation
-from .acceptance_company import resolved_company_facts
+from .acceptance_company import CompanyReadFacts, resolved_company_facts
 from .acceptance_groups import scoped_group_rows
 from .access import visible_projects
-from .billing_applications import application_members, application_snapshots_current
+from .billing_applications import (
+    application_member_rows,
+    application_snapshots_current,
+    member_company_records,
+)
 from .finance_projection import FinanceProjection, project_projection, require_search
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_rows
@@ -105,11 +109,33 @@ def _stale_application_ids(rows):
     )
     stale = []
     while chunk := list(islice(ids, 100)):
-        for application in BillingApplication.objects.filter(pk__in=chunk).select_related(
-            "company", "customer"
-        ):
+        applications = list(
+            BillingApplication.objects.filter(pk__in=chunk).select_related("company", "customer")
+        )
+        members = list(
+            application_member_rows(
+                BillingApplicationMember.objects.filter(application_id__in=chunk)
+            )
+        )
+        by_application = {}
+        for member in members:
+            by_application.setdefault(member.application_id, []).append(member)
+        allocated = dict(
+            InvoiceAllocation.objects.filter(
+                batch_id__in=[member.batch_id for member in members], invoice__status="ISSUED"
+            )
+            .values("batch_id")
+            .annotate(total=Sum("amount"))
+            .values_list("batch_id", "total")
+        )
+        company_facts = CompanyReadFacts([*applications, *member_company_records(members)])
+        for application in applications:
             if not application_snapshots_current(
-                application, application_members(application), application.customer
+                application,
+                by_application.get(application.pk, []),
+                application.customer,
+                allocated=allocated,
+                company_facts=company_facts,
             ):
                 stale.append(application.pk)
     return stale

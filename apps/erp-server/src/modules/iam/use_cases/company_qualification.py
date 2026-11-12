@@ -1,6 +1,7 @@
 """统一公司任职资格，供全局授权、预览和只读服务使用；未知归属拒绝授权。"""
 
 from collections.abc import Iterable, Mapping
+from itertools import islice
 
 from django.db.models import Q
 from django.utils import timezone
@@ -9,25 +10,47 @@ from modules.hr.models import EmploymentAssignment, Person
 from modules.organization.models import Organization, Position
 
 
-def assignment_context(now):
+def assignment_context(now, *, person_ids):
     from .lifecycle_access import access_ended_person_ids
 
     assignments = {}
     today = timezone.localdate(now)
-    for row in (
+    rows = list(
         EmploymentAssignment.objects.filter(
-            is_primary=True, status="ACTIVE", effective_from__lte=today
+            person_id__in=person_ids, is_primary=True, status="ACTIVE", effective_from__lte=today
         )
         .filter(Q(effective_to=None) | Q(effective_to__gt=today))
         .order_by("pk")
-    ):
+    )
+    people = {}
+    pending = set(person_ids)
+    while pending:
+        loaded = list(Person.objects.filter(pk__in=pending).order_by("pk"))
+        people.update((row.pk, row) for row in loaded)
+        pending = {row.manager_id for row in loaded if row.manager_id} - people.keys()
+    departments = {
+        row.pk: row
+        for row in Organization.objects.filter(organization_type="COMPANY").order_by("pk")
+    }
+    pending = {row.organization_id for row in rows if row.organization_id} - departments.keys()
+    while pending:
+        loaded = list(Organization.objects.filter(pk__in=pending).order_by("pk"))
+        departments.update((row.pk, row) for row in loaded)
+        pending = {row.parent_id for row in loaded if row.parent_id} - departments.keys()
+    positions = {
+        row.pk: row
+        for row in Position.objects.filter(pk__in={row.position_id for row in rows}).order_by("pk")
+    }
+    ended = access_ended_person_ids(now).filter(person_id__in=person_ids)
+    for row in rows:
         assignments.setdefault(row.person_id, []).append(row)
     return dict(
-        departments={row.pk: row for row in Organization.objects.order_by("pk")},
-        positions={row.pk: row for row in Position.objects.order_by("pk")},
-        people={row.pk: row for row in Person.objects.order_by("pk")},
+        departments=departments,
+        companies=[row for row in departments.values() if row.organization_type == "COMPANY"],
+        positions=positions,
+        people=people,
         assignments=assignments,
-        access_ended=set(access_ended_person_ids(now)),
+        access_ended=set(ended),
     )
 
 
@@ -61,9 +84,11 @@ def _resource_valid(row, *, existing):
 
 
 def _department_structure_valid(department_id, company_id, context, *, existing):
-    companies = [
-        row for row in context["departments"].values() if row.organization_type == "COMPANY"
-    ]
+    companies = context.get("companies")
+    if companies is None:
+        companies = [
+            row for row in context["departments"].values() if row.organization_type == "COMPANY"
+        ]
     if len(companies) != 1:
         return False
     company = companies[0]
@@ -149,7 +174,7 @@ def company_assignment_qualifications(
     ids = set(person_ids)
     if not ids:
         return {}
-    context = assignment_context(timezone.now())
+    context = assignment_context(timezone.now(), person_ids=ids)
     result = {}
     for person_id in ids:
         person = context["people"].get(person_id)
@@ -167,7 +192,24 @@ def company_assignment_options_context(person, search, limit, now, *, scope):
     """供 HR 已授权选项查询使用，只返回可选资源的必要标识。"""
     from ninja.errors import HttpError
 
-    context = assignment_context(now)
+    departments = {
+        row.pk: row
+        for row in Organization.objects.filter(
+            Q(organization_type="COMPANY") | Q(company_id=person.company_id)
+        ).order_by("pk")
+    }
+    context = dict(
+        departments=departments,
+        companies=[row for row in departments.values() if row.organization_type == "COMPANY"],
+        positions={
+            row.pk: row
+            for row in Position.objects.filter(company_id=person.company_id).order_by("pk")
+        },
+        people={
+            row.pk: row
+            for row in Person.objects.filter(company_id=person.company_id).order_by("pk")
+        },
+    )
     company = context["departments"].get(person.company_id)
     if not employee_valid(person) or not company:
         raise HttpError(409, "人员公司归属未确认或人员无效")
@@ -187,7 +229,18 @@ def company_assignment_options_context(person, search, limit, now, *, scope):
         return any(search.casefold() in str(value or "").casefold() for value in values)
 
     visible_managers = set(
-        Person.objects.filter(scope.people_filter()).values_list("pk", flat=True)
+        Person.objects.filter(scope.people_filter(), company_id=company.pk).values_list(
+            "pk", flat=True
+        )
+    )
+    position_rows = (
+        row
+        for row in context["positions"].values()
+        if row.company_id == company.pk
+        and row.status == "ACTIVE"
+        and row.deleted_at is None
+        and matched(row.position_name, row.position_code)
+        and (row.department_id is None or _new_position_selectable(row, now, context=context))
     )
     return dict(
         company_id=company.pk,
@@ -206,13 +259,8 @@ def company_assignment_options_context(person, search, limit, now, *, scope):
         ][:limit],
         positions=[
             dict(id=row.pk, name=row.position_name, code=row.position_code, version=row.version)
-            for row in context["positions"].values()
-            if row.company_id == company.pk
-            and row.status == "ACTIVE"
-            and row.deleted_at is None
-            and (row.department_id is None or _new_position_selectable(row, now))
-            and matched(row.position_name, row.position_code)
-        ][:limit],
+            for row in islice(position_rows, limit)
+        ],
         managers=[
             dict(id=row.pk, name=row.name, employee_no=row.employee_no)
             for row in context["people"].values()
@@ -226,9 +274,11 @@ def company_assignment_options_context(person, search, limit, now, *, scope):
     )
 
 
-def _new_position_selectable(row, now):
+def _new_position_selectable(row, now, *, context=None):
     from zoneinfo import ZoneInfo
 
     from modules.organization.services import position_is_selectable
 
-    return position_is_selectable(row, now.astimezone(ZoneInfo("Asia/Shanghai")).date())
+    return position_is_selectable(
+        row, now.astimezone(ZoneInfo("Asia/Shanghai")).date(), context=context
+    )

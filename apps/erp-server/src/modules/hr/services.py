@@ -205,6 +205,12 @@ def recruitment_manager_eligible(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def recruitment_manager_eligibilities(*args, **kwargs):
+    from .use_cases.recruitment_requests import recruitment_manager_eligibilities as execute
+
+    return execute(*args, **kwargs)
+
+
 def recruitment_request_detail(*args, **kwargs):
     from .use_cases.recruitment_requests import recruitment_request_detail as execute
 

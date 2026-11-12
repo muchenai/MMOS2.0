@@ -1,7 +1,7 @@
 """Durable, independently retryable customer financial projections."""
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
@@ -10,7 +10,29 @@ from ..models.customer_finance_sync import CustomerFinanceSync
 from .finance_projection import finance_read
 
 
+def customer_sync_rows(rows):
+    pending = CustomerFinanceSync.objects.filter(customer_id=OuterRef("pk")).exclude(
+        status="COMPLETE"
+    )
+    failed = pending.filter(status="FAILED").order_by("pk")
+    return rows.annotate(
+        _sync_failed=Exists(failed),
+        _sync_pending=Exists(pending),
+        _sync_error=Subquery(failed.values("error")[:1]),
+    )
+
+
 def customer_sync_result(customer):
+    if hasattr(customer, "_sync_failed"):
+        customer.sync_status = (
+            "FAILED"
+            if customer._sync_failed
+            else "PENDING"
+            if customer._sync_pending
+            else "COMPLETE"
+        )
+        customer.sync_error = customer._sync_error or ""
+        return customer
     pending = customer.finance_syncs.exclude(status="COMPLETE")
     failed = pending.filter(status="FAILED").order_by("pk").first()
     customer.sync_status = "FAILED" if failed else "PENDING" if pending.exists() else "COMPLETE"

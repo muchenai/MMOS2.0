@@ -205,17 +205,22 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
   const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
   const showPeopleFilters = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !scopedMode;
   const canReadCustomers = hasBusinessAccess(capabilities, "annotation.view_customers");
+  const metadataPermissions = JSON.stringify(capabilities);
+  const filterMetadata = usePersonLinkResource(useCallback(async (signal: AbortSignal) => {
+    if (!showPeopleFilters) return undefined;
+    const data = await api.people({ search: "", offset: 0, limit: 1, include_filter_options: true }, signal);
+    return { permissions: metadataPermissions, options: data.filter_options };
+  }, [showPeopleFilters, metadataPermissions]), { refreshOnPermissionsChanged: true, notifyDenied: false });
   const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}:${showPeopleFilters}:${JSON.stringify(peopleFilters)}`;
   const loader = useCallback(
     async (signal: AbortSignal) => {
       const query = { search, offset: (page - 1) * 20, limit: 20 };
       if (kind === "people") {
         const identities = scopedMode ? await personLinksApi.people({ ...linkFilters, q: search, offset: query.offset, limit: 20 }, signal) : undefined;
-        const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(showPeopleFilters ? { ...query, ...peopleFilters, include_filter_options: true } : query, signal);
+        const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(showPeopleFilters ? { ...query, ...peopleFilters } : query, signal);
         return {
           basis,
           count: data.count,
-          filterOptions: "filter_options" in data ? data.filter_options : undefined,
           items: data.items.map((row) => ({
             id: row.person_id,
             values: {
@@ -272,6 +277,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     [kind, search, page, scopedMode, linkFilters, peopleFilters, showPeopleFilters, basis, canReadCustomers],
   );
   const state = usePersonLinkResource<{ basis: string; count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
+  const reload = () => { filterMetadata.reload(); state.reload(); };
   const deny = state.deny;
   useEffect(() => {
     if (!scopedMode) return;
@@ -279,10 +285,10 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     window.addEventListener(LINK_ACCESS_LOST, revoke);
     return () => window.removeEventListener(LINK_ACCESS_LOST, revoke);
   }, [scopedMode, deny]);
-  if (!state.data || state.data.basis !== basis)
+  if (!state.data || state.data.basis !== basis || showPeopleFilters && filterMetadata.error)
     return (
       <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
-        <ResourceState error={state.error} reload={state.reload} />
+        <ResourceState error={state.error ?? filterMetadata.error} reload={reload} />
       </EntityListPage>
     );
   return (
@@ -300,7 +306,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       onLinkFilters={value => { setLinkFilters(value); setPage(1); }}
       search={search}
       page={page}
-      state={{ data: state.data, reload: state.reload, deny: state.deny }}
+      state={{ data: { ...state.data, filterOptions: showPeopleFilters && filterMetadata.data?.permissions === metadataPermissions ? filterMetadata.data.options : undefined }, reload, deny: state.deny }}
       onSearch={(value) => {
         setSearch(value);
         setPage(1);

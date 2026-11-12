@@ -36,20 +36,50 @@ def authorize_contract(actor, code):
 
 
 def contract_capabilities(actor):
-    result = {}
-    for name, code in {
+    codes = {
         "view": "annotation.view_contracts",
         "configure": "integration.configure_contract_sources",
         "delete": "integration.delete_contract_sources",
         "sync": "integration.sync_contracts",
         "retry": "integration.retry_contract_sync",
         "history": "integration.view_contract_sync",
-    }.items():
-        try:
-            authorize_contract(actor, code)
-            result[name] = True
-        except PermissionDenied:
-            result[name] = False
+    }
+    decisions = _contract_decisions(actor, codes.values())
+    return {name: decisions[code] is not None for name, code in codes.items()}
+
+
+def _contract_decisions(actor, codes):
+    """Fresh call-local decisions only; mutations still call authorize_contract after locks."""
+    from modules.iam.services import require_finance_workspace
+
+    result = dict.fromkeys(codes)
+    try:
+        context = require_finance_workspace(actor)
+    except PermissionDenied:
+        return result
+    user = User.objects.filter(
+        pk=context.actor_id,
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
+    if user is None or person_access_ended(user.pk):
+        return result
+    if user.is_superuser:
+        return dict.fromkeys(result, (user, None))
+    if not context.granular:
+        return result
+    person = Person.objects.filter(
+        pk=context.person_id,
+        status="ACTIVE",
+        person_type="INTERNAL",
+        company__organization_type="COMPANY",
+        company__status="ACTIVE",
+    ).first()
+    if person is not None:
+        for code in result:
+            if context.scopes.get(code) == "all":
+                result[code] = (user, person.company_id)
     return result
 
 

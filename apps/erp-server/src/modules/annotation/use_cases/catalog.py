@@ -49,7 +49,7 @@ from .access import (
     visible_projects,
 )
 from .customer_access import customer_allowed, require_customer_operation
-from .customer_finance_sync import customer_sync_result
+from .customer_finance_sync import customer_sync_result, customer_sync_rows
 from .finance_projection import finance_read, require_payload
 from .project_read_authorization import ProjectReadAuthorization
 from .requirement_lifecycle import (
@@ -103,7 +103,7 @@ def customers(actor, *, search="", offset=0, limit=50):
         "count": rows.count(),
         "items": [
             customer_sync_result(row)
-            for row in rows.order_by("customer_id")[offset : offset + limit]
+            for row in customer_sync_rows(rows.order_by("customer_id"))[offset : offset + limit]
         ],
     }
 

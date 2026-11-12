@@ -78,6 +78,42 @@ def recruitment_context(settings, monkeypatch):
 
 
 @pytest.mark.django_db
+def test_recruitment_project_options_have_constant_query_budget(recruitment_context, monkeypatch):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import Customer, Project
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    actor = recruitment_context[0]
+    customer = Customer.objects.create(customer_code="PERF", customer_name="Performance")
+    monkeypatch.setattr(domain, "_projects", lambda actor: Project.objects.filter(is_legacy=False))
+    counts = []
+    for size in (1, 10, 50):
+        start = Project.objects.count()
+        Project.objects.bulk_create(
+            [
+                Project(
+                    project_code=f"PERF-{i}",
+                    project_name=f"Performance {i}",
+                    customer=customer,
+                    status="ESTABLISHED",
+                    is_legacy=False,
+                    project_origin="HISTORICAL_IMPORT",
+                    pm_id=domain.active_person_id(actor),
+                )
+                for i in range(start, size)
+            ]
+        )
+        with CaptureQueriesContext(connection) as queries:
+            result = domain.recruitment_request_options(actor)
+        assert len([row for row in result["ownerships"] if row["type"] == "PROJECT"]) == size
+        counts.append(len(queries))
+    assert counts == [counts[0]] * 3, counts
+    print(f"HR_RECRUITMENT_PROJECT_OPTIONS={counts}")
+
+
+@pytest.mark.django_db
 def test_submit_idempotence_scope_reject_revision_batch_and_reassign(recruitment_context):
     from django.http import Http404
 
