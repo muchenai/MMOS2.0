@@ -148,6 +148,8 @@ def mark_project_waiting_start(actor, project, quote, reason):
         with transaction.atomic():
             if project.status != "WAITING_START":
                 _transition(actor, project, "WAITING_START", reason, {"quote_id": quote.pk})
+            # Actionable work must exist even while the asynchronous worker is offline.
+            ensure_startup_work_items(project)
     except Exception:
         project.refresh_from_db()
         ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").update(

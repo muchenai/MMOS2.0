@@ -250,3 +250,24 @@ def test_successful_result_replay_survives_later_disabled_binding(output_fixture
     result = save_trial_result(f.actor, f.project, trial, payload)
     assert result["result"] == "SUCCESS"
     assert trial.result_revisions.count() == 1
+
+
+def test_waiting_start_creates_management_todo_before_worker(output_fixture, monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases import project_startup
+
+    f = output_fixture
+    f.project.flow_revision = 7
+    f.project.status = "QUOTING"
+    f.project.save()
+    monkeypatch.setattr(project_startup, "enqueue_project_startup", lambda _: None)
+    quote = SimpleNamespace(project_id=f.project.pk, status="SUCCEEDED", pk=1)
+    project_startup.mark_project_waiting_start(f.actor, f.project, quote, "报价完成")
+    f.project.refresh_from_db()
+    assert f.project.status == "WAITING_START"
+    item = ProjectWorkItem.objects.get(project=f.project, kind="STARTUP_MANAGEMENT")
+    assert item.status == "OPEN"
+    assert item.assignee_id == f.project.pm_id
+    project_startup.mark_project_waiting_start(f.actor, f.project, quote, "重试")
+    assert ProjectWorkItem.objects.filter(project=f.project, kind="STARTUP_MANAGEMENT").count() == 1
