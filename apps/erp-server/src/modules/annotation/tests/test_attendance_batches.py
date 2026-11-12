@@ -209,7 +209,8 @@ def test_no_valid_rows_cannot_confirm(batch_fixture):
     batch = f.create()
     with pytest.raises(HttpError) as error:
         f.confirm(batch, exclude_errors=True)
-    assert error.value.status_code == 422
+    assert batch["read_status"] == "FAILED"
+    assert error.value.status_code == 409
     assert models.MonthlyAttendanceSubmission.objects.count() == 0
 
 

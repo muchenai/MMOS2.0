@@ -761,7 +761,16 @@ BUSINESS_FIELDS["attendance_batch"] = {
     "confirmed_name_project_ids",
     "version",
 }
-BUSINESS_ACTIONS.update({"attendance_batch.create", "attendance_batch.confirm"})
+BUSINESS_FIELDS["attendance_batch"].update({"read_status", "error_code", "replacement_id"})
+BUSINESS_FIELDS["monthly_attendance_submission"].add("error_code")
+BUSINESS_ACTIONS.update(
+    {
+        "attendance_batch.create",
+        "attendance_batch.confirm",
+        "attendance_batch.read",
+        "attendance_batch.reread",
+    }
+)
 BUSINESS_ACTIONS.update(
     {
         "monthly_attendance.submit",
@@ -1079,6 +1088,7 @@ BUSINESS_ACTIONS.update({"onboarding.work_location_saved", "onboarding.work_loca
 
 BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
 BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")
+
 
 # Bank audit records carry identifiers and versions only, never bank source values.
 BUSINESS_FIELDS["bank_account"] = {"version"}

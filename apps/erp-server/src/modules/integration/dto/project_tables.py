@@ -44,7 +44,7 @@ class ProjectTableSourceError(ValueError):
         super().__init__(code)
         self.read_mode = read_mode
         self.missing_columns = tuple(
-            column for column in missing_columns if column in OUTPUT_COLUMNS
+            column for column in missing_columns if column in (*OUTPUT_COLUMNS, *ATTENDANCE_COLUMNS)
         )
 
 

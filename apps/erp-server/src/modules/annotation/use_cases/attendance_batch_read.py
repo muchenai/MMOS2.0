@@ -87,10 +87,19 @@ def read_attendance_batch(batch_id):
             )
             for row in snapshot.rows
         ]
-    except Exception:
+    except Exception as error:
         with transaction.atomic():
             batch = _locked(batch_id)
             if batch.lease_token != token:
+                return _result(batch)
+            missing = [
+                c
+                for c in getattr(error, "missing_columns", ())
+                if c in integration.ATTENDANCE_COLUMNS
+            ]
+            if missing:
+                batch.missing_columns = missing
+                _terminal_failure(batch, "missing_columns")
                 return _result(batch)
             if batch.attempt >= MAX_ATTEMPTS:
                 _terminal_failure(batch, "source_read_failed")
@@ -122,6 +131,8 @@ def read_attendance_batch(batch_id):
         batch.finished_at = timezone.now()
         batch.lease_token, batch.lease_expires_at = "", None
         save_preview(batch, auth, {})
+        if not batch.valid_count:
+            _terminal_failure(batch, "no_valid_rows")
         return _result(batch)
 
 

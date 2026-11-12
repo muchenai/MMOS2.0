@@ -472,6 +472,19 @@ def _terminal_failure(s, code):
     s.lease_token = ""
     s.lease_expires_at = None
     s.save()
+    record_business_operation(
+        actor=s.actor,
+        action="monthly_attendance.read"
+        if isinstance(s, MonthlyAttendanceSubmission)
+        else "attendance_batch.read",
+        object_type="monthly_attendance_submission"
+        if isinstance(s, MonthlyAttendanceSubmission)
+        else "attendance_batch",
+        object_id=s.pk,
+        before={},
+        after={"read_status": s.read_status, "error_code": code},
+        reason=code,
+    )
 
 
 def read_monthly_attendance(submission_id):
@@ -590,7 +603,7 @@ def read_monthly_attendance(submission_id):
                 valid_count=s.valid_count,
                 error_count=s.error_count,
             ),
-            reason="",
+            reason=s.error_code,
         )
         return submission_result(s)
 

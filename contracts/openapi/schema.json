@@ -4475,6 +4475,11 @@
       "AttendanceBatchPreviewInput": {
         "additionalProperties": false,
         "properties": {
+          "refresh_source": {
+            "default": false,
+            "title": "Refresh Source",
+            "type": "boolean"
+          },
           "role_choices": {
             "additionalProperties": {
               "type": "string"
@@ -7104,6 +7109,14 @@
       },
       "AttendanceRosterItem": {
         "properties": {
+          "effective_values": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Effective Values",
+            "type": "object"
+          },
           "eligible": {
             "title": "Eligible",
             "type": "boolean"

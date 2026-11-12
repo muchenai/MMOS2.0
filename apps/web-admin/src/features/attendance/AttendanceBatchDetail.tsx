@@ -27,8 +27,12 @@ import {
 import { AttendanceStatus } from "./AttendanceStatus";
 import "./attendance.css";
 
-export function AttendanceBatchDetail({
-  id,
+export function AttendanceBatchDetail(props: Parameters<typeof BatchDetailContent>[0]) {
+  return <BatchDetailContent key={props.id} {...props} />;
+}
+
+function BatchDetailContent({
+  id: initialId,
   navigate,
   onConfirmed,
   onDenied,
@@ -38,6 +42,7 @@ export function AttendanceBatchDetail({
   onConfirmed: () => void;
   onDenied: (error: Error) => void;
 }) {
+  const [id, setActiveId] = useState(initialId);
   const [page, setPage] = useState(1),
     [errorsOnly, setErrorsOnly] = useState(false),
     [revoked, setRevoked] = useState(false);
@@ -343,7 +348,14 @@ export function AttendanceBatchDetail({
           ]}
         />
       )}
-      {!confirmed && batch.read_status === "SUCCEEDED" && (
+      {!confirmed && ["SUCCEEDED", "FAILED"].includes(batch.read_status) && (
+            <Button loading={mutation.pending} onClick={() => {
+              void mutation.run(() => attendanceApi.previewBatch(id, { version: batch.version, refresh_source: true }), result => {
+                setActiveId(result.id); setExcluded(false); setErrorsOnly(false); setChoices({}); setNames([]); setDirty(false); setPage(1); intent.current = undefined;
+              });
+            }}>重新读取</Button>
+      )}
+      {!confirmed && (batch.read_status === "SUCCEEDED" || batch.error_code === "no_valid_rows") && (
         <>
           {batch.error_count > 0 && (
             <Checkbox
@@ -364,6 +376,7 @@ export function AttendanceBatchDetail({
             <Alert type="info" title="选择已变化，请重新预览后确认。" />
           )}
           <Space wrap>
+
             <Button
               loading={mutation.pending}
               disabled={mutation.pending}
@@ -383,7 +396,7 @@ export function AttendanceBatchDetail({
                 );
               }}
             >
-              重新预览
+              更新核对
             </Button>
             <Button
               aria-label="确认提交有效行"

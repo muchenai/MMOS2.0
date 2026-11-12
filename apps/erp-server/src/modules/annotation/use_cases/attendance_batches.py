@@ -224,13 +224,58 @@ def preview_attendance_batch(actor, batch_id, data):
     if (
         batch.version != payload["version"]
         or batch.confirmed_at
-        or batch.read_status != "SUCCEEDED"
+        or batch.read_status
+        not in (
+            {"SUCCEEDED", "FAILED"}
+            if payload["refresh_source"] or batch.error_code == "no_valid_rows"
+            else {"SUCCEEDED"}
+        )
     ):
         raise HttpError(409, "批次已更新或尚未读取完成，请刷新")
+    if payload["refresh_source"]:
+        from ..attendance_cutover import guard_legacy_attendance_write
+
+        guard_legacy_attendance_write()
+        if batch.month.strftime("%Y-%m") not in selectable_months(at=attendance_now()):
+            raise HttpError(422, "只能重新读取当前月或上个月")
+        from .attendance_batch_read import enqueue_attendance_batch
+        from .monthly_attendance import _reserve_dispatch
+
+        now = timezone.now()
+        replacement = AttendanceBatch.objects.create(
+            actor=batch.actor,
+            month=batch.month,
+            created_at=now,
+            business_submitted_at=attendance_now(real_now=now),
+            idempotency_key=uuid4(),
+            intent={"reread_of": batch.pk},
+            source_snapshot={
+                "url": batch.source_snapshot["url"],
+                "locator": batch.source_snapshot["locator"],
+                "reread_of": batch.pk,
+            },
+        )
+        batch.read_status = "SUPERSEDED"
+        batch.version += 1
+        batch.save(update_fields=["read_status", "version"])
+        token = _reserve_dispatch(replacement, now)
+        transaction.on_commit(lambda: enqueue_attendance_batch(replacement.pk, token))
+        record_business_operation(
+            actor=actor,
+            action="attendance_batch.reread",
+            object_type="attendance_batch",
+            object_id=batch.pk,
+            before={},
+            after={"replacement_id": replacement.pk},
+            reason="重新读取来源",
+        )
+        return batch_result(replacement, auth)
     choices = {**batch.role_choices, **payload["role_choices"]}
     save_preview(batch, auth, choices)
+    batch.read_status = "SUCCEEDED" if batch.valid_count else "FAILED"
+    batch.error_code = "" if batch.valid_count else "no_valid_rows"
     batch.version += 1
-    batch.save(update_fields=["version"])
+    batch.save(update_fields=["version", "read_status", "error_code"])
     return batch_result(batch, auth)
 
 

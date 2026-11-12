@@ -2,6 +2,7 @@ import { Alert, Input, Table } from "antd";
 import type { Schema } from "../projects/api";
 import {
   attendanceFields,
+  emptyValues,
   attendanceReason,
   rowErrors,
   type AttendanceValues,
@@ -52,7 +53,7 @@ export function AttendanceRosterForm({
                 value={values[item.person_key].role}
                 disabled={disabled || item.roles.length === 1}
                 onChange={(event) =>
-                  update(item.person_key, "role", event.target.value)
+                  onChange({ ...values, [item.person_key]: { ...emptyValues(), ...(item.effective_values?.[event.target.value] ?? {}), role: event.target.value } })
                 }
               >
                 <option value="">请选择角色</option>

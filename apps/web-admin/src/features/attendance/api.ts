@@ -49,12 +49,12 @@ export const attendanceApi = {
     ),
   previewBatch: (
     batch_id: number,
-    body: Schema["AttendanceBatchPreviewInput"],
+    body: Omit<Schema["AttendanceBatchPreviewInput"], "refresh_source"> & { refresh_source?: boolean },
   ) =>
     result(
       erpApi.POST(
         "/api/v1/annotation-projects/attendance/batches/{batch_id}/preview",
-        { params: { path: { batch_id } }, body },
+        { params: { path: { batch_id } }, body: { refresh_source: false, ...body } },
       ),
     ),
   confirmBatch: (

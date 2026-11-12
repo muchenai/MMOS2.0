@@ -656,3 +656,12 @@ it("clears submitted data on permissions event and ignores stale save completion
   await act(async () => resolve({}));
   expect(saved).not.toHaveBeenCalled();
 });
+
+it("prefills saved effective attendance without reading the online sheet", () => {
+  const initial = { ...roster, can_read: true, items: roster.items.map((item, index) => ({ ...item, effective_values: index === 0 ? { [item.roles[0]]: { wage_days: "21", employee_type: "线下", attendance_days: "20" } } : {} })) };
+  render(<AppProviders><AttendanceSubmit roster={initial} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByText("手动填写"));
+  expect(screen.getByLabelText("合成甲 工资天数")).toHaveValue("21");
+  expect(screen.getByLabelText("合成甲 员工类型")).toHaveValue("线下");
+  expect(submit).not.toHaveBeenCalled();
+});

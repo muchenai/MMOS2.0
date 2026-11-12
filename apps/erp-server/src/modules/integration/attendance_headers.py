@@ -38,10 +38,11 @@ def parse_attendance_values(values):
     _, header_index, names = best[0]
     positions = [(index, name) for index, name in enumerate(names) if name != ""]
     headers = tuple(name for _, name in positions)
+    missing = [name for name in ATTENDANCE_COLUMNS if name not in headers]
     if any(name not in ATTENDANCE_COLUMNS for name in headers) or len(set(headers)) != len(headers):
-        raise ProjectTableSourceError("invalid_attendance_headers")
+        raise ProjectTableSourceError("invalid_attendance_headers", missing_columns=missing)
     if set(headers) != set(ATTENDANCE_COLUMNS):
-        raise ProjectTableSourceError("missing_attendance_columns")
+        raise ProjectTableSourceError("missing_attendance_columns", missing_columns=missing)
     rows = []
     for source_row, row in enumerate(values[header_index + 1 :], start=header_index + 2):
         if all(_blank(value) for value in row):

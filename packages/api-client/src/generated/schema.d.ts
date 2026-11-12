@@ -9560,6 +9560,11 @@ export interface components {
         };
         /** AttendanceBatchPreviewInput */
         AttendanceBatchPreviewInput: {
+            /**
+             * Refresh Source
+             * @default false
+             */
+            refresh_source: boolean;
             /** Role Choices */
             role_choices?: {
                 [key: string]: string;
@@ -10504,6 +10509,12 @@ export interface components {
         };
         /** AttendanceRosterItem */
         AttendanceRosterItem: {
+            /** Effective Values */
+            effective_values?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
             /** Eligible */
             eligible: boolean;
             /** Employee No */

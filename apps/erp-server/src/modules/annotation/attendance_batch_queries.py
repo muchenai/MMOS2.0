@@ -53,7 +53,7 @@ def _row_projection(row, projects, auth):
         source_project_name=str(raw.get("project_name") or ""),
         employee_no=str(raw.get("employee_no") or ""),
         source_name=str(raw.get("name") or ""),
-        name=row.candidate.get("name", "") if can_read else "",
+        name=row.candidate.get("name", "") if can_read and row.candidate.get("person_key") else "",
         role=row.candidate.get("role", "") if available else "",
         available_roles=row.available_roles if can_submit else [],
         errors=row.errors if available or row.project_id is None else ["project_unavailable"],

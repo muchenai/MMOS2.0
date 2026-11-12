@@ -232,7 +232,7 @@ it("requires preview after a multi-role selection and keys choices by source row
     }),
   );
   expect(screen.getByRole("button", { name: "确认提交有效行" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "重新预览" }));
+  fireEvent.click(screen.getByRole("button", { name: "更新核对" }));
   await waitFor(() =>
     expect(api.previewBatch).toHaveBeenCalledWith(3, {
       version: 4,
@@ -369,7 +369,7 @@ it("blocks stale confirmation until server version is reloaded and re-previewed"
       screen.getByRole("button", { name: "确认提交有效行" }),
     ).toBeDisabled(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "重新预览" }));
+  fireEvent.click(screen.getByRole("button", { name: "更新核对" }));
   await waitFor(() =>
     expect(api.previewBatch).toHaveBeenCalledWith(3, {
       version: 7,
@@ -416,4 +416,15 @@ it("an explicit reparse after a known response creates a new frozen snapshot for
   expect(api.createBatch.mock.calls[1][0].idempotency_key).not.toBe(
     api.createBatch.mock.calls[0][0].idempotency_key,
   );
+});
+
+
+it("rereads source into a new preview without confirming old rows", async () => {
+  api.previewBatch.mockResolvedValue({ ...batch, id: 9, read_status: "QUEUED", status: "QUEUED" });
+  render(<AppProviders><AttendanceBatchDetail id={3} {...props()} /></AppProviders>);
+  await screen.findByText("项目甲旧名");
+  fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+  await waitFor(() => expect(api.previewBatch).toHaveBeenCalledWith(3, { version: 4, refresh_source: true }));
+  await waitFor(() => expect(api.batch).toHaveBeenCalledWith(9, expect.any(AbortSignal)));
+  expect(api.confirmBatch).not.toHaveBeenCalled();
 });

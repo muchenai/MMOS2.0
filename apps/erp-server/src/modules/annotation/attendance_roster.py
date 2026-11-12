@@ -9,7 +9,7 @@ from modules.hr.models import Person
 from .attendance_access import SUBMIT, VIEW, allowed, attendance_project, authorization
 from .attendance_clock import attendance_now
 from .attendance_queries import SHANGHAI, month_date
-from .models import ProjectMember
+from .models import EffectiveMonthlyAttendance, ProjectMember
 from .project_roles import assignment_people, role_owners
 
 
@@ -130,6 +130,13 @@ def monthly_attendance_roster(actor, project_id, month=None):
     now = attendance_now()
     selected_month = month_date(month) if month else now.astimezone(SHANGHAI).date().replace(day=1)
     items = roster_snapshot(project, now, selected_month)
+    current = {}
+    if allowed(project, scopes, person, VIEW):
+        for row in EffectiveMonthlyAttendance.objects.filter(project=project, month=selected_month):
+            current.setdefault(row.person_key, {})[row.role] = row.values
+    for item in items:
+        item["effective_values"] = current.get(item["person_key"], {})
+
     return dict(
         month=selected_month.strftime("%Y-%m"),
         **current_owner_names(project),

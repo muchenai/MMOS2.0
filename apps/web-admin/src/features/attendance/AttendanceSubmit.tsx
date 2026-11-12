@@ -39,6 +39,7 @@ function SubmitForm({
           item.person_key,
           {
             ...emptyValues(),
+            ...(item.roles.length === 1 ? item.effective_values?.[item.roles[0]] : {}),
             role: item.roles.length === 1 ? item.roles[0] : "",
           },
         ]),

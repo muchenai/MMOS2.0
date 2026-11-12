@@ -165,6 +165,6 @@ def review_monthly_attendance(actor, submission_id, data, *, task_id=None):
         object_id=s.pk,
         before={"approval_status": "PENDING_REVIEW"},
         after={"approval_status": s.approval_status, "version": s.version},
-        reason="",
+        reason=reason,
     )
     return submission_result(s)
