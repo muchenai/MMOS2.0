@@ -9,6 +9,14 @@ class BillingApplication(models.Model):
     company = models.ForeignKey(
         "annotation.CustomerCompany", null=True, blank=True, on_delete=models.PROTECT
     )
+    company_confirmed_at = models.DateTimeField(null=True, blank=True)
+    company_confirmed_by = models.ForeignKey(
+        "iam.User",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="confirmed_billing_applications",
+    )
     company_snapshot = models.JSONField(default=dict, blank=True)
     customer = models.ForeignKey("annotation.Customer", on_delete=models.PROTECT)
     total_amount = models.DecimalField(max_digits=18, decimal_places=2)

@@ -14,6 +14,8 @@ export const billingApplicationApi = {
     : finance
     ? financialResponse(result(erpApi.GET("/api/v1/annotation-projects/finance/billing-applications/{application_id}", { params: { path: { application_id } }, signal })), "invoice")
     : result(erpApi.GET("/api/v1/annotation-projects/billing-applications/{application_id}", { params: { path: { application_id } }, signal })),
+  companies: (application_id: number, query: { search?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/finance/billing-applications/{application_id}/companies", { params: { path: { application_id }, query }, signal })),
+  confirmCompany: (application_id: number, body: Schema["BillingApplicationCompanyConfirm"]) => result(erpApi.POST("/api/v1/annotation-projects/finance/billing-applications/{application_id}/confirm-company", { params: { path: { application_id } }, body })),
   create: (body: Schema["BillingApplicationCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/billing-applications", { body })),
   completeZero: (application_id: number, body: Schema["BillingApplicationAction"]) => result(erpApi.POST("/api/v1/annotation-projects/finance/billing-applications/{application_id}/complete-zero", { params: { path: { application_id } }, body })),
   close: (application_id: number, finance: boolean, body: Schema["BillingApplicationAction"]) => finance

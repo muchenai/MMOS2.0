@@ -43,7 +43,13 @@ BUSINESS_FIELDS = {
         "delivery_id",
     },
     "cash_book": {"version", "opening_version"},
-    "billing_application": {"status", "version"},
+    "billing_application": {
+        "status",
+        "version",
+        "company_id",
+        "company_confirmed_by_id",
+        "company_confirmed_at",
+    },
     "attendance_test_clock": {"frozen_at", "expires_at", "revision", "mode"},
     "output_person_type": {
         "code",
@@ -439,6 +445,7 @@ BUSINESS_ACTIONS = {
     "billing_application.cancelled",
     "billing_application.invoiced",
     "billing_application.completed_zero",
+    "billing_application.company_confirmed",
     "attendance.test_clock_set",
     "attendance.test_clock_reset",
     "output_person_type.saved",

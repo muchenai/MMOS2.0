@@ -78,10 +78,11 @@ def require_frozen_company(record, project=None):
 
 
 def freeze_company(batch):
-    company = project_company(batch.project)
+    """Preserve an optional source reference without blocking acceptance."""
     if batch.company_id is not None:
-        require_frozen_company(batch, batch.project)
-    else:
+        return batch.company
+    company = batch.project.company
+    if company is not None:
         batch.company = company
         batch.company_snapshot = basic_company_snapshot(company)
     return company
@@ -89,10 +90,10 @@ def freeze_company(batch):
 
 def billing_company_values(company):
     return {
-        "customer_full_name": company.full_name,
-        "taxpayer_id": company.taxpayer_id,
-        "invoice_project_name": company.invoice_project_name,
-        "tax_classification_code": company.tax_classification_code,
+        "customer_full_name": company.full_name if company else "",
+        "taxpayer_id": company.taxpayer_id if company else "",
+        "invoice_project_name": company.invoice_project_name if company else "",
+        "tax_classification_code": company.tax_classification_code if company else "",
     }
 
 

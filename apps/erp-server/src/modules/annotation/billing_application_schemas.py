@@ -27,6 +27,12 @@ class BillingApplicationAction(StrictSchema):
     reason: NonEmpty = Field(max_length=1000)
 
 
+class BillingApplicationCompanyConfirm(StrictSchema):
+    company_id: PositiveId
+    version: PositiveId
+    idempotency_key: NonEmpty = Field(max_length=64)
+
+
 class BillingApplicationCandidateOut(AcceptanceOut):
     customer_id: int
     customer_name: str
@@ -76,6 +82,16 @@ class BillingApplicationHistoryOut(Schema):
 
 
 class BillingApplicationOut(Schema):
+    company_confirmed: bool = False
+    company_confirmed_at: datetime | None = None
+    company_confirmed_by_id: int | None = None
+    company_confirmed_by_name: str | None = None
+    can_confirm_company: bool = False
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
+    payment_terms_days: int | None = None
     company_id: int | None = None
     company_snapshot: dict = Field(default_factory=dict)
     company_current_status: str | None = None

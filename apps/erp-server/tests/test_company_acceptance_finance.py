@@ -7,7 +7,7 @@ from modules.annotation.models import Project
 pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.parametrize("corruption", ["missing", "snapshot", "project", "customer"])
+@pytest.mark.parametrize("corruption", ["project", "customer"])
 def test_existing_billing_identity_must_be_coherent_before_application_or_sync(
     invoice_group, corruption
 ):
@@ -53,28 +53,26 @@ def configure(settings):
 
 @pytest.mark.parametrize("version", [1, 2, 7])
 @pytest.mark.parametrize("final", [False, True])
-def test_missing_company_blocks_every_creation(version, final):
+def test_missing_company_allows_every_creation(version, final):
     _, pm, project, _, payload = setup_v2()
     Project.objects.filter(pk=project.pk).update(
         company=None, commercial_workflow_version=min(version, 2), flow_revision=version
     )
     response = post(pm, BASE, {**payload, "is_final": final, "idempotency_key": "missing-company"})
-    assert response.status_code == 409, response.content
-    assert "主体" in response.json()["detail"]
+    assert response.status_code == 200, response.content
 
 
 @pytest.mark.parametrize("version", [1, 2])
-def test_missing_company_blocks_submit(version):
+def test_missing_company_allows_submit(version):
     from tests.test_staged_acceptance import setup_batch
 
     _, pm, project, row, _ = setup_batch() if version == 1 else setup_v2()
     Project.objects.filter(pk=project.pk).update(company=None)
     response = action(pm, row, "submit")
-    assert response.status_code == 409, response.content
-    assert "主体" in response.json()["detail"]
+    assert response.status_code == 200, response.content
 
 
-def test_application_requires_same_company_even_with_same_customer():
+def test_application_accepts_different_companies_for_same_customer():
     from tests.test_acceptance_groups import ready_group
     from tests.test_billing_applications import BASE as APPLICATIONS
     from tests.test_billing_applications import application_payload
@@ -100,9 +98,8 @@ def test_application_requires_same_company_even_with_same_customer():
         assert response.status_code == 200, response.content
         accepted.append(response.json())
     response = post(pmo, APPLICATIONS, application_payload(accepted))
-    assert response.status_code == 409, response.content
-    assert "主体" in response.json()["detail"]
-    assert not BillingApplication.objects.exists()
+    assert response.status_code == 200, response.content
+    assert BillingApplication.objects.get().company_confirmed_at is None
 
 
 def test_same_company_acceptance_freezes_basic_subject_without_finance_handoff():
@@ -130,7 +127,7 @@ def test_same_company_acceptance_freezes_basic_subject_without_finance_handoff()
     assert not ProjectWorkItem.objects.filter(audience="FINANCE").exists()
 
 
-def test_approval_rechecks_frozen_company_before_accepting():
+def test_approval_accepts_missing_optional_company_reference():
     from tests.test_acceptance_groups import ready_group
 
     from modules.annotation.models import AcceptanceBatch
@@ -140,8 +137,7 @@ def test_approval_rechecks_frozen_company_before_accepting():
         company=None, company_snapshot={}
     )
     response = action(pmo, first, "review", approve=True)
-    assert response.status_code == 409, response.content
-    assert "核对" in response.json()["detail"]
+    assert response.status_code == 200, response.content
 
 
 @pytest.fixture
@@ -245,6 +241,12 @@ def test_company_terms_sync_only_open_receivables_and_freezes_issued_data(
     response = post(pmo, INVOICE_URL, payload)
     assert response.status_code == 200, response.content
     invoice = SettlementInvoice.objects.get(pk=response.json()["id"])
+    # Preserve the historical recalculation contract for pre-confirmation invoices.
+    from modules.annotation.models import BillingApplication
+
+    BillingApplication.objects.filter(pk=invoice.billing_application_id).update(
+        company_confirmed_at=None, company_confirmed_by=None
+    )
     original_snapshot = invoice.company_snapshot.copy()
     first, second = list(SettlementReceivable.objects.order_by("pk"))
     for row, paid in [(first, first.amount), (second, 10)]:
@@ -409,7 +411,7 @@ def test_group_current_status_is_separate_from_frozen_display(invoice_group):
     }
 
 
-def test_invoice_rechecks_billing_request_subject(invoice_group):
+def test_invoice_uses_confirmed_subject_when_source_company_is_missing(invoice_group):
 
     from modules.annotation.models import AcceptanceBillingRequest
 
@@ -419,8 +421,7 @@ def test_invoice_rechecks_billing_request_subject(invoice_group):
         company=None, company_snapshot={}
     )
     response = post(pmo, INVOICE_URL, payload)
-    assert response.status_code == 409, response.content
-    assert "核对" in response.json()["detail"]
+    assert response.status_code == 200, response.content
 
 
 def test_latest_company_sync_supersedes_old_incomplete_targets(invoice_group):
@@ -477,7 +478,6 @@ def test_group_invoice_rejects_conflicting_billing_relationship(invoice_group, r
     batch_amounts = list(group.members.order_by("pk").values_list("batch_id", "amount"))
     response = post(client, INVOICE_URL, payload)
     assert response.status_code == 409, response.content
-    assert "核对" in response.json()["detail"]
     assert not SettlementInvoice.objects.exists()
     assert not InvoiceAllocation.objects.exists()
     assert not SettlementReceivable.objects.exists()
@@ -540,7 +540,6 @@ def test_standalone_invoice_rejects_conflicting_billing_relationship(
     request.save(update_fields=[relationship])
     response = post(client, INVOICE_URL, payload)
     assert response.status_code == 409, response.content
-    assert "核对" in response.json()["detail"]
     assert not SettlementInvoice.objects.exists()
     assert not InvoiceAllocation.objects.exists()
     assert not SettlementReceivable.objects.exists()

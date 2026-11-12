@@ -32,3 +32,9 @@ it("omits unauthorized defaults and projects nested repeated facts", () => {
   expect(row.allocations[0].taxpayer_id).toBeNull();
   expect(projectFinancialResponse("position_cost", { field_access: {}, start: "2026-11", end: "2026-12" }).start).toBeNull();
 });
+
+it("scrubs company confirmation audit facts without hiding its technical state", () => {
+  const row = { company_confirmed: true, company_confirmed_at: "2026-11-12T08:00:00Z", company_confirmed_by_id: 8, company_confirmed_by_name: "财务小陈", field_access: {} };
+  expect(projectFinancialResponse("invoice", row)).toMatchObject({ company_confirmed: true, company_confirmed_at: null, company_confirmed_by_id: null, company_confirmed_by_name: null });
+  expect(projectFinancialResponse("invoice", { ...row, field_access: { confirmed_at: full, confirmed_by_name: full } })).toMatchObject({ company_confirmed: true, company_confirmed_at: "2026-11-12T08:00:00Z", company_confirmed_by_id: 8, company_confirmed_by_name: "财务小陈" });
+});

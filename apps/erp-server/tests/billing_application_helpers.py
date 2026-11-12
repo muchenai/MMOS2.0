@@ -34,6 +34,19 @@ def arranged_invoice_payload(client, legacy_payload):
             "reason": "PMO test arrangement",
         },
     )
+    from modules.annotation.models import BillingApplication
+
+    app = BillingApplication.objects.get(pk=application["id"])
+    company_id = app.members.first().batch.project.company_id
+    application = services.billing_application_confirm_company(
+        actor,
+        app.pk,
+        {
+            "company_id": company_id,
+            "version": app.version,
+            "idempotency_key": "confirm-" + legacy_payload["idempotency_key"],
+        },
+    )
     return {
         key: value
         for key, value in legacy_payload.items()

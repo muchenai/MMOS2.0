@@ -37,8 +37,6 @@ from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_billing import _allocated
 from .acceptance_company import (
     freeze_company,
-    project_company,
-    require_frozen_company,
     resolved_company_facts,
 )
 from .acceptance_eligibility import REV7_CREATION_STATES, creation_status_allowed
@@ -271,7 +269,7 @@ def acceptance_create_v2(actor, data):
         .exists()
     ):
         raise HttpError(409, "项目已有最终验收批次")
-    company = project_company(project)
+    company = project.company
     _validate(data)
     _files(actor, project.pk, data)
     sequence = (
@@ -283,7 +281,7 @@ def acceptance_create_v2(actor, data):
     batch = AcceptanceBatch.objects.create(
         project=project,
         company=company,
-        company_snapshot=basic_company_snapshot(company),
+        company_snapshot=basic_company_snapshot(company) if company else {},
         sequence=sequence,
         workflow_version=2,
         recorded_by=actor,
@@ -434,7 +432,7 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
                 .exists()
             ):
                 raise HttpError(409, "仍有旧版验收批次未完成，请先完成或作废后再通过最终验收")
-            approved_company = require_frozen_company(batch, batch.project)
+            approved_company, _ = resolved_company_facts(batch)
             batch.period_start = start
             batch.period_end = end
             batch.approved_by = actor
@@ -458,7 +456,7 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             billing_snapshot = {
                 "project_id": batch.project_id,
                 "customer_id": batch.project.customer_id,
-                "company_id": approved_company.pk,
+                "company_id": approved_company.pk if approved_company else None,
                 "company_snapshot": resolved_company_facts(batch)[1],
                 "pm_id": batch.project.pm_id,
                 "project_code": batch.project.project_code,

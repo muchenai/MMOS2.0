@@ -10618,6 +10618,34 @@
         "title": "BillingApplicationCandidatePage",
         "type": "object"
       },
+      "BillingApplicationCompanyConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "company_id",
+          "version",
+          "idempotency_key"
+        ],
+        "title": "BillingApplicationCompanyConfirm",
+        "type": "object"
+      },
       "BillingApplicationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -11071,6 +11099,11 @@
             "title": "Can Complete Zero",
             "type": "boolean"
           },
+          "can_confirm_company": {
+            "default": false,
+            "title": "Can Confirm Company",
+            "type": "boolean"
+          },
           "can_create_invoice": {
             "default": false,
             "title": "Can Create Invoice",
@@ -11091,6 +11124,45 @@
               }
             ],
             "title": "Closed Reason"
+          },
+          "company_confirmed": {
+            "default": false,
+            "title": "Company Confirmed",
+            "type": "boolean"
+          },
+          "company_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Confirmed At"
+          },
+          "company_confirmed_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Confirmed By Id"
+          },
+          "company_confirmed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Confirmed By Name"
           },
           "company_current_status": {
             "anyOf": [
@@ -11118,6 +11190,17 @@
             "additionalProperties": true,
             "title": "Company Snapshot",
             "type": "object"
+          },
+          "customer_full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Full Name"
           },
           "customer_id": {
             "anyOf": [
@@ -11163,6 +11246,17 @@
             ],
             "title": "Invoice Id"
           },
+          "invoice_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Project Name"
+          },
           "members": {
             "items": {
               "$ref": "#/components/schemas/BillingApplicationMemberOut"
@@ -11174,6 +11268,17 @@
             "default": false,
             "title": "Needs Reconfirmation",
             "type": "boolean"
+          },
+          "payment_terms_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Terms Days"
           },
           "reason": {
             "anyOf": [
@@ -11224,6 +11329,28 @@
               }
             ],
             "title": "Submitted By Id"
+          },
+          "tax_classification_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Code"
+          },
+          "taxpayer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxpayer Id"
           },
           "total_amount": {
             "anyOf": [
@@ -68611,6 +68738,128 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/finance/billing-applications/{application_id}/companies": {
+      "get": {
+        "operationId": "modules_annotation_billing_application_api_finance_billing_application_companies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Application Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCompanyPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Finance Billing Application Companies",
+        "tags": [
+          "annotation-projects",
+          "annotation-billing-applications"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/finance/billing-applications/{application_id}/complete-zero": {
       "post": {
         "operationId": "modules_annotation_billing_application_api_finance_billing_application_complete_zero",
@@ -68704,6 +68953,105 @@
           }
         ],
         "summary": "Finance Billing Application Complete Zero",
+        "tags": [
+          "annotation-projects",
+          "annotation-billing-applications"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/finance/billing-applications/{application_id}/confirm-company": {
+      "post": {
+        "operationId": "modules_annotation_billing_application_api_finance_billing_application_confirm_company",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Application Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingApplicationCompanyConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingApplicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Finance Billing Application Confirm Company",
         "tags": [
           "annotation-projects",
           "annotation-billing-applications"

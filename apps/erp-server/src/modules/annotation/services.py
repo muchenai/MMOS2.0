@@ -2046,3 +2046,20 @@ def project_billing_application_detail(*args, **kwargs):
 
 
 __all__ += ["invoice_matters", "project_billing_application_detail"]
+
+
+def billing_application_confirm_company(*args, **kwargs):
+    from .use_cases.billing_application_company import (
+        billing_application_confirm_company as execute,
+    )
+
+    return execute(*args, **kwargs)
+
+
+def billing_application_companies(*args, **kwargs):
+    from .use_cases.billing_application_company import billing_application_companies as query
+
+    return query(*args, **kwargs)
+
+
+__all__ += ["billing_application_confirm_company", "billing_application_companies"]

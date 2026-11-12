@@ -124,13 +124,14 @@ def test_legacy_combined_approval_is_retired_without_mutating_acceptances():
     assert AcceptanceBatch.objects.filter(status="SUBMITTED").count() == 2
 
 
-def test_positive_application_rejects_missing_buyer_identity():
+def test_positive_application_allows_finance_to_complete_buyer_identity():
     from modules.annotation.models import CustomerCompany
 
     pmo, _, project, _, rows = accepted_pair()
     CustomerCompany.objects.filter(pk=project.company_id).update(full_name="")
     response = post(pmo, BASE, application_payload(rows))
-    assert response.status_code == 409, response.content
+    assert response.status_code == 200, response.content
+    assert response.json()["company_confirmed_at"] is None
 
 
 def test_finance_global_visibility_does_not_grant_pmo_arrangement():
