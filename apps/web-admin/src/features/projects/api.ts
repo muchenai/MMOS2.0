@@ -237,8 +237,8 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
   applicationCandidates: (query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications/candidates", { params: { query }, signal })),
-  trials: (query: { offset: number; limit: number; status?: Schema["TrialStatus"] }, signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query }, signal })),
+  trials: (query: { offset: number; limit: number; status?: Schema["TrialStatus"]; search?: string; customer_id?: string; pm_id?: string; project_status?: string; started_from?: string; started_to?: string; updated_from?: string; updated_to?: string }, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query: { ...query, customer_id: query.customer_id ? Number(query.customer_id) : undefined, pm_id: query.pm_id ? Number(query.pm_id) : undefined, project_status: query.project_status as Schema["ProjectStatus"] | undefined } }, signal })),
   trial: (project_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/trial", {

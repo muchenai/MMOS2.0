@@ -47777,6 +47777,14 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 status?: components["schemas"]["TrialStatus"] | null;
+                search?: string;
+                customer_id?: number | null;
+                pm_id?: number | null;
+                project_status?: components["schemas"]["ProjectStatus"] | null;
+                started_from?: string | null;
+                started_to?: string | null;
+                updated_from?: string | null;
+                updated_to?: string | null;
             };
             header?: never;
             path?: never;

@@ -339,8 +339,34 @@ def trial_detail(request, project_id: int):
 
 
 @router.get("trials", response={200: TrialPage, **ERRORS})
-def trials(request, offset: Offset = 0, limit: Limit = 50, status: TrialStatus | None = None):
-    return services.trials(request.auth, offset=offset, limit=limit, status=status)
+def trials(
+    request,
+    offset: Offset = 0,
+    limit: Limit = 50,
+    status: TrialStatus | None = None,
+    search: str = "",
+    customer_id: PositiveId | None = None,
+    pm_id: PositiveId | None = None,
+    project_status: ProjectStatus | None = None,
+    started_from: date | None = None,
+    started_to: date | None = None,
+    updated_from: date | None = None,
+    updated_to: date | None = None,
+):
+    return services.trials(
+        request.auth,
+        offset=offset,
+        limit=limit,
+        status=status,
+        search=search,
+        customer_id=customer_id,
+        pm_id=pm_id,
+        project_status=project_status,
+        started_from=started_from,
+        started_to=started_to,
+        updated_from=updated_from,
+        updated_to=updated_to,
+    )
 
 
 @router.post("trials/{trial_id}/result", response={200: TrialOut, **ERRORS})

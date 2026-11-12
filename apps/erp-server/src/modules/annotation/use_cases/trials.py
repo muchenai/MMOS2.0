@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -199,7 +200,21 @@ def _trial_result(trial, actor=None, *, authorization=None):
     return result
 
 
-def trials(actor, *, offset=0, limit=50, status=None):
+def trials(
+    actor,
+    *,
+    offset=0,
+    limit=50,
+    status=None,
+    search="",
+    customer_id=None,
+    pm_id=None,
+    project_status=None,
+    started_from=None,
+    started_to=None,
+    updated_from=None,
+    updated_to=None,
+):
     from .output_binding import validated_output_configurations
     from .trial_output import trial_binding_capabilities
 
@@ -220,6 +235,27 @@ def trials(actor, *, offset=0, limit=50, status=None):
         if status not in TrialStatus.values:
             raise HttpError(422, "试标状态不合法")
         rows = rows.filter(status=status)
+    if search.strip():
+        rows = rows.filter(
+            Q(project__project_code__icontains=search.strip())
+            | Q(project__project_name__icontains=search.strip())
+        )
+    if customer_id is not None:
+        rows = rows.filter(project__customer_id=customer_id)
+    if pm_id is not None:
+        rows = rows.filter(project__pm_id=pm_id)
+    if project_status is not None:
+        rows = rows.filter(project__status=project_status)
+    for field, start, end in (
+        ("started_at", started_from, started_to),
+        ("updated_at", updated_from, updated_to),
+    ):
+        if start and end and start > end:
+            raise HttpError(422, "开始日期不能晚于结束日期")
+        if start:
+            rows = rows.filter(**{field + "__date__gte": start})
+        if end:
+            rows = rows.filter(**{field + "__date__lte": end})
     page = list(rows[offset : offset + limit])
     bound = set(
         validated_output_configurations()

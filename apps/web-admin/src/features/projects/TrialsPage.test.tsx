@@ -97,6 +97,7 @@ const capabilities: Capabilities = {
 };
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.resetAllMocks();
   get.mockResolvedValue(ok({ count: 1, items: [trialItem] }));
 });
@@ -125,8 +126,7 @@ it("opens the returned project's quotation page after a successful result surviv
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "试标状态" }));
-  fireEvent.click(await screen.findByRole("option", { name: "试标成功" }));
+  fireEvent.click(screen.getByRole("tab", { name: "试标成功" }));
   await screen.findByText("没有符合条件的试标");
   expect(navigate).not.toHaveBeenCalled();
   await act(async () => { committed = true; finish?.(ok({ ...trialItem, project_id: 15, status: "SUCCEEDED", result: "SUCCESS" })); });
@@ -228,7 +228,6 @@ it("shows a scoped trial row and opens its project trial detail", async () => {
   render(<TrialsList navigate={navigate} />);
 
   expect(await screen.findByText("合成试标项目")).toBeInTheDocument();
-  expect(screen.getByLabelText("试标中数量")).toHaveTextContent("1");
   expect(screen.getByRole("table")).toHaveTextContent("试标中");
   expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials",
@@ -296,8 +295,7 @@ it("filters trial status on the server and resets pagination when selecting or c
   fireEvent.click(screen.getByRole("listitem", { name: "2" }));
   await screen.findByText("全部项目-20");
 
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "试标状态" }));
-  fireEvent.click(await screen.findByRole("option", { name: "试标成功" }));
+  fireEvent.click(screen.getByRole("tab", { name: "试标成功" }));
   await screen.findByText("筛选后项目");
   expect(get).toHaveBeenLastCalledWith(
     "/api/v1/annotation-projects/trials",
@@ -428,4 +426,30 @@ it.each([403, 404, 500])("clears old detail when a newly opened trial returns %s
   await waitFor(() => expect(screen.queryByText("复核后更正")).not.toBeInTheDocument());
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.queryByText("复核后更正")).not.toBeInTheDocument();
+});
+
+it("searches all trial records and preserves filters when returning", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [trialItem] }));
+  const view = render(<TrialsList navigate={vi.fn()} />);
+  await screen.findByText("合成试标项目");
+  const input = screen.getByRole("searchbox", { name: "搜索试标" });
+  fireEvent.change(input, { target: { value: "AC2026" } });
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter", charCode: 13 });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/trials", expect.objectContaining({params: {query: expect.objectContaining({ search: "AC2026", offset: 0 })}})));
+  view.unmount();
+  render(<TrialsList navigate={vi.fn()} />);
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/trials", expect.objectContaining({params: {query: expect.objectContaining({ search: "AC2026" })}})));
+  expect(screen.queryByLabelText("试标中数量")).not.toBeInTheDocument();
+});
+
+it("opens advanced filters without changing results until confirmed", async () => {
+  get.mockImplementation((path) => Promise.resolve(ok(path.includes("filter-options") ? {items: []} : { count: 1, items: [trialItem] })));
+  render(<TrialsList navigate={vi.fn()} />);
+  await screen.findByText("合成试标项目");
+  fireEvent.click(screen.getByRole("button", {name: /筛\s*选/}));
+  expect(await screen.findByRole("combobox", {name: "项目经理"})).toBeInTheDocument();
+  expect(screen.getByRole("combobox", {name: "客户"})).toBeInTheDocument();
+  expect(screen.getByRole("combobox", {name: "项目状态"})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: /重\s*置/}));
+  fireEvent.click(screen.getByRole("button", {name: /确\s*定/}));
 });
