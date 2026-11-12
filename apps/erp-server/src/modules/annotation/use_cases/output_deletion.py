@@ -86,4 +86,8 @@ def verify_output_source_deletions(job_id):
             "PENDING_VERIFICATION" if evidence.get("unresolved_keys") else "VERIFIED"
         )
         job.save(update_fields=["deleted_count", "deletion_status"])
+        if job.deletion_status == "VERIFIED":
+            from .external_inactivity import end_inactive_external_members
+
+            end_inactive_external_members(project, job)
         return {"deleted_count": job.deleted_count, "deletion_status": job.deletion_status}

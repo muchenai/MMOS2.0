@@ -61,6 +61,14 @@ it("places scoped external people under HR for project readers without granting 
   expect(findNavigationLabel(items, "/external-people/3")).toBe("外部人员库");
 });
 
+it("uses the calendar permission in granular mode and ignores the legacy source grant", () => {
+  const granular = { ...base, permissions_mode: "GRANULAR" as const };
+  const menu = (operations: Capabilities["operations"]) =>
+    buildNavigation({ capabilities: { ...granular, operations }, canReadAudit: false });
+  expect(JSON.stringify(menu({ "organization.manage_operating_calendar": true }))).toContain("/company-calendar");
+  expect(JSON.stringify(menu({ "annotation.manage_operating_sources": true }))).not.toContain("/company-calendar");
+});
+
 it("places company calendar under organization using its existing independent permission", () => {
   const items = buildNavigation({ capabilities: { ...base, operations: { "annotation.manage_operating_sources": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "organization-management")?.children).toContainEqual(expect.objectContaining({ key: "/company-calendar", label: "公司工作日历" }));

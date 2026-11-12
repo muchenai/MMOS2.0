@@ -219,13 +219,17 @@ it('loads completed import history with controlled downloads', async () => {
   expect(screen.getByRole('button', { name: '提交内容' })).toBeVisible();
 });
 
+const accessDeniedMessage = (status: number) => status === 401
+  ? '登录已失效，请重新登录。完成登录后再打开此页面。'
+  : '当前无权访问或记录不存在，已清除页面资料。';
+
 it.each([401, 403])('clears the import modal on denied source upload (%s)', async status => {
   post.mockResolvedValueOnce({ error: { detail: '权限已失效' }, response: new Response(null, { status }) });
   mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
   const file = new File(['raw'], 'source.csv');
   Object.defineProperty(file, 'text', { value: async () => 'sensitive content' });
   fireEvent.change(screen.getByLabelText('选择 CSV 文件（最大 1 MiB）'), { target: { files: [file] } });
-  expect(await screen.findByText('当前无权访问或记录不存在，已清除页面资料。')).toBeVisible();
+  expect(await screen.findByText(accessDeniedMessage(status))).toBeVisible();
   expect(screen.queryByLabelText('CSV内容')).not.toBeInTheDocument();
 });
 it('allows closing while only reading and ignores the read after the modal unmounts', async () => {
@@ -266,7 +270,7 @@ it.each([401, 403])('revokes rows after a %s response on refresh', async status 
   get.mockResolvedValueOnce({ error: { detail: '权限已失效' }, response: new Response(null, { status }) });
   fireEvent.click(screen.getByText(/刷\s*新/).closest('button')!);
   await waitFor(() => expect(screen.queryByText('测试岗位')).not.toBeInTheDocument());
-  expect(await screen.findByText('当前无权访问或记录不存在，已清除页面资料。')).toBeInTheDocument();
+  expect(await screen.findByText(accessDeniedMessage(status))).toBeInTheDocument();
 });
 
 it('polls pending change records while visible', async () => {
@@ -302,6 +306,6 @@ it.each([401, 403])('clears change history when a retry is denied with %s', asyn
   render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
   fireEvent.click(await screen.findByRole('button', { name: /重\s*试/ }));
-  expect(await screen.findByText('当前无权访问或记录不存在，已清除页面资料。')).toBeInTheDocument();
+  expect(await screen.findByText(accessDeniedMessage(status))).toBeInTheDocument();
   expect(screen.queryByText('重算失败')).not.toBeInTheDocument();
 });

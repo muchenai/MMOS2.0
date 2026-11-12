@@ -6,8 +6,9 @@ import json
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F, Max, Min, Q
+from django.db.models import Count, F, Max, Min, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
@@ -29,6 +30,7 @@ from ..models import (
     ProjectOutputFact,
     ProjectOutputParticipation,
 )
+from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor, scoped_rows, visible_projects
 from .external_output_identity import (
     create_external_subject,
@@ -187,7 +189,31 @@ def _summaries(subjects, visible, *, permissions):
     ]
 
 
-def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
+def _current_external_members():
+    now = timezone.now()
+    members = ProjectMember.objects.filter(
+        member_type=ProjectMember.MemberType.EXTERNAL,
+        external_subject__is_active=True,
+        external_subject__subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
+        status="ACTIVE",
+        joined_at__lte=now,
+        exited_at__isnull=True,
+        project__isnull=False,
+    ).exclude(
+        Q(project__status__in=TERMINAL_PROJECT_STATUSES)
+        | Q(external_subject__identity_status=ExternalWorkSubject.IdentityStatus.MERGED)
+    )
+    # 两个项目同时在项时，保留历史，当前名单等核对后再显示。
+    conflicting = (
+        members.values("external_subject_id")
+        .annotate(project_count=Count("project_id", distinct=True))
+        .filter(project_count__gt=1)
+        .values("external_subject_id")
+    )
+    return members.exclude(external_subject_id__in=conflicting)
+
+
+def external_people(actor, *, search="", project_id=None, offset=0, limit=20, current_only=False):
     actor = _actor(actor)
     _page(offset, limit)
     all_visible = _view_projects(actor)
@@ -195,19 +221,30 @@ def external_people(actor, *, search="", project_id=None, offset=0, limit=20):
     if project_id is not None:
         project_for_actor(actor, project_id)
         visible = visible.filter(pk=project_id)
-    subjects = _visible_subjects(visible)
+    if current_only:
+        current = _current_external_members().filter(project__in=visible)
+        subjects = ExternalWorkSubject.objects.filter(pk__in=current.values("external_subject_id"))
+    else:
+        subjects = _visible_subjects(visible)
     if search.strip():
         subjects = subjects.filter(
             Q(subject_code__icontains=search.strip()) | Q(display_name__icontains=search.strip())
         )
-    return dict(
-        count=subjects.count(),
-        items=_summaries(
-            list(subjects.order_by("subject_code", "pk")[offset : offset + limit]),
-            all_visible,
-            permissions=_summary_permissions(actor),
-        ),
-    )
+    page = list(subjects.order_by("subject_code", "pk")[offset : offset + limit])
+    items = _summaries(page, all_visible, permissions=_summary_permissions(actor))
+    if current_only:
+        current_pairs = set(
+            current.filter(external_subject_id__in=[subject.pk for subject in page]).values_list(
+                "external_subject_id", "project_id"
+            )
+        )
+        for item in items:
+            item["projects"] = [
+                project
+                for project in item["projects"]
+                if (item["id"], project["project_id"]) in current_pairs
+            ]
+    return dict(count=subjects.count(), items=items)
 
 
 def _detail_subject(actor, subject_id):

@@ -50,7 +50,9 @@ def test_qualification_fails_closed(roster, kind, want):
     if kind in {"company", "department", "position"}:
         obj = {"company": r.company, "department": r.first, "position": r.position}[kind]
         obj.status = "INACTIVE"
-        obj.save(update_fields=["status"])
+        # This case exercises an unconfirmed stop, not a preserved assignment.
+        obj.assignment_access_preserved = False
+        obj.save(update_fields=["status", "assignment_access_preserved"])
     elif kind == "projection":
         Person.objects.filter(pk=r.person.pk).update(manager_id=None)
     elif kind == "left":

@@ -34,7 +34,13 @@ def recruitment_context(settings, monkeypatch):
     )
     department.refresh_from_db()
     hr_department.refresh_from_db()
-    position = Position.objects.create(position_code="P", position_name="招聘经理", company=company)
+    position = Position.objects.create(
+        position_code="P",
+        position_name="招聘经理",
+        company=company,
+        department=department,
+        validity_mode="ALWAYS_ENABLED",
+    )
     owner = User.objects.create_user(username="owner")
     other = User.objects.create_user(username="other")
     manager = User.objects.create_user(username="manager")
@@ -224,7 +230,8 @@ def test_company_level_positions_available_and_cross_company_positions_denied(re
     )
     for actor in (owner, manager):
         choices = domain.recruitment_request_options(actor)["positions"]
-        assert own_position.pk in {choice["id"] for choice in choices}
+        # Multiple companies are unverified under the new single-company policy.
+        assert own_position.pk not in {choice["id"] for choice in choices}
         assert foreign.pk not in {choice["id"] for choice in choices}
     foreign_form = {**values, "position_id": foreign.pk}
     with pytest.raises(HttpError):
@@ -249,9 +256,16 @@ def test_http_contract_uses_real_iam_grants_and_manager_position(settings):
     from modules.organization.models import Position
 
     actor, person = create_ready_actor(settings, suffix="recruit-http")
+    from modules.organization.models import Organization
+
+    Organization.objects.filter(pk=person.organization_id).update(organization_name="申请部门")
     manager, manager_person = create_ready_actor(settings, suffix="recruit-manager-http")
     attach_company_fixture(person)
     attach_company_fixture(manager_person)
+    for participant in (person, manager_person):
+        Position.objects.filter(pk=participant.position_id).update(
+            department_id=participant.organization_id, validity_mode="ALWAYS_ENABLED"
+        )
     Person.objects.filter(pk__in=[person.pk, manager_person.pk]).update(
         employment_status="EMPLOYED"
     )
@@ -508,7 +522,10 @@ def test_subdepartment_submission_keeps_original_department_and_enforces_inherit
     owner, _, _, _, values = recruitment_context
     child = Organization.objects.get(pk=values["department_id"])
     parent = Organization.objects.create(
-        organization_code="DEV", organization_name="开发部", company_id=child.company_id
+        organization_code="DEV",
+        organization_name="开发部",
+        company_id=child.company_id,
+        parent_id=child.company_id,
     )
     child.parent = parent
     child.organization_name = "开发组"
@@ -566,3 +583,29 @@ def test_conditional_department_does_not_inherit_invalid_hierarchy(invalid_paren
             _conditional(child.pk)
     else:
         assert _conditional(child.pk) == ([], [])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode", ["ALWAYS_DISABLED", "DATE_RANGE"])
+def test_recruitment_rejects_positions_disabled_by_organization_policy(recruitment_context, mode):
+    from modules.hr.use_cases import recruitment_requests as domain
+    from modules.organization.models import Position
+
+    owner, _, _, _, values = recruitment_context
+    position = Position.objects.get(pk=values["position_id"])
+    position.department_id = values["department_id"]
+    position.validity_mode = mode
+    position.valid_from = (
+        timezone.localdate() - timedelta(days=10) if mode == "DATE_RANGE" else None
+    )
+    position.valid_until = (
+        timezone.localdate() - timedelta(days=1) if mode == "DATE_RANGE" else None
+    )
+    position.save()
+    assert not any(
+        row["id"] == position.pk for row in domain.recruitment_request_options(owner)["positions"]
+    )
+    with pytest.raises(HttpError):
+        domain.submit_recruitment_request(
+            owner, {"idempotency_key": "invalid-position", "form": values}
+        )

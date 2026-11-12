@@ -85,4 +85,20 @@ def verified_evidence(evidence_id):
                 operation="DEPARTMENT_TRANSFER",
                 expected_version=evidence.department_authority_version,
             )
+    if (
+        evidence.change_type == "WORK_LOCATION_CHANGE"
+        and evidence.approval_status == "APPROVED"
+        and not evidence.reverted
+    ):
+        target = evidence.work_location_mapping
+        if (
+            target is None
+            or target.kind != "WORK_LOCATION"
+            or not target.is_active
+            or target.version != evidence.work_location_mapping_version
+            or target.config_id != config.pk
+            or target.approval_code != event.approval_code
+            or target.widget_id != "widget17917966018810001"
+        ):
+            raise PermissionDenied
     return evidence, actor

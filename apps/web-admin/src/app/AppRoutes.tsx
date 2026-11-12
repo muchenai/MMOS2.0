@@ -62,7 +62,7 @@ export function AppRoutes({
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
   if (path === '/company-calendar') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return <CompanyCalendarPage canManage={capabilities.operations?.['annotation.manage_operating_sources'] === true} />;
+    return <CompanyCalendarPage canManage={hasBusinessAccess(capabilities, 'organization.manage_operating_calendar')} />;
   }
   if (path === '/contracts') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { AssignmentButton } from "./AssignmentButton";
+import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -98,4 +99,24 @@ it("keeps a company position on department changes and invalidates a preview whe
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body).toEqual({ ...post.mock.calls[0][1].body, department_id: 3, idempotency_key: expect.any(String) });
   expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
+});
+
+
+it("keeps readable history open when assignment options are denied", async () => {
+  const refresh = vi.fn();
+  window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+  try {
+    get.mockImplementation((path: string) => Promise.resolve(path.endsWith("/assignments")
+      ? ok({ items: [{ assignment_id: 9, department_name_snapshot: "历史部门" }] })
+      : { error: { detail: "Forbidden" }, response: new Response(null, { status: 403 }) }));
+    render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory canChange /></AppProviders>);
+    fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+    expect(await screen.findByText("当前账号无法调整该人员的任职。")).toBeInTheDocument();
+    expect(await screen.findByText("历史部门")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "预览变更影响" })).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+  }
 });

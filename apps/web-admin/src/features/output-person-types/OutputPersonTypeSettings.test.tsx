@@ -116,7 +116,7 @@ it('ignores late preview responses after a permission event', async () => {
 });
 it('clears the editor on a 401 mutation result', async () => {
   patch.mockResolvedValue(fail(401, '登录失效')); mount(); const dialog = await edit(); fireEvent.click(dialog.getByRole('button', { name: '保存类型' }));
-  await screen.findByText('当前无权访问或记录不存在，已清除页面资料。'); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await screen.findByText('登录已失效，请重新登录。完成登录后再打开此页面。'); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 it('closes an editor immediately when its explicit capability prop is revoked', async () => {
   const view = mount(); await edit(); view.rerender(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><OutputPersonTypeSettings allowManage={false} /></ConfigProvider></AppProviders>);

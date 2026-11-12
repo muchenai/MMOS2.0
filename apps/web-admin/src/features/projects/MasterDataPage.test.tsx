@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { MasterDataPage } from "./MasterDataPage";
+import { HistoricalPersonImport } from "../hr/HistoricalPersonImport";
 
 import { fullFinanceAccess } from "../../test/financeFixtures";
 const legacyCapabilities = { ...baseCapabilities, finance_fields: { customer: fullFinanceAccess("customer") } };
@@ -49,9 +50,10 @@ it("opens personnel creation in a dialog", async () => {
 });
 
 it("shows the current position in the personnel master", async () => {
-  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_id: 2, position_name: "项目经理" }] }, response: new Response() });
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_id: 2, position_name: "项目经理", employment_type: "FULL_TIME", hire_date: "2026-11-10", current_manager: { id: 9, name: "测试经理" }, current_work_location: { id: 3, name: "测试总部", code: "LOC3" } }] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
   expect(await screen.findByText("项目经理")).toBeInTheDocument();
+  for (const value of ["全职", "2026-11-10", "测试经理", "测试总部"]) expect(screen.getByText(value)).toBeInTheDocument();
   expect(screen.getByText("人员主库")).toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "人员 ID" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "工号" })).toBeInTheDocument();
@@ -59,18 +61,18 @@ it("shows the current position in the personnel master", async () => {
   expect(screen.getByRole("textbox", { name: "当前职位" })).toHaveValue("项目经理");
 });
 
-it('opens person detail by row and keyboard while preserving the independent edit action', async () => {
+it('opens person detail by row and keyboard and hides direct writes in granular mode', async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: 'E8', name: '合成员工', status: 'ACTIVE', current_company: { id: 1, name: '合成公司', code: 'C1' }, current_department: { id: 2, name: '合成部门', code: 'D2' }, current_position: { id: 3, name: '项目经理', code: 'P3' }, position_name: '项目经理' }] }, response: new Response() });
   const navigate = vi.fn();
-  render(<AppProviders><MasterDataPage kind="people" navigate={navigate} capabilities={{ ...legacyCapabilities, permissions_mode: 'GRANULAR', operations: { 'hr.view_people': true, 'hr.edit_person': true } }} /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="people" navigate={navigate} capabilities={{ ...legacyCapabilities, permissions_mode: 'GRANULAR', operations: { 'hr.view_people': true, 'hr.edit_person': true, 'hr.create_person': true, 'hr.set_person_status': true } }} /></AppProviders>);
   const row = (await screen.findByText('合成员工')).closest('tr')!;
   fireEvent.keyDown(row, { key: 'Enter' });
   fireEvent.click(screen.getByText('合成部门'));
   expect(navigate).toHaveBeenCalledTimes(2);
   expect(navigate).toHaveBeenLastCalledWith('/people/8');
-  fireEvent.click(screen.getByRole('button', { name: '编辑人员' }));
-  expect(await screen.findByRole('dialog', { name: '编辑人员' })).toBeInTheDocument();
-  expect(navigate).toHaveBeenCalledTimes(2);
+  for (const name of ['新建人员', '编辑人员', '启停人员']) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
 });
 
 it('keeps legacy maintenance actions without advertising granular person detail', async () => {
@@ -101,7 +103,7 @@ it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(
     render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
     expect(await screen.findByText(label)).toBeInTheDocument();
     const headers = screen.getAllByRole("columnheader").map((node) => node.textContent);
-    expect(headers.slice(-4)).toEqual(["公司职位", "在职状态", "档案状态", "操作"]);
+    expect(headers.slice(-7)).toEqual(["公司职位", "工作地点", "直属经理", "入职日期", "在职状态", "档案状态", "操作"]);
     fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
     expect(screen.getByRole("textbox", { name: "在职状态" })).toHaveValue(label);
     expect(screen.getByRole("textbox", { name: "在职状态" })).toBeDisabled();
@@ -380,4 +382,104 @@ it("restores customer list filters and carries them through row navigation", asy
   const destination = new URL(navigate.mock.calls[0][0], window.location.origin);
   expect(destination.pathname).toBe("/finance/customers/7");
   expect(destination.searchParams.get("return_to")).toBe(new URL(source, window.location.origin).pathname + new URL(source, window.location.origin).search);
+});
+
+
+it("shows the standard personnel columns and sends the selected employment filter", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "筛选员工", employment_status: "EMPLOYED", probation_status: "PROBATION", personnel_stage: "PROBATION" }] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
+  const row = (await screen.findByText("筛选员工")).closest("tr")!;
+  expect(within(row).getByText("试用期")).toBeInTheDocument();
+  expect(within(row).getByText("待核对")).toBeInTheDocument();
+  expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
+    "员工编号", "员工姓名", "员工类型", "所属部门", "岗位", "工作地点", "直属经理",
+    "在职状态", "人员阶段", "入职日期", "入职异常", "操作",
+  ]);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选在职状态" }));
+  fireEvent.click(await screen.findByText("离职中"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
+    params: { query: expect.objectContaining({ employment_status: "LEAVING", offset: 0 }) },
+  })));
+});
+
+it("combines department and employment type filters without clearing the other selection", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 0, items: [],
+      filter_options: { departments: [{ id: 7, name: "测试部门", code: "D7" }], positions: [], work_locations: [], employment_types: ["FULL_TIME"] },
+    },
+    response: new Response(),
+  });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选所属部门" }));
+  fireEvent.click(await screen.findByText("测试部门（D7）"));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选员工类型" }));
+  fireEvent.click(await screen.findByText("全职"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
+    params: { query: expect.objectContaining({ department_id: 7, employment_type: "FULL_TIME", offset: 0, include_filter_options: true }) },
+  })));
+});
+
+
+it("renders confirmed personnel stage and only flags an explicitly unsigned contract", async () => {
+  get.mockResolvedValue({ data: { count: 2, items: [
+    { person_id: 8, employee_no: "E8", name: "实习人员", personnel_stage: "INTERNSHIP", onboarding_contract_status: "UNSIGNED" },
+    { person_id: 9, employee_no: "E9", name: "返聘人员", personnel_stage: "REEMPLOYED", onboarding_contract_status: "SIGNED" },
+  ] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
+  const intern = within((await screen.findByText("实习人员")).closest("tr")!);
+  expect(intern.getByText("实习期")).toBeInTheDocument();
+  expect(intern.getByText("合同未签署")).toBeInTheDocument();
+  const reemployed = within(screen.getByText("返聘人员").closest("tr")!);
+  expect(reemployed.getByText("劳务返聘")).toBeInTheDocument();
+  expect(reemployed.queryByText("合同未签署")).not.toBeInTheDocument();
+});
+
+
+it("checks a historical employee number without creating a personnel record", async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.includes("historical-person-check") ? { already_recorded: true } : { count: 0, items: [] },
+    response: new Response(),
+  }));
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{
+    ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true, "hr.create_person": true },
+  }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "历史人员补录预检" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("原员工编号"), { target: { value: "MCE00000123" } });
+  fireEvent.click(dialog.getByRole("button", { name: "核对主库" }));
+  expect(await dialog.findByText("该编号已有人员档案，请核对原档案")).toBeInTheDocument();
+  expect(get).toHaveBeenLastCalledWith("/api/v1/hr/historical-person-check", {
+    params: { query: { employee_no: "MCE00000123" } },
+  });
+});
+
+it("previews a historical record before submitting the confirmed data", async () => {
+  post.mockClear();
+  post.mockImplementation((path: string) => Promise.resolve({
+    data: path.endsWith("/preview")
+      ? { company: "测试公司", department: "测试部门", position: "测试岗位", preview_token: "checked" }
+      : { person_id: 9, assignment_id: 10 },
+    response: new Response(),
+  }));
+  const onImported = vi.fn();
+  render(<AppProviders><HistoricalPersonImport employeeNo="MCE00000125" onImported={onImported} /></AppProviders>);
+  const fields = {
+    "已核验姓名": "历史测试人员", "原用工类型编码": "FULL_TIME",
+    "公司 ID": "1", "部门 ID": "2", "岗位 ID": "3",
+    "原入职日期": "2020-01-01", "当前任职的原生效日期": "2021-03-05",
+    "历史来源记录编号": "archive-125", "企业账号核对记录编号": "account-125",
+  };
+  for (const [label, value] of Object.entries(fields)) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "预览补录" }));
+  expect(await screen.findByText("测试公司 / 测试部门 / 测试岗位")).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "确认补录" }));
+  await waitFor(() => expect(onImported).toHaveBeenCalledWith(9));
+  expect(post).toHaveBeenLastCalledWith("/api/v1/hr/historical-people", {
+    body: expect.objectContaining({ employee_no: "MCE00000125", hire_date: "2020-01-01", preview_token: "checked" }),
+  });
 });

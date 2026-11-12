@@ -22,6 +22,7 @@ from modules.iam.services import (
     business_permissions_enabled,
 )
 from modules.organization.models import Organization, Position
+from modules.organization.services import position_is_selectable
 
 from ..models import (
     EmploymentAssignment,
@@ -461,7 +462,11 @@ def recruitment_request_options(actor):
         conditional_fields=visible,
         required_conditional_fields=required,
         fixed_options=FIXED_OPTIONS,
-        positions=[{"id": p.pk, "name": p.position_name} for p in positions],
+        positions=[
+            {"id": p.pk, "name": p.position_name}
+            for p in positions
+            if position_is_selectable(p, timezone.localdate(timezone=SHANGHAI))
+        ],
         work_locations=getattr(settings, "RECRUITMENT_WORK_LOCATIONS", []),
         ownerships=ownerships,
         reviewers=[

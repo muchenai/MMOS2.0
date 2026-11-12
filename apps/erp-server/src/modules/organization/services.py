@@ -25,6 +25,24 @@ from .use_cases.company_mapping import apply_company_mapping as apply_company_ma
 from .use_cases.company_upgrade import initialize_company_upgrade as initialize_company_upgrade
 from .use_cases.departments import save_department as save_department
 from .use_cases.departments import update_department as update_department
+from .use_cases.foundation import (
+    delete_structure_resource as delete_structure_resource,
+)
+from .use_cases.foundation import (
+    is_department_manager as is_department_manager,
+)
+from .use_cases.foundation import (
+    manager_options as manager_options,
+)
+from .use_cases.foundation import (
+    position_is_selectable as position_is_selectable,
+)
+from .use_cases.foundation import (
+    save_department_profile as save_department_profile,
+)
+from .use_cases.foundation import (
+    save_position_profile as save_position_profile,
+)
 from .use_cases.group_configuration import group_company_valid as group_company_valid
 from .use_cases.group_configuration import group_department_options as group_department_options
 from .use_cases.group_configuration import group_department_valid as group_department_valid
@@ -46,6 +64,9 @@ from .use_cases.holiday_calendar import (
 from .use_cases.holiday_calendar import (
     schedule_holiday_calendar_refresh as schedule_holiday_calendar_refresh,
 )
+from .use_cases.initial_structure import (
+    initialize_department_structure as initialize_department_structure,
+)
 from .use_cases.mappings import bind_feishu_department as bind_feishu_department
 from .use_cases.mappings import bind_feishu_position as bind_feishu_position
 from .use_cases.model_inventory import audit_organization_model as audit_organization_model
@@ -54,6 +75,15 @@ from .use_cases.positions import update_position as update_position
 from .use_cases.structure import list_companies as list_companies
 from .use_cases.structure import save_company as save_company
 from .use_cases.structure import update_company as update_company
+from .use_cases.work_locations import delete_work_location as delete_work_location
+from .use_cases.work_locations import (
+    list_work_locations as list_work_locations,
+)
+from .use_cases.work_locations import (
+    save_work_location as save_work_location,
+)
+from .use_cases.work_locations import selectable_work_location as selectable_work_location
+from .use_cases.work_locations import work_location_for_business as work_location_for_business
 
 _STRUCTURE_LOCK_ID = 815174221
 
@@ -84,19 +114,23 @@ def _require_read(actor, operation):
 def list_organizations(actor):
     from modules.iam.services import business_permissions_enabled, business_read_scope
 
-    rows = Organization.objects.filter(organization_type="DEPARTMENT")
+    rows = Organization.objects.filter(organization_type="DEPARTMENT", deleted_at__isnull=True)
     if business_permissions_enabled():
         rows = rows.filter(
             business_read_scope(actor, "organization.view_departments").departments_filter()
         )
     else:
         _require_read(actor, "view_departments")
-    return list(rows.select_related("company").order_by("organization_id"))
+    return list(rows.select_related("company").order_by("sort_order", "organization_id"))
 
 
 def list_positions(actor):
     _require_read(actor, "view_positions")
-    return list(Position.objects.select_related("company").order_by("position_id"))
+    return list(
+        Position.objects.filter(deleted_at__isnull=True)
+        .select_related("company", "department")
+        .order_by("position_id")
+    )
 
 
 def department_options(actor, *, operation=None, department_id=None):

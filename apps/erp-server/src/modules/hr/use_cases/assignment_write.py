@@ -9,6 +9,7 @@ def replace_assignment(
     if current:
         current.status, current.effective_to = "CLOSED", date
         current.save(update_fields=["status", "effective_to", "updated_at"])
+    location = person.work_location_ref
     assignment = EmploymentAssignment.objects.create(
         person=person,
         company=company,
@@ -24,6 +25,8 @@ def replace_assignment(
         department_name_snapshot=department.organization_name,
         position_name_snapshot=position.position_name if position else None,
         manager_name_snapshot=manager.name if manager else None,
+        work_location=location,
+        work_location_name_snapshot=location.name if location else None,
     )
     person.organization, person.position, person.manager = department, position, manager
     person.assignment_version += 1

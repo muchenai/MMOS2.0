@@ -9,6 +9,7 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }))
 const ok = (data: unknown) => ({ data, response: new Response(null, { status: 200 }) });
 const person = { id: 3, subject_code: "EXT0003", display_name: "外部张三", identity_status: "UNVERIFIED", version: 4, projects: [{ project_id: 1, project_code: "P001", project_name: "项目一" }], first_work_date: "2026-10-01", last_work_date: "2026-10-12", can_manage: false };
 const detail = { ...person, sources: [{ id: 8, project_id: 1, project_code: "P001", project_name: "项目一", logical_source_id: "source-a", source_name: "十月产出", version: 2 }], fact_count: 1, facts: [{ id: 9, project_id: 1, project_code: "P001", project_name: "项目一", work_date: "2026-10-01", work_type: "标注", source_record_key: "row-9" }] };
+const managedDetail = { ...detail, can_manage: true, can_verify: true, can_merge: true, can_split: true };
 const mount = (component: ReactNode) => render(<ConfigProvider theme={{ token: { motion: false } }}>{component}</ConfigProvider>);
 beforeEach(() => {
   get.mockReset(); post.mockReset();
@@ -22,9 +23,9 @@ it("loads a scoped registry and sends search and paging to the server", async ()
   expect(screen.getByText("外部张三")).toBeVisible();
   fireEvent.change(screen.getByRole("searchbox", { name: "搜索外部人员" }), { target: { value: "张三" } });
   fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索外部人员" }), { key: "Enter", code: "Enter" });
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/external-people", expect.objectContaining({ params: { query: { search: "张三", offset: 0, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/external-people", expect.objectContaining({ params: { query: { search: "张三", current_only: true, offset: 0, limit: 20 } } })));
   fireEvent.click(await screen.findByTitle("2"));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/external-people", expect.objectContaining({ params: { query: { search: "张三", offset: 20, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/external-people", expect.objectContaining({ params: { query: { search: "张三", current_only: true, offset: 20, limit: 20 } } })));
 });
 
 it("shows source and fact history without management controls for a scoped reader", async () => {
@@ -37,7 +38,7 @@ it("shows source and fact history without management controls for a scoped reade
 });
 
 it("submits the displayed version and reason and retains the draft on conflict", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : { ...detail, can_manage: true })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : managedDetail)));
   post.mockResolvedValue({ error: { detail: "资料已更新，请重新加载" }, response: new Response(null, { status: 409 }) });
   mount(<ExternalPersonDetail id={3} navigate={vi.fn()} manageEnabled />);
   fireEvent.click(await screen.findByRole("button", { name: "核实身份" }));
@@ -50,7 +51,7 @@ it("submits the displayed version and reason and retains the draft on conflict",
 });
 
 it("requires the independent management capability even when the detail can be managed", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : { ...detail, can_manage: true })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : managedDetail)));
   mount(<ExternalPersonDetail id={3} navigate={vi.fn()} />);
   expect(await screen.findByText("十月产出")).toBeVisible();
   expect(screen.queryByRole("button", { name: "核实身份" })).not.toBeInTheDocument();
@@ -59,7 +60,7 @@ it("requires the independent management capability even when the detail can be m
 it("links only the explicitly selected target using both displayed versions", async () => {
   const target = { ...person, id: 5, subject_code: "EXT0005", display_name: "已核对目标", version: 7, can_manage: true };
   const navigate = vi.fn();
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : path.endsWith("/external-people") ? { count: 1, items: [target] } : { ...detail, can_manage: true })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : path.endsWith("/external-people") ? { count: 1, items: [target] } : managedDetail)));
   post.mockResolvedValue(ok({ ...detail, ...target }));
   mount(<ExternalPersonDetail id={3} navigate={navigate} manageEnabled />);
   fireEvent.click(await screen.findByRole("button", { name: "关联档案" }));
@@ -74,7 +75,7 @@ it("links only the explicitly selected target using both displayed versions", as
 
 it("splits only selected facts and requires a new display name and reason", async () => {
   const facts = [...detail.facts, { ...detail.facts[0], id: 10, source_record_key: "row-10" }];
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 2, items: facts } : { ...detail, can_manage: true })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 2, items: facts } : managedDetail)));
   post.mockResolvedValue(ok({ ...detail, id: 6 }));
   const navigate = vi.fn();
   mount(<ExternalPersonDetail id={3} navigate={navigate} manageEnabled />);
@@ -91,7 +92,7 @@ it("splits only selected facts and requires a new display name and reason", asyn
 });
 
 it("clears the profile and open command when authorization is denied", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : { ...detail, can_manage: true })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : managedDetail)));
   post.mockResolvedValue({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
   mount(<ExternalPersonDetail id={3} navigate={vi.fn()} manageEnabled />);
   fireEvent.click(await screen.findByRole("button", { name: "核实身份" }));
@@ -105,7 +106,7 @@ it("clears the profile and open command when authorization is denied", async () 
 
 it("locks pending commands and ignores a late success after the dialog closes", async () => {
   let complete!: (value: ReturnType<typeof ok>) => void;
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : { ...detail, can_manage: true })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : managedDetail)));
   post.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
   const navigate = vi.fn();
   mount(<ExternalPersonDetail id={3} navigate={navigate} manageEnabled />);
@@ -127,7 +128,7 @@ it("locks pending commands and ignores a late success after the dialog closes", 
 it("preserves only explicitly selected facts across server pages", async () => {
   get.mockImplementation((path: string, request: { params?: { query?: { offset?: number } } }) => Promise.resolve(ok(path.endsWith("/facts")
     ? { count: 21, items: request.params?.query?.offset ? [{ ...detail.facts[0], id: 29, source_record_key: "row-29" }] : detail.facts }
-    : { ...detail, can_manage: true })));
+    : managedDetail)));
   post.mockResolvedValue(ok({ ...detail, id: 6 }));
   mount(<ExternalPersonDetail id={3} navigate={vi.fn()} manageEnabled />);
   const history = within(await screen.findByRole("region", { name: "产出参与历史" }));
@@ -142,4 +143,29 @@ it("preserves only explicitly selected facts across server pages", async () => {
   fireEvent.click(modal.getByRole("button", { name: "确认拆分" }));
   await waitFor(() => expect(post).toHaveBeenCalled());
   expect(post.mock.calls[0][1].body.fact_ids).toEqual([9, 29]);
+});
+
+
+it("filters the registry by a project selected from the authorized project list", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/projects")
+    ? { count: 1, items: [{ project_id: 42, project_name: "可见项目" }] }
+    : { count: 1, items: [person] }));
+  mount(<ExternalPeoplePage navigate={vi.fn()} />);
+  await screen.findByText("EXT0003");
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选项目" }));
+  fireEvent.click(await screen.findByText("可见项目"));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: { search: "", current_only: true, offset: 0, limit: 20, project_id: 42 } } }),
+  ));
+});
+
+
+it("keeps the last successful list on a transient refresh failure", async () => {
+  mount(<ExternalPeoplePage navigate={vi.fn()} />);
+  expect(await screen.findByText("EXT0003")).toBeVisible();
+  get.mockResolvedValueOnce({ error: { detail: "暂时不可用" }, response: new Response(null, { status: 503 }) });
+  fireEvent.click(screen.getByRole("button", { name: "刷新名单" }));
+  expect(await screen.findByText("名单刷新失败，显示上次结果")).toBeVisible();
+  expect(screen.getByText("EXT0003")).toBeVisible();
 });

@@ -53,7 +53,17 @@ class Person(models.Model):
     probation_status = models.CharField(
         max_length=16, choices=ProbationStatus.choices, default=ProbationStatus.UNKNOWN
     )
+    # 旧来源文字保留，不能按同名自动改绑到新清单。
     work_location = models.CharField(max_length=128, blank=True, default="")
+    # 新稳定地点引用。写入要经人员办理或已核验审批服务，禁止普通表单直接改。
+    work_location_ref = models.ForeignKey(
+        "organization.WorkLocation",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.PROTECT,
+        related_name="referencing_people",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -98,6 +108,11 @@ class EmploymentAssignment(models.Model):
     department_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     position_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     manager_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
+    # 任职发生时的地点。已有历史段保留未知，不从当前地点反推。
+    work_location = models.ForeignKey(
+        "organization.WorkLocation", null=True, blank=True, on_delete=models.PROTECT
+    )
+    work_location_name_snapshot = models.CharField(max_length=128, null=True, blank=True)
     person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="assignments")
     organization = models.ForeignKey("organization.Organization", on_delete=models.PROTECT)
     position = models.ForeignKey(

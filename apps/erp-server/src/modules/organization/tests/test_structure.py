@@ -65,7 +65,7 @@ def test_cannot_move_department_under_descendant(admin):
 
 
 @pytest.mark.django_db
-def test_cannot_deactivate_department_with_active_child_or_people(admin):
+def test_deactivation_preserves_active_children_and_people(admin):
     root = save_department(
         admin,
         {
@@ -74,18 +74,21 @@ def test_cannot_deactivate_department_with_active_child_or_people(admin):
         },
     )
     child = save_department(admin, {"organization_name": "研发", "parent_id": root.pk})
-    with pytest.raises(HttpError) as error:
-        save_department(admin, {"organization_name": "总部", "status": "INACTIVE"}, root.pk)
-    assert error.value.status_code == 409
-
-    Person.objects.create(employee_no="E-901", name="员工", organization=child)
-    with pytest.raises(HttpError) as error:
-        save_department(admin, {"organization_name": "研发", "status": "INACTIVE"}, child.pk)
-    assert error.value.status_code == 409
+    stopped = save_department(admin, {"organization_name": "总部", "status": "INACTIVE"}, root.pk)
+    assert stopped.status == "INACTIVE"
+    child.refresh_from_db()
+    assert child.status == "ACTIVE" and child.parent_id == root.pk
+    person = Person.objects.create(employee_no="E-901", name="员工", organization=child)
+    before = Person.objects.filter(pk=person.pk).values().get()
+    stopped_child = save_department(
+        admin, {"organization_name": "研发", "status": "INACTIVE"}, child.pk
+    )
+    assert stopped_child.status == "INACTIVE"
+    assert Person.objects.filter(pk=person.pk).values().get() == before
 
 
 @pytest.mark.django_db
-def test_cannot_deactivate_position_assigned_to_person(admin):
+def test_position_deactivation_preserves_assigned_person(admin):
     department = save_department(
         admin,
         {
@@ -98,13 +101,10 @@ def test_cannot_deactivate_position_assigned_to_person(admin):
         employee_no="E-902", name="员工", organization=department, position=position
     )
 
-    with pytest.raises(HttpError) as error:
-        save_position(
-            admin,
-            {"position_name": "工程师", "status": "INACTIVE"},
-            position.pk,
-        )
-    assert error.value.status_code == 409
+    before = list(Person.objects.order_by("pk").values())
+    stopped = save_position(admin, {"position_name": "工程师", "status": "INACTIVE"}, position.pk)
+    assert stopped.status == "INACTIVE"
+    assert list(Person.objects.order_by("pk").values()) == before
 
 
 @pytest.mark.django_db

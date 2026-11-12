@@ -14,6 +14,7 @@ const fields: { key: keyof Schema['PersonnelChangeSummary']; label: string }[] =
   { key: 'company_name', label: '公司' },
   { key: 'department_name', label: '部门' },
   { key: 'position_name', label: '职位' },
+  { key: 'work_location_name', label: '工作地点' },
   { key: 'manager_name', label: '主管' },
   { key: 'employment_status', label: '在职状态' },
   { key: 'conversion_date', label: '转正日期' },
@@ -72,8 +73,8 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
             pagination={false}
             dataSource={fields.map(field => ({
               ...field,
-              before: display(field.key, row.before[field.key]),
-              after: display(field.key, row.after[field.key]),
+              before: display(field.key, row.before[field.key] ?? null),
+              after: display(field.key, row.after[field.key] ?? null),
             }))}
             columns={[
               { title: '项目', dataIndex: 'label' },
