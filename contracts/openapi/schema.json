@@ -45889,7 +45889,7 @@
         "title": "RequirementClaimSummary",
         "type": "object"
       },
-      "RequirementInput": {
+      "RequirementCreateInput": {
         "additionalProperties": false,
         "properties": {
           "accepts_part_time": {
@@ -45980,6 +45980,20 @@
               }
             ],
             "title": "Headcount"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
           },
           "languages": {
             "default": "",
@@ -46091,7 +46105,7 @@
           "customer_id",
           "business_type"
         ],
-        "title": "RequirementInput",
+        "title": "RequirementCreateInput",
         "type": "object"
       },
       "RequirementListItem": {
@@ -83463,7 +83477,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RequirementInput"
+                "$ref": "#/components/schemas/RequirementCreateInput"
               }
             }
           },

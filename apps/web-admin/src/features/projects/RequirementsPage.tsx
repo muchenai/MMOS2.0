@@ -156,7 +156,7 @@ function RequirementForm({
           ...(!current
             ? { requirement_code: String(values.requirement_code ?? "").trim() || null }
             : {}),
-        } as Schema["RequirementInput"];
+        } as Schema["RequirementCreateInput"];
         void mutation.run(() => api.saveRequirement(body, current), onSaved);
       }}
     >
@@ -273,30 +273,7 @@ function RequirementForm({
     </Form>
   );
 }
-export function RequirementCreate({
-  navigate,
-  canViewList,
-  canViewCreatedRecord,
-}: {
-  navigate: (path: string) => void;
-  canViewList: boolean;
-  canViewCreatedRecord: boolean;
-}) {
-  const [created, setCreated] = useState<Schema["RequirementOut"]>();
-  return (
-    <div className="requirement-create-page">
-    <ObjectDetailPage
-      title="创建需求"
-      description="录入客户需求，明确人员安排与交付目标。带 * 的字段为必填项。"
-      back={canViewList
-        ? { label: "返回需求列表", onClick: () => navigate("/requirements") }
-        : { label: "返回工作台", onClick: () => navigate("/") }}
-    >
-      {created ? <Space orientation="vertical"><Alert type="success" title={`需求已创建：${created.name}（${created.requirement_code ?? `#${created.id}`}）`} /><Button onClick={() => setCreated(undefined)}>继续创建需求</Button></Space> : <RequirementForm onSaved={(row) => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} />}
-    </ObjectDetailPage>
-    </div>
-  );
-}
+
 function claimIdempotencyKey(id: number) {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -324,7 +301,6 @@ export function RequirementDetail({
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
   const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
-  const submit = useMutation(state.deny);
   const unpublish = useMutation(state.deny);
   const relist = useMutation(state.deny);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
@@ -347,15 +323,6 @@ export function RequirementDetail({
       actions={
         <Space wrap>
           {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
-          {row.can_submit && (
-            <Button
-              type="primary"
-              loading={submit.pending}
-              onClick={() => void submit.run(() => api.submitRequirement(row.id, row.version), refresh)}
-            >
-              提交校验
-            </Button>
-          )}
           {row.can_edit && (
             <Button onClick={() => setEditing(!editing)}>
               {editing ? "取消编辑" : "编辑需求"}
@@ -390,7 +357,6 @@ export function RequirementDetail({
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
-      {submit.error && <Alert type="error" title={submit.error.message} />}
       {relist.error && <Alert type="error" title={relist.error.message} />}
       {row.status === "OFFLINE" && <Alert type="warning" title="需求已下架，无法再承接"
         description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}：{row.unpublish_reason}

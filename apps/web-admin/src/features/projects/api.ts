@@ -195,7 +195,7 @@ export const api = {
       }),
     ),
   saveRequirement: (
-    body: Schema["RequirementInput"],
+    body: Schema["RequirementCreateInput"],
     current?: Schema["RequirementOut"],
   ) =>
     current

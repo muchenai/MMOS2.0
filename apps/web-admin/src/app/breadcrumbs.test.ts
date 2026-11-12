@@ -168,3 +168,7 @@ it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels autho
     { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
   ]);
 });
+
+it("shows the creation title without exposing an unauthorized requirement list", () => {
+  expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
+});

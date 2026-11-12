@@ -187,6 +187,12 @@ class RequirementInput(RequirementFields):
         return None if isinstance(value, str) and not value.strip() else value
 
 
+class RequirementCreateInput(RequirementInput):
+    idempotency_key: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9-]+$"
+    )
+
+
 class RequirementUpdate(RequirementInput):
     version: PositiveId
     source_text: str | None = Field(default=None, max_length=20000)

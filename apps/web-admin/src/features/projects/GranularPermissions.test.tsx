@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
 import BusinessPages from "./BusinessPages";
@@ -177,25 +177,26 @@ it.each<[string, Record<string, boolean>, boolean]>([
 ])("keeps %s success readable without navigating to a forbidden detail", async (_name, reads, canReadDraft) => {
   const navigate = vi.fn();
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 1, label: "客户甲" }] }));
-  post.mockResolvedValue(ok({ ...requirementFixture, id: 7, name: "创建成功需求", status: "DRAFT" }));
+  post.mockResolvedValue(ok({ ...requirementFixture, id: 7, name: "创建成功需求", status: "AVAILABLE" }));
   mount(<BusinessPages path="/requirements/new" capabilities={{ ...caps, operations: { "annotation.create_requirement": true, ...reads } }} navigate={navigate} userId={1} />);
   fireEvent.change(await screen.findByLabelText("需求名称"), { target: { value: "创建成功需求" } });
   fireEvent.change(screen.getByLabelText("业务类型"), { target: { value: "标注" } });
-  fireEvent.mouseDown(screen.getByLabelText("计价方式"));
-  fireEvent.click(await screen.findByText("计件"));
-  fireEvent.mouseDown(screen.getByLabelText("客户"));
+  fireEvent.click(screen.getByText("请选择客户", { exact: true }));
   fireEvent.click(await screen.findByText("客户甲"));
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
   if (canReadDraft) {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/requirements/7"));
     return;
   }
-  expect(await screen.findByText(/需求已创建/)).toBeInTheDocument();
+  expect(await screen.findByText("创建成功", { exact: true })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
   if ("annotation.view_available_requirements" in reads) {
-    fireEvent.click(screen.getByRole("button", { name: "返回需求列表" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
     expect(navigate).toHaveBeenCalledWith("/requirements");
-  } else expect(screen.queryByRole("button", { name: "返回需求列表" })).not.toBeInTheDocument();
+  } else {
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
+    expect(navigate).toHaveBeenCalledWith("/");
+  }
 });
 it("guides granular direct initiators through their own application instead of the old project form", async () => {
   mount(page("/projects/new", { "annotation.direct_create_project": true, "annotation.view_application": true }));
@@ -218,9 +219,11 @@ it("lets a submit-only application user submit the saved snapshot without editin
   expect(patch).not.toHaveBeenCalled();
 });
 it("keeps trial start separate from result and completion while result correction stays retired", async () => {
-  get.mockResolvedValue(ok({ ...trialFixture, result: "FAILURE", status: "RETROSPECTIVE", can_start_retrospective: true, can_correct_result: true }));
+  get.mockImplementation(async (path: string) => path === "/api/v1/hr/recruitment-requests/options"
+    ? ok({ capabilities: { can_submit: false } })
+    : ok({ ...trialFixture, result: "FAILURE", status: "RETROSPECTIVE", can_start_retrospective: true, can_correct_result: true }));
   mount(<TrialDetail id={1} navigate={vi.fn()} />);
-  expect(await screen.findByRole("button", { name: "启动试标复盘" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "启动试标复盘" })).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: "更正试标结果" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "提交失败复盘" })).not.toBeInTheDocument();
@@ -321,3 +324,6 @@ it("edits department data while preserving hierarchy and status without exposing
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
   await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/organization/structure/departments/{object_id}", { params: { path: { object_id: 1 } }, body: { name: "新名称", company_id: 10, expected_version: 0, parent_id: 10, status: "ACTIVE", sort_order: 0, remarks: "", manager_user_id: null, idempotency_key: null } }));
 });
+
+// Warm the lazy module transform; browser tests cover the real loading boundary.
+beforeAll(async () => { await import("../../pages/requirement-create"); }, 60000);

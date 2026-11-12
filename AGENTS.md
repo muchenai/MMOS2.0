@@ -4,7 +4,7 @@
 
 ## 固定技术栈
 
-- 管理端：React 19 + TypeScript + Vite + Ant Design。
+- 管理端：React 19 + TypeScript + Vite；现有页面继续使用 Ant Design，未来新增功能逐步采用 HiUI 5，遵循 `docs/adr/hiui-incremental-migration.md`。
 - ERP：Python 3.13 + Django 5.2 LTS + Django Ninja + Django ORM。
 - 数据与异步：PostgreSQL 18 + Redis + Celery；所有环境统一主版本。
 - 登录：Django Session + 飞书 OAuth/SSO；长期令牌不得存入 localStorage。

@@ -32,7 +32,7 @@ MMOS-12 工作地点初版新增人事维护清单、有效期检查和独立权
 
 | 层级 | 选型 |
 | --- | --- |
-| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6、Apache ECharts 6.0.0（经营/现金图表） |
+| 管理端 | Node.js 22.22.2、pnpm 10.27.0、React 19.2、TypeScript 5.9、Vite 7.3.6、Ant Design 6（存量页面）与 HiUI 5（后续新增功能逐步采用）、Apache ECharts 6.0.0（经营/现金图表） |
 | ERP 后端 | Python 3.13、Django 5.2.17、Django Ninja 1.7、Django ORM |
 | 数据与异步 | PostgreSQL 18、Redis 8、Celery 5.6 |
 | 登录 | Django Session、HttpOnly Cookie、CSRF、飞书 OAuth/SSO |
@@ -242,3 +242,7 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 ### 客户项目编号前缀
 
 新建客户时必须手动填写项目编号前缀：1–16 位 ASCII 英文字母或数字，去除首尾空格后统一转为大写；前缀全局唯一，大小写不同也不能复用。创建后只读，客户更新接口不接受该字段。客户编码仍自动生成；项目编号继续按客户前缀、北京时间日期与流水号生成。历史客户前缀和已有项目编号不重写，历史缺失前缀需单独核对后处理。
+
+HiUI 接入与逐页迁移方式见 [HiUI 渐进迁移决策](docs/adr/hiui-incremental-migration.md)。
+
+创建需求单步校验及 HiUI 单页改造见[交付说明](docs/superpowers/specs/2026-11-12-requirement-single-create-hiui.md)。部署前须应用 annotation.0127 迁移。

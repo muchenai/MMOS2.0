@@ -193,3 +193,6 @@
 @media (max-width: 1100px) {
   .requirement-create-page .requirement-source-panel textarea { min-height: 180px; }
 }
+
+/* Preserve the legacy login typography without a global body baseline. */
+.login-page { line-height: 1.57; }

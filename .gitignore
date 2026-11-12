@@ -41,3 +41,7 @@ coverage/
 htmlcov/
 logs/
 *.log
+
+# HiUI generated machine-local reports
+apps/web-admin/.hiui-design-cache/
+apps/web-admin/.local-context/hiui-design/outputs/

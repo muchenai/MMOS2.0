@@ -30,7 +30,7 @@ const ApprovalSectionPage = lazy(() => import('../hr/ApprovalSectionPage').then(
 const ApprovalDetailPage = lazy(() => import('../hr/ApprovalDetailPage').then(module => ({ default: module.ApprovalDetailPage })));
 const PersonnelChangesPage = lazy(() => import('../hr/PersonnelChangesPage').then(module => ({ default: module.PersonnelChangesPage })));
 const PersonnelChangeDetailPage = lazy(() => import('../hr/PersonnelChangeDetailPage').then(module => ({ default: module.PersonnelChangeDetailPage })));
-const RequirementCreate = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementCreate })));
+const RequirementCreate = lazy(() => import("../../pages/requirement-create"));
 const RequirementDetail = lazy(() => import("./RequirementsPage").then((module) => ({ default: module.RequirementDetail })));
 const RequirementsList = lazy(() => import("./RequirementsList").then((module) => ({ default: module.RequirementsList })));
 const ApplicationDetail = lazy(() => import("./ApplicationDetail").then((module) => ({ default: module.ApplicationDetail })));

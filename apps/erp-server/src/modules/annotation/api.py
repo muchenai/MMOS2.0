@@ -72,7 +72,7 @@ from .schemas import (
     ProjectUpdate,
     ReassignInput,
     RequirementClaim,
-    RequirementInput,
+    RequirementCreateInput,
     RequirementOut,
     RequirementPage,
     RequirementSubmit,
@@ -211,7 +211,7 @@ def requirement_detail(request, requirement_id: int):
 
 
 @router.post("requirements", response={200: RequirementOut, **ERRORS})
-def create_requirement(request, payload: RequirementInput):
+def create_requirement(request, payload: RequirementCreateInput):
     return services.save_requirement(request.auth, payload.model_dump())
 
 

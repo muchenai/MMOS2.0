@@ -5,10 +5,12 @@ from decimal import Decimal
 from functools import wraps
 
 from django.core.exceptions import PermissionDenied
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 from django.db.models import OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
@@ -36,7 +38,7 @@ from ..schemas import (
     CustomerCreate,
     CustomerDeleteInput,
     CustomerInput,
-    RequirementInput,
+    RequirementCreateInput,
     RequirementSubmit,
     RequirementUpdate,
 )
@@ -703,6 +705,9 @@ def submit_requirement(actor, requirement_id, data):
     payload = validated(RequirementSubmit, data)
     if row.version != payload["version"]:
         raise HttpError(409, "需求已更新，请刷新后重试")
+    # Compatibility for older clients; new creation already completes validation.
+    if row.status == "AVAILABLE" and not deadline_reached(row):
+        return requirement_result(actor, row)
     if row.status not in REQUIREMENT_SUBMIT_STATES:
         raise HttpError(409, "当前需求不可提交")
     if deadline_reached(row):
@@ -739,7 +744,23 @@ def save_requirement(actor, data, *, requirement_id=None):
             require_business_permission(actor, "annotation.view_all_requirements")
     else:
         require_pmo(actor)
-    data = validated(RequirementUpdate if requirement_id else RequirementInput, data)
+    data = validated(RequirementUpdate if requirement_id else RequirementCreateInput, data)
+    creation_token = None
+    creation_fingerprint = ""
+    if not requirement_id:
+        key = data.pop("idempotency_key")
+        if key:
+            creation_token = f"{actor.pk}:{key}"
+            creation_fingerprint = hashlib.sha256(
+                json.dumps(data, sort_keys=True, cls=DjangoJSONEncoder, ensure_ascii=False).encode()
+            ).hexdigest()
+            existing = ProjectRequirement.objects.filter(creation_token=creation_token).first()
+            if existing:
+                if existing.creation_fingerprint != creation_fingerprint:
+                    raise HttpError(409, "同一请求标识不能用于不同需求")
+                return requirement_result(actor, existing)
+        if data["expires_at"] is not None and data["expires_at"] <= timezone.now():
+            raise HttpError(422, "需求截止时间必须晚于当前时间")
     duplicate_names = ProjectRequirement.objects.alias(name_key=project_name_key("name")).filter(
         name_key=project_name_key(Value(data["name"]))
     )
@@ -782,8 +803,13 @@ def save_requirement(actor, data, *, requirement_id=None):
         expire_locked(row)
         before = {key: getattr(row, key) for key in data}
         before["version"] = row.version
+        before["status"] = row.status
         for key, value in data.items():
             setattr(row, key, value)
+        if row.status in {"DRAFT", "INCOMPLETE", "ACTIVE"}:
+            if deadline_reached(row):
+                raise HttpError(422, "需求截止时间必须晚于当前时间")
+            row.status = "AVAILABLE"
         row.version += 1
         try:
             with transaction.atomic():
@@ -797,18 +823,14 @@ def save_requirement(actor, data, *, requirement_id=None):
             raise
     else:
         supplied_code = data.pop("requirement_code")
-        # ACTIVE remains the compatibility state for the existing requirement
-        # endpoint.  The explicit submit action owns the new intake transition
-        # to INCOMPLETE or AVAILABLE; this avoids silently changing the legacy
-        # project-creation contract while the UI migrates to the staged flow.
         try:
             with transaction.atomic():
                 row = ProjectRequirement.objects.create(
                     **data,
                     requirement_code=supplied_code,
-                    status="DRAFT"
-                    if business_permissions_enabled() or new_flow_revision() >= 7
-                    else "ACTIVE",
+                    status="AVAILABLE",
+                    creation_token=creation_token,
+                    creation_fingerprint=creation_fingerprint,
                     flow_revision=new_flow_revision(),
                     is_legacy=False,
                 )
@@ -838,7 +860,7 @@ def save_requirement(actor, data, *, requirement_id=None):
         object_id=row.pk,
         before=before,
         after={key: value for key, value in data.items() if key != "source_text"}
-        | {"version": row.version}
+        | {"version": row.version, "status": row.status}
         | ({"requirement_code": row.requirement_code} if not requirement_id else {}),
     )
     expire_locked(row)

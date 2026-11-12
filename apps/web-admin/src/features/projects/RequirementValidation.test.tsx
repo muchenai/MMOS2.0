@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { RequirementCreate } from './RequirementsPage';
+import RequirementCreate from '../../pages/requirement-create';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
@@ -11,7 +11,7 @@ beforeEach(() => {
 async function mount() {
   const navigate = vi.fn();
   render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: '客户' }));
+  fireEvent.click(screen.getByText('请选择客户', { exact: true }));
   fireEvent.click(await screen.findByText('KH001 · 测试客户'));
   return navigate;
 }
@@ -37,7 +37,7 @@ it.each([['name', '需求名称'], ['business_type', '业务类型']])('maps ser
   fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
   fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
   fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
-  expect(await screen.findByText(`请填写${label}`, { selector: '.ant-form-item-explain-error' })).toBeInTheDocument();
+  expect(await within(document.querySelector(`[data-field-key="${field}"]`) as HTMLElement).findByText(`请填写${label}`)).toBeInTheDocument();
   expect(screen.getByLabelText('需求名称')).toHaveValue('测试需求');
   expect(screen.queryByText(/String should/)).not.toBeInTheDocument();
 });
@@ -48,5 +48,5 @@ it('keeps unknown validation errors visible at form level', async () => {
   fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
   fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
   fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
-  expect(await screen.findByText('格式或取值不符合要求')).toBeInTheDocument();
+  expect(await screen.findByText('格式或取值不符合要求', { selector: '.hi-v5-alert__title' })).toBeInTheDocument();
 });

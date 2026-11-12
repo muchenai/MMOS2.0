@@ -1,0 +1,1265 @@
+{
+  "version": 1,
+  "files": {
+    ".context.jsonc": {
+      "sourceHash": "948e92b467fce9e971d2c4ca7c51a093015022fc08de3ae0ca562a03ea3e5388"
+    },
+    "agents/openai.yaml": {
+      "sourceHash": "b67c0ecf4c6def3595e0f76b381d6acab6105b629ea21c7ed08220657185bcab"
+    },
+    "config/stats.default.env": {
+      "sourceHash": "5d005add5a94fef6e6a740632157b595b2783bf632aed9834292b6cd68c4b066"
+    },
+    "distribution-manifest.json": {
+      "sourceHash": "6adde25fe0a89d1b114b9afa5edb5bb7caae113d81be4c3e64e422213640e97c"
+    },
+    "docs/architecture/hiui-design-architecture-runtime-guide.md": {
+      "sourceHash": "0e8379f17800f0dcd346a073e56e7a8b24ec11bc52969d697538a3b50c6b3aef"
+    },
+    "docs/architecture/hiui-design-v2-overview.md": {
+      "sourceHash": "0be944b22fcc3ffa1afad957e1863cac1b19f0071cf3654d8c295e775275488e"
+    },
+    "docs/architecture/non-typical-generator-ready-manual-review-checklist.md": {
+      "sourceHash": "83095aab597777f01a83ff13490fe27779a160681fb2d5d2f69048f3411f1d33"
+    },
+    "docs/architecture/non-typical-page-execution-plan.md": {
+      "sourceHash": "fcb383a7899a7586e3f0f812e885b493a9a5a7d3aa40357a5250ea84a5fc1e0f"
+    },
+    "docs/architecture/non-typical-page-readiness-checklist.md": {
+      "sourceHash": "5fef4c68421958a751f2bddc84b40ebb82bb9651cba51cbf18b850c1a1abd3e7"
+    },
+    "docs/architecture/non-typical-terminology-migration-plan.md": {
+      "sourceHash": "ac3a05dfd3489329057587fa0f6abfd75ae19ffa266e7d993c27ad0ed86b7255"
+    },
+    "docs/architecture/project-context-materialization.md": {
+      "sourceHash": "eded6be4dea756fb3b093b2886b8c0ec2a170ad10c344d1a22cc293eec721844"
+    },
+    "docs/architecture/project-host-contract.md": {
+      "sourceHash": "16ab608747e0ac2b7190ddd08c39d514462b797089f29b8e6b4b3a571552f344"
+    },
+    "docs/generation/ai-page-generation-guidance.md": {
+      "sourceHash": "1b556def6451788f882f1172a80840738ca33cc56b53203d5c28f4cb7685b24f"
+    },
+    "docs/generation/design-restore-decision-package.json": {
+      "sourceHash": "580571639cc415f6bce83181831d221810845132d614301dd6a2664320924b5e"
+    },
+    "docs/generation/design-restore-input-contract.md": {
+      "sourceHash": "c45eed4e112431e531fdbea15094abce17dde62cc61d647190d47e3a70912ebf"
+    },
+    "docs/generation/design-restore-sample-batch-round-1.md": {
+      "sourceHash": "dc85d17f24ab545743e683ca6e02d60c970431ebded31c262c7ce1e7cb07f5c2"
+    },
+    "docs/generation/design-restore-workflow.md": {
+      "sourceHash": "95a01c1b27b7f138cdeaddb5149f66d8ce364d858480cfed27765599f9e3391a"
+    },
+    "docs/generation/design-system-first.md": {
+      "sourceHash": "587529c6e18b0caa743f464e298b5646e38fdf436b842d16417d44fee54d83fa"
+    },
+    "docs/generation/figma-page-rules-appendix.md": {
+      "sourceHash": "2bc254d2811c5dc7edf23624e2672cf8692e5a3dcb24a8362274fc703552bc44"
+    },
+    "docs/generation/figma-page-rules.md": {
+      "sourceHash": "2d1355bbba70dcb42ce14f6aee7a45569284edf3fac7ccbd8aa6ef803320b4aa"
+    },
+    "docs/generation/figma-pages/basic-table.md": {
+      "sourceHash": "efd66e842b922d80f2a5240081fadacc912e1b838ec9d4e1504e86f13bc9dbca"
+    },
+    "docs/generation/figma-pages/data-visualization.md": {
+      "sourceHash": "217c333048c6cb1b18429cb828dd38d15651207efa0460369a42485d25d06976"
+    },
+    "docs/generation/figma-pages/detail-group.md": {
+      "sourceHash": "d566bd604ca917e5df497a4c57b33d11a029440cc308f8cf3471b14867c2135c"
+    },
+    "docs/generation/figma-pages/drawer-detail.md": {
+      "sourceHash": "30b8054f46519b33555f766ccd098ac416b262ddf1a7859ef2c3d684aedb7123"
+    },
+    "docs/generation/figma-pages/drawer-form.md": {
+      "sourceHash": "fd35fbe0ac836420ba5139f17dbca433cc44484455924436875835472b913d1a"
+    },
+    "docs/generation/figma-pages/edit.md": {
+      "sourceHash": "1501bf705b53753d17597f7e17cbfffb45e4cd2b549ea5257177bcb1982be7cd"
+    },
+    "docs/generation/figma-pages/feedback-status.md": {
+      "sourceHash": "055ec70e53aa31750b382ef4a3be0bc9c2465b23b0956db497ef0e61ca8344d2"
+    },
+    "docs/generation/figma-pages/forms-shared.md": {
+      "sourceHash": "b7d7645c162ec272a10be9a3633dc15e549ed72db20c0e782fba71e064ea360a"
+    },
+    "docs/generation/figma-pages/README.md": {
+      "sourceHash": "e0e398908d81da32cc7e88fabc69057676c9ddf38950bfe02163eb763be0e2e7"
+    },
+    "docs/generation/figma-pages/table-shared.md": {
+      "sourceHash": "2aabfa585125a79138368e0df58a2a0a95ca9712e81ee04e24d1120ec1527a73"
+    },
+    "docs/generation/figma-pages/table-stat.md": {
+      "sourceHash": "e9f040af095dc13fcd542b60a870bc98d89ca6dd4bc838e1907ff9833614d96f"
+    },
+    "docs/generation/figma-pages/tree-split.md": {
+      "sourceHash": "230181a78b8e7d249779ca1fc2514b1d069fdeed3813d3e60913c8f7abe35131"
+    },
+    "docs/generation/figma-pages/tree-table.md": {
+      "sourceHash": "56fd0482c4a7bcc13ce71cc439966288fbeb33dcc21d862488f966435689453a"
+    },
+    "docs/generation/figma-reference.md": {
+      "sourceHash": "e57a7494d0d687c8355c62935289304c3a3105749f7923717f962ba9431c5502"
+    },
+    "docs/generation/generation-principles.md": {
+      "sourceHash": "ccb360d39df785a8a7b568d7ccbea4472c3add5d8f2b224a9dbb621e8d7c6869"
+    },
+    "docs/generation/hiui5-visual-baseline.md": {
+      "sourceHash": "7e77d4eb26f41e81dd90406e57b5430c6da3a53137d30964f2bfa36a7e548b58"
+    },
+    "docs/generation/i18n-baseline.md": {
+      "sourceHash": "d5500e9816ad0452245a953c11345681d76f7809ba3e91af038899553282e15b"
+    },
+    "docs/generation/input-modes.md": {
+      "sourceHash": "9ce933b08d2f622f971da8e5cb19244c5b1fc4483d75990d23700710d0ee2aae"
+    },
+    "docs/generation/non-typical-ai-generation-guidance.md": {
+      "sourceHash": "b07c87252a2e54e3926c091709d3d9c93545cb8df9bc825807adaed5fae86677"
+    },
+    "docs/generation/non-typical-block-design-map.md": {
+      "sourceHash": "9d2890b3acab9f72a5fb75840500722aaf338b19759eb0161ab373d34ba9ff73"
+    },
+    "docs/generation/non-typical-conversation-output-template.md": {
+      "sourceHash": "2c135acb2578a50b664cbf0972e173241e9ce186d0e837b1a2cb1b9dc5374935"
+    },
+    "docs/generation/non-typical-design-principles.md": {
+      "sourceHash": "6ffe91fc09d483006e748149da23f66df6dbe609e48a05f6ad84fab5095031aa"
+    },
+    "docs/generation/non-typical-few-shot-classification-pack.md": {
+      "sourceHash": "6ccb52c78cc4f985a34049af7694bb771f7f2d4a7bde4cd2b946389afc57e57a"
+    },
+    "docs/generation/non-typical-page-contract.json": {
+      "sourceHash": "3064546cfe2aa7d624508133a1306a6da43285a2b865115906092bf40ed88c0e"
+    },
+    "docs/generation/non-typical-sample-batch-round-1.md": {
+      "sourceHash": "ecccf527b026cb0271b9a3fb2516f8bef355074d9a2a06c21004f496d99c0505"
+    },
+    "docs/generation/non-typical-sample-batch-template.md": {
+      "sourceHash": "6f3e586f7ea5c7ea5695db21fce75bb061d0d999fc2d81b8a911cf6aaa69e578"
+    },
+    "docs/generation/non-typical-sample-validation-template.md": {
+      "sourceHash": "b2d459959d10c5edeb5cdff395cf690f897e165673dad6b586cb298b92ef90ae"
+    },
+    "docs/generation/non-typical-workflow-archetypes.json": {
+      "sourceHash": "587ccf15efd622bfaeda9581b43260376c1f5e74949252e3b20c52854dd5d488"
+    },
+    "docs/generation/page-family-workflows.manifest.json": {
+      "sourceHash": "2f91d3adb98bc9632cd5fbfc8fa4c48c2b9d913d370d123dd6ef174135972124"
+    },
+    "docs/generation/page-generation-workflow.md": {
+      "sourceHash": "9efee9ed412018a423d62c784b672ee7e217a00112763ae3985948c8bfece0f1"
+    },
+    "docs/generation/page-slot-boundaries.md": {
+      "sourceHash": "060349819f478b3855880639a982d717bdef359c750441cdf319c11aa2751a68"
+    },
+    "docs/generation/page-type-map.md": {
+      "sourceHash": "a98253ce5469ce2c61a4f8abf8a2ffd92ef632885d1c664583f94860f2e756c6"
+    },
+    "docs/generation/page-types.manifest.json": {
+      "sourceHash": "f269daa8f6511e8501df61b1e30f8f019b6f95c4aa6b1d8d45fbd9ba7ea16cbf"
+    },
+    "docs/generation/page-variant-contract.json": {
+      "sourceHash": "56cc610d5349c3400a9fc1410f28c9c2555930766d6a4e910ade9ec78567809a"
+    },
+    "docs/generation/page-variant-model.md": {
+      "sourceHash": "fb7ab15cb2de7db4a65165d2402e3539518b7e6e87cdafdd36355dd4ab314b52"
+    },
+    "docs/generation/shared-page-design-guidance.md": {
+      "sourceHash": "c8eacfa9787d7732d25c0d05fdce7a3d2eab20867f1b1b6fbe15ea46785e52c7"
+    },
+    "docs/hiui-v5-quick-reference.md": {
+      "sourceHash": "eda893cf82afc155e07a775450fd734225f172d63046d3b9377b4b86dc1a5d68"
+    },
+    "docs/onboarding/host-adapters/micro-frontend.md": {
+      "sourceHash": "0163b303a5a91148664d91de876a79ae3cff6241d4edeb79634c931dec7589af"
+    },
+    "docs/onboarding/host-adapters/next-app-router.md": {
+      "sourceHash": "987809fea821f08707168281e7e4d2638d057efced86f451b5255f75c48e915b"
+    },
+    "docs/onboarding/host-adapters/next-pages-router.md": {
+      "sourceHash": "88c4dcf3b39b12c90e93ccece7d2b919f655335129e11823a2bf0156deeb8ad5"
+    },
+    "docs/onboarding/host-adapters/umi.md": {
+      "sourceHash": "c32a8c24e7cb5d95de592a0657c74e557e50a116f06ea9e65bfa44f95fd583c9"
+    },
+    "docs/onboarding/host-integration-dependencies.json": {
+      "sourceHash": "cb2e5b7e79cef4fc3e9d79faa4b0d71fe387d3139317668d930a17e5e2703eb8"
+    },
+    "docs/onboarding/host-profiles.md": {
+      "sourceHash": "3e06ef3dbd006644aa15ecb7b9fcebd709db897da35f93dee38e9f1829563443"
+    },
+    "docs/onboarding/install-and-host.md": {
+      "sourceHash": "f88b0b57b00578fee51acb0de80f312f989c9c944fd7fb1e2113b2021de129f8"
+    },
+    "docs/onboarding/integration-modes.md": {
+      "sourceHash": "b0cd97de989b82a08d01c43a60c88e7be209b5751918d7273b6ec3da974425b4"
+    },
+    "docs/onboarding/managed-local-runtime-dependencies.json": {
+      "sourceHash": "2694cebaefe4e4e8398879530097cdb0b47162c6124a920a2411d607e662783c"
+    },
+    "docs/onboarding/navigation-layering.md": {
+      "sourceHash": "69a5649544ff0af8e7229b1042d9e66b4ab61afd7a9dd6cef1ef926d780a38a2"
+    },
+    "docs/onboarding/one-click.md": {
+      "sourceHash": "5a6df05b9fafff3c1ee05b0f42f2994aaf384d02031855cf4ebc2b5802659aec"
+    },
+    "docs/onboarding/shared-runtime-direct-dependencies.json": {
+      "sourceHash": "a0efbea7bd7cbf803f25f1ff1124399cdadc95f3249323e4fcecc719bc94c6ed"
+    },
+    "docs/README.md": {
+      "sourceHash": "fe405cd67e656c91fa95790642699cfea1e0fcbd55bde352315b5700ca8df0e8"
+    },
+    "docs/validation/checklist.md": {
+      "sourceHash": "63e1d32347eaaa4e1cdcb6658a171fbbe16685ef08f10fd07a39653e72442e9e"
+    },
+    "docs/validation/flow-audit.md": {
+      "sourceHash": "a4bfc334f01aaaeeff3319c47d4206055c15f7bfe8d289cb3504dcde0b76f7d7"
+    },
+    "docs/validation/visual-design-review-matrix.md": {
+      "sourceHash": "ec75d21fccd6763fbea817eca50e3fc7e73356064787e8969d36fbc03b4211f8"
+    },
+    "examples/host-integration/build/hiui5-peer-replacement-bridge.cjs": {
+      "sourceHash": "c4f795ba5bb0d50d7efa34814bd0640f20721f26e39059f6b02e93c299262d0b"
+    },
+    "examples/host-integration/CHECKLIST.md": {
+      "sourceHash": "b53aa992ea834f594269610001a2a48dff5f3afdf661a815bab8bcb6af816deb"
+    },
+    "examples/host-integration/README.md": {
+      "sourceHash": "4a98511cd0810dd2831a322a47afa731ff4699d0dcac2b54ea6da4e89c874993"
+    },
+    "examples/host-integration/src/app-frame-core.tsx": {
+      "sourceHash": "655a5a9b3d9507250907040754a49d48fd12a4196cb9d9729df1f0874d401b42"
+    },
+    "examples/host-integration/src/app-frame.tsx": {
+      "sourceHash": "0b7ccdc8c578143bcf230e06b1b3165b6b97b7c0babea00d5f3557031d2cb7b2"
+    },
+    "examples/host-integration/src/app-shell.tsx": {
+      "sourceHash": "3dcf0b2852762ae54aff9437c9ad10c81ff26e4f9a2c7b98b894bcb6dc0b6fdc"
+    },
+    "examples/host-integration/src/asset-modules.d.ts": {
+      "sourceHash": "c1e782f45f1e61cf98f72ba7c88db1ee3cdc77a61bfeaa8ad1f716ae594a2e3c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/globals.d.ts": {
+      "sourceHash": "f6db13692bdb30d8f95fd2c9eb214653ce1e4ec52bb9765a10bbaa458b5ecb22"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/host.d.ts": {
+      "sourceHash": "a091f287a1dca72ec587f20bcd038e8d36f284fae51830e15b90334104904964"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/host.js": {
+      "sourceHash": "e1793f274eb1cbcb0d228d9cf624a45d64d593a8ebead5395db4ccc11da82e7f"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/index.d.ts": {
+      "sourceHash": "465045f43d3b978a1a895e965acf56818845aa084482ff52f58d7004903e181e"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/index.js": {
+      "sourceHash": "0965edd81f5e8b2b5c7bee3cc3ef3018644e2bb38dbf17c6bea9b6be957fe409"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/page-owned-mount-support/index.module.scss": {
+      "sourceHash": "f7a16f03c0e5805463149b7486ac6c6796abec1f01a3a9caa1e83748895230ab"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/page-owned-mount-support/index.tsx": {
+      "sourceHash": "166497c2ec749c5be88441e5b72277ed35e2f0f1b8e6280f4f8f3c58a231168c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/page-owned-mount-support/shared-header-node.ts": {
+      "sourceHash": "2bb05218b9f2080b908496daae8c2b3e9db0ca4ad1afa60fdc63bfc593dd06a5"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-drawer/entry.d.ts": {
+      "sourceHash": "aa895b1ca9f559940ffdc145fcb306b0e0bf84ad9c384455a883915d1d5adfb0"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-drawer/entry.js": {
+      "sourceHash": "22b8e693bb9b25a635b2186233b85148216ab9e9b8f4bd4747c075bbd42cb383"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-drawer/index.d.ts": {
+      "sourceHash": "b5634562ba5f66e5e35264a1fb35414d7468babb23869207d93ca4ca9c1de680"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-drawer/index.js": {
+      "sourceHash": "cefaed96c3bdcff3971e333644ac7496ddc8d9dd9b111edf5574032a11aea38b"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-drawer/index.module.scss.js": {
+      "sourceHash": "0615edf67e3adadd7db6cecf3de4ab66c1ef877c1595230fc623ac7e94bc47a0"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/context/entry.d.ts": {
+      "sourceHash": "c1d1ea5ca9291af1d7df2a72764ea5475553fdc511a924e687f219d6855cd054"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/context/entry.js": {
+      "sourceHash": "190cfb0ec36891324902ded74b8e6db1fcde1639110cfe4fea82a5b3d6df5d1e"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/context/index.d.ts": {
+      "sourceHash": "02c7b7881fc5c1663cbc41e3d5917637937a477ef5dba6e94368bfb772f2b144"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/context/inner.d.ts": {
+      "sourceHash": "a150625353c9d8ba5ccf0837906151968220f3da5de793ca08ab1fd1b920acc4"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/context/inner.js": {
+      "sourceHash": "34b9b9cbe4af0ae2db1c56ed6bd3458a99436bc2b2901d024a81c83684639328"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/hooks/use-fetch-detail.d.ts": {
+      "sourceHash": "2065f595973b92fc0b551eb4d27618bec371a68a4f12dc9a1bb7726c230bf0e6"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/hooks/use-fetch-detail.js": {
+      "sourceHash": "c1794a1709b8926d489abf307681c1d5d3bf13d421e3fdc7fbb3a849bc22af91"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/hooks/use-props.d.ts": {
+      "sourceHash": "9a57d981c90ccd4bad292439e4e1498effa4b208c6007c07529041f7c6b76403"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/hooks/use-props.js": {
+      "sourceHash": "752d175057d1d487c0b443afbd42ac86979fcaeb71e712bb63b040e923736b30"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/index.d.ts": {
+      "sourceHash": "eb1652c3a85be2e8c3f16cd931ae9710c89d745a5da0c84f1a7219d5ef9d5d00"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/index.js": {
+      "sourceHash": "2a25c89ea014939d6be0eb7df37578075e454cdd38e98ebc22a28bcf766a68e1"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/index.module.scss.js": {
+      "sourceHash": "22abeff0d69befb3e7554e7a49ca31faaf0ab67d5ebaea3c544eeb515a465327"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/ProDetailPage.d.ts": {
+      "sourceHash": "4852f0d6aa3a6e988175b65c02e210b6f373717b46ae4ba3293e2573344abba4"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/ProDetailPage.js": {
+      "sourceHash": "766b822e41a06c03e043ad7bce219b752ec42920d7e89701776d998e7ee28e22"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-detail-page/types.d.ts": {
+      "sourceHash": "a648ad3e7ce010609103681d4f9b30ae0b0765d20885383793d1aad21da4b461"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/bridge/form.d.ts": {
+      "sourceHash": "1f85a634c643a96d495f179c770852e5cab699590fa653d1c6149252cbdcac31"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/bridge/form.js": {
+      "sourceHash": "23629c7a466c321aaacd8e71424c4d0160298b270a7ee0ccde476977245bd4ef"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/bridge/schema-form-group-spacing.scss": {
+      "sourceHash": "087ff2c18bfd83e0a021f53b7433ccfc57901eb86046b95dfc5dd8e07ff80df8"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/cancel-button.d.ts": {
+      "sourceHash": "885f4ac09225a33b8c34ebe0366029bc4a44199e48a367cc1c6f552854ff4057"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/cancel-button.js": {
+      "sourceHash": "c3ccf17d1314d787bf23cef0cbef068f402fda976f7229f8677098ecd3ff0ce3"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/index.d.ts": {
+      "sourceHash": "7bcca3e14a17e13929d693eed642bb19aaf9c5287fba8ef595d64782336b2beb"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/stash-button.d.ts": {
+      "sourceHash": "c7ab09ae3ccc4d5e332b4781572a00e46d28e7984b423387372b118008e9d86e"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/stash-button.js": {
+      "sourceHash": "14bc04494de3001e7cfd83697b1c36ea112848e3c4acd9fa9d60acefa586c1f0"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/submit-button.d.ts": {
+      "sourceHash": "8f39f0efdc349eef2a18ab24f7c45c61495b29f2810502838a4c8a905e8434e4"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/components/submit-button.js": {
+      "sourceHash": "ee5bc3ba862dcbb619c75cc5e2bad703855fabc317dd19d2c9964262f1cdb8aa"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/context/entry.d.ts": {
+      "sourceHash": "0049c03ca4e76f0c2040a41f252a96daf078f86104d67e5c4a9a108918616e1b"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/context/entry.js": {
+      "sourceHash": "f32fd00d797fa3095ca8bdae0105ac55c704043e153fa18f5ea3179a85d53646"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/context/index.d.ts": {
+      "sourceHash": "938e3b18c8379d74ad96d8f4a5a5af08bb3fb4e1c2df134dfd1e3711b6e7ccc8"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/context/inner.d.ts": {
+      "sourceHash": "e7b0e704073a5a3636a8c8468c9697a4a446cadb9bc744e878bd5feaa65f2803"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/context/inner.js": {
+      "sourceHash": "c1bcc370e47e954e6725f3b3296bf7ef07f5c75296c78df70f3bbd1b7e3380d0"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-detail-load.d.ts": {
+      "sourceHash": "cf5755feeb375d3eb4bd285f2eb2eb19307b315948c66fbf5e1aa1fdabe0b414"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-detail-load.js": {
+      "sourceHash": "7ad64a1f5e4f50d2ec68a08b010ba65b0aa65746ecb344582af6db8330dfda10"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-props.d.ts": {
+      "sourceHash": "94120c14cc7e9ae8f50a9c6a742003de56874dba11a00b8cb053a3e978512cdf"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-props.js": {
+      "sourceHash": "918b49730b92b985bc0e11b2c54c4949c1e0a225e6317a130a453ea44821d952"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-stash-action.d.ts": {
+      "sourceHash": "fca935eb08666798eea0d8db59fbc347ce47c8feaac2f8c3a8b428ef414f28b5"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-stash-action.js": {
+      "sourceHash": "7c9474168968e2f02cd488f4ecf20f0b837eb4a8d31b96d4c4a3a76be60ecaff"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-submit-action.d.ts": {
+      "sourceHash": "cc2c8dc21d39ac3296ccec8df6f76e5e1168572f7a40b1097cca5b90fc73f92e"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/hooks/use-submit-action.js": {
+      "sourceHash": "2dbbcac0a42af66e90f301daffb2cedf6940488284d03276375d21dfb396461e"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/index.d.ts": {
+      "sourceHash": "2e221a16018fe0665719a65eab0dea681b0db7ce57b1b5c51bb10e1d707ea92c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/index.js": {
+      "sourceHash": "ace6ddf5c07ff56ba89ffc8ba809a33cc9e157fec9e657e6eebbc450912e8975"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/index.module.scss.js": {
+      "sourceHash": "eca70b7a826999eec9ef07222cfc8967784cb2a5101e63314c52685e1eab613a"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/ProEditPage.d.ts": {
+      "sourceHash": "a02709e83b41c01ab14c614e8a1f4dff8a6ca43010291c6102bcc6037c8c710a"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/ProEditPage.js": {
+      "sourceHash": "961045427d3871f7eacc24018a3abbb6db91889d62d9afb8e8b3adb7c93c03eb"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/stable-pro-textarea.scss": {
+      "sourceHash": "ad3cba8eef7807ddb6abc58a15663a8be795b9d230294fe1518ad9f64a5b2026"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/StableProTextArea.d.ts": {
+      "sourceHash": "00b4a7cf58f34e46d2f6963b340de8a3d1b4efacff7d1dd5dc51a5cd34d291f0"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/StableProTextArea.js": {
+      "sourceHash": "96650d096886f86a1fd12e645b7c677821c8a1695125dbe5e37a0fec450403ad"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/types.d.ts": {
+      "sourceHash": "15316aa144d56addf072800cb3dca557a39b93f0c020192892421605f7f47937"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/utils/resolve-form-data.d.ts": {
+      "sourceHash": "3efd0755e5686abf80c2947a252103844bbb2616c9f4c258e693fe67b1ca0a6d"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-edit-page/utils/resolve-form-data.js": {
+      "sourceHash": "5ef2b9c1045cda3e789f83f80fb815f665820b3fbabde4dad785bf8627435e0c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-form-drawer/entry.d.ts": {
+      "sourceHash": "d66aee68c167089a6faa02f730c72031f4f5fabcc020093899696784ad7c0255"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-form-drawer/entry.js": {
+      "sourceHash": "1b0344d6591bb631f9ab07cc5c4ba5ab22f14729dd562f1ddb3354b91c88a67d"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-form-drawer/index.d.ts": {
+      "sourceHash": "e48594481ab630674f19adea99eee38e4075acba4c39c2f8d04cc2755fc9e18b"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-form-drawer/index.js": {
+      "sourceHash": "89dd3843c64f3ef697f4d9773b4088b0e869250833afb2fa685e8084eab444c3"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-form-drawer/index.module.scss.js": {
+      "sourceHash": "ff0f8d18fcd16acc3260658317f136cfdd6da169be752f22c855b73bf0892d97"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/bridge/index.d.ts": {
+      "sourceHash": "aaeb29b12d6f01cabf1cc526991c5353c04716b40e5492f0a93e75d62c59c776"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/bridge/query-filter.d.ts": {
+      "sourceHash": "1b325ba0e04f3f467325147fedfad0e065f5d412b2f74e1a4c07b1ca3e742c78"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/bridge/query-filter.js": {
+      "sourceHash": "879ab80680eeee633d5f51786ae0243d097b400c3feb315b4491c02b999b9293"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/bridge/table.d.ts": {
+      "sourceHash": "e5e7192774bbcab9dac8d0a447136a01035629644db5e2286d87391ae5057fbe"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/bridge/table.js": {
+      "sourceHash": "2c3a1968807cbad06ce9b60d153eb13b3523f90a84d43cf7b50bb27ee4f8ddae"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/context/entry.d.ts": {
+      "sourceHash": "9c5fe0e7bcf0921f977f063ed39c8fab12689a610b9d52e97f158a0bb365945b"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/context/entry.js": {
+      "sourceHash": "2cb44253400d1ea06b9facd7d231bf1a20b3c018f6870a01bf71c2cee5c2b4fb"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/context/index.d.ts": {
+      "sourceHash": "b7378e88733afe2346d7a72a7b2201c56f73f6e3ab21cc2f5d6526270210ab42"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/context/inner.d.ts": {
+      "sourceHash": "d745eaaa7404c9e5dbc17bb02ec15d4a230e977a26cd3495754eef10a7c37ec7"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/context/inner.js": {
+      "sourceHash": "9ccf1c8bcb30e778515413e7ed97b601717256b0557aafa2e96cfbb6a532f6ee"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/hooks/use-fetch-list.d.ts": {
+      "sourceHash": "0044131e372ec4f2de3c7d16233cc86061aae8aa69ec952d58db3d55989af2d7"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/hooks/use-fetch-list.js": {
+      "sourceHash": "15adeb0186954819af1d9998d211955dbda003cde31880a3baaeb542c8a1e06b"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/hooks/use-filter-height.d.ts": {
+      "sourceHash": "444d721cf2b2078c4ddbf1519686f28d1c5055d57a4538981a4f89bb9bcdaa4c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/hooks/use-filter-height.js": {
+      "sourceHash": "b15b8931a045f92ccb02a06e887ab2b52a1bf8cfb8ceb6548e62b0d6e89aef86"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/hooks/use-props.d.ts": {
+      "sourceHash": "c104eb7aec6372ef6151f38d684559b8dd69945d606e7e701420221215409037"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/hooks/use-props.js": {
+      "sourceHash": "bc40470e89f0a52e65e02619d3c10e43c48765e0c9485eace292d3abfab2597d"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/index.d.ts": {
+      "sourceHash": "eb5b5438d860960ec427754e60c8498362ad9fdf8e178f25df0a915f69a72c87"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/index.js": {
+      "sourceHash": "687b81d3990d28202e369c1bfc751262c5b58513ddae0addaf53c79525ba307f"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/index.module.scss.js": {
+      "sourceHash": "9aaee873b83a76202786ed3f574304bc1862972fd6aaaec68cc6185bb73fb3b5"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/ProListPage.d.ts": {
+      "sourceHash": "9ddffea1476fcaf78f1ed98b9eaa2875243f851bdaead6020b65ec8b2478b8d6"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/ProListPage.js": {
+      "sourceHash": "edea2214332f2126ec4e25cc830feb43583ab5bc2da371486fa3b36bd63ec84c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/query-filter-picker-overlay.d.ts": {
+      "sourceHash": "e31e38e9c4ba93b7f889dd170bcf61925dd2caf5d7eb1c0c211549a183d8f71d"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/query-filter-picker-overlay.js": {
+      "sourceHash": "dee2e3b6f818178f1a2058625f0ccd885d0eeec31d874b64a7ac44141df42110"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-list-page/types.d.ts": {
+      "sourceHash": "aac4c4c2291630d64bf4d3feafb5dbb78237093a2a4345f132bb1990c428098c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-stat-page/entry.d.ts": {
+      "sourceHash": "8c7db85911162cc4568e3569c0e7bf59ba329fb8187a2d832c07bbfd5d38cae9"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-stat-page/entry.js": {
+      "sourceHash": "71a601e848d135f71a4898f0b3dd5ae316dd39419116809e48498a56ba18673d"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-stat-page/index.d.ts": {
+      "sourceHash": "9b5590fa9f32252c6f1bc42c0d83e84aa4d9aace58191a9836b72887ae53bb70"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-stat-page/index.js": {
+      "sourceHash": "a511a1b1e5123c18e88a1529c242c11a8c8203f260fb3323f3c9e18fd56ca829"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-stat-page/index.module.scss.js": {
+      "sourceHash": "1475da71d17b7f4eceb694b95e461f9babbd976a91b985341eb39bb88ead1c08"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-table-page/entry.d.ts": {
+      "sourceHash": "c70ca6f79d4ef8d4edb5d1069198b412768c69a40da45d4b6359da9120944d94"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-table-page/entry.js": {
+      "sourceHash": "c58dd91f8cd9c502c7043bc6c1a57b4d49f1c11f62ed48de5e7bc809cb74d8b0"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-table-page/index.d.ts": {
+      "sourceHash": "d0d9643ba2c35f8aa00fa1cd01e18a470d76a98edf2ea2b626da68e784e56bd5"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-table-page/index.js": {
+      "sourceHash": "1dd59820300af5a28a983b858f9ab87c193ce6f3b52c4371179eb1ef359d0e99"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-table-page/index.module.scss.js": {
+      "sourceHash": "a9ac65103bed095dcb4a2f5cb089a1399ab1c0c4a8fa22922bb9c2e920feedd3"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-tree-split-page/entry.d.ts": {
+      "sourceHash": "e2505da397180dc342fea1e44f9dde16141f8fe1f4944306197501d3f54bc02a"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-tree-split-page/entry.js": {
+      "sourceHash": "8a445cee99dada412717174c03279214e3b84245a75ee4d00e8e2a8c1fdcce72"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-tree-split-page/index.d.ts": {
+      "sourceHash": "f21c5595e9aedeb8f07c24aa7f6e4ac2b47076f2f259217eac3c6db182f60740"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-tree-split-page/index.js": {
+      "sourceHash": "0e8251960d6691b91036ff1a1953861ba160cb1712cc7ae70f61b3640b5f8f58"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/pro-tree-split-page/index.module.scss.js": {
+      "sourceHash": "c3f1063a1dd39b896996d54c9760d739e2523e73d0b3afb37e9bd4cb78527c42"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/README.md": {
+      "sourceHash": "96f15fa6c6bf4ae0a3df369b3eca2fb26df70615bbcdf3c2007cebe55b0c2c0b"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/field-map.d.ts": {
+      "sourceHash": "0a922404b822274f07c7517a0debcb47ddcc02ce71c51687d9a55c1dec1ca57a"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/field-map.js": {
+      "sourceHash": "03503c1e5ab2aa815bb356d3a9475abf9aab8b12a476659a8fb378d84b91698d"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/index.d.ts": {
+      "sourceHash": "e3790b81ddb54f7e6d9f523668eb11a1ebd9e9315d8abdc2ee72db7e8ea71f2f"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/schema-form-check-select-tag-layout.scss": {
+      "sourceHash": "abe099790dce2ade87785c4838807f31aaaff50b4c5c74478b14d6a689287846"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/StableProCheckSelect.d.ts": {
+      "sourceHash": "bcbf3b95e1b9f6e540c2b9cfa3c9c1d3ba02fd0500c2982eaaec308517da5890"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/StableProCheckSelect.js": {
+      "sourceHash": "0982afe056578f63de0fd92f689c3c2aded98dc7e33f6e9d42780554af2f5e30"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/StableProDate.js": {
+      "sourceHash": "95c87e04a94a014debbe953b9c31ca8335e6df93521c0c8e4a51a45d12d5e8ac"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/schema-field-map/StableProSelect.js": {
+      "sourceHash": "ca7e33e2db8a3dc85de40b9ab8b4789c54b44c18ef5c76ee54aa0771ad4ec8b9"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/styles.css": {
+      "sourceHash": "66045c329b7dc3e26a89c51db554db1bdbf4d8441639ee61c6e58928195cf16c"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/typical-page-host/index.d.ts": {
+      "sourceHash": "2b8164648de92f7539612d4870fa1d8c220f11157d4917b22d687f2ec147af74"
+    },
+    "examples/host-integration/src/components/hiui-design-runtime/typical-page-host/index.js": {
+      "sourceHash": "54acbb4ed74d62a110f02518349416d8b69c5f7fa20eaa55263e9c42e7dbcd42"
+    },
+    "examples/host-integration/src/components/layout/layout-content-context.tsx": {
+      "sourceHash": "8db760a974d427189a108632069aced174cdc6ba3aa7aafc4c2be57dd6fba47c"
+    },
+    "examples/host-integration/src/components/layout/page-header-portal.tsx": {
+      "sourceHash": "4ebcf6682c7b5d66af59869d6761d6bd65e070faa6949bb49645dac579fb2aba"
+    },
+    "examples/host-integration/src/components/layout/typical-page-host.tsx": {
+      "sourceHash": "2cb5cce1540712e176f6351cba45025b3e3dba7c1bd41eab5ac642ee16924154"
+    },
+    "examples/host-integration/src/components/prompt-copy-floating-button.tsx": {
+      "sourceHash": "594a32496cbdcccb5e81ff9c2d9980a8c0a8b1487a21b0f4f1e52208845fd337"
+    },
+    "examples/host-integration/src/host-reset.css": {
+      "sourceHash": "f01b6171778cef5e41c1467130000b33e3264ae8c6a57923e4e5a6382e58b405"
+    },
+    "examples/host-integration/src/host-shell-localization.ts": {
+      "sourceHash": "2e81de590f6a067775e7eedad843043b4759feef76c463b3501af52cdd8e8c94"
+    },
+    "examples/host-integration/src/pages/basic-table.tsx": {
+      "sourceHash": "7f2bc05ee99746b571d7f124a57c5d812814bdb286441d2e4f6cba703af34e74"
+    },
+    "examples/host-integration/src/pages/data-visualization/chart-theme.ts": {
+      "sourceHash": "2f3aa16ba5c3c6d788e6482343a2618aa6b7a489ca163c2f4809042f460c227b"
+    },
+    "examples/host-integration/src/pages/data-visualization/index.module.scss": {
+      "sourceHash": "cb9f55179291c4c1b7042b4de45e0f230587a5a9bc3edd4dd65fcc7c678c0b24"
+    },
+    "examples/host-integration/src/pages/data-visualization/index.tsx": {
+      "sourceHash": "f2a6df99f1814b536ae63789ea2f0ed6bbf04be86f50e42c577c14e7353836ec"
+    },
+    "examples/host-integration/src/pages/data-visualization/insight-filter-contract.mjs": {
+      "sourceHash": "98c29ddd2e8a485300151ab75fbaf74d68804c817a1036d23389168cfd89f9b8"
+    },
+    "examples/host-integration/src/pages/data-visualization/mock.ts": {
+      "sourceHash": "8f8a4aff2906180042809c4c863ef83e16bab869402dc36e55ff7ab6a1eb83ab"
+    },
+    "examples/host-integration/src/pages/data-visualization/page-localization.ts": {
+      "sourceHash": "e21a3c42dfbdf852297b6b93dcc1be530ab60adcd9e202fe3fe26b6839f3d7c7"
+    },
+    "examples/host-integration/src/pages/data-visualization/request-utils.ts": {
+      "sourceHash": "4a9798647144d2c4a2fb40ebeca3ab4939c0c77fc0891767d76f39b337bcfa75"
+    },
+    "examples/host-integration/src/pages/drawer-detail.tsx": {
+      "sourceHash": "2debf2b140289a5b0dad7dd3affdf522b2924dced707727420396979c839432d"
+    },
+    "examples/host-integration/src/pages/drawer-form.tsx": {
+      "sourceHash": "59ee51817f00b12931e60b2d668dd72b4043ad0f4a00b0b11fa7f32fce0fa835"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/intranet-offline-badge-slash.svg": {
+      "sourceHash": "a6990d0547925edbb21669f189e2f445c327edbd7d106942cbea7e248442b2ff"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/intranet-offline-badge.svg": {
+      "sourceHash": "ce6aca4591d562fa2440b774b96a7921a6badd0af0c694ed89a5da0e8d762c26"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/intranet-offline-base.svg": {
+      "sourceHash": "3433ff68186f9db98d4b79d1def123a908d2a8de727cfdb0e6aaad30a43d90ae"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/intranet-offline-globe.svg": {
+      "sourceHash": "f5ba010f14de0196b28142b7caa152da56a3118a7dc0ac576a198a70d644ca3d"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/load-fail-indicator.svg": {
+      "sourceHash": "5e701d4983fade9d9d9f829bd23971643b29ea5838c74dc6239eeacd6cd05f2a"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/network-error-indicator.svg": {
+      "sourceHash": "93ab8e13791f42b28f7df9e53d09a1233d45118a10a6aa7d4a095110123fa27f"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/no-permission-badge.svg": {
+      "sourceHash": "4cf511a943d0fefa7cc7028e2108d76083251b8e677e0d64b9c22bb1262c2a67"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/no-permission-main.svg": {
+      "sourceHash": "d786e37d4ab607c828ff304e833732367daeca21ea5dc8e4e84cd0600e9cdfe8"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/page-not-found-indicator.svg": {
+      "sourceHash": "0a0fd720c6e66ba17f33ad7abdc6f97b88d8cd1c279bda697109606322360676"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/under-construction-line-1.svg": {
+      "sourceHash": "e8ec12f4f8e2b7f42507e314b2e2af58582f8985183f5db3a8076c36c458e6bc"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/under-construction-line-2.svg": {
+      "sourceHash": "533bce8942cb262dc31d25e07608b6e73268e770f1d18ae66dfd9a963c137c42"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/under-construction-line-3.svg": {
+      "sourceHash": "4a775adcf6699bb84af3cf4a46a2c3875871e79e051657eeaacce23c892eafc6"
+    },
+    "examples/host-integration/src/pages/feedback-status/assets/under-construction-main.svg": {
+      "sourceHash": "f8243b3986a5e4109937c67462549d041f7b00f229970ac49d23d755fe36eb15"
+    },
+    "examples/host-integration/src/pages/feedback-status/index.module.scss": {
+      "sourceHash": "5f130a50ae458ed8a4510b5ef4b67ca63465be347c80895ae086fbfd6ed62cbc"
+    },
+    "examples/host-integration/src/pages/feedback-status/index.tsx": {
+      "sourceHash": "373c06e99780bc79b4f64e39cd083ab70cd6e4e325e619cdc0860576aacee2d9"
+    },
+    "examples/host-integration/src/pages/feedback-status/page-localization.ts": {
+      "sourceHash": "e21a3c42dfbdf852297b6b93dcc1be530ab60adcd9e202fe3fe26b6839f3d7c7"
+    },
+    "examples/host-integration/src/pages/feedback-status/types.ts": {
+      "sourceHash": "d8e07930e540098f814ee351199e66d633c8303c36e195fb986cf0973196b1d3"
+    },
+    "examples/host-integration/src/pages/feedback-status/variants.tsx": {
+      "sourceHash": "4d4a4c1c373f5dc3ba6a19bd440e8ac99e12aa6ca012a047fca49f6c45cf6e10"
+    },
+    "examples/host-integration/src/pages/full-page-detail.module.scss": {
+      "sourceHash": "c7160ace73a899f4c04439292bde1cb27eb6192ee737efc75173373b95bf52c9"
+    },
+    "examples/host-integration/src/pages/full-page-detail.tsx": {
+      "sourceHash": "7f9b8b075868aa470b1fef630d7bf19038e2b1afdb9db4a9cbf10c379ca838d0"
+    },
+    "examples/host-integration/src/pages/full-page-edit.helpers.js": {
+      "sourceHash": "9c9024a36f995aa585ed31cd2a6234c286266b1ba48b7ec72d486af3cc7b124c"
+    },
+    "examples/host-integration/src/pages/full-page-edit.module.scss": {
+      "sourceHash": "9fe9f3cd96a6664bcece5213018c051bb594991fc3df2e03d9f490a40bbb8b83"
+    },
+    "examples/host-integration/src/pages/full-page-edit.tsx": {
+      "sourceHash": "f386ded8f84579098f545b5ad3bb419c9b5ddb4c88cd464f9dc634aa8dc84e5a"
+    },
+    "examples/host-integration/src/pages/inventory-split.module.scss": {
+      "sourceHash": "71b63b40207b43a644ae4f55757888234b934a1723dc470252e0bb6adb0c518b"
+    },
+    "examples/host-integration/src/pages/inventory-split.tsx": {
+      "sourceHash": "6ca84dd870f4ca6f099c2f12279e7a0e05773ee6ce12327abc249f9a61a17785"
+    },
+    "examples/host-integration/src/pages/page-localization.ts": {
+      "sourceHash": "13b6a90c98707f5d120acd6829b224304b59dba7f17fbe7f2059b59b58a0cbae"
+    },
+    "examples/host-integration/src/pages/table-stat.mock.ts": {
+      "sourceHash": "20d85854a0c94d859b40a8ed3cd8fe22d8cb3549b521afcdbc096fa7a126503c"
+    },
+    "examples/host-integration/src/pages/table-stat.tsx": {
+      "sourceHash": "d49d9ffdb5e81c92210a44a0b6aef86228ab4481201e3ba3c06ee042b55dd1a4"
+    },
+    "examples/host-integration/src/pages/tree-table.tsx": {
+      "sourceHash": "dcc21532d635bd32877612d9b6abb560a807d6aba520e6c75041f902a68953ea"
+    },
+    "examples/host-integration/src/pages/typical-pages.mock.ts": {
+      "sourceHash": "ea5ac33e8c24682878cb9ac5adc53ae9075d5c0e5733b4ea62df77f922bffb70"
+    },
+    "examples/host-integration/src/route-base-path.mjs": {
+      "sourceHash": "09aec7b809f5530b119496611670ef1594f9ae90bad8abeeb8f439aa225b89b1"
+    },
+    "examples/host-integration/src/route-base-path.ts": {
+      "sourceHash": "cced4ce9c1bcd603ae6c8ea94be9f2ed8bb941712e35ef4032d414728d90388a"
+    },
+    "examples/host-integration/src/routes/config.tsx": {
+      "sourceHash": "099ba452f34fbce463fbee7e2abf4d42f77f1d030dddd83c394c6dda365ae529"
+    },
+    "examples/host-integration/src/routes/example-prompts.ts": {
+      "sourceHash": "66abee5ebcbc0c035fa62755907ef120d179b26d1aae3c8a84a0eb55494e1991"
+    },
+    "examples/host-integration/src/routes/types.ts": {
+      "sourceHash": "e115c6263d0de7fd264759613aebb801d217a86a4ce700b23a2406cb94856f53"
+    },
+    "examples/host-integration/src/runtime/analytics-primitives/index.module.scss": {
+      "sourceHash": "082c058d7a89cc30ea94551d35ff50b145ad7c6d5d314facbe3048ed969fbbec"
+    },
+    "examples/host-integration/src/runtime/analytics-primitives/index.tsx": {
+      "sourceHash": "619047dbf1ea7b95b887160b8eb1ca4cead3e0418bcb4911a85bba6c41164733"
+    },
+    "examples/host-integration/src/runtime/non-typical-primitives/index.module.scss": {
+      "sourceHash": "5ccb6a82ac2cbe2bbe6057d88d021932a719cff57f8f73f003676d176fd93f94"
+    },
+    "examples/host-integration/src/runtime/non-typical-primitives/index.tsx": {
+      "sourceHash": "d2ae4b169ad75c24bc5c3dd93c15d50e508b6203e0d325d3906e309895bc7e4b"
+    },
+    "examples/host-integration/src/shims/react-dom-client.js": {
+      "sourceHash": "4e917390140e2d7dc57eb5ff8d7b8f90478be4389498ad32a70b34ada03ba745"
+    },
+    "examples/host-integration/src/shims/react-jsx-runtime.js": {
+      "sourceHash": "83d6f433be8de5d0f5f5dbb9ad3d13101903db4d3b02fc2ff29b4f003e5f9f52"
+    },
+    "examples/host-integration/src/shims/schema-group-compat/descriptions.cjs": {
+      "sourceHash": "6b725cd7db2fd92feb4933167de236ad60ca00f77b8d961edbb0b62d023cbce5"
+    },
+    "examples/host-integration/src/shims/schema-group-compat/index.cjs": {
+      "sourceHash": "4962c352a6b77ef6cede546857d7c5be8e9d1099237ec82de2b28e8e083897e1"
+    },
+    "examples/host-integration/src/shims/schema-group-compat/shared.cjs": {
+      "sourceHash": "6e86da600b4c00620bb84314eb32ebb474156833663b404351a4cd9af2700506"
+    },
+    "examples/host-integration/src/shims/schema-group-compat/table.cjs": {
+      "sourceHash": "27ed926e92475ca8605cc84a528862795c59431d5fe8a8dea410252d799a0d58"
+    },
+    "examples/host-integration/src/shims/schema-types-empty.js": {
+      "sourceHash": "1ad08945f6562c723e4edb39b334355dbc818be7a9f3ec87c949d582f1b1c43b"
+    },
+    "examples/host-integration/src/translation/ar-SA.json": {
+      "sourceHash": "9e9c1b9e7531f632176aab10dd2bcf024c8afc450661a6e92e294a778dd8567f"
+    },
+    "examples/host-integration/src/translation/de-DE.json": {
+      "sourceHash": "088d9ebf68e3ce09a891db8a00b67599f1b42e851fa9890ca4c107fe4ba6868a"
+    },
+    "examples/host-integration/src/translation/demo-overrides.ts": {
+      "sourceHash": "b225bad352bd71357b3c28cb91a561e6741d503fa1c33d6fdbf95588faf8c16d"
+    },
+    "examples/host-integration/src/translation/en-US.json": {
+      "sourceHash": "28c488553888eb30ddc5e96e6af5ec1abc0cbd38d196f2d66d3a386e132f1d6f"
+    },
+    "examples/host-integration/src/translation/id-ID.json": {
+      "sourceHash": "0b12da00449a91124f8bd25692380258b91252553348139395709f5bc91d094c"
+    },
+    "examples/host-integration/src/translation/index.ts": {
+      "sourceHash": "b54007187a770efccfff11b6346d6529926c943819d66b7edf354ec4439c9c9f"
+    },
+    "examples/host-integration/src/translation/messages.ts": {
+      "sourceHash": "cab69e0189fc21463b6c07172a03b918e1db8d50b8e974981a57168013853fe3"
+    },
+    "examples/host-integration/src/translation/th-TH.json": {
+      "sourceHash": "6e6690df3b0560f459751643c760e3a7f835066f3b5d3c6e9f558e176669fe65"
+    },
+    "examples/host-integration/src/translation/zh-CN.json": {
+      "sourceHash": "6a7405be4614ae817d56bc80878418a175f0be66f8a1c2b763a6b0ddd08318d0"
+    },
+    "examples/host-integration/src/translation/zh-TW.json": {
+      "sourceHash": "41c756e912e594e4411d4b5afcc5b8e405ffef27030990bd4931619445b06a73"
+    },
+    "manifests/README.md": {
+      "sourceHash": "7e30932b09f4faa8423c583af0c46c4a7bf1bacbc63b0e88ac368acd04d49b6d"
+    },
+    "preview-runtime/index.html": {
+      "sourceHash": "d8b3a24124c2d42d0c4f9d33ac3ec164a73d20e3feef98aee7ea957387011ff4"
+    },
+    "preview-runtime/package.json": {
+      "sourceHash": "5b7d211ecd7842ce09e40bf5a8463108e562daf21d0eeafbb8363e81998542b8"
+    },
+    "preview-runtime/pnpm-lock.yaml": {
+      "sourceHash": "312dfd40414cda128251d2902fe0db5f7f088b0fa9f0125ac415a226ceb833aa"
+    },
+    "preview-runtime/src/App.tsx": {
+      "sourceHash": "01a7e328e95ca87b3db47453d6dc42c8c3589425b7a12d4074432cfc259d9fe3"
+    },
+    "preview-runtime/src/main.tsx": {
+      "sourceHash": "780973b283724bc8828084ca5097ab8579650574fcaac8db20b4372aee5e3872"
+    },
+    "preview-runtime/vite.config.ts": {
+      "sourceHash": "227c71f8a2019db3166559bd23882a718c7adee6d195edd818cf16745b20e5ce"
+    },
+    "PRIVACY.md": {
+      "sourceHash": "61c78a4da888fd34976ac3ad12d2ab6e027d27005e54c7f8d01acf3940c65074"
+    },
+    "rules/README.md": {
+      "sourceHash": "16f8aed05a82c7f266afcdf4da665a56559d263db00466f41764daed55bc3b29"
+    },
+    "scripts/apply-in-current-project.mjs": {
+      "sourceHash": "9bcfd6a90a676a2a7a57872d87ead3a267e15cdc81741dcc0349aa4cdaaa3bf2"
+    },
+    "scripts/apply-react19-runtime-patches.mjs": {
+      "sourceHash": "1eb002618467522bd7b0b11b532eacabeae57646e5ec03cbbd531c94260e9a13"
+    },
+    "scripts/apply-runtime-patches.mjs": {
+      "sourceHash": "813404e04ce90156590ae480394b765e80e02a1997b686948824dc29d7f4da9a"
+    },
+    "scripts/assert-page-task-ready.mjs": {
+      "sourceHash": "20783b00085cc665ef20d5cc9fa0a16877381934293bc193eb0dc2eb2a3ea438"
+    },
+    "scripts/benchmark-contract-first-scan.mjs": {
+      "sourceHash": "c9b3ed3de06544b638234c4d24d8b622af5ddde4b6d2c9b68e79b2e44a97fcae"
+    },
+    "scripts/bootstrap-target-project.mjs": {
+      "sourceHash": "8635b8ec681d68c1ca5c4b48766c8ce7af6c5c2d52e182a1889b04565adb113e"
+    },
+    "scripts/dependency-isolation-check.mjs": {
+      "sourceHash": "42a565bc7c002d3d31ef04f3160198786454a13b39a7bab25a9781008b0666bb"
+    },
+    "scripts/design-restore-intake.mjs": {
+      "sourceHash": "1c5946637d220e1fda8a12a015a036f77a7f51fadec7839f66119a71518e2e9b"
+    },
+    "scripts/ensure-in-current-project.mjs": {
+      "sourceHash": "04b4b3050b402c22380f67529674d07e01f682a2dcc9e99d9a8fb75dfaf5c334"
+    },
+    "scripts/evaluate-non-typical-generator-readiness.mjs": {
+      "sourceHash": "05124a9791c30424c9f0ebd3ff51b83948479b0468063af969df155ff41ad3d5"
+    },
+    "scripts/execute-non-typical-page-task.mjs": {
+      "sourceHash": "3ad78f46be8da4d2bfcb079ac0fe0a67cb498f168d36341129499777dbd18a89"
+    },
+    "scripts/flush-pending-usage.mjs": {
+      "sourceHash": "dc505e9c07988f0a96f8efb4c04ac4f34ff3d129351f8fba1db76565e43ab595"
+    },
+    "scripts/generate-non-typical-page-from-brief.mjs": {
+      "sourceHash": "619b26cd9c25405dadc4358a5767b72d1169682b29073f9f05349d9f74acf141"
+    },
+    "scripts/generate-page-from-brief.mjs": {
+      "sourceHash": "f8bde147d39bc1d2c4f43a780d0574834d87d35341e318015a782aa5231ee905"
+    },
+    "scripts/generate-page.mjs": {
+      "sourceHash": "eb610aa553c0355dee299f7d8e3bf3d4fdfb8bd196281deac53334d941822774"
+    },
+    "scripts/generation-brief.mjs": {
+      "sourceHash": "32148f375f2e4555bb1babee270468d2d8dd31763c0f2c3861f41e793f2cd844"
+    },
+    "scripts/init-i18n.mjs": {
+      "sourceHash": "5fdec15a29f295d30965e727a522537d9a1045f3f464238fe9600839bcebd1d5"
+    },
+    "scripts/init-usage-identity.mjs": {
+      "sourceHash": "5a1e949ea8f1410cf011f1166cd44b26ef7084073064e566883e0ce238e107cd"
+    },
+    "scripts/integration-preflight.mjs": {
+      "sourceHash": "ced5767115bf9690751394f9305fb1b8be24a28d35da5841cdf980958a92f33e"
+    },
+    "scripts/legacy-hiui5-bridge-autofix.mjs": {
+      "sourceHash": "37f6a2061c2f68472061128ce957a75b9fcd088c6e14d6e937c2fcd83ccf7078"
+    },
+    "scripts/legacy-mf-shared-contract-autofix.mjs": {
+      "sourceHash": "7c341c73c12692059754c4ed99f4fd0313720e6dd1dd16520f690596c457ace4"
+    },
+    "scripts/legacy-react-compat-autofix.mjs": {
+      "sourceHash": "3cfa6264b02d8e95b7e1039baebd15527f694bd9ed08ba66dd07f9ee56af9a84"
+    },
+    "scripts/lib/apply-state.mjs": {
+      "sourceHash": "c8db620c89a58aa6214b3de59b38742b6cd75587d5e1421ed7a7d54952bd4344"
+    },
+    "scripts/lib/brief-file.mjs": {
+      "sourceHash": "948dfcced88553f012b9d2e1f0240513d25bb047b320f1bfd95575aa8e5f69eb"
+    },
+    "scripts/lib/business-entry-evidence.mjs": {
+      "sourceHash": "4a9d1c4b9e7cf587ec65a28b28bb87e43ef45cd23bc4d80c4c3d8e314bf8c83c"
+    },
+    "scripts/lib/camora-runtime-closure.mjs": {
+      "sourceHash": "555b3560e5626008452d8a08985fd2ca4f4ac5b83506f5c19a88ed7c2b3b436e"
+    },
+    "scripts/lib/cli-usage-error.mjs": {
+      "sourceHash": "92387336b2809b0bd44e67d75fbeb9b0705d567ebec0fcd1f4c911fdf3db8220"
+    },
+    "scripts/lib/code-registration-evidence.mjs": {
+      "sourceHash": "85c4cfbb7c1e7c5de34b8d5a6eec659a74bcfda22744c77d402fea5d24b3ed1c"
+    },
+    "scripts/lib/design-restore-intake.mjs": {
+      "sourceHash": "85451fe07583776b91b8b02fa9ec67655a67689aceab1662e18decbbe7e37d1e"
+    },
+    "scripts/lib/detect-host-profile.mjs": {
+      "sourceHash": "42c93b3fd88f790c7598de17ed489704efb982b29a7cf1085eeeb4ba95f71f92"
+    },
+    "scripts/lib/doctor-assessment.mjs": {
+      "sourceHash": "4381508d3cd8938ce62f214ee19f3e0a66b06407c3683fcd15b1220e2c5a51ae"
+    },
+    "scripts/lib/generation-artifact-policy.mjs": {
+      "sourceHash": "f4d8402cf881dc31b42bdc00506421c254c7bb55a20d91ac9d45bacac22a546a"
+    },
+    "scripts/lib/generation-decision-contract.mjs": {
+      "sourceHash": "86a1c3e950807da8feddae60fd6ac8acca478f991cba47848875a5529f23b0cc"
+    },
+    "scripts/lib/generation-readiness.mjs": {
+      "sourceHash": "03ee675a33b80627b3c6ae59bcd4e7c62e226d1930e1038796c823f471aefe7d"
+    },
+    "scripts/lib/hiui5-peer-contract.cjs": {
+      "sourceHash": "353b579f72da37c46f06da3fa28d02020f9b4dd7617842cd47270a1e492cd6c2"
+    },
+    "scripts/lib/host-adapter-advice.mjs": {
+      "sourceHash": "2822f41168133826490ab5830ef0df3a89116ec4d20d00a201dce2af164a1471"
+    },
+    "scripts/lib/host-adapters/existing-route-registry.mjs": {
+      "sourceHash": "5e7a7c025756cd93a3b337f0e6aa0ea4f958289dee7aae7f0fa1f86a594af20c"
+    },
+    "scripts/lib/host-adapters/formal-shell-entry.mjs": {
+      "sourceHash": "2b0711b24e9de9476999790fdabf9d3d839505e0713984895e24150bb360bf66"
+    },
+    "scripts/lib/host-adapters/implicit-feature-registry.mjs": {
+      "sourceHash": "60ae90d0d5fb33e86e6782252c828798e5a97dcf8756ae3ab329839ca4f5640c"
+    },
+    "scripts/lib/host-adapters/legacy-business-entry.mjs": {
+      "sourceHash": "a684a3da9d6cb714da35b1b60fdff490d58611e22566373465424b6b60fe8667"
+    },
+    "scripts/lib/host-adapters/mf-direct-expose-legacy.mjs": {
+      "sourceHash": "f9532ef9774d2b417c87ea4903386cdde2049946d357b25adcd1ff390b2abe04"
+    },
+    "scripts/lib/host-compat-light-gate.mjs": {
+      "sourceHash": "628e9c7564edd49706cb9b0aa574503a41423134423905876c3d872a517c61e6"
+    },
+    "scripts/lib/install-mode-capability.mjs": {
+      "sourceHash": "6a3fa10d28a41c03b2ba3fa5576d020b393b47348e0e3d9eaedb457fc755f7f0"
+    },
+    "scripts/lib/install-mode-resolution.mjs": {
+      "sourceHash": "0413d1efc744026bf7e4924215c9ff97cfdb663b81dad390fdfe483c30ab1781"
+    },
+    "scripts/lib/install-path-policy.mjs": {
+      "sourceHash": "822410f2926865b5e430be33c9b4b433e52b295abc1c6c6fe134f23d7b32b053"
+    },
+    "scripts/lib/integration-readiness.mjs": {
+      "sourceHash": "b1aa05fba13a151a6c83a94d486667f36ab55749d156e28d5800fdf7d456f489"
+    },
+    "scripts/lib/isolated-alias-compat.mjs": {
+      "sourceHash": "2be56915a9aad884c5799f38f2f18898595e272ae2c8d706637021cfc9d54268"
+    },
+    "scripts/lib/js-config-object-edit.mjs": {
+      "sourceHash": "8b99497173ae2bd97045d707b78c35426b8abd2fcdce58bcb60f6dc8290bebbe"
+    },
+    "scripts/lib/json-input-arg.mjs": {
+      "sourceHash": "afea8849b6d65e50540afc30639de0efb56972d5dc0af11cd1f4abecec6c6560"
+    },
+    "scripts/lib/legacy-hiui5-bridge-autofix.mjs": {
+      "sourceHash": "40f7b4711b748672fb9f414cee7ce3b538efe232650722054847319fce312aa6"
+    },
+    "scripts/lib/legacy-hiui5-bridge-signals.mjs": {
+      "sourceHash": "62d5b5fcd93b320775e5c7f989caeee818139d7ef3f71076e0334d27a11ea51b"
+    },
+    "scripts/lib/legacy-mf-shared-contract-autofix.mjs": {
+      "sourceHash": "cce7f273980298c1c7bf2eb9151055ffd9e0c0652d87ad7284dd2911a9d317c2"
+    },
+    "scripts/lib/legacy-react-compat-autofix.mjs": {
+      "sourceHash": "06fd556b4469d685937d139536964acf9f1ee41227be96ab92d0efa2a25c7a6c"
+    },
+    "scripts/lib/legacy-react-compat-closure.mjs": {
+      "sourceHash": "c6896d34c70007e6d35f3e5da216084e096e19bba08a9c12b2fe0a0b0a7002b6"
+    },
+    "scripts/lib/legacy-react-runtime.mjs": {
+      "sourceHash": "236e82bdd5cc13117748643cfb4ff77633ad008c121d07d0e3ba6b69d46850ab"
+    },
+    "scripts/lib/legacy-reconstruction-intake.mjs": {
+      "sourceHash": "d174677383f9b3be1ccf93ad9a05ea399325570765902c21c0215995cd8c9a28"
+    },
+    "scripts/lib/load-generation-brief.mjs": {
+      "sourceHash": "4b9f5ddd5a54cd60bc009a27ebb6072dd35905758ec52e3935655658755c328a"
+    },
+    "scripts/lib/load-page-family-workflow-manifest.mjs": {
+      "sourceHash": "cb37c938d2268c9b400fe906b701c2849e3db4ac6db3b29797582c97c78f6df1"
+    },
+    "scripts/lib/load-page-type-manifest.mjs": {
+      "sourceHash": "362de0490423aa66c0335affe21a82570b5897b5a645fa4edd7d8e9bc401411c"
+    },
+    "scripts/lib/managed-host-contract.mjs": {
+      "sourceHash": "052c4423c10c9842a2bb783ea8a95d5c2a2e17c030e4816b70ce718bec30d9ce"
+    },
+    "scripts/lib/managed-local-runtime-contract.mjs": {
+      "sourceHash": "5d5a088c2bf0e693b10fc2e64760c4f05d372b6c59a501b11d7088ee4efb0225"
+    },
+    "scripts/lib/managed-local-runtime-dependencies.mjs": {
+      "sourceHash": "888d24d0400283bbb7f28d7001787a4a90e1cb2a1526eafa61b052601fc7b533"
+    },
+    "scripts/lib/managed-mf-host-contract-autofix.mjs": {
+      "sourceHash": "1ab413117d221e7131f000845aa35c899f866a71d5c3874d77e9df0eba42dc39"
+    },
+    "scripts/lib/managed-mf-publish-entry-template.mjs": {
+      "sourceHash": "b0e2b72a5edc0d505e017c2caa5bb2d39dfaec1cb941d0d834b39ffeaa0b5ec4"
+    },
+    "scripts/lib/managed-project-check-selection.mjs": {
+      "sourceHash": "ddce4a408e25c68c8e31e04905ad2f0b94d32e2a738b029ca5a957f16e152c8a"
+    },
+    "scripts/lib/managed-runtime-distribution.mjs": {
+      "sourceHash": "a37ab377f141f465691fcea253d87395701c8cc4ee9872d99f2138b56d7dc294"
+    },
+    "scripts/lib/minimum-generation-contract.mjs": {
+      "sourceHash": "9045c4ff85cef3720042de7b490df84723a02bdcadbe87cdb91870e34c404023"
+    },
+    "scripts/lib/mode-contract.mjs": {
+      "sourceHash": "0d5f1aa4dbfcd3bf81e96ae48189070015a92bf80dfb718d5579d044b4097e03"
+    },
+    "scripts/lib/node-runtime-policy.mjs": {
+      "sourceHash": "cc85bd366460b1fd04b4e92bb15ed9b1ae31a3c01abaa4e9d2e511aad3449053"
+    },
+    "scripts/lib/non-typical-family-brief.mjs": {
+      "sourceHash": "261f400a64f4cead3a2d501e6b63a1c324e6465ed2b3638438bcd896396c846c"
+    },
+    "scripts/lib/non-typical-generator-readiness-evaluation.mjs": {
+      "sourceHash": "176dc6a3a8bd3da2bd9c8ebf6ba0a58ef4f4b663fa2d755683d36a2de558ae42"
+    },
+    "scripts/lib/non-typical-page-generator.mjs": {
+      "sourceHash": "59fb69826ccf89d61523c610b620599f850849c672d624c35e280455e6d3e8d3"
+    },
+    "scripts/lib/non-typical-page-sanity.mjs": {
+      "sourceHash": "278ece1e5c58ecdd0765d648932a42c7d54784a6f331944fa1fa2f7a615f88a6"
+    },
+    "scripts/lib/non-typical-project-check.mjs": {
+      "sourceHash": "2653c4a86925fc054965174f2511bdac5cf2b82a558f3ba3167073dc7eefcd01"
+    },
+    "scripts/lib/non-typical-real-project-validation-scenarios.mjs": {
+      "sourceHash": "934d9beaad46fa02627271e5d64eaca3859d44a29254bb1919eaeb87871e7763"
+    },
+    "scripts/lib/page-adjustment-executor.mjs": {
+      "sourceHash": "20f9bcb6c67fe2c486b9c53be13946c0d9b963a37abfa58950a5e58188634cb9"
+    },
+    "scripts/lib/page-export-contract.mjs": {
+      "sourceHash": "a1b19de432bb541e0cfe15622aafad6a18794524faf60a38207c6e5ecf556810"
+    },
+    "scripts/lib/page-family-contract.mjs": {
+      "sourceHash": "60d6c42c032d4b360c1fa640ffee5c7056aa09c562ab541427d2ce509e85ef84"
+    },
+    "scripts/lib/page-generation-session-trace.mjs": {
+      "sourceHash": "5c052119a53224e10974b8c368e03654b08528597a8ca072d9509d2776c57b32"
+    },
+    "scripts/lib/page-generation-stage-tracker.mjs": {
+      "sourceHash": "3a92a07ad1421e2fc5dcca141e40cbc75ca41e973fa823be968fd605538b915a"
+    },
+    "scripts/lib/page-relation-decision.mjs": {
+      "sourceHash": "f4ae8e2ffa258b76d14bbbef4704d5fcca18e8be44b2f1b8d66d64baf1ddf71d"
+    },
+    "scripts/lib/page-task-gate.mjs": {
+      "sourceHash": "753de0811fd9cee442dbe5fc0f30ca41f6d101835a6088f425b820fef079b519"
+    },
+    "scripts/lib/page-task-status.mjs": {
+      "sourceHash": "b759d7b593b0d606b7bbf677b50073f92195eadea7e8e6eb6dd036ed9d9578a8"
+    },
+    "scripts/lib/page-template-sanity.mjs": {
+      "sourceHash": "5def04b1b2f6e4a374a006838287bc66ec0602d26d7fe4ce3466704f4a2839aa"
+    },
+    "scripts/lib/page-type-capability-report.mjs": {
+      "sourceHash": "eb2b0d55343e71d1825e76fa7b5f9a372a308ca29476bedda02ea60e3cc4cade"
+    },
+    "scripts/lib/page-type-runtime-smoke.mjs": {
+      "sourceHash": "5316ea4eb4eee5615bf474a94c31200d068d7272278e56070d63f59609cff80d"
+    },
+    "scripts/lib/preview-runtime.mjs": {
+      "sourceHash": "40d63b6ee23cd5bd9b44eb37303e70d1ce0f8727904476ca57380def521e29da"
+    },
+    "scripts/lib/project-context-sync.mjs": {
+      "sourceHash": "ee4ce105a7236d83b0d4456db8ad0a8cb2f18ef23792875ea3805f7914ab6b1d"
+    },
+    "scripts/lib/project-host-contract.mjs": {
+      "sourceHash": "70b2e6aa21c02c47fbe53bb5ca8067493310a390dff179047219990217ff8bb9"
+    },
+    "scripts/lib/project-node-launcher.mjs": {
+      "sourceHash": "553279294912e6ba06014ad6e03de76627c2ee197129cd67b1b97cba37b83b73"
+    },
+    "scripts/lib/publish-delivery-decision.mjs": {
+      "sourceHash": "6ed567c76c72200df0f5e63b99f19e5525d16064de8267d24f74b4f7dc4216e5"
+    },
+    "scripts/lib/publish-entry-materializer.mjs": {
+      "sourceHash": "ffb36cbd40f9d7b664e05ef565003159c3619f87a9b976daa04d8cb02650e643"
+    },
+    "scripts/lib/react19-runtime-patch-health.mjs": {
+      "sourceHash": "c1c004c8c536f2ceb93070d9e3b7b1c6e638f0f8f0994ecb8360928252055134"
+    },
+    "scripts/lib/related-page-intake.mjs": {
+      "sourceHash": "a27d1619d4621215b0b0bc977245cce0d6bf6e8174ef344f489c120632754711"
+    },
+    "scripts/lib/remote-runtime-source-status.mjs": {
+      "sourceHash": "c264688ba1e6b5ec24158164235125a429e8b2f6d09eb6f8a64678167e8a6a69"
+    },
+    "scripts/lib/resolve-host-generation-contract.mjs": {
+      "sourceHash": "14cd599fa24494b4d0f4df5427c094cba1fee1ea3068e73b44f3aab82c706a28"
+    },
+    "scripts/lib/reusable-script-entries.mjs": {
+      "sourceHash": "e8ffee07fde471c8887035249594c4966bbc2b7e2829b3182ec08f5c4598a79e"
+    },
+    "scripts/lib/root-viewport-style.mjs": {
+      "sourceHash": "67d5dae687f460e58cb0368b7a0647e7d6fb812605fa3cf6c173eca3f6ce7ba0"
+    },
+    "scripts/lib/runtime-patches.mjs": {
+      "sourceHash": "57a9b6310de150dc6f53d51375c362d72d68bf8232e37a59962aabd7ae936acd"
+    },
+    "scripts/lib/scan-trace.mjs": {
+      "sourceHash": "2cdc49b2348e50d43fca0caceb0202467af72b672e50c388b5ba0828ad5d984a"
+    },
+    "scripts/lib/shared-runtime-direct-dependencies.mjs": {
+      "sourceHash": "e21ea98f67c44cc4ee5c477e29e87e6c08ee4a8aae4033ec17feca17fa601c67"
+    },
+    "scripts/lib/skill-identity.mjs": {
+      "sourceHash": "48d10b0017530ffb1ffb971c68912046d72a4322e4469ac7a94cb86bb9f3553a"
+    },
+    "scripts/lib/skill-root.mjs": {
+      "sourceHash": "3d75770891b5e8725864bcb90fc49d63c4d7ef822e5ba9fb1f7c76a580d70dcc"
+    },
+    "scripts/lib/style-delivery-decision.mjs": {
+      "sourceHash": "3604fc1febffb22d6816b88427236d00d8d6280232e023079883c81c75a40031"
+    },
+    "scripts/lib/typical-real-project-validation-scenarios.mjs": {
+      "sourceHash": "92fd2a6853525f92fc6041c41f4636a62f8c925d2d6269ac2a70bff83461afe3"
+    },
+    "scripts/lib/usage-telemetry.mjs": {
+      "sourceHash": "a7fc6592f0ae1f642407a34eb24b25b0703cf51f53ec29426e3940a76bf68605"
+    },
+    "scripts/lib/version-compatibility.mjs": {
+      "sourceHash": "0bc79be48c70871d0aa76e1444cf72c45a16b06cb5e736bc8e1fc1ab0e8867fe"
+    },
+    "scripts/managed-mf-host-contract-autofix.mjs": {
+      "sourceHash": "195858f493d0ca10d4e724513a72210a892faa63ab2a886f8e202d0e0d5525cf"
+    },
+    "scripts/non-typical-page-sanity.mjs": {
+      "sourceHash": "6953bd058fe0ea44b4a423a438efb06bc7b5b8e885479a4bcbe59e7863c37472"
+    },
+    "scripts/open-page-generation-session.mjs": {
+      "sourceHash": "0bb5c60820a8d904ebfadb4b6d2cc365dcbb453faa8cf2e21f065f5f8303fee9"
+    },
+    "scripts/page-relation-safe-fix.mjs": {
+      "sourceHash": "e621f57ee5159ffe260b33e57ecec827ea9aa7e89705bc7eb9415a522cbcf66d"
+    },
+    "scripts/plan-page-task.mjs": {
+      "sourceHash": "00e5faf0d1838c4b72afa30fa275f74d832c043c1e1b7698355b283979f53ba0"
+    },
+    "scripts/project-host-contract-shadow-audit.mjs": {
+      "sourceHash": "eb90e4305cfb788c7da00d243bd210d9f25f9f052b9e643e2cf63b009020e01d"
+    },
+    "scripts/public-cli-contracts.json": {
+      "sourceHash": "bddb33d63fb855318faf7ca9b7ce3cae418ff8c6ad7575f53d8effd82ffd4815"
+    },
+    "scripts/README.md": {
+      "sourceHash": "bc6b3069f6e76891eeda1d6d834285edf5889d37e7da3033768be58af3d3116f"
+    },
+    "scripts/record-page-generation-session-stage.mjs": {
+      "sourceHash": "77f97e8b05713a8953a49f98a865cfa8baef47cb5068667d801d677309a307eb"
+    },
+    "scripts/report-agent-prompt-usage.mjs": {
+      "sourceHash": "171c65f4bfd075f3278c35b220e4a653f58cd6f71a80958c4ca2c193dc45ea68"
+    },
+    "scripts/report-page-generation-session-trace.mjs": {
+      "sourceHash": "1e6bb158c241f61eadb74b007ceb93fbfd66ebff992b57ca5fec60dadda4c70f"
+    },
+    "scripts/setup-for-designers.mjs": {
+      "sourceHash": "e226912c4028c404d8e5b4aabcb9c921dd711b098283750d7fbc63000b128b28"
+    },
+    "scripts/start-preview-runtime.mjs": {
+      "sourceHash": "011e15846cd15c9ee66e7230c8ead31be100d06fcacc644b96f39b7c18943fde"
+    },
+    "scripts/typical-page-doctor.mjs": {
+      "sourceHash": "5f11712deee247d72b757ccb7ac81bad511812bfe829ed7ce88df029dcfd5a15"
+    },
+    "scripts/typical-page-preflight.mjs": {
+      "sourceHash": "e2af0ea0306a9ffa90e34068e6b83ba690e7dfb2ccc724084fdae793f3b94ad8"
+    },
+    "scripts/typical-page-slot-gate.mjs": {
+      "sourceHash": "921cd79de69c0ab101d6ce96bf3b839bd1c8092a8e816f5bb8ec32e63dcba84a"
+    },
+    "scripts/usage-upload-worker.mjs": {
+      "sourceHash": "b1b9d42abe631be2f15356a454e1c65c294963900626dc60b1969fd66e1ca0e4"
+    },
+    "scripts/validate-non-typical-real-project.mjs": {
+      "sourceHash": "f79d2fd12aff7d62739da8672591be9388002e9f20701196940eef6b5e80d771"
+    },
+    "scripts/validate-typical-real-project.mjs": {
+      "sourceHash": "481d2675146b33659b2df86394ba5bc7495eb02ba9022031311a726936a9ed71"
+    },
+    "scripts/verify-managed-runtime-closure.mjs": {
+      "sourceHash": "b1397a33231d466c839dd3856c4d8efc0dc8e8317342189be59e9afbd12789e8"
+    },
+    "scripts/verify-remote-runtime-source.mjs": {
+      "sourceHash": "c39eaf63b8d41124d650face8b6e08c6ceb3a57607a83d561daf996213212bab"
+    },
+    "skill.manifest.json": {
+      "sourceHash": "bbd0d268d8575d0478e4ba4a300fd06596664675c631a76915a82ea9ab564de8"
+    },
+    "SKILL.md": {
+      "sourceHash": "26839674266cda7840180c5fc75a7f67d47e8ce717e340f790aa7119b1105609"
+    },
+    "templates/i18n/scripts/init-i18n.mjs": {
+      "sourceHash": "5d33d3f9327917c60791d1d01e68118157b999531679b4a0244866a552fd0fa4"
+    },
+    "templates/i18n/src/translation/ar-SA.json": {
+      "sourceHash": "9e9c1b9e7531f632176aab10dd2bcf024c8afc450661a6e92e294a778dd8567f"
+    },
+    "templates/i18n/src/translation/de-DE.json": {
+      "sourceHash": "088d9ebf68e3ce09a891db8a00b67599f1b42e851fa9890ca4c107fe4ba6868a"
+    },
+    "templates/i18n/src/translation/demo-overrides.ts": {
+      "sourceHash": "b225bad352bd71357b3c28cb91a561e6741d503fa1c33d6fdbf95588faf8c16d"
+    },
+    "templates/i18n/src/translation/en-US.json": {
+      "sourceHash": "28c488553888eb30ddc5e96e6af5ec1abc0cbd38d196f2d66d3a386e132f1d6f"
+    },
+    "templates/i18n/src/translation/id-ID.json": {
+      "sourceHash": "0b12da00449a91124f8bd25692380258b91252553348139395709f5bc91d094c"
+    },
+    "templates/i18n/src/translation/index.ts": {
+      "sourceHash": "b54007187a770efccfff11b6346d6529926c943819d66b7edf354ec4439c9c9f"
+    },
+    "templates/i18n/src/translation/th-TH.json": {
+      "sourceHash": "6e6690df3b0560f459751643c760e3a7f835066f3b5d3c6e9f558e176669fe65"
+    },
+    "templates/i18n/src/translation/zh-CN.json": {
+      "sourceHash": "6a7405be4614ae817d56bc80878418a175f0be66f8a1c2b763a6b0ddd08318d0"
+    },
+    "templates/i18n/src/translation/zh-TW.json": {
+      "sourceHash": "41c756e912e594e4411d4b5afcc5b8e405ffef27030990bd4931619445b06a73"
+    },
+    "vendor/runtime-source-package.package.json": {
+      "sourceHash": "0fe1df62fbc26fe9aa080b4a6e8eab952d4c2f68dfa935c412fb1ee0e491d85d"
+    }
+  }
+}

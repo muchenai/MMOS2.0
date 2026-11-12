@@ -94,6 +94,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: labels.get(`/${creation[1]}`)!, href: `/${creation[1]}` },
       { label: creation[1] === "projects" ? "创建项目" : "创建需求" }];
   }
+  if (currentPath === "/requirements/new") return [root, { label: "创建需求" }];
   const detail = /^\/(projects|requirements|applications|trials|todos|quotations|recruitment-requests|people|hr-approvals|personnel-changes)\/([^/]+)$/.exec(currentPath);
   const amendment = /^\/quotations\/(\d+)\/(amend|adjustments|amendments\/\d+)$/.exec(currentPath);
   if (amendment && labels.has("/quotations")) return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "报价详情", href: `/quotations/${amendment[1]}` }, { label: amendment[2] === "amend" ? "修改报价" : amendment[2] === "adjustments" ? "报价财务差额" : "报价修改记录" }];

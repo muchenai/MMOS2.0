@@ -202,6 +202,8 @@ class ProjectRoleAssignment(models.Model):
 
 
 class ProjectRequirement(models.Model):
+    creation_token = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    creation_fingerprint = models.CharField(max_length=64, blank=True)
     id = models.BigAutoField(primary_key=True)
     requirement_code = models.CharField(max_length=64, unique=True, null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")

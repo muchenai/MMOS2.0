@@ -23059,8 +23059,8 @@ export interface components {
              */
             claimed_at: string;
         };
-        /** RequirementInput */
-        RequirementInput: {
+        /** RequirementCreateInput */
+        RequirementCreateInput: {
             /** Accepts Part Time */
             accepts_part_time?: boolean | null;
             /**
@@ -23098,6 +23098,8 @@ export interface components {
             expires_at?: string | null;
             /** Headcount */
             headcount?: number | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
             /**
              * Languages
              * @default
@@ -45201,7 +45203,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RequirementInput"];
+                "application/json": components["schemas"]["RequirementCreateInput"];
             };
         };
         responses: {
