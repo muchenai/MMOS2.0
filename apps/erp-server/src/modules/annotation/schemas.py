@@ -32,6 +32,7 @@ RoleIds = Annotated[
 
 class Capabilities(Schema):
     finance_access: bool = False
+    can_view_bank_accounts: bool = False
     finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
     can_manage_project_signing: bool = False
     manage_position_costs: bool = False

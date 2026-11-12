@@ -15,6 +15,13 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("exposes banking only to explicit banking readers with finance access", () => {
+  const capabilities = { ...base, finance_access: true, operations: { "annotation.view_bank_accounts": true } };
+  expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).toContain('/finance/banking');
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...capabilities, finance_access: false }, canReadAudit: false }))).not.toContain('/finance/banking');
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...capabilities, operations: { "annotation.manage_bank_accounts": true } }, canReadAudit: false }))).not.toContain('/finance/banking');
+});
+
 it("denies finance entry while keeping the project and thin customer navigation", () => {
   const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", finance_access: false, operations: { "annotation.view_project": true, "annotation.view_customers": true, "annotation.view_settlement_invoice": true, "annotation.view_cash_journal": true } };
   const items = buildNavigation({ capabilities, canReadAudit: false });

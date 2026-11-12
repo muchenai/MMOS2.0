@@ -186,6 +186,18 @@ def cash_refund_entry(actor, entry_id, data):
         raise HttpError(409, "实际归还或退款超过原流水剩余可退金额")
     if data["business_date"] < original.business_date or data["business_date"] > today():
         raise HttpError(422, "退款日期必须在原流水日期至今天之间")
+    from ..banking.accounts import bank_account_for_cash
+
+    account = bank_account_for_cash(
+        actor,
+        data.get("bank_account_id"),
+        data["business_date"],
+        inherited_account_id=original.bank_account_id,
+    )
+    from ..banking.transfers import entry_transfer, entry_transfer_intent
+
+    if entry_transfer(original) or entry_transfer_intent(original):
+        raise HttpError(409, "内部转账不能登记业务退款")
     incoming = bool(original.expense)
     require_payload(
         actor,
@@ -197,6 +209,7 @@ def cash_refund_entry(actor, entry_id, data):
         ),
     )
     entry = CashJournalEntry.objects.create(
+        bank_account=account,
         business_date=data["business_date"],
         payer=original.payer,
         summary=data["summary"],
@@ -247,6 +260,15 @@ def cash_correct_entry(actor, entry_id, data):
     if previous:
         return serialize_entry(entry, history=True, actor=actor)
     _live(entry, data["version"])
+    from ..banking.transfers import entry_transfer, entry_transfer_intent
+
+    bank_rows = getattr(entry, "bank_import_rows", None)
+    if (
+        entry_transfer(entry)
+        or entry_transfer_intent(entry)
+        or (bank_rows is not None and bank_rows.filter(status__in=["POSTED", "MATCHED"]).exists())
+    ):
+        raise HttpError(409, "已关联银行来源或内部转账，不能直接更正")
     if replacement_input and (entry.original_entry_id or entry.source_kind == "ACTUAL_RETURN"):
         raise HttpError(
             409, "退款或归还不能替换为普通流水；请先冲销录错记录，再从原流水登记实际退款或归还"
@@ -457,6 +479,10 @@ def _reconciliation_out(actor, row, book):
 def cash_reconcile_balance(actor, data):
     lock_structure_mutation()
     book = lock_cash_book()
+    from ..banking.accounts import bank_mode_active
+
+    if bank_mode_active():
+        raise HttpError(409, "账户模式已启用，请按账户核对")
     authorize_balance(actor)
     require_action(actor, "reconcile_cash_balance")
     data = _validate(CashReconciliationInput, data)
@@ -565,6 +591,10 @@ def entry_capabilities(actor, entry):
         pass
     if entry.status != "ACTIVE" or entry.inclusion_state != "POSTED":
         return result
+    from ..banking.transfers import entry_transfer, entry_transfer_intent
+
+    internal_transfer = bool(entry_transfer(entry) or entry_transfer_intent(entry))
+    bank_linked = entry.bank_import_rows.filter(status__in=["POSTED", "MATCHED"]).exists()
     # Capability checks do not acquire write locks; command rechecks sources under locks.
     try:
         require_action(actor, "correct_cash_entry")
@@ -574,12 +604,14 @@ def entry_capabilities(actor, entry):
             all(access[k]["editable"] for k in ("reason", "evidence_reference"))
             and entry.source_kind != "QUOTATION_REFUND"
             and not entry.returns.filter(status="ACTIVE").exists()
+            and not internal_transfer
+            and not bank_linked
         )
     except (PermissionDenied, Http404, HttpError):
         pass
     try:
         _authorize(actor, write=True, operation="create")
-        safe = not entry.original_entry_id
+        safe = not entry.original_entry_id and not internal_transfer
         loan = _loan(entry)
         amount = remaining_return(entry)
         if entry.receipt_projections.exists():
@@ -635,7 +667,16 @@ def quotation_refund_cash(actor, receipt, payload, digest):
             raise HttpError(409, "原资金流水尚未核实，不能登记差额退款")
         if payload["amount"] > remaining_return(original):
             raise HttpError(409, "退款超过原资金流水剩余额度")
+    from ..banking.accounts import bank_account_for_cash
+
+    account = bank_account_for_cash(
+        actor,
+        payload.get("bank_account_id"),
+        business_date,
+        inherited_account_id=original.bank_account_id if original else None,
+    )
     entry = CashJournalEntry.objects.create(
+        bank_account=account,
         business_date=business_date,
         payer=receipt.project.customer.customer_name,
         summary=payload["reason"],

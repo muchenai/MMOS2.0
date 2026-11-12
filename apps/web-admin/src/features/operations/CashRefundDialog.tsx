@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
+import { BankAccountField } from "../banking/BankAccountField";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { canReadField } from "../../shared/finance/fieldAccess";
 import { useMutation } from "../projects/useResource";
@@ -27,6 +28,7 @@ export function CashRefundDialog({ entry, kind, onSaved, onClose, onDenied }: Ca
       if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };
       return cashAdjustmentsApi.refund(entry.id, { ...body, idempotency_key: attempt.current.key });
     }, onSaved)}>
+      <BankAccountField disabled={mutation.pending} />
       <Form.Item name="business_date" label="实际收付日期" rules={[{ required: true }]}><DateInput /></Form.Item>
       <Form.Item name="amount" label="实际金额（元）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
       {approvalLines.length > 0 && <><Typography.Title level={5}>退回原付款分配</Typography.Title><Form.List name="return_allocations">{fields => fields.map(field => <div className="cash-allocation" key={field.key}>

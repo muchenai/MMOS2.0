@@ -23,6 +23,7 @@ from .cash_queries import _authorize, entry_snapshot, returned_unallocated_cash,
 
 ZERO = Decimal("0.00")
 FIELDS = (
+    "bank_account_id",
     "business_date",
     "payer",
     "summary",
@@ -56,12 +57,13 @@ def command_replay(actor, key, digest):
     return previous
 
 
-def _revision(entry, actor, action, *, before=None):
+def _revision(entry, actor, action, *, before=None, reason=""):
     CashJournalRevision.objects.create(
         entry=entry,
         version=entry.version,
         actor=actor,
         action=action,
+        reason=reason,
         snapshot=entry_snapshot(entry),
     )
     record_business_operation(
@@ -117,6 +119,9 @@ def cash_create_entry(actor, data, *, source_kind="MANUAL", _inherited_reference
         ).exists()
     ):
         raise HttpError(409, "同一来源的交易参考号已登记")
+    from ..banking.accounts import bank_account_for_cash
+
+    bank_account_for_cash(actor, data["bank_account_id"], data["business_date"])
     _date_and_total(data, amount=data["income"] or data["expense"])
     entry = CashJournalEntry.objects.create(
         **{field: data[field] for field in FIELDS},
@@ -160,6 +165,10 @@ def cash_append_allocations(actor, entry_id, data):
         return serialize_entry(entry, history=True, actor=actor)
     if entry.version != data["version"] or entry.status != "ACTIVE" or entry.is_opening:
         raise HttpError(409, "日记账已变更或不能追加关联，请刷新后重试")
+    from ..banking.transfers import entry_transfer, entry_transfer_intent
+
+    if entry_transfer(entry) or entry_transfer_intent(entry):
+        raise HttpError(409, "内部转账不能关联经营业务")
     allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
     _date_and_total(
         data,

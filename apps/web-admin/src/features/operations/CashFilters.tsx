@@ -3,9 +3,11 @@ import { Button, Input, Select } from "antd";
 import type { ReactNode } from "react";
 import { DateInput } from "@mmos/ui";
 import type { CashQuery } from "./cashApi";
+import { BankAccountSelect } from '../banking/BankAccountField';
 
-export function CashFilters({ value, onChange, canFilterPayer = false, canFilterDates = false, showGrain = true, showPresets = false, actions }: { canFilterDates?: boolean; canFilterPayer?: boolean; value: CashQuery; onChange: (value: CashQuery) => void; showGrain?: boolean; showPresets?: boolean; actions?: ReactNode }) {
+export function CashFilters({ value, onChange, canFilterPayer = false, canFilterDates = false, showGrain = true, showPresets = false, showBank = false, actions }: { showBank?: boolean; canFilterDates?: boolean; canFilterPayer?: boolean; value: CashQuery; onChange: (value: CashQuery) => void; showGrain?: boolean; showPresets?: boolean; actions?: ReactNode }) {
   return <div className={`cash-filters${actions ? " cash-filters--with-actions" : ""}`}>
+    {showBank && <div className="cash-filter-field"><span>银行账户</span><BankAccountSelect aria-label="筛选银行账户" value={value.bank_account_id} onChange={bank_account_id => onChange({ ...value, bank_account_id })} includeClosed allowClear /></div>}
     {canFilterDates && showPresets && <div className="cash-filter-field"><span>统计期间</span><Select aria-label="统计期间" value={undefined} placeholder="快捷选择" onChange={preset => {
       const today = dayjs(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
       if (preset === "all") onChange({ ...value, date_from: undefined, date_to: undefined });

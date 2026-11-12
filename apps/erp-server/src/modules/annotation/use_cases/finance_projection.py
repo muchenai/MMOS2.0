@@ -30,6 +30,13 @@ CUSTOMER_FIELDS = [
     "requires_quotation_signing",
 ]
 CASH_FIELDS = [
+    "bank_import_batch_id",
+    "bank_import_row_id",
+    "bank_account_id",
+    "account_label",
+    "account_balance",
+    "transfer_id",
+    "transfer_status",
     "purpose",
     "evidence_reference",
     "transaction_reference",
@@ -195,6 +202,8 @@ MAPS = {
     "customer": {key: key for key in CUSTOMER_FIELDS},
     "cash": {key: key for key in CASH_FIELDS}
     | {
+        "bank_import_batch_id": "source_kind",
+        "bank_import_row_id": "source_kind",
         "amount": "allocation_amount",
         "label": "business_label",
         "actor_id": "history_actor",
@@ -413,6 +422,21 @@ class FinanceProjection:
                     "exportable": all(item["exportable"] for item in values),
                 }
             if resource == "cash":
+                bank_access = self.access("bank")
+                access = dict(access)
+                for key_name, dependencies in {
+                    "bank_account_id": ("bank_id", "name"),
+                    "account_label": ("name",),
+                    "account_balance": ("current_balance", "opening_amount", "opening_date"),
+                    "transfer_id": ("name",),
+                    "transfer_status": ("name",),
+                }.items():
+                    if not all(bank_access[d]["read"] == "full" for d in dependencies):
+                        access[key_name] = {
+                            "read": "hidden",
+                            "editable": False,
+                            "exportable": False,
+                        }
                 from .operations.cash_balance import balance_capabilities
 
                 balance_access = self.access("cash_balance")

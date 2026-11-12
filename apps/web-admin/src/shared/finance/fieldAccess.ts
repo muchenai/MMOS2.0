@@ -22,7 +22,10 @@ export function permittedCashQuery<T extends { date_from?: string; date_to?: str
 }
 
 const aliases: Partial<Record<FinanceResource, Record<string, string>>> = {
-  cash: { amount: "allocation_amount", label: "business_label", actor_id: "history_actor", impact: "income" },
+  bank_transfer: { outgoing_account_label: 'account_label', incoming_account_label: 'account_label', target_account_label: 'account_label', outgoing_date: 'business_date', incoming_date: 'business_date' },
+  bank: { latest_reconciled_at: "as_of_date" },
+  bank_institution: { name: 'bank_name', is_active: 'status' },
+  cash: { bank_import_batch_id: "source_kind", bank_import_row_id: "source_kind", amount: "allocation_amount", label: "business_label", actor_id: "history_actor", impact: "income" },
   invoice: { company_confirmed_at: "confirmed_at", company_confirmed_by_id: "confirmed_by_name", company_confirmed_by_name: "confirmed_by_name", invoice_file_id: "invoice_file", invoice_file_name: "invoice_file", evidence_file_id: "evidence_file", acceptance_file_id: "acceptance_file", total_amount: "amount", target_amount: "amount", closed_reason: "reason", current_target_amount: "amount", current_target_total_amount: "amount", invoice_status: "status", title: "batch_title", sequence: "batch_title" },
   receipt: { cash_entry_id: "cash_amount" },
   cash_overview: { exclusion_reason: "exclusion_reason", label: "payer" },
@@ -40,14 +43,15 @@ export function financeFieldKey(resource: FinanceResource, key: string): string 
  * Project monetary projections use dedicated endpoints and never call this helper.
  */
 export function projectFinancialResponse<T>(resource: FinanceResource, value: T): T {
-  function visit(input: unknown, parentKey = ""): unknown {
-    if (Array.isArray(input)) return input.map(item => visit(item, parentKey));
+  function visit(input: unknown, parentKey = "", inheritedAccess?: FieldAccessMap): unknown {
+    if (Array.isArray(input)) return input.map(item => visit(item, parentKey, inheritedAccess));
     if (!input || typeof input !== "object") return input;
     const row = input as Record<string, unknown>;
-    const access = row.field_access as FieldAccessMap | undefined;
+    const access = (row.field_access as FieldAccessMap | undefined) ?? (['bank_import', 'bank_transfer'].includes(resource) ? inheritedAccess : undefined);
     const output: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(row)) {
       if (key === "field_access") { output[key] = item; continue; }
+      if (resource === 'bank_import' && key === 'candidate_entry_ids' && !['transaction_at', 'income', 'expense'].every(name => access?.[name]?.read === 'full')) { output[key] = []; continue; }
       if (resource === "cash" && key === "impact" && !["income", "expense"].every(name => access?.[name]?.read === "full")) { output[key] = null; continue; }
       if (key.startsWith("can_") && !Object.keys(access ?? {}).length) { output[key] = false; continue; }
       if (resource === "finance_approval" && key === "fields") continue;
@@ -75,7 +79,7 @@ export function projectFinancialResponse<T>(resource: FinanceResource, value: T)
         }).map(attachment => visit(attachment, key));
         continue;
       }
-      output[key] = visit(item, key);
+      output[key] = visit(item, key, access);
     }
     return output;
   }

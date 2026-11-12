@@ -69,6 +69,23 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    **{
+        f"annotation.{code}": PermissionDefinition(
+            name, "bank_accounts", action, ("all",), "integrated"
+        )
+        for code, name, action in (
+            ("view_bank_accounts", "查看银行账户", "view"),
+            ("manage_banks", "维护银行机构", "manage"),
+            ("manage_bank_accounts", "维护银行账户", "manage"),
+            ("import_bank_statements", "预览银行流水", "import"),
+            ("post_bank_statements", "入账银行流水", "post"),
+            ("match_bank_statements", "关联银行流水", "match"),
+            ("reconcile_bank_accounts", "核对银行余额", "reconcile"),
+            ("cancel_bank_imports", "撤销银行导入", "cancel"),
+            ("view_bank_sources", "查看银行原件", "export"),
+            ("manage_bank_transfers", "管理内部转账", "manage"),
+        )
+    },
     "hr.view_recruitment_requests": PermissionDefinition(
         "查看招聘提报", "recruitment_request", "view", ("self", "all"), "integrated"
     ),

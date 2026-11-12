@@ -1,5 +1,9 @@
 // Explicit canonical UI mappings shared with the finite server field catalogue.
 export const financeFieldKeys = {
+  "bank_transfer": ["account_label", "amount", "business_date"],
+  "bank_institution": ["bank_name", "status"],
+  "bank_import": ["transaction_at", "income", "expense", "bank_balance", "counterparty_name", "counterparty_account", "summary", "bank_reference", "decision_reason", "bank_name", "original_name"],
+  "bank": ["bank_id", "bank_name", "name", "holder_name", "branch_name", "account_number", "currency", "status", "opening_date", "opening_amount", "current_balance", "period_opening", "period_income", "period_expense", "period_closing", "readiness", "reason", "evidence_reference", "as_of_date", "actual_balance", "system_balance", "difference", "original_file", "total_balance"],
   "customer": [
     "customer_code",
     "customer_name",
@@ -13,6 +17,7 @@ export const financeFieldKeys = {
     "requires_quotation_signing"
   ],
   "cash": [
+    "bank_account_id", "account_label", "account_balance", "transfer_id", "transfer_status",
     "business_date",
     "payer",
     "summary",

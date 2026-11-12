@@ -8,6 +8,8 @@ from erp_server.business import ERRORS, PositiveId
 from . import services
 from .acceptance_api import router as acceptance_router
 from .attendance_api import router as attendance_router
+from .bank_api import router as bank_router
+from .bank_import_api import router as bank_import_router
 from .cash_api import router as cash_router
 from .contract_api import router as contract_router
 from .customer_companies_api import router as customer_companies_router
@@ -96,6 +98,8 @@ from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 router = Router(tags=["annotation-projects"])
 router.add_router("", customer_contacts_router)
 router.add_router("", cash_router)
+router.add_router("", bank_router)
+router.add_router("", bank_import_router)
 router.add_router("", contract_router)
 router.add_router("/operations", operations_router)
 router.add_router("/operating-sources", operating_sources_router)

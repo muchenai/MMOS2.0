@@ -51,6 +51,7 @@ CashPurpose = Literal[
 
 
 class CashEntryCreate(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     purpose: CashPurpose = Field(default_factory=lambda: "BUSINESS")
     evidence_reference: str = Field(default_factory=str, max_length=1000)
     transaction_reference: str = Field(default_factory=str, max_length=200)
@@ -161,6 +162,13 @@ class CashAllocationOut(Schema):
 
 
 class CashSnapshot(Schema):
+    bank_import_batch_id: int | None = None
+    bank_import_row_id: int | None = None
+    bank_account_id: int | None = None
+    account_label: str | None = None
+    account_balance: str | None = None
+    transfer_id: int | None = None
+    transfer_status: str | None = None
     purpose: str | None = None
     evidence_reference: str | None = None
     transaction_reference: str | None = None

@@ -17,6 +17,34 @@ const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", pro
 const entry: CashEntry = { can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); });
 
+it.each([true, false])('shows bank provenance only with source field access %s', async allowed => {
+  const fields = fullFinanceAccess('cash');
+  fields.source_kind = { read: allowed ? 'full' : 'hidden', editable: false, exportable: false };
+  get.mockResolvedValue(ok({ ...entry, source_kind: 'BANK_IMPORT', purpose: 'UNCLASSIFIED', bank_import_batch_id: 71, bank_import_row_id: 81, field_access: fields }));
+  render(<AppProviders><CashDetail entryId={1} canManage={false} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('未分类')).toBeInTheDocument();
+  if (allowed) {
+    expect(screen.getByRole('link', { name: '导入批次 #71' })).toHaveAttribute('href', '/finance/banking?batch=71');
+    expect(screen.getByText('原始行 #81')).toBeInTheDocument();
+  } else {
+    expect(screen.queryByRole('link', { name: '导入批次 #71' })).not.toBeInTheDocument();
+    expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
+  }
+});
+
+it.each([true, false])('filters a bank account only with full account-field permission %s', async allowed => {
+  const fields = fullFinanceAccess('cash');
+  fields.bank_account_id = { read: allowed ? 'full' : 'masked', editable: false, exportable: false };
+  window.history.replaceState(null, '', '/workbench/cash?bank_account_id=1');
+  try {
+    render(<AppProviders><CashJournalPage fieldAccess={fields} navigate={vi.fn()} /></AppProviders>);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal', expect.objectContaining({ params: { query: expect.objectContaining({ bank_account_id: allowed ? 1 : undefined }) } })));
+    if (!allowed) expect(screen.queryByRole('combobox', { name: '筛选银行账户' })).not.toBeInTheDocument();
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
 it("distinguishes hidden cash fields from authorized zero and false", async () => {
   const fields = fullFinanceAccess("cash");
   fields.income = { read: "hidden", editable: false, exportable: false };
@@ -153,17 +181,18 @@ it.each([
 ])("opens $action in a centered form and cancellation neither saves nor retains draft values", async ({ action, amount, counterparty, otherAmount }) => {
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(within(screen.getByRole("toolbar", { name: "日记账操作" })).getByRole("button", { name: action }));
-  const dialog = await screen.findByRole("dialog", { name: action });
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(action, { exact: true })).toBeInTheDocument();
   expect(dialog.closest(".ant-modal-wrap")).toHaveClass("ant-modal-centered");
   expect(within(dialog).getByLabelText(amount)).toBeInTheDocument();
   expect(within(dialog).getByLabelText(counterparty)).toBeInTheDocument();
   expect(within(dialog).queryByLabelText(otherAmount)).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText("摘要"), { target: { value: "尚未提交的草稿" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /取\s*消/ }));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: action })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole("toolbar", { name: "日记账操作" })).getByRole("button", { name: action }));
-  const reopened = await screen.findByRole("dialog", { name: action });
+  const reopened = await screen.findByRole("dialog");
   expect(within(reopened).getByLabelText("摘要")).toHaveValue("");
 });
 

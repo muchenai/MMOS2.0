@@ -7,6 +7,13 @@ from django.db import models
 
 
 class CashJournalEntry(models.Model):
+    bank_account = models.ForeignKey(
+        "annotation.BankAccount",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cash_entries",
+    )
     purpose = models.CharField(max_length=32, default="BUSINESS")
     evidence_reference = models.CharField(max_length=1000, blank=True)
     transaction_reference = models.CharField(max_length=200, blank=True)

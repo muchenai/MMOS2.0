@@ -70,6 +70,36 @@ from .use_cases.attendance_reviews import (
     monthly_attendance_task_scope,
     review_monthly_attendance,
 )
+from .use_cases.banking.access import require_bank_action
+from .use_cases.banking.accounts import (
+    assign_cash_bank_account,
+    bank_account,
+    bank_account_create,
+    bank_account_for_cash,
+    bank_account_opening,
+    bank_account_options,
+    bank_account_update,
+    bank_accounts,
+    bank_create,
+    bank_mode_active,
+    bank_opening_history,
+    bank_update,
+    banks,
+)
+from .use_cases.banking.balances import (
+    bank_balances,
+    bank_balances_activate,
+    bank_reconcile,
+    bank_reconciliations,
+)
+from .use_cases.banking.posting import cancel_bank_import_entry, post_bank_import_entry
+from .use_cases.banking.transfers import (
+    bank_transfer_cancel,
+    bank_transfer_candidates,
+    bank_transfer_create,
+    bank_transfer_intent_cancel,
+    bank_transfer_intent_create,
+)
 from .use_cases.catalog import (
     available_requirements,
     customer_detail,
@@ -2063,3 +2093,80 @@ def billing_application_companies(*args, **kwargs):
 
 
 __all__ += ["billing_application_confirm_company", "billing_application_companies"]
+
+# Bank commands are public annotation service boundaries.
+
+
+def bank_import_preview(*args, **kwargs):
+    from .use_cases.bank_imports.service import bank_import_preview as execute
+
+    return execute(*args, **kwargs)
+
+
+def bank_imports(*args, **kwargs):
+    from .use_cases.bank_imports.service import bank_imports as query
+
+    return query(*args, **kwargs)
+
+
+def bank_import_detail(*args, **kwargs):
+    from .use_cases.bank_imports.service import bank_import_detail as query
+
+    return query(*args, **kwargs)
+
+
+def bank_import_confirm(*args, **kwargs):
+    from .use_cases.bank_imports.service import bank_import_confirm as execute
+
+    return execute(*args, **kwargs)
+
+
+def bank_import_cancel(*args, **kwargs):
+    from .use_cases.bank_imports.service import bank_import_cancel as execute
+
+    return execute(*args, **kwargs)
+
+
+def bank_import_source(*args, **kwargs):
+    from .use_cases.bank_imports.service import bank_import_source as query
+
+    return query(*args, **kwargs)
+
+
+__all__ += [
+    "bank_import_preview",
+    "bank_imports",
+    "bank_import_detail",
+    "bank_import_confirm",
+    "bank_import_cancel",
+    "bank_import_source",
+]
+
+__all__ += [
+    "require_bank_action",
+    "banks",
+    "bank_create",
+    "bank_update",
+    "bank_accounts",
+    "bank_account",
+    "bank_account_create",
+    "bank_account_update",
+    "bank_account_opening",
+    "bank_opening_history",
+    "bank_account_for_cash",
+    "bank_mode_active",
+    "assign_cash_bank_account",
+    "bank_balances",
+    "bank_balances_activate",
+    "bank_reconcile",
+    "bank_reconciliations",
+    "bank_transfer_candidates",
+    "bank_transfer_create",
+    "bank_transfer_intent_create",
+    "bank_transfer_intent_cancel",
+    "bank_transfer_cancel",
+    "post_bank_import_entry",
+    "cancel_bank_import_entry",
+]
+
+__all__ += ["bank_account_options"]

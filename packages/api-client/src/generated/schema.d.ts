@@ -1185,6 +1185,367 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/bank-account-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account Options */
+        get: operations["modules_annotation_bank_api_account_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Accounts */
+        get: operations["modules_annotation_bank_api_accounts"];
+        put?: never;
+        /** Create Account */
+        post: operations["modules_annotation_bank_api_create_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account */
+        get: operations["modules_annotation_bank_api_account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Account */
+        patch: operations["modules_annotation_bank_api_update_account"];
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-accounts/{account_id}/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opening */
+        post: operations["modules_annotation_bank_api_opening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-accounts/{account_id}/opening-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opening History */
+        get: operations["modules_annotation_bank_api_opening_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-accounts/{account_id}/reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconciliations */
+        get: operations["modules_annotation_bank_api_reconciliations"];
+        put?: never;
+        /** Reconcile */
+        post: operations["modules_annotation_bank_api_reconcile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balances */
+        get: operations["modules_annotation_bank_api_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-balances/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate */
+        post: operations["modules_annotation_bank_api_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batches */
+        get: operations["modules_annotation_bank_import_api_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["modules_annotation_bank_import_api_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-imports/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["modules_annotation_bank_import_api_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-imports/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["modules_annotation_bank_import_api_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-imports/{batch_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm */
+        post: operations["modules_annotation_bank_import_api_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-imports/{batch_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source */
+        get: operations["modules_annotation_bank_import_api_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer */
+        post: operations["modules_annotation_bank_api_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-transfers/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transfer Candidates */
+        get: operations["modules_annotation_bank_api_transfer_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-transfers/intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Intent */
+        post: operations["modules_annotation_bank_api_transfer_intent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-transfers/intents/{intent_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Transfer Intent */
+        post: operations["modules_annotation_bank_api_cancel_transfer_intent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/bank-transfers/{transfer_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Transfer */
+        post: operations["modules_annotation_bank_api_cancel_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Banks */
+        get: operations["modules_annotation_bank_api_banks"];
+        put?: never;
+        /** Create Bank */
+        post: operations["modules_annotation_bank_api_create_bank"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/banks/{bank_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Bank */
+        patch: operations["modules_annotation_bank_api_update_bank"];
+        trace?: never;
+    };
     "/api/v1/annotation-projects/billing-applications": {
         parameters: {
             query?: never;
@@ -1455,6 +1816,23 @@ export interface paths {
         put?: never;
         /** Append Allocations */
         post: operations["modules_annotation_cash_api_append_allocations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attribute */
+        post: operations["modules_annotation_bank_api_attribute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11031,6 +11409,607 @@ export interface components {
             /** Roles */
             roles: components["schemas"]["AuthorizationRole"][];
         };
+        /** BankAccountInput */
+        BankAccountInput: {
+            /** Account Number */
+            account_number: string;
+            /** Bank Id */
+            bank_id: number;
+            /**
+             * Branch Name
+             * @default
+             */
+            branch_name: string;
+            /**
+             * Currency
+             * @default CNY
+             * @constant
+             */
+            currency: "CNY";
+            /** Holder Name */
+            holder_name: string;
+            /** Name */
+            name: string;
+        };
+        /** BankAccountOut */
+        BankAccountOut: {
+            /** Account Number */
+            account_number?: string | null;
+            /** Actual Balance */
+            actual_balance?: string | null;
+            /** As Of Date */
+            as_of_date?: string | null;
+            /** Bank Id */
+            bank_id?: number | null;
+            /** Bank Name */
+            bank_name?: string | null;
+            /** Branch Name */
+            branch_name?: string | null;
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
+            /**
+             * Can Open
+             * @default false
+             */
+            can_open: boolean;
+            /**
+             * Can Reconcile
+             * @default false
+             */
+            can_reconcile: boolean;
+            /** Currency */
+            currency?: string | null;
+            /** Current Balance */
+            current_balance?: string | null;
+            /** Difference */
+            difference?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Holder Name */
+            holder_name?: string | null;
+            /** Id */
+            id: number;
+            /** Is Stale */
+            is_stale?: boolean | null;
+            /** Latest Reconciled At */
+            latest_reconciled_at?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Opening Amount */
+            opening_amount?: string | null;
+            /** Opening Date */
+            opening_date?: string | null;
+            /** Opening Version */
+            opening_version: number;
+            /** Period Closing */
+            period_closing?: string | null;
+            /** Period Expense */
+            period_expense?: string | null;
+            /** Period Income */
+            period_income?: string | null;
+            /** Period Opening */
+            period_opening?: string | null;
+            /** Readiness */
+            readiness?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BankAccountPage */
+        BankAccountPage: {
+            /** Account Mode Active */
+            account_mode_active: boolean;
+            /** Count */
+            count: number;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["BankAccountOut"][];
+        };
+        /** BankAccountPatch */
+        BankAccountPatch: {
+            /** Account Number */
+            account_number?: string | null;
+            /** Bank Id */
+            bank_id?: number | null;
+            /** Branch Name */
+            branch_name?: string | null;
+            /** Currency */
+            currency?: "CNY" | null;
+            /** Holder Name */
+            holder_name?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Status */
+            status?: ("ACTIVE" | "DISABLED" | "CLOSED") | null;
+            /** Version */
+            version: number;
+        };
+        /** BankActivateInput */
+        BankActivateInput: {
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Opening Date
+             * Format: date
+             */
+            opening_date: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BankAttributionInput */
+        BankAttributionInput: {
+            /** Account Id */
+            account_id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BankBalancesOut */
+        BankBalancesOut: {
+            /** Account Mode Active */
+            account_mode_active: boolean;
+            /**
+             * Can Activate
+             * @default false
+             */
+            can_activate: boolean;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["BankAccountOut"][];
+            /** Opening Date */
+            opening_date?: string | null;
+            /** Total Balance */
+            total_balance?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BankCancelInput */
+        BankCancelInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BankImportCancel */
+        BankImportCancel: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BankImportCapabilities */
+        BankImportCapabilities: {
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Download */
+            can_download: boolean;
+            /** Can Match */
+            can_match: boolean;
+            /** Can Post */
+            can_post: boolean;
+        };
+        /** BankImportConfirm */
+        BankImportConfirm: {
+            /** Decisions */
+            decisions: components["schemas"]["BankImportDecision"][];
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Version */
+            version: number;
+        };
+        /** BankImportDecision */
+        BankImportDecision: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "POST" | "MATCH" | "SKIP";
+            /** Entry Id */
+            entry_id?: number | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Row Id */
+            row_id: number;
+        };
+        /** BankImportOut */
+        BankImportOut: {
+            /** Account Id */
+            account_id: number;
+            /** Bank Name */
+            bank_name: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            capabilities: components["schemas"]["BankImportCapabilities"];
+            /** Completeness Pending */
+            completeness_pending: boolean;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expense */
+            expense: string | null;
+            /** Field Access */
+            field_access: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Format */
+            format: string;
+            /** Id */
+            id: number;
+            /** Income */
+            income: string | null;
+            /** Original Name */
+            original_name: string | null;
+            /** Rows */
+            rows: components["schemas"]["BankImportRowOut"][];
+            /** Source Count */
+            source_count: number;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** BankImportPage */
+        BankImportPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["BankImportOut"][];
+        };
+        /** BankImportRowOut */
+        BankImportRowOut: {
+            /** Bank Balance */
+            bank_balance: string | null;
+            /** Bank Reference */
+            bank_reference: string | null;
+            /** Candidate Entry Ids */
+            candidate_entry_ids: number[];
+            /** Counterparty Account */
+            counterparty_account: string | null;
+            /** Counterparty Name */
+            counterparty_name: string | null;
+            /** Decision Reason */
+            decision_reason?: string | null;
+            /** Entry Id */
+            entry_id: number | null;
+            /** Expense */
+            expense: string | null;
+            /** Id */
+            id: number;
+            /** Income */
+            income: string | null;
+            /** Message */
+            message: string;
+            /** Row Number */
+            row_number: number;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string | null;
+            /** Transaction At */
+            transaction_at: string | null;
+        };
+        /** BankInput */
+        BankInput: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+        };
+        /** BankOpeningInput */
+        BankOpeningInput: {
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Opening Amount */
+            opening_amount: number | string;
+            /**
+             * Opening Date
+             * Format: date
+             */
+            opening_date: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BankOpeningOut */
+        BankOpeningOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Opening Amount */
+            opening_amount?: string | null;
+            /** Opening Date */
+            opening_date?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BankOpeningPage */
+        BankOpeningPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["BankOpeningOut"][];
+        };
+        /** BankOut */
+        BankOut: {
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BankPage */
+        BankPage: {
+            /** Count */
+            count: number;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["BankOut"][];
+        };
+        /** BankPatch */
+        BankPatch: {
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BankReconciliationInput */
+        BankReconciliationInput: {
+            /** Actual Balance */
+            actual_balance: number | string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** BankReconciliationOut */
+        BankReconciliationOut: {
+            /** Account Id */
+            account_id: number;
+            /** Actual Balance */
+            actual_balance?: string | null;
+            /** As Of Date */
+            as_of_date?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Difference */
+            difference?: string | null;
+            /** Evidence Reference */
+            evidence_reference?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Is Stale */
+            is_stale: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** System Balance */
+            system_balance?: string | null;
+        };
+        /** BankReconciliationPage */
+        BankReconciliationPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["BankReconciliationOut"][];
+        };
+        /** BankTransferCandidate */
+        BankTransferCandidate: {
+            /** Amount */
+            amount?: string | null;
+            /** Incoming Account Label */
+            incoming_account_label?: string | null;
+            /** Incoming Date */
+            incoming_date?: string | null;
+            /** Incoming Entry Id */
+            incoming_entry_id: number;
+            /** Incoming Version */
+            incoming_version: number;
+            /** Outgoing Account Label */
+            outgoing_account_label?: string | null;
+            /** Outgoing Date */
+            outgoing_date?: string | null;
+            /** Outgoing Entry Id */
+            outgoing_entry_id: number;
+            /** Outgoing Version */
+            outgoing_version: number;
+        };
+        /** BankTransferEntry */
+        BankTransferEntry: {
+            /** Account Id */
+            account_id: number;
+            /** Account Label */
+            account_label?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Business Date */
+            business_date?: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "INCOME" | "EXPENSE";
+            /** Entry Id */
+            entry_id: number;
+            /** Entry Version */
+            entry_version: number;
+        };
+        /** BankTransferInput */
+        BankTransferInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Incoming Entry Id */
+            incoming_entry_id: number;
+            /** Incoming Version */
+            incoming_version: number;
+            /** Outgoing Entry Id */
+            outgoing_entry_id: number;
+            /** Outgoing Version */
+            outgoing_version: number;
+        };
+        /** BankTransferIntentInput */
+        BankTransferIntentInput: {
+            /** Entry Id */
+            entry_id: number;
+            /** Entry Version */
+            entry_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Target Account Id */
+            target_account_id: number;
+        };
+        /** BankTransferIntentOut */
+        BankTransferIntentOut: {
+            /** Account Id */
+            account_id: number;
+            /** Account Label */
+            account_label?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Business Date */
+            business_date?: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "INCOME" | "EXPENSE";
+            /** Entry Id */
+            entry_id: number;
+            /** Entry Version */
+            entry_version: number;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+            /** Target Account Id */
+            target_account_id: number;
+            /** Target Account Label */
+            target_account_label?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** BankTransferOut */
+        BankTransferOut: {
+            /** Id */
+            id: number;
+            /** Incoming Entry Id */
+            incoming_entry_id: number;
+            /** Outgoing Entry Id */
+            outgoing_entry_id: number;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
+        /** BankTransferPage */
+        BankTransferPage: {
+            /** Count */
+            count: number;
+            /** Entries */
+            entries?: components["schemas"]["BankTransferEntry"][];
+            /**
+             * Entries Count
+             * @default 0
+             */
+            entries_count: number;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Intents */
+            intents?: components["schemas"]["BankTransferIntentOut"][];
+            /**
+             * Intents Count
+             * @default 0
+             */
+            intents_count: number;
+            /** Items */
+            items: components["schemas"]["BankTransferCandidate"][];
+            /** Transfers */
+            transfers?: components["schemas"]["BankTransferOut"][];
+        };
         /** BatchSettlementOut */
         BatchSettlementOut: {
             /** Acceptance File Id */
@@ -11954,6 +12933,11 @@ export interface components {
              */
             can_record_receipt: boolean;
             /**
+             * Can View Bank Accounts
+             * @default false
+             */
+            can_view_bank_accounts: boolean;
+            /**
              * Can View Own Project Notifications
              * @default false
              */
@@ -12212,6 +13196,8 @@ export interface components {
         CashEntryCreate: {
             /** Allocations */
             allocations?: components["schemas"]["CashAllocationInput"][];
+            /** Bank Account Id */
+            bank_account_id?: number | null;
             /**
              * Business Date
              * Format: date
@@ -12250,6 +13236,10 @@ export interface components {
         };
         /** CashEntryOut */
         CashEntryOut: {
+            /** Account Balance */
+            account_balance?: string | null;
+            /** Account Label */
+            account_label?: string | null;
             /** Allocated Amount */
             allocated_amount?: string | null;
             /** Allocation Status */
@@ -12262,6 +13252,12 @@ export interface components {
             balance_before?: string | null;
             /** Balance Status */
             balance_status?: string | null;
+            /** Bank Account Id */
+            bank_account_id?: number | null;
+            /** Bank Import Batch Id */
+            bank_import_batch_id?: number | null;
+            /** Bank Import Row Id */
+            bank_import_row_id?: number | null;
             /** Business Date */
             business_date?: string | null;
             /**
@@ -12337,6 +13333,10 @@ export interface components {
             summary?: string | null;
             /** Transaction Reference */
             transaction_reference?: string | null;
+            /** Transfer Id */
+            transfer_id?: number | null;
+            /** Transfer Status */
+            transfer_status?: string | null;
             /** Unallocated Amount */
             unallocated_amount?: string | null;
             /**
@@ -12601,6 +13601,8 @@ export interface components {
         CashRefundInput: {
             /** Amount */
             amount: number | string;
+            /** Bank Account Id */
+            bank_account_id?: number | null;
             /**
              * Business Date
              * Format: date
@@ -12697,8 +13699,18 @@ export interface components {
         };
         /** CashSnapshot */
         CashSnapshot: {
+            /** Account Balance */
+            account_balance?: string | null;
+            /** Account Label */
+            account_label?: string | null;
             /** Allocations */
             allocations: components["schemas"]["CashAllocationOut"][];
+            /** Bank Account Id */
+            bank_account_id?: number | null;
+            /** Bank Import Batch Id */
+            bank_import_batch_id?: number | null;
+            /** Bank Import Row Id */
+            bank_import_row_id?: number | null;
             /** Business Date */
             business_date?: string | null;
             /** Evidence Reference */
@@ -12731,6 +13743,10 @@ export interface components {
             summary?: string | null;
             /** Transaction Reference */
             transaction_reference?: string | null;
+            /** Transfer Id */
+            transfer_id?: number | null;
+            /** Transfer Status */
+            transfer_status?: string | null;
             /** Version */
             version: number;
         };
@@ -16059,6 +17075,8 @@ export interface components {
         InvoiceReceiptRegister: {
             /** Allocations */
             allocations?: components["schemas"]["SettlementReceiptLine"][];
+            /** Bank Account Id */
+            bank_account_id?: number | null;
             /** Cumulative Amount */
             cumulative_amount: number | string;
             /** Idempotency Key */
@@ -16639,6 +17657,11 @@ export interface components {
             can_supervise: boolean;
             /** Can View */
             can_view: boolean;
+            /**
+             * Can View Bank Accounts
+             * @default false
+             */
+            can_view_bank_accounts: boolean;
             /** Can View Cash */
             can_view_cash: boolean;
             /**
@@ -21704,6 +22727,8 @@ export interface components {
         QuotationAdjustmentResolve: {
             /** Amount */
             amount: number | string;
+            /** Bank Account Id */
+            bank_account_id?: number | null;
             /** Business Date */
             business_date?: string | null;
             /** Evidence Url */
@@ -24402,6 +25427,8 @@ export interface components {
             allocations?: components["schemas"]["SettlementReceiptLine"][];
             /** Amount */
             amount: number | string;
+            /** Bank Account Id */
+            bank_account_id?: number | null;
             /** Evidence Url */
             evidence_url: string;
             /** Idempotency Key */
@@ -31056,6 +32083,1757 @@ export interface operations {
             };
         };
     };
+    modules_annotation_bank_api_account_options: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_accounts: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_create_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_update_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_opening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankOpeningInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_opening_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankOpeningPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_reconciliations: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankReconciliationPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_reconcile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankReconciliationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankReconciliationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_balances: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankBalancesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankActivateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankBalancesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_import_api_batches: {
+        parameters: {
+            query?: {
+                account_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_import_api_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Account Id */
+                    account_id: number;
+                    /**
+                     * Confirm Account
+                     * @default false
+                     */
+                    confirm_account?: boolean;
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Idempotency Key */
+                    idempotency_key: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_import_api_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_import_api_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankImportCancel"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_import_api_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankImportConfirm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_import_api_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankTransferInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_transfer_candidates: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_transfer_intent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankTransferIntentInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferIntentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_cancel_transfer_intent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCancelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferIntentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_cancel_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCancelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_banks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_create_bank: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_update_bank: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bank_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_billing_application_api_billing_application_list: {
         parameters: {
             query?: {
@@ -32032,6 +34810,7 @@ export interface operations {
                 direction?: "all" | "income" | "expense" | "net";
                 category?: string | null;
                 inclusion_state?: ("PENDING_REVIEW" | "POSTED" | "EXCLUDED") | null;
+                bank_account_id?: number | null;
                 effective_only?: boolean;
                 offset?: number;
                 limit?: number;
@@ -32387,6 +35166,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CashAllocationAppend"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAttributionInput"];
             };
         };
         responses: {

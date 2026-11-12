@@ -6,7 +6,7 @@ import { erpApi } from "../../shared/api/client";
 export type CashEntry = Schema["CashEntryOut"];
 export type CashTarget = Schema["CashTargetOut"];
 export type CashOverviewData = Schema["CashOverviewOut"];
-export type CashQuery = { date_from?: string; date_to?: string; payer?: string; grain?: "day" | "month" };
+export type CashQuery = { bank_account_id?: number; date_from?: string; date_to?: string; payer?: string; grain?: "day" | "month" };
 export type CashEntriesQuery = Omit<CashQuery, "grain"> & { direction?: "all" | "income" | "expense" | "net"; category?: string; effective_only?: boolean; inclusion_state?: "PENDING_REVIEW" | "POSTED" | "EXCLUDED"; offset?: number; limit?: number };
 const base = "/api/v1/annotation-projects";
 export const cashApi = {

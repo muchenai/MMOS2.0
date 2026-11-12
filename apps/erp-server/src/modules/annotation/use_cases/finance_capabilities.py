@@ -20,11 +20,15 @@ def finance_capabilities(actor, result, *, scopes=None):
             "cash",
             "cash_overview",
             "cash_balance",
+            "bank",
             "contract",
             "finance_approval",
             "position_cost",
         )
     }
+    from .banking.access import allowed as bank_allowed
+
+    result["can_view_bank_accounts"] = bool(allowed and bank_allowed(actor, "view"))
     result["finance_access"] = allowed
     result["finance_fields"] = fields
     operations = result.get("operations", {})

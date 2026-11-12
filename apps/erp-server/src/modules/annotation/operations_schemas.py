@@ -90,6 +90,7 @@ class OperatingCommentUpdate(StrictSchema):
 
 class OperatingCapabilities(Schema):
     finance_access: bool = False
+    can_view_bank_accounts: bool = False
     finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
     can_view: bool
     can_submit: bool

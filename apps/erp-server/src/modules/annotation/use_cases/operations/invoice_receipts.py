@@ -101,6 +101,11 @@ def register_invoice_receipt(actor, invoice_id, data):
             actor,
             {
                 "business_date": data["received_on"],
+                **(
+                    {"bank_account_id": data["bank_account_id"]}
+                    if data.get("bank_account_id")
+                    else {}
+                ),
                 "payer": data["payer"],
                 "summary": data["summary"],
                 "income": cumulative - previous,

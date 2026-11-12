@@ -187,6 +187,10 @@ def _calculate(book, rows, start, end):
 def cash_balance(actor, *, date_from=None, date_to=None):
     context, caps = _authorize(actor)
     start, end = _filter_dates(date_from, date_to)
+    from ..banking.accounts import bank_mode_active
+
+    if bank_mode_active():
+        return _account_company_balance(actor, start, end, context)
     book = CashBook.objects.select_for_update().filter(pk=1).first()
     rows = _ledger()
     result = _calculate(book, rows, start, end)
@@ -249,6 +253,10 @@ def enrich_balances(actor, items):
     )
     for item in items:
         item.update(balance=None, balance_before=None, balance_status=None)
+    from ..banking.accounts import bank_mode_active
+
+    if bank_mode_active():
+        return _account_running_balances(actor, items)
     if not allowed:
         return items
     with transaction.atomic():
@@ -312,6 +320,10 @@ def _sources(opening_date):
 def preview_cash_opening(actor, data):
     lock_structure_mutation()
     book = lock_cash_book()
+    from ..banking.accounts import bank_mode_active
+
+    if bank_mode_active():
+        raise HttpError(409, "账户模式已启用，请维护账户期初")
     context, _caps = _authorize(actor, correction=bool(book.opening_date))
     data = _validate(CashOpeningPreviewInput, data)
     require_payload(actor, "cash_balance", data, context=context)
@@ -344,6 +356,10 @@ def preview_cash_opening(actor, data):
 def confirm_cash_opening(actor, data):
     lock_structure_mutation()
     book = lock_cash_book()
+    from ..banking.accounts import bank_mode_active
+
+    if bank_mode_active():
+        raise HttpError(409, "账户模式已启用，请维护账户期初")
     data = _validate(CashOpeningConfirmInput, data)
     try:
         signed = signing.loads(data["preview_token"], salt=SALT)
@@ -442,3 +458,136 @@ def cash_opening_history(actor, *, offset=0, limit=50):
         "total": rows.count(),
         "field_access": projection.access("cash_balance"),
     }
+
+
+def _account_company_balance(actor, start, end, context):
+    from ..banking.balances import bank_balances
+    from .cash_adjustments import balance_adjustment_capabilities
+
+    value = bank_balances(actor, date_from=start, date_to=end)
+    items = value["items"]
+
+    def total(key):
+        return (
+            money(sum((Decimal(row[key]) for row in items), ZERO))
+            if items and all(row.get(key) is not None for row in items)
+            else None
+        )
+
+    result = dict(
+        version=value["version"],
+        opening_version=value["version"],
+        opening_date=value["opening_date"],
+        opening_amount=total("opening_amount"),
+        currency="CNY",
+        date_from=start or value["opening_date"],
+        date_to=end or today(),
+        current_balance=value["total_balance"],
+        period_opening=total("period_opening"),
+        period_income=total("period_income"),
+        period_expense=total("period_expense"),
+        period_closing=total("period_closing"),
+        pending_count=sum(row.get("readiness") != "READY" for row in items),
+        readiness="READY"
+        if items and all(row.get("readiness") == "READY" for row in items)
+        else "PENDING_REVIEW",
+    )
+    output = FinanceProjection(actor, context=context).row("cash_balance", result)
+    output.update(
+        opening_version=value["version"],
+        can_confirm_opening=False,
+        can_correct_opening=False,
+        trend=[],
+        trend_truncated=False,
+    )
+    output.update(balance_adjustment_capabilities(actor))
+    output["can_reconcile_balance"] = False
+    return output
+
+
+def _account_running_balances(actor, items):
+    from modules.iam.services import finance_field_access
+
+    from ...models.banking import BankAccount
+
+    bank_access = finance_field_access(actor, "bank")
+    visible = all(
+        bank_access[k]["read"] == "full"
+        for k in ("opening_date", "opening_amount", "current_balance")
+    )
+    if not visible:
+        return items
+    from datetime import time
+
+    from django.utils import timezone
+
+    from ...models.bank_imports import BankImportRow
+    from ..banking.balances import calculate_account
+
+    accounts = {row.pk: row for row in BankAccount.objects.all()}
+    incomplete = {
+        key for key, row in accounts.items() if calculate_account(row)["readiness"] != "READY"
+    }
+    source_times = {
+        row["entry_id"]: timezone.localtime(row["transaction_at"]).time().replace(tzinfo=None)
+        for row in BankImportRow.objects.filter(
+            status__in=["POSTED", "MATCHED"],
+            batch__status="CONFIRMED",
+            entry__isnull=False,
+            transaction_at__isnull=False,
+        ).values("entry_id", "transaction_at")
+    }
+    selected = {item["id"]: item for item in items}
+    totals = {key: row.opening_amount for key, row in accounts.items()}
+    pending = set()
+    rows = list(
+        CashJournalEntry.objects.order_by("business_date", "pk").values(
+            "id",
+            "bank_account_id",
+            "business_date",
+            "income",
+            "expense",
+            "status",
+            "is_opening",
+            "inclusion_state",
+        )
+    )
+    rows.sort(
+        key=lambda row: (row["business_date"], source_times.get(row["id"], time.min), row["id"])
+    )
+    date_only_days = {
+        (row["bank_account_id"], row["business_date"])
+        for row in rows
+        if row["id"] not in source_times and _effective(row)
+    }
+    for row in rows:
+        account = accounts.get(row["bank_account_id"])
+        if not account or not account.opening_date or row["business_date"] < account.opening_date:
+            if row["id"] in selected:
+                selected[row["id"]]["balance_status"] = "BEFORE_OPENING"
+            continue
+        before = totals[account.pk]
+        if _pending(row) or account.pk in incomplete:
+            pending.add(account.pk)
+        if _effective(row):
+            totals[account.pk] += row["income"] - row["expense"]
+        if row["id"] in selected:
+            item = selected[row["id"]]
+            uncertain_time = (
+                row["id"] in source_times and (account.pk, row["business_date"]) in date_only_days
+            )
+            item.update(
+                balance_before=None if account.pk in pending or uncertain_time else money(before),
+                balance=None
+                if account.pk in pending or uncertain_time
+                else money(totals[account.pk]),
+                account_balance=None
+                if account.pk in pending or uncertain_time
+                else money(totals[account.pk]),
+                balance_status="PENDING_REVIEW"
+                if account.pk in pending
+                else "TIME_UNCERTAIN"
+                if uncertain_time
+                else "READY",
+            )
+    return items

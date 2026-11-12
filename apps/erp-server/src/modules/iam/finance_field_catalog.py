@@ -11,6 +11,7 @@ FINANCE_WORKSPACE = "iam.access_finance"
 RESOURCE_LABELS = {
     "customer": "客户",
     "cash": "日记账",
+    "bank": "银行账户",
     "cash_overview": "财务概览",
     "cash_balance": "公司总余额",
     "invoice": "发票及开票事项",
@@ -81,9 +82,45 @@ status|客户状态|e
 requires_quotation_signing|需要报价签单|e
 """,
     ),
+    "bank": _fields(
+        "bank",
+        """
+bank_id|银行标识|e
+bank_name|银行名称|e
+name|账户名称|e
+holder_name|开户名称|e
+branch_name|开户支行|e
+account_number|银行账号|em
+currency|账户币种|e
+status|账户状态|e
+opening_date|账户期初日期|e
+opening_amount|账户期初金额|e
+current_balance|账户余额|
+total_balance|账户总余额|
+period_opening|期间期初|
+period_income|期间收入|
+period_expense|期间支出|
+period_closing|期间期末|
+readiness|核对状态|
+reason|操作原因|e
+evidence_reference|银行依据|ex
+as_of_date|核对日期|e
+actual_balance|实有余额|e
+system_balance|账面余额|
+difference|余额差异|
+original_file|银行原件|x
+""",
+    ),
     "cash": _fields(
         "cash",
         """
+bank_import_batch_id|银行导入批次|
+bank_import_row_id|银行原始行|
+bank_account_id|资金账户|e
+account_label|资金账户名称|
+account_balance|账户余额|
+transfer_id|内部转账标识|
+transfer_status|内部转账状态|
 business_date|业务日期|e
 payer|收付款人|e
 summary|摘要|e
@@ -411,6 +448,12 @@ def _depend(resource, field, *dependencies):
 
 # Derived values and unstructured content must not reveal a hidden input.
 
+_depend("bank", "current_balance", "opening_date", "opening_amount")
+_depend("bank", "total_balance", "current_balance")
+_depend("bank", "system_balance", "current_balance")
+_depend("bank", "difference", "actual_balance", "system_balance")
+for _key in ("period_opening", "period_closing"):
+    _depend("bank", _key, "current_balance")
 _depend("cash_balance", "system_balance", "current_balance")
 _depend("cash_balance", "difference", "actual_balance", "system_balance")
 _depend("cash", "refundable_amount", "income", "expense")

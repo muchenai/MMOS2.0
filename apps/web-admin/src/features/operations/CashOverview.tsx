@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BankAccountBalancePanel } from "../banking/BankAccountBalancePanel";
 import { formatCashDisplay } from "./cashDisplay";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { canReadField, permittedCashQuery, type FieldAccessMap } from "../../shared/finance/fieldAccess";
@@ -17,16 +18,16 @@ import "./cash.css";
 
 const exclusionLabels: Record<string, string> = { opening: "期初", zero: "零收支", invalid_date: "日期无效", invalid_amount: "金额无效", negative_amount: "负金额", both_directions: "同时有收入与支出", voided: "已作废", pending_review: "待核对", excluded: "不计入资金" };
 
-type CashOverviewProps = { cashAccess?: FieldAccessMap; overviewAccess?: FieldAccessMap; balanceAccess?: FieldAccessMap; canViewBalance?: boolean; canViewJournal?: boolean; canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void };
+type CashOverviewProps = { canViewBankAccounts?: boolean; cashAccess?: FieldAccessMap; overviewAccess?: FieldAccessMap; balanceAccess?: FieldAccessMap; canViewBalance?: boolean; canViewJournal?: boolean; canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void };
 export function CashOverview(props: CashOverviewProps) {
-  return props.canViewJournal === false ? <BalanceOnlyOverview access={props.balanceAccess} enabled={props.canViewBalance === true} /> : <LoadedCashOverview {...props} />;
+  return props.canViewJournal === false ? <BalanceOnlyOverview access={props.balanceAccess} enabled={props.canViewBalance === true} canViewBankAccounts={props.canViewBankAccounts} navigate={props.navigate} /> : <LoadedCashOverview {...props} />;
 }
-function BalanceOnlyOverview({ access, enabled }: { access?: FieldAccessMap; enabled: boolean }) {
+function BalanceOnlyOverview({ access, enabled, canViewBankAccounts, navigate }: { access?: FieldAccessMap; enabled: boolean; canViewBankAccounts?: boolean; navigate: (path: string) => void }) {
   const [query, setQuery] = useState(initialCashQuery);
   const dates = canReadField(access, "date_from") && canReadField(access, "date_to");
-  return <section className="cash-overview" aria-label="财务概览"><CashFilters showPresets canFilterDates={dates} canFilterPayer={false} value={query} onChange={setQuery} showGrain={false} /><CashBalancePanel enabled={enabled} dateFrom={dates ? query.date_from : undefined} dateTo={dates ? query.date_to : undefined} /></section>;
+  return <section className="cash-overview" aria-label="财务概览"><CashFilters showPresets canFilterDates={dates} canFilterPayer={false} value={query} onChange={setQuery} showGrain={false} /><CashBalancePanel enabled={enabled} dateFrom={dates ? query.date_from : undefined} dateTo={dates ? query.date_to : undefined} />{canViewBankAccounts && <BankAccountBalancePanel dateFrom={dates ? query.date_from : undefined} dateTo={dates ? query.date_to : undefined} navigate={navigate} />}</section>;
 }
-function LoadedCashOverview({ cashAccess, overviewAccess, canViewBalance = false, canManage, canAllocate = false, navigate }: CashOverviewProps) {
+function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewAccess, canViewBalance = false, canManage, canAllocate = false, navigate }: CashOverviewProps) {
   const [query, setQuery] = useState(initialCashQuery);
   const [drill, setDrill] = useState<{ title: string; query: CashEntriesQuery }>();
   const effectiveQuery = useMemo(() => permittedCashQuery(query, cashAccess, overviewAccess ?? {}), [query, cashAccess, overviewAccess]);
@@ -59,6 +60,7 @@ function LoadedCashOverview({ cashAccess, overviewAccess, canViewBalance = false
   const renderContent = (balance: ReactNode, balanceTrend: ReactNode) => <section aria-label="财务概览" className="cash-overview">
     <CashFilters showPresets canFilterDates={canFilterDates} canFilterPayer={false} showGrain={false} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate("/workbench/cash")}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
     {balance}
+    {canViewBankAccounts && <BankAccountBalancePanel dateFrom={effectiveQuery.date_from} dateTo={effectiveQuery.date_to} canDrill={cashAccess?.bank_account_id?.read === "full"} navigate={navigate} />}
     <div className="cash-analysis-heading"><div><Typography.Title level={4}>收支分析</Typography.Title><Typography.Text type="secondary">{effectiveQuery.date_from || "最早登记"} 至 {effectiveQuery.date_to || "最新登记"}</Typography.Text></div>
       {canFilterPayer && <label className="cash-analysis-payer">收付款人<Input.Search aria-label="筛选收付款人" placeholder="按完整名称筛选" allowClear onSearch={payer => { setQuery({ ...effectiveQuery, payer: payer.trim() || undefined }); setDrill(undefined); }} /></label>}
     </div>

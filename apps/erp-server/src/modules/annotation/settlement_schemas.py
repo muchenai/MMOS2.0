@@ -102,6 +102,7 @@ class BillingApplicationInvoiceCreate(StrictSchema):
 
 
 class SettlementReceiptCreate(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     project_id: PositiveId
     received_on: date
     amount: SettlementMoney
@@ -117,6 +118,7 @@ class SettlementAllocate(StrictSchema):
 
 
 class InvoiceReceiptRegister(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     version: PositiveId
     cumulative_amount: CashAmount
     received_on: date

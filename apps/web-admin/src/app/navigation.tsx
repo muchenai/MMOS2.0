@@ -31,6 +31,7 @@ export function buildNavigation({
 
   const finance = financeAllowed(capabilities);
   const can = (code: string) => hasBusinessAccess(capabilities, code);
+  if (finance && capabilities.operations?.['annotation.view_bank_accounts'] === true) financeItems.push({ key: '/finance/banking', label: '银行管理' });
   const customerItem: NavigationItem | undefined = finance && (can("annotation.view_customers") || can("annotation.create_customer"))
     ? { key: "/finance/customers", label: "客户管理" }
     : canViewCustomerSummary(capabilities) ? { key: "/finance/customers", label: "客户台账" } : undefined;
@@ -122,6 +123,7 @@ const navigationIcons = {
   "/acceptances": CheckSquareOutlined,
   "/project-group-settings": SettingOutlined,
   "/finance/customers": BankOutlined,
+  "/finance/banking": BankOutlined,
   "/finance/approvals": AuditOutlined,
   "/workbench/cash": FileTextOutlined,
   "/people": TeamOutlined,

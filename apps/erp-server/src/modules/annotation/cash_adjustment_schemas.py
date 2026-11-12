@@ -27,6 +27,7 @@ class CashReturnAllocationInput(StrictSchema):
 
 
 class CashRefundInput(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     return_allocations: list[CashReturnAllocationInput] = Field(
         default_factory=list, max_length=200
     )

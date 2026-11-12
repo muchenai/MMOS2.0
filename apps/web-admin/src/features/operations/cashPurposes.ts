@@ -11,5 +11,5 @@ export const cashPurposes = [
   { value: "EMPLOYEE_LOAN", label: "员工借款发放", direction: "expense" },
 ] as const;
 export type CashPurpose = typeof cashPurposes[number]["value"];
-const specialLabels: Record<string, string> = { REFUND: "实际退款", LOAN_REPAYMENT: "借款归还", COMPANY_LOAN_REPAID: "归还公司借款" };
+const specialLabels: Record<string, string> = { UNCLASSIFIED: "未分类", REFUND: "实际退款", LOAN_REPAYMENT: "借款归还", COMPANY_LOAN_REPAID: "归还公司借款" };
 export const cashPurposeLabel = (value?: string | null) => cashPurposes.find(item => item.value === value)?.label ?? specialLabels[value ?? ""] ?? "—";

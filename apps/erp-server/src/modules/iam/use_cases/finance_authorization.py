@@ -93,13 +93,25 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
     context = _context(actor, context)
     definitions = FINANCE_FIELDS.get(resource, {})
     workspace = finance_workspace_allowed(actor, context=context)
-    manual_fields = resource == "cash_balance"
+    manual_fields = resource in {"cash_balance", "bank"}
     current = User.objects.filter(pk=context.actor_id).first() if not context.granular else None
 
     def legacy_allowed(field, action="view"):
         manual = manual_fields or (
             resource == "cash"
-            and field.key in {"balance_before", "inclusion_state", "recorded_actor"}
+            and field.key
+            in {
+                "balance_before",
+                "inclusion_state",
+                "recorded_actor",
+                "bank_account_id",
+                "account_label",
+                "account_balance",
+                "transfer_id",
+                "transfer_status",
+                "bank_import_batch_id",
+                "bank_import_row_id",
+            }
         )
         return not manual or bool(current and current.has_perm(field.code(action)))
 
@@ -126,6 +138,10 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
                     "full"
                     if legacy_allowed(field)
                     and all(read(dependency) == "full" for dependency in field.dependencies)
+                    else "masked"
+                    if resource == "bank"
+                    and "mask" in field.actions
+                    and legacy_allowed(field, "mask")
                     else "hidden"
                 )
             elif all(read(dependency) == "full" for dependency in field.dependencies):

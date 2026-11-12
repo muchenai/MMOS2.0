@@ -127,6 +127,7 @@ class QuotationHistoryCandidatePage(Schema):
 
 
 class QuotationAdjustmentResolve(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     business_date: date | None = None
     version: PositiveId
     method: Literal["RECONCILE", "REFUND", "TRANSFER_ADVANCE"]

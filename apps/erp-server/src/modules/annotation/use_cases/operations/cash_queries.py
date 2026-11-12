@@ -84,6 +84,8 @@ def _select(records, *, date_from=None, date_to=None, payer=None):
             reason = "voided"
         elif record.get("inclusion_state", "POSTED") != "POSTED":
             reason = record["inclusion_state"].lower()
+        elif record.get("transfer_id") or record.get("transfer_status") == "IN_TRANSIT":
+            reason = "internal_transfer"
         elif record.get("is_opening"):
             reason = "opening"
         elif business_date is None:
@@ -203,7 +205,24 @@ def _authorize(actor, *, write=False, lock=False, operation=None):
 
 
 def entry_snapshot(entry):
+    from ..banking.transfers import entry_transfer, entry_transfer_intent
+
+    transfer = entry_transfer(entry)
+    intent = entry_transfer_intent(entry) if not transfer else None
+    bank_rows = getattr(entry, "bank_import_rows", None)
+    bank_row = (
+        next((row for row in bank_rows.all() if row.status in {"POSTED", "MATCHED"}), None)
+        if bank_rows is not None
+        else None
+    )
     return {
+        "bank_import_batch_id": bank_row.batch_id if bank_row else None,
+        "bank_import_row_id": bank_row.pk if bank_row else None,
+        "bank_account_id": entry.bank_account_id,
+        "account_label": entry.bank_account.name if entry.bank_account_id else None,
+        "account_balance": None,
+        "transfer_id": transfer.pk if transfer else None,
+        "transfer_status": "PAIRED" if transfer else "IN_TRANSIT" if intent else None,
         "purpose": entry.purpose,
         "evidence_reference": entry.evidence_reference,
         "transaction_reference": entry.transaction_reference,
@@ -310,7 +329,7 @@ def _rows():
         .values("total")
     )
     return (
-        CashJournalEntry.objects.select_related("created_by")
+        CashJournalEntry.objects.select_related("created_by", "bank_account")
         .annotate(
             cash_returned_allocated=Subquery(returned_splits),
             cash_returned_income=Sum(
@@ -323,7 +342,11 @@ def _rows():
             ),
         )
         .prefetch_related(
-            Prefetch("allocations", queryset=CashJournalAllocation.objects.order_by("id"))
+            "bank_import_rows",
+            "outgoing_bank_transfers",
+            "incoming_bank_transfers",
+            "bank_transfer_intents",
+            Prefetch("allocations", queryset=CashJournalAllocation.objects.order_by("id")),
         )
         .order_by("-business_date", "-id")
     )
@@ -380,6 +403,7 @@ def cash_entries(
     direction="all",
     category=None,
     inclusion_state=None,
+    bank_account_id=None,
     effective_only=False,
     offset=0,
     limit=50,
@@ -410,6 +434,9 @@ def cash_entries(
         require_search(actor, "cash", fields)
     start, end = _filter_dates(date_from, date_to)
     rows = _rows()
+    if bank_account_id is not None:
+        require_search(actor, "cash", ("bank_account_id",))
+        rows = rows.filter(bank_account_id=bank_account_id)
     if inclusion_state is not None:
         rows = rows.filter(inclusion_state=inclusion_state)
     from modules.iam.services import finance_field_access

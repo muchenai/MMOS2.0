@@ -1079,3 +1079,45 @@ BUSINESS_ACTIONS.update({"onboarding.work_location_saved", "onboarding.work_loca
 
 BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
 BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")
+
+# Bank audit records carry identifiers and versions only, never bank source values.
+BUSINESS_FIELDS["bank_account"] = {"version"}
+BUSINESS_ACTIONS.update(
+    {
+        "bank." + action
+        for action in (
+            "created",
+            "updated",
+            "account_created",
+            "account_updated",
+            "opening_confirmed",
+            "legacy_assigned",
+            "activated",
+            "reconciled",
+        )
+    }
+)
+BUSINESS_ACTIONS.update(
+    {
+        "cash_journal." + action
+        for action in (
+            "bank_posted",
+            "bank_cancelled",
+            "bank_assigned",
+            "transfer_paired",
+            "transfer_unpair",
+            "in_transit",
+            "transit_cancel",
+        )
+    }
+)
+
+BUSINESS_FIELDS["bank_import"] = {"status", "version"}
+BUSINESS_ACTIONS.update(
+    {
+        "bank_import.previewed",
+        "bank_import.confirmed",
+        "bank_import.cancelled",
+        "bank_import.source_downloaded",
+    }
+)

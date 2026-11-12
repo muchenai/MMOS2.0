@@ -10,8 +10,9 @@ import { CashBusinessAllocations } from "./CashBusinessAllocations";
 import { cashAllocationInputs, type CashAllocationValues } from "./cashAllocationInputs";
 import { allocationTotal, cashCents, cashMoney } from "./cashMoney";
 import { cashPurposes, type CashPurpose } from "./cashPurposes";
+import { BankAccountField } from "../banking/BankAccountField";
 
-type Values = { business_date: string; payer: string; summary: string; amount: string; remarks: string; allocations: CashAllocationValues[]; purpose: CashPurpose; evidence_reference: string; transaction_reference: string; reference_scope: string };
+type Values = { bank_account_id?: number; business_date: string; payer: string; summary: string; amount: string; remarks: string; allocations: CashAllocationValues[]; purpose: CashPurpose; evidence_reference: string; transaction_reference: string; reference_scope: string };
 type Props = { fieldAccess?: FieldAccessMap; direction?: "income" | "expense"; entry?: CashEntry; open: boolean; onClose: () => void; onSaved: () => void; canManage: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void };
 
 /** An existing entry is immutable here; this form can only append business links. */
@@ -52,7 +53,7 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
     form.resetFields();
     form.setFieldsValue({ payer: "", summary: "", remarks: "", purpose: defaultPurpose, evidence_reference: "", transaction_reference: "", reference_scope: "", allocations: canLink ? [{} as CashAllocationValues] : [] });
   }, [open, entry?.id, form, canManage, defaultPurpose, canLink]);
-  if (!canManage || (entry && !["MANUAL", "INVOICE_LEDGER"].includes(entry.source_kind ?? ""))) return null;
+  if (!canManage || (entry && !["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? ""))) return null;
   const title = entry ? `追加业务关联 · 日记账 #${entry.id}` : direction === "income" ? "登记收入" : "登记支出";
   return <Modal
     title={title}
@@ -83,7 +84,7 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
       try {
         const links = business ? cashAllocationInputs(rows) : [];
         if (new Set(rows.map(line => line.target?.value)).size !== links.length) { setValidation("同一业务请合并为一条关联"); return; }
-        const extra = editablePayload(access, { ...(business ? {} : { purpose: values.purpose ?? defaultPurpose }), ...(values.evidence_reference ? { evidence_reference: values.evidence_reference.trim() } : {}), ...(values.transaction_reference ? { transaction_reference: values.transaction_reference.trim(), reference_scope: values.reference_scope.trim() } : {}) });
+        const extra = { ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}), ...editablePayload(access, { ...(business ? {} : { purpose: values.purpose ?? defaultPurpose }), ...(values.evidence_reference ? { evidence_reference: values.evidence_reference.trim() } : {}), ...(values.transaction_reference ? { transaction_reference: values.transaction_reference.trim(), reference_scope: values.reference_scope.trim() } : {}) }) };
         const body = entry ? { version: entry.version, allocations: links } : { business_date: values.business_date, summary: values.summary.trim(), payer: values.payer.trim(), ...editablePayload(access, { [direction]: values.amount, remarks: values.remarks }), allocations: links, ...extra };
         const content = JSON.stringify(body);
         if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
@@ -92,6 +93,7 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
       } catch (cause) { setValidation(cause instanceof Error ? cause.message : "关联业务无效"); }
     }}>
       {!entry && <>
+        <BankAccountField disabled={mutation.pending} />
         {canMisc && <Form.Item name="purpose" label="资金用途" rules={[{ required: true }]}><Select disabled={mutation.pending} options={cashPurposes.filter(item => (item.direction === "both" || item.direction === direction) && (item.value !== "BUSINESS" || canLink)).map(item => ({ value: item.value, label: item.label }))} onChange={() => { form.setFieldValue("allocations", []); setValidation(""); }} /></Form.Item>}
         <Form.Item name="business_date" label="实际收付日期" rules={[{ required: true, message: "请选择实际收付日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
         <Form.Item name="summary" label="摘要" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>

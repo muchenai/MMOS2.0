@@ -12,6 +12,7 @@ import { requirementSection } from "../features/projects/requirementSections";
 import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
+const BankingPage = lazy(() => import('../features/banking/BankingPage'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -48,6 +49,10 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/finance/banking') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
   if (/^\/recruitment-requests(?:\/|$)/.test(path)) return <RecruitmentPage key={`recruitment:${user.id}`} path={path} navigate={navigate} />;
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;

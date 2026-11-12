@@ -16,7 +16,7 @@ const totals: Schema['OperatingTotals'] = { value: metric('12345'), cost: metric
 const period = { start: '2026-10-23', end: '2026-10-29' };
 const summary: Schema['OperatingSummaryOut'] = { source_issue_project_count: 0, totals, period, project_count: 1, quick: { day: totals, week: totals, month: totals }, computed_at: null, issues: [], incomplete_project_count: 0, unconfirmed_project_count: 0, unconfirmed_week_count: 0 };
 const periods: Schema['OperatingPeriodComparisonOut'] = { excluded_source_project_count: 0, current: totals, previous: totals, metrics: {}, periods: { current_range: period, previous_range: null, query_range: period, comparison_status: 'waiting', is_fallback: false, through_yesterday: false, reason: null } };
-const baseCaps: Schema['OperatingCapabilities'] = { finance_access: true, finance_fields: { cash: fullFinanceAccess('cash'), cash_overview: fullFinanceAccess('cash_overview') }, can_view: true, can_view_cash_balance: false, can_view_cash: false, can_manage_cash: false, can_create_cash: false, can_allocate_cash: false, can_manage_external_rates: false, can_manage_month_days: false, can_manage_calendar: false, can_manage_sources: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true, scope: 'all', current_week_start: period.start, current_week_end: period.end };
+const baseCaps: Schema['OperatingCapabilities'] = { can_view_bank_accounts: false, finance_access: true, finance_fields: { cash: fullFinanceAccess('cash'), cash_overview: fullFinanceAccess('cash_overview') }, can_view: true, can_view_cash_balance: false, can_view_cash: false, can_manage_cash: false, can_create_cash: false, can_allocate_cash: false, can_manage_external_rates: false, can_manage_month_days: false, can_manage_calendar: false, can_manage_sources: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true, scope: 'all', current_week_start: period.start, current_week_end: period.end };
 const projects: Schema['OperatingProject'][] = [
   { id: 1, name: '项目甲', code: 'P1', pm_id: 10, pm_name: '经理', can_submit: true },
   { id: 2, name: '授权项目乙', code: 'P2', pm_id: 10, pm_name: '经理', can_submit: true },
@@ -50,6 +50,15 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.useRealTimers());
+
+it('allows a bank-only finance overview without cash-journal permission', async () => {
+  caps = { ...baseCaps, can_view: false, can_view_bank_accounts: true };
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
+  render(<AppProviders><App /></AppProviders>);
+  expect(await screen.findByRole('region', { name: '银行账户余额' })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal'))).toBe(false);
+});
 
 it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during capability refresh; permits explicit %s', async recovery => {
   render(<AppProviders><App /></AppProviders>);
