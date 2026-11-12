@@ -21,7 +21,7 @@ const receiptLabels: Record<string, string> = { NOT_APPLICABLE: "暂无应收", 
 const handoffLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
 const link = (url: string) => safeLink(url) ? <a href={url} target="_blank" rel="noreferrer">查看资料</a> : "—";
 
-export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { id: number; capabilities?: Capabilities; onBack: () => void; onDenied: (error: Error) => void }) {
+export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDenied }: { id: number; capabilities?: Capabilities; navigate?: (path: string) => void; onBack: () => void; onDenied: (error: Error) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.acceptanceDetail(id, signal), [id]));
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
   const row = state.data;
@@ -41,7 +41,7 @@ export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { i
         { key: "receipt", label: "到账状态", children: receiptLabels[row.receipt_status] || "—" },
       ]),
     ]} />
-    {row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
+    {row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
     {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><AcceptanceHistory revisions={row.revisions} /></section>}
   </Space>}</CommercialDetail>;
 }

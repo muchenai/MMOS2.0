@@ -2170,6 +2170,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/finance/invoice-matters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice Matter List */
+        get: operations["modules_annotation_billing_application_api_invoice_matter_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/historical-project-import/capabilities": {
         parameters: {
             query?: never;
@@ -3127,6 +3144,23 @@ export interface paths {
         patch: operations["modules_annotation_api_update_project"];
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/billing-applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Billing Application Detail */
+        get: operations["modules_annotation_billing_application_api_project_billing_application_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/billing-requests": {
         parameters: {
             query?: never;
@@ -3359,6 +3393,23 @@ export interface paths {
         };
         /** Project Incentive Plans */
         get: operations["modules_annotation_project_incentive_api_project_incentive_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/invoice-matters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Invoice Matter List */
+        get: operations["modules_annotation_billing_application_api_project_invoice_matter_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8056,6 +8107,8 @@ export interface components {
              * @default
              */
             remarks: string;
+            /** Review Todo Id */
+            review_todo_id?: number | null;
             /** Revisions */
             revisions: components["schemas"]["AcceptanceEventOut"][];
             /** Sequence */
@@ -11081,6 +11134,8 @@ export interface components {
              * @default
              */
             remarks: string;
+            /** Review Todo Id */
+            review_todo_id?: number | null;
             /** Revisions */
             revisions: components["schemas"]["AcceptanceEventOut"][];
             /** Sequence */
@@ -11263,6 +11318,8 @@ export interface components {
              * @default
              */
             remarks: string;
+            /** Review Todo Id */
+            review_todo_id?: number | null;
             /** Revisions */
             revisions: components["schemas"]["AcceptanceEventOut"][];
             /** Sequence */
@@ -15853,6 +15910,79 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["InitiationApplicationOut"][];
+        };
+        /** InvoiceMatterMemberOut */
+        InvoiceMatterMemberOut: {
+            /** Acceptance No */
+            acceptance_no?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Current Target Amount */
+            current_target_amount?: string | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Project Code */
+            project_code?: string | null;
+            /** Project Id */
+            project_id?: number | null;
+            /** Project Name */
+            project_name?: string | null;
+        };
+        /** InvoiceMatterOut */
+        InvoiceMatterOut: {
+            /** Company Id */
+            company_id?: number | null;
+            /** Company Snapshot */
+            company_snapshot?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Key */
+            key: string;
+            /** Members */
+            members: components["schemas"]["InvoiceMatterMemberOut"][];
+            /** Source Id */
+            source_id: number;
+            /** Source Status */
+            source_status?: string | null;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "APPLICATION" | "REQUEST" | "GROUP";
+            /** Status */
+            status?: ("PENDING" | "PROCESSING" | "COMPLETED" | "NEEDS_INFO" | "CANCELLED") | null;
+            /** Target Url */
+            target_url?: string | null;
+            /** Total Amount */
+            total_amount?: string | null;
+        };
+        /** InvoiceMatterPage */
+        InvoiceMatterPage: {
+            /** Count */
+            count: number;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Items */
+            items: components["schemas"]["InvoiceMatterOut"][];
         };
         /** InvoiceReceiptRegister */
         InvoiceReceiptRegister: {
@@ -35717,6 +35847,77 @@ export interface operations {
             };
         };
     };
+    modules_annotation_billing_application_api_invoice_matter_list: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                search?: string;
+                status?: ("PENDING" | "PROCESSING" | "COMPLETED" | "NEEDS_INFO" | "CANCELLED") | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceMatterPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_api_historical_import_capabilities: {
         parameters: {
             query?: never;
@@ -39966,6 +40167,74 @@ export interface operations {
             };
         };
     };
+    modules_annotation_billing_application_api_project_billing_application_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingApplicationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_acceptance_api_project_billing_requests: {
         parameters: {
             query?: {
@@ -41030,6 +41299,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncentivePlanPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_billing_application_api_project_invoice_matter_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: ("PENDING" | "PROCESSING" | "COMPLETED" | "NEEDS_INFO" | "CANCELLED") | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceMatterPage"];
                 };
             };
             /** @description Unauthorized */

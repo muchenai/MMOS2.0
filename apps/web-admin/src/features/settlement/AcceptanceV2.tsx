@@ -6,7 +6,6 @@ import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFields";
 import { settlementApi, type Acceptance } from "./api";
-import { AcceptanceReview } from "./AcceptanceReview";
 
 type Props = { autoOpen?: boolean; onCancel?: () => void; canViewSummary?: boolean; batch?: Acceptance; allowed?: boolean; canSubmit?: boolean; triggerLabel?: string; triggerType?: ButtonProps["type"]; projectId: number; projectSource?: Pick<Project, "project_code" | "project_name" | "customer_name" | "pm_name" | "started_on" | "ended_on">; acceptanceSource?: Record<string, unknown>; onChanged: (batch?: Acceptance) => void; onDenied: (error: Error) => void };
 
@@ -93,12 +92,12 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
     </Modal></>;
 }
 
-export function AcceptanceV2Actions({ batch, onChanged, onDenied }: { batch: Acceptance; onChanged: () => void; onDenied: (error: Error) => void }) {
+export function AcceptanceV2Actions({ batch, navigate, onChanged, onDenied }: { batch: Acceptance; navigate?: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void }) {
   const mutation = useMutation(onDenied);
   const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(batch.acceptance_id, { version: batch.version }) : action === "withdraw" ? settlementApi.withdraw(batch.acceptance_id, { version: batch.version }) : settlementApi.retryBilling(batch.acceptance_id, { version: batch.version }), onChanged);
   return <Space wrap>
     {batch.approval_group_id && <a href={`/acceptance-groups/${batch.approval_group_id}`}>查看合并组</a>}
-    {batch.can_review && <AcceptanceReview batch={batch} onChanged={onChanged} onDenied={onDenied} />}
+    {batch.can_review && batch.review_todo_id && <Button type="link" onClick={() => { const path = `/todos/${batch.review_todo_id}`; if (navigate) navigate(path); else window.location.assign(path); }}>审核验收</Button>}
     {batch.can_edit && <AcceptanceV2Editor batch={batch} projectId={batch.project_id} acceptanceSource={batch.source} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_submit && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}
     {batch.can_withdraw && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("withdraw")}>撤回验收</Button>}

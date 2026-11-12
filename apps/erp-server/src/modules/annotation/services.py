@@ -2031,3 +2031,18 @@ def reconcile_billing_applications(actor, *, apply=False):
 
 
 __all__ += ["reconcile_billing_applications"]
+
+
+def invoice_matters(*args, **kwargs):
+    from .use_cases.invoice_matters import invoice_matters as query
+
+    return query(*args, **kwargs)
+
+
+def project_billing_application_detail(*args, **kwargs):
+    from .use_cases.billing_applications import project_billing_application_detail as query
+
+    return query(*args, **kwargs)
+
+
+__all__ += ["invoice_matters", "project_billing_application_detail"]

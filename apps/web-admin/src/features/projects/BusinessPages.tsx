@@ -100,11 +100,12 @@ function BusinessRoute({
   if ((path === "/finance/customers" || path === "/customers") && finance && (can("annotation.view_customers") || can("annotation.create_customer")))
     return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
   if ((path === "/customers" || path === "/finance/customers") && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
-  const projectFinanceRecord = /^\/projects\/([1-9]\d*)\/finance\/(invoices|receipts|requests|groups)\/([1-9]\d*)$/.exec(path);
+  const projectFinanceRecord = /^\/projects\/([1-9]\d*)\/finance\/(invoices|receipts|requests|groups|applications)\/([1-9]\d*)$/.exec(path);
   if (projectFinanceRecord && can("annotation.view_project")) {
     const projectId = Number(projectFinanceRecord[1]);
     const kind = projectFinanceRecord[2];
     const id = Number(projectFinanceRecord[3]);
+    if (kind === "applications") return <BillingApplicationDetail key={path} projectId={projectId} id={id} finance navigate={navigate} />;
     if (kind === "invoices") return <InvoiceRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "receipts") return <ReceiptRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "requests") return <ProjectFinancialRead><BillingRequestRecordPage projectId={projectId} id={id} navigate={navigate} /></ProjectFinancialRead>;

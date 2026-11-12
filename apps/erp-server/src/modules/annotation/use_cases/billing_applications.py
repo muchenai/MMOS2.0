@@ -348,14 +348,19 @@ def validate_application_targets(application, members):
     if application.total_amount > 0 and (
         not company.full_name.strip() or not company.taxpayer_id.strip()
     ):
-        raise HttpError(409, "购方抬头和纳税人识别号未完善，请退回 PMO 核对")
+        raise HttpError(409, "购方抬头和纳税人识别号未完善，请反馈开票问题，由 PMO 核对")
     if not application_snapshots_current(application, members, customer):
-        raise HttpError(409, "申请金额或购方信息已变化，请退回 PMO 重新提交")
+        raise HttpError(409, "申请金额或购方信息已变化，请反馈开票问题，由 PMO 重新安排")
 
 
-def application_out(actor, application, *, finance=False):
+def application_out(actor, application, *, finance=False, project_read=False):
     members = application_members(application)
-    authorization = require_application_access(actor, members, finance=finance)
+    authorization = require_application_access(
+        actor,
+        members,
+        finance=finance,
+        operation="annotation.view_settlement_invoice" if project_read else None,
+    )
     can_finance = finance and all(
         operation_allowed(
             actor,
@@ -386,7 +391,7 @@ def application_out(actor, application, *, finance=False):
         "reason": application.reason,
         "closed_reason": application.closed_reason,
         "invoice_id": invoice.pk if invoice else None,
-        "can_cancel": not finance and pending,
+        "can_cancel": not finance and not project_read and pending,
         "can_return": can_finance and pending,
         "can_create_invoice": can_finance
         and pending
@@ -397,7 +402,7 @@ def application_out(actor, application, *, finance=False):
         and not needs_reconfirmation
         and application.total_amount == 0,
         "needs_reconfirmation": needs_reconfirmation,
-        "reconfirmation_reason": "申请金额或购方资料已变化，请退回 PMO 重新提交"
+        "reconfirmation_reason": "申请金额或购方资料已变化，请反馈开票问题，由 PMO 核对后重新安排"
         if needs_reconfirmation
         else "",
         "members": [
@@ -416,7 +421,34 @@ def application_out(actor, application, *, finance=False):
             )
         ),
     }
+    if project_read:
+        from .finance_projection import project_projection
+
+        result = project_projection(value, actor=actor)
+        for member, source in zip(result["members"], value["members"], strict=True):
+            member["target_amount"] = source["target_amount"]
+        result.update(
+            can_cancel=False,
+            can_return=False,
+            can_create_invoice=False,
+            can_complete_zero=False,
+            application_history=[],
+            needs_reconfirmation=False,
+            reconfirmation_reason="",
+        )
+        return result
     return FinanceProjection(actor, value=value).result("invoice", value) if finance else value
+
+
+def project_billing_application_detail(actor, project_id, application_id):
+    from .project_finance_reads import _project
+
+    actor, _ = _project(actor, project_id, "annotation.view_settlement_invoice")
+    application = get_object_or_404(
+        BillingApplication.objects.filter(members__batch__project_id=project_id).distinct(),
+        pk=application_id,
+    )
+    return application_out(actor, application, project_read=True)
 
 
 def billing_application_detail(actor, application_id, *, finance=False):

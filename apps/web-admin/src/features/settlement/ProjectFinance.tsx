@@ -8,7 +8,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
 import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
-import { BillingRequests } from "./BillingRequests";
+import { InvoiceMatters } from "./InvoiceMatters";
 import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
 type FinancePermissions = Pick<Project, "can_view_settlement_summary" | "can_view_settlement_invoice" | "can_view_settlement_receipt" | "can_view_settlement_receivable">;
@@ -62,7 +62,7 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   const tabs = [
     { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => changeTab("adjustments") : undefined} /> },
     { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} onChanged={changed} /> },
-    { key: "requests", label: "待开票事项", children: <BillingRequests navigate={navigate} projectId={projectId} onDenied={deny} onChanged={changed} canManage={financial && canManage} /> },
+    { key: "requests", label: "开票事项", children: <InvoiceMatters navigate={navigate} projectId={projectId} access={capabilities?.finance_fields?.invoice} onDenied={deny} /> },
     { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={financial && canManage} /> },
     { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },
     { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={financial && canRecord} canAllocate={financial && canAllocate} /> },

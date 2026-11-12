@@ -107,7 +107,7 @@ it.each(["查看详情", "编辑批次"])("clears %s and list data on permission
 });
 
 it.each([false, true])("counts acceptance reasons in Unicode code points (review=%s)", review => {
-  render(review ? <AcceptanceReview batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptanceActions batch={batch} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  render(review ? <AcceptanceReview submitReview={async () => undefined} batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptanceActions batch={batch} onChanged={vi.fn()} onDenied={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: review ? "审核验收" : "内部审核退回" }));
   const reason = screen.getByLabelText(review ? "审核意见" : "说明 / 退回原因");
   fireEvent.change(reason, { target: { value: "中😀e\u0301" } });

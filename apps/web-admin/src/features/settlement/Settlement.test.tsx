@@ -89,7 +89,7 @@ it("reloads acceptance records after submit", async () => {
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
 });
 it("does not expose invoice writes to read-only finance users", async () => {
-  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "真实发票" })); await screen.findByRole("columnheader", { name: "发票号码" });
+  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "历史开票" })); await screen.findByRole("columnheader", { name: "发票号码" });
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });
 it("requires reversal reason and sends version with evidence", async () => {

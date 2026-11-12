@@ -6,14 +6,14 @@ import { useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Descriptions, Table } from "antd";
 import { useMutation } from "../projects/useResource";
 import { refreshTodos } from "../todos/api";
-import { settlementApi, type Acceptance } from "./api";
+import type { Acceptance } from "./api";
 
 export function AcceptanceReview({ batch, canReview = batch.can_review, submittedSnapshot, submitReview, onChanged, onDenied }: { batch: Acceptance; canReview?: boolean; submittedSnapshot?: Record<string, unknown>; submitReview?: (body: { version: number; approve: boolean; reason: string; period_start?: string | null; period_end?: string | null }) => Promise<unknown>; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<{ reason: string; period_start: string; period_end: string }>();
   const mutation = useMutation(onDenied);
   const review = (approve: boolean) => {
-    if (mutation.pending || !canReview || !(approve ? batch.can_approve : batch.can_return)) return;
+    if (mutation.pending || !submitReview || !canReview || !(approve ? batch.can_approve : batch.can_return)) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (!approve && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
     const start = form.getFieldValue("period_start") || "";
@@ -21,9 +21,9 @@ export function AcceptanceReview({ batch, canReview = batch.can_review, submitte
     if (start && end && end < start) { form.setFields([{ name: "period_end", errors: ["结束日期不能早于开始日期"] }]); return; }
     const period = start !== (batch.period_start || "") || end !== (batch.period_end || "") ? { period_start: start || null, period_end: end || null } : {};
     const body = { version: batch.version, approve, reason, ...period };
-    void mutation.run(() => submitReview ? submitReview(body) : settlementApi.review(batch.acceptance_id, body), () => { setOpen(false); refreshTodos(); onChanged(); });
+    void mutation.run(() => submitReview(body), () => { setOpen(false); refreshTodos(); onChanged(); });
   };
-  if (!canReview) return null;
+  if (!canReview || !submitReview) return null;
   return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue({ period_start: batch.period_start || "", period_end: batch.period_end || "" }); setOpen(true); }}>审核验收</Button>
     <Modal width="min(1080px, calc(100vw - 32px))" title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
       <AcceptanceReviewContext batch={batch} snapshot={submittedSnapshot} />

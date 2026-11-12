@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
+import { AcceptanceReview } from "./AcceptanceReview";
+import { settlementApi } from "./api";
 import { AcceptanceTable } from "./AcceptancePage";
 import type { Acceptance } from "./api";
 
@@ -12,13 +14,13 @@ const batch = { acceptance_id: 5, project_id: 12, project_name: "验收项目", 
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
 it("explains immediate project closure for revision7 final approval", async () => {
-  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   expect(await screen.findByText("最终验收通过后项目立即结束；其他原有申请和财务事项继续独立处理。")).toBeInTheDocument();
 });
 
 it.each([true, false])("V2 review exposes only the individual allowed decision (approve=%s)", async (approve) => {
-  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_edit: false, can_submit: false, can_review: true, can_approve: approve, can_return: !approve }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, can_edit: false, can_submit: false, can_review: true, can_approve: approve, can_return: !approve }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   expect(screen.queryByRole("button", { name: approve ? "退回验收" : "通过验收" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("审核意见"), { target: { value: "精确操作" } });
@@ -101,7 +103,7 @@ it("edits the compact form without sending hidden historical fields", async () =
 });
 
 it("reviews from the acceptance page with version and a required return reason", async () => {
-  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, status: "SUBMITTED", can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, status: "SUBMITTED", can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   fireEvent.click(screen.getByRole("button", { name: "退回验收" }));
   await screen.findByText("请填写退回原因");
@@ -247,11 +249,30 @@ it("preserves legacy quantity text but requires correction before an edit can be
 });
 
 it("review modal contains current evidence context and submits adjusted dates", async () => {
-  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, revisions: [], can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, revisions: [], can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   expect(screen.getByText("一期数据")).toBeInTheDocument();
   const { fillDateInput } = await import("../../test/dateInput");
   fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: true, reason: "", period_start: "2026-10-01", period_end: "2026-10-09" } })));
+});
+
+it("routes V2 review to the assigned todo without rendering acceptance decisions", () => {
+  const navigate = vi.fn();
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_review: true, review_todo_id: 73 }} navigate={navigate} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(navigate).toHaveBeenCalledWith("/todos/73");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps V2 review unavailable when no assigned review todo is returned", () => {
+  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(screen.queryByRole("button", { name: "审核验收" })).not.toBeInTheDocument();
+});
+
+it("requires a todo review callback before exposing decision controls", () => {
+  render(<AppProviders><AcceptanceReview batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(screen.queryByRole("button", { name: "审核验收" })).not.toBeInTheDocument();
 });
