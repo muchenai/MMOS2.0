@@ -29,6 +29,7 @@ it("creates with create-only access without requesting the customer directory", 
   page("/finance/customers", ["create_customer"]);
   fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
   fireEvent.change(screen.getByLabelText("客户名称"), { target: { value: "新客户" } });
+  fireEvent.change(screen.getByLabelText("项目编号前缀"), { target: { value: "MC" } });
   expect(screen.queryByRole("combobox", { name: "状态" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/customers", expect.objectContaining({ body: expect.objectContaining({ customer_name: "新客户" }) })));

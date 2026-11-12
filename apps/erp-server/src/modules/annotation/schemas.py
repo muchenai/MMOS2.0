@@ -1,3 +1,4 @@
+import re
 from calendar import monthrange
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -76,6 +77,15 @@ class CustomerInput(CustomerFinancialFields):
 
 
 class CustomerCreate(CustomerFinancialFields):
+    project_prefix: str = Field(min_length=1, max_length=16)
+
+    @field_validator("project_prefix", mode="before")
+    @classmethod
+    def normalize_project_prefix(cls, value):
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9]{1,16}", value.strip()):
+            raise ValueError("项目编号前缀须为1至16位英文字母或数字")
+        return value.strip().upper()
+
     customer_name: NonEmpty = Field(max_length=200)
     idempotency_key: NonEmpty | None = Field(default=None, max_length=128)
     status: Literal["ACTIVE", "INACTIVE"] = Field(default_factory=lambda: "ACTIVE")

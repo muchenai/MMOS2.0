@@ -32,7 +32,7 @@ const personFields: Field[] = [
 const customerFields: Field[] = [
   { name: "customer_name", label: "客户名称", required: true, max: 200 },
 ];
-type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
+type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"] & { project_prefix?: string };
 type Row = {
   fieldAccess?: FieldAccessMap;
   id: number;
@@ -111,6 +111,7 @@ function MasterForm({
             return api.createCustomer({
               ...editablePayload(fieldAccess, { requires_quotation_signing: values.requires_quotation_signing ?? undefined }),
               customer_name: values.customer_name?.trim() ?? "",
+              project_prefix: values.project_prefix?.trim().toUpperCase() ?? "",
               idempotency_key: createAttempt.current.key,
             });
           }
@@ -142,6 +143,10 @@ function MasterForm({
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
+      {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" extra="用于生成该客户的项目编号，创建后不可修改。仅限1至16位英文字母或数字，字母统一保存为大写。" rules={[
+        { required: true, whitespace: true, message: "请填写项目编号前缀" },
+        { validator: (_, value: unknown) => typeof value === "string" && /^[A-Za-z0-9]{1,16}$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error("前缀须为1至16位英文字母或数字")) },
+      ]}><Input placeholder="例如 MC" /></Form.Item>}
       {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求；需要签单的项目须确认签单后才能启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>

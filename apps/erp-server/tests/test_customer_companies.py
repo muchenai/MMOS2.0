@@ -28,8 +28,8 @@ def company_payload(customer, **changes):
     }
 
 
-def test_customer_can_be_saved_by_name_alone(actor):
-    row = services.save_customer(actor, {"customer_name": "统一客户"})
+def test_customer_requires_name_and_manual_prefix(actor):
+    row = services.save_customer(actor, {"customer_name": "统一客户", "project_prefix": "MC"})
     assert row["customer_name"] == "统一客户"
     assert row["taxpayer_id"] == ""
 
@@ -219,7 +219,7 @@ def test_application_current_and_frozen_references_block_delete_and_reparent(
 
 
 def test_customer_status_is_historical_and_cannot_be_disabled(actor):
-    customer = services.save_customer(actor, {"customer_name": "客户"})
+    customer = services.save_customer(actor, {"customer_name": "客户", "project_prefix": "MC"})
     with pytest.raises(HttpError, match="公司主体"):
         services.save_customer(
             actor, {"version": 1, "status": "INACTIVE"}, customer_id=customer["customer_id"]
@@ -248,7 +248,7 @@ def test_company_api_roundtrip_and_strict_payloads(actor, client):
     session.save()
     customer = client.post(
         "/api/v1/annotation-projects/customers",
-        {"customer_name": "客户"},
+        {"customer_name": "客户", "project_prefix": "MC"},
         content_type="application/json",
     )
     assert customer.status_code == 200, customer.content

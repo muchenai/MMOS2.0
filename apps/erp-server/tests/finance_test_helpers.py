@@ -34,9 +34,14 @@ def saved_customer_model(actor, data, **kwargs):
         "payment_terms_days",
         "status",
     }
-    result = services.save_customer(
-        actor, {key: value for key, value in data.items() if key not in historical_fields}, **kwargs
-    )
+    payload = {key: value for key, value in data.items() if key not in historical_fields}
+    if kwargs.get("customer_id") is None and "project_prefix" not in payload:
+        from hashlib import sha256
+
+        payload["project_prefix"] = (
+            "T" + sha256(payload["customer_name"].encode()).hexdigest()[:15].upper()
+        )
+    result = services.save_customer(actor, payload, **kwargs)
     customer = Customer.objects.get(pk=result["customer_id"])
     supplied = historical_fields & data.keys()
     for field in supplied:

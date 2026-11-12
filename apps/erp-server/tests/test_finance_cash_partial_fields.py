@@ -25,7 +25,10 @@ def test_optional_defaults_remain_omittable_in_input_contract():
         properties = schema.model_json_schema()["properties"]
         assert all("default" not in properties[name] for name in names)
     customer = CustomerCreate(
-        customer_name="合成客户", customer_full_name="合成客户全称", taxpayer_id="SYNTHETIC-TAX"
+        customer_name="合成客户",
+        project_prefix="SYN",
+        customer_full_name="合成客户全称",
+        taxpayer_id="SYNTHETIC-TAX",
     )
     assert customer.status == "ACTIVE" and customer.requires_quotation_signing is False
     assert "status" not in customer.model_dump(exclude_unset=True)

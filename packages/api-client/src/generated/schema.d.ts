@@ -13727,6 +13727,8 @@ export interface components {
             invoice_project_name?: string;
             /** Payment Terms Days */
             payment_terms_days?: number | null;
+            /** Project Prefix */
+            project_prefix: string;
             /** Requires Quotation Signing */
             requires_quotation_signing?: boolean;
             /**
