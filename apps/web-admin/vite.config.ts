@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import { runtimeMetadata } from "./build/runtimeMetadata";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
@@ -50,9 +49,4 @@ export default defineConfig({
     testTimeout: 15_000,
   },
 
-  resolve: {
-    alias: {
-      '@hi-ui/schema-types': fileURLToPath(new URL('./.local-context/hiui-design/examples/host-integration/src/shims/schema-types-empty.js', import.meta.url)),
-    }
-  }
 });

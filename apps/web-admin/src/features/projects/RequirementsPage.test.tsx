@@ -107,11 +107,11 @@ it("shows claiming before approval and opens the related application", async () 
   expect(navigate).toHaveBeenCalledWith("/applications/91");
 });
 
-it("offers an optional deadline with the HiUI date and time picker", async () => {
+it("offers an optional deadline with the Ant Design date and time picker", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
   const field = document.querySelector('[data-field-key="expires_at"]')!;
-  expect(field.querySelector('.hi-v5-date-picker')).toBeInTheDocument();
+  expect(field.querySelector('.ant-picker')).toBeInTheDocument();
   expect(field.querySelector('[aria-required="true"]')).not.toBeInTheDocument();
 });
 
@@ -457,9 +457,9 @@ it("shows an identified customer's label even when it is outside the first optio
   fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), { target: { value: "客户：后页客户" } });
   fireEvent.click(screen.getByRole("button", { name: "识别填充" }));
   expect(await screen.findByText("KH000027 · 后页客户")).toBeInTheDocument();
-  const select = document.querySelector('[data-field-key="customer_id"] .hi-v5-select')!;
-  fireEvent.mouseOver(select.querySelector('.hi-v5-mock-input')!);
-  fireEvent.click(select.querySelector('.hi-v5-mock-input__clear')!);
+  const select = document.querySelector('[data-field-key="customer_id"] .ant-select')!;
+  fireEvent.mouseOver(select);
+  fireEvent.click(select.querySelector('.ant-select-clear')!);
   expect(screen.queryByText("KH000027 · 后页客户")).not.toBeInTheDocument();
 });
 
@@ -478,8 +478,8 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
   fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), {
     target: { value: "人工确认名称" },
   });
-  fireEvent.click(document.querySelector('[data-field-key="pricing_method"] .hi-v5-mock-input')!);
-  fireEvent.click(await screen.findByText("包天", { exact: true }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '计价方式' }));
+  fireEvent.click(await screen.findByText("包天", { exact: true, selector: ".ant-select-item-option-content" }));
   fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), {
     target: {
       value: "项目名称：识别名称\n客户：同名客户\n业务类型：标注\n计价方式：计件",
@@ -489,9 +489,9 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
 
   expect(screen.getByDisplayValue("人工确认名称")).toBeInTheDocument();
   expect(await screen.findByDisplayValue("标注")).toBeInTheDocument();
-  expect(document.querySelector('[data-field-key="pricing_method"] .hi-v5-select')!).toHaveTextContent("包天");
+  expect(document.querySelector('[data-field-key="pricing_method"] .ant-select')!).toHaveTextContent("包天");
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
-  await waitFor(() => expect(screen.getByText("请选择客户")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getAllByText("请选择客户").length).toBeGreaterThan(0));
   expect(post).not.toHaveBeenCalled();
 }, 60000);
 

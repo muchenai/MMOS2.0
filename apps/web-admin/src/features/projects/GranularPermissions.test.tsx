@@ -181,7 +181,7 @@ it.each<[string, Record<string, boolean>, boolean]>([
   mount(<BusinessPages path="/requirements/new" capabilities={{ ...caps, operations: { "annotation.create_requirement": true, ...reads } }} navigate={navigate} userId={1} />);
   fireEvent.change(await screen.findByLabelText("需求名称"), { target: { value: "创建成功需求" } });
   fireEvent.change(screen.getByLabelText("业务类型"), { target: { value: "标注" } });
-  fireEvent.click(screen.getByText("请选择客户", { exact: true }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "客户" }));
   fireEvent.click(await screen.findByText("客户甲"));
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
   if (canReadDraft) {

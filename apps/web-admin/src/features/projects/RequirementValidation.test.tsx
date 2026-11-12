@@ -11,7 +11,7 @@ beforeEach(() => {
 async function mount() {
   const navigate = vi.fn();
   render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
-  fireEvent.click(screen.getByText('请选择客户', { exact: true }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '客户' }));
   fireEvent.click(await screen.findByText('KH001 · 测试客户'));
   return navigate;
 }
@@ -48,5 +48,5 @@ it('keeps unknown validation errors visible at form level', async () => {
   fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
   fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
   fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
-  expect(await screen.findByText('格式或取值不符合要求', { selector: '.hi-v5-alert__title' })).toBeInTheDocument();
+  expect(await screen.findByText('格式或取值不符合要求', { selector: '.ant-alert-title' })).toBeInTheDocument();
 });

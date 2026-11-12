@@ -1,5 +1,3 @@
-import '@hi-ui/patch-for-react';
-import './components/hiui-design-runtime/styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';

@@ -1,59 +1,40 @@
-// HiUI full-page-edit: official frame with requirement business slots.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, PageHeader, Space } from '@hi-ui/hiui';
-import { F, GS } from '@hi-ui/schema-core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Form, Input, Select, Space, Result } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
+import { DatePicker } from '@mmos/ui';
 import dayjs from 'dayjs';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
-import { Form, ProEditPage, ProEditPageProvider, SubmitButton, CancelButton, proEditPageShellStyles, useProEditPageContext } from '../../components/hiui-design-runtime/pro-edit-page';
-import { PageOwnedMountBoundary } from './page-owned-mount-support';
 import { api, ApiError, options, type Schema } from '../../features/projects/api';
 import { pickFields, requirementGroups, type Field } from '../../features/projects/fieldDefinitions';
 import { recognizeRequirement } from '../../features/projects/recognizeRequirement';
-import styles from './index.module.scss';
+import styles from './index.module.css';
 
 type Props = { navigate: (path: string) => void; canViewList: boolean; canViewCreatedRecord: boolean };
 type Choice = { id: number; title: string };
+const allFields = requirementGroups.flatMap(group => group.fields);
+const sections = [
+  { title: '业务信息', fields: ['business_type', 'pricing_method', 'confidentiality_level', 'business_tags', 'languages', 'expires_at', 'domain_knowledge', 'tool_capabilities'] },
+  { title: '人员需求', fields: ['headcount', 'personnel_level', 'expected_city', 'accepts_part_time', 'resource_start_date', 'resource_end_date', 'daily_hours', 'personnel_profile'] },
+  { title: '文档与目标', fields: ['rule_document_url', 'target_efficiency', 'target_accuracy'] },
+];
 
-function makeField(field: Field, serverErrors: Record<string, { value: unknown; message: string }>) {
-  const item = F(field.label, field.name).Placeholder('');
-  if (field.kind === 'long') item.Textarea({ rows: 3, maxLength: field.max, 'aria-label': field.label }).MWP({ span: 24 });
-  else if (field.kind === 'select') item.Select({ role: 'combobox', 'aria-label': field.label, clearable: true, data: field.options?.map(o => ({ id: o.value, title: o.label })) });
-  else if (field.kind === 'bool') item.Select({ role: 'combobox', 'aria-label': field.label, clearable: true, data: [{ id: 'yes', title: '是' }, { id: 'no', title: '否' }] });
-  else if (field.kind === 'number') item.Text({ useRawInput: true, inputMode: 'numeric', 'aria-label': field.label });
-  else if (field.kind === 'date' || field.kind === 'datetime') item.Date({ clearable: true, format: field.kind === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm', showTime: field.kind === 'datetime' });
-  else item.Text({ useRawInput: true, maxLength: field.max, 'aria-label': field.label });
-  if (field.required) item.Required(`请填写${field.label}`);
-  item.Rules([
-    ...(field.required ? [{ required: true, whitespace: true, message: `请填写${field.label}` }] : []),
-    { validator: (_rule, value, callback) => {
-      if (field.required && typeof value === 'string' && !value.trim()) { callback(new Error(`请填写${field.label}`)); return; }
-      if (field.kind === 'number' && value !== undefined && value !== null && value !== '' && (!/^\d+$/.test(String(value)) || Number(value) < 1 || Number(value) > 2147483647)) {
-        callback(new Error('请填写有效人数')); return;
-      }
-      const error = serverErrors[field.name];
-      callback(error && error.value === value ? new Error(error.message) : undefined);
-    } },
-  ]);
-  return item.val;
+function fieldControl(field: Field) {
+  if (field.kind === 'long') return <Input.TextArea rows={3} maxLength={field.max} />;
+  if (field.kind === 'select') return <Select allowClear options={field.options} placeholder="请选择" />;
+  if (field.kind === 'bool') return <Select allowClear options={[{ value: 'yes', label: '是' }, { value: 'no', label: '否' }]} placeholder="请选择" />;
+  if (field.kind === 'date' || field.kind === 'datetime') return <DatePicker showTime={field.kind === 'datetime'} format={field.kind === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm'} />;
+  return <Input maxLength={field.max} inputMode={field.kind === 'number' ? 'numeric' : undefined} />;
 }
 
-function CreateForm({ onBack, onSaved }: { onBack: () => void; onSaved: (row: Schema['RequirementOut']) => void }) {
-  const { formRef, loading } = useProEditPageContext();
-  const [columns, setColumns] = useState(() => window.innerWidth < 640 ? 1 : window.innerWidth < 1100 ? 2 : 3);
-  useEffect(() => {
-    const update = () => setColumns(window.innerWidth < 640 ? 1 : window.innerWidth < 1100 ? 2 : 3);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
+function CreateForm({ onBack, onSaved, submitRequest }: {
+  onBack: () => void; onSaved: (row: Schema['RequirementOut']) => void;
+  submitRequest: (values: Record<string, unknown>) => Promise<Schema['RequirementOut']>;
+}) {
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
   const [customers, setCustomers] = useState<Choice[]>([]);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
-  const [serverErrors, setServerErrors] = useState<Record<string, { value: unknown; message: string }>>({});
-  useEffect(() => {
-    if (!Object.keys(serverErrors).length) return;
-    const frame = requestAnimationFrame(() => { void formRef.current?.validate().catch(() => undefined); });
-    return () => cancelAnimationFrame(frame);
-  }, [serverErrors, formRef]);
   const [recognizing, setRecognizing] = useState(false);
   const recognition = useRef(0);
   useEffect(() => () => { recognition.current += 1; }, []);
@@ -62,23 +43,26 @@ function CreateForm({ onBack, onSaved }: { onBack: () => void; onSaved: (row: Sc
     const timer = setTimeout(() => {
       void options('customers', { search: query, offset: 0, limit: 100 }, controller.signal)
         .then(result => { if (!controller.signal.aborted) setCustomers(previous => {
-          const selected = formRef.current?.getFieldsValue().customer_id;
+          const selected = form.getFieldsValue().customer_id;
           const retained = previous.filter(item => item.id === selected);
           return Array.from(new Map([...retained, ...result.items.map(item => ({ id: item.id, title: item.label }))].map(item => [item.id, item])).values());
         }); })
         .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '客户加载失败'); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, formRef]);
+  }, [query, form]);
   const recognize = async () => {
-    const values = formRef.current?.getFieldsValue() ?? {};
+    const values = form.getFieldsValue() ?? {};
     const source = String(values.source_text ?? '');
     if (!source.trim()) { setError('请填写原始需求'); return; }
     const attempt = ++recognition.current;
     const parsed = recognizeRequirement(source);
-    const fields = Object.fromEntries(Object.entries(parsed.fields).filter(([key]) => values[key] == null || values[key] === ''));
+    const fields: Record<string, unknown> = Object.fromEntries(Object.entries(parsed.fields).filter(([key]) => values[key] == null || values[key] === ''));
     if (typeof fields.accepts_part_time === 'boolean') fields.accepts_part_time = fields.accepts_part_time ? 'yes' : 'no';
-    formRef.current?.setFieldsValue(fields);
+    for (const field of allFields) {
+      if ((field.kind === 'date' || field.kind === 'datetime') && fields[field.name]) fields[field.name] = dayjs(String(fields[field.name]));
+    }
+    form.setFieldsValue(fields);
     setError(parsed.warnings?.join('；') ?? '');
     if (!parsed.customerName || values.customer_id) return;
     setRecognizing(true);
@@ -86,42 +70,73 @@ function CreateForm({ onBack, onSaved }: { onBack: () => void; onSaved: (row: Sc
       const result = await options('customers', { search: parsed.customerName, offset: 0, limit: 100 }, new AbortController().signal);
       if (attempt !== recognition.current) return;
       const matches = result.items.filter(item => item.label.includes(' · ') && item.label.split(' · ').slice(1).join(' · ').trim().normalize('NFKC') === parsed.customerName?.trim().normalize('NFKC'));
-      if (result.count <= 100 && matches.length === 1 && !formRef.current?.getFieldsValue().customer_id) {
+      if (result.count <= 100 && matches.length === 1 && !form.getFieldsValue().customer_id) {
         setCustomers(previous => Array.from(new Map([...previous, { id: matches[0].id, title: matches[0].label }].map(item => [item.id, item])).values()));
-        formRef.current?.setFieldsValue({ customer_id: matches[0].id });
+        form.setFieldsValue({ customer_id: matches[0].id });
       } else setError('请手动选择客户');
     } catch (cause) { if (attempt === recognition.current) setError(cause instanceof Error ? cause.message : '客户加载失败'); }
     finally { if (attempt === recognition.current) setRecognizing(false); }
   };
-  const groups = useMemo(() => [
-    GS('原始需求').Simple().Fields([F('需求原文', 'source_text').Textarea({ rows: 4, maxLength: 20000, 'aria-label': '需求原文' }).MWP({ span: 24 }).val]).CardProps({ size: 'lg' }).val,
-    ...requirementGroups.map((group, index) => GS(group.title).Simple().Fields([
-      ...(index === 0 ? [F('客户', 'customer_id').Select({ role: 'combobox', 'aria-label': '客户', data: customers, searchable: true, onSearch: setQuery, clearable: true }).Required('请选择客户').val,
-        F('需求 ID', 'requirement_code').Placeholder('').Text({ useRawInput: true, maxLength: 64, 'aria-label': '需求 ID' }).val] : []),
-      ...group.fields.map(field => makeField(field, serverErrors)),
-    ]).CardProps({ size: 'lg' }).val),
-  ], [customers, serverErrors]);
-  const handleError = (cause: unknown) => {
-    setError(cause instanceof Error ? cause.message : '创建失败');
-    if (cause instanceof ApiError) {
-      const issues = cause.validationFields.map(issue => ({ name: issue.name, message: ['missing', 'string_too_short'].includes(issue.type) ? `请填写${requirementGroups.flatMap(group => group.fields).find(field => field.name === issue.name)?.label ?? issue.name}` : '格式或取值不符合要求' }));
-      if (cause.message.includes('需求名称')) issues.push({ name: 'name', message: cause.message });
-      if (cause.message.includes('截止时间')) issues.push({ name: 'expires_at', message: cause.message });
-      const values = formRef.current?.getFieldsValue() ?? {};
-      setServerErrors(Object.fromEntries(issues.map(issue => [issue.name, { value: values[issue.name], message: issue.message }])));
-    }
+
+  const submit = async (values: Record<string, unknown>) => {
+    setError('');
+    setSaving(true);
+    try { onSaved(await submitRequest(values)); }
+    catch (cause) {
+      setError(cause instanceof Error ? cause.message : '创建失败');
+      if (cause instanceof ApiError) {
+        const issues = cause.validationFields.map(issue => ({
+          name: issue.name,
+          errors: [['missing', 'string_too_short'].includes(issue.type)
+            ? `请填写${allFields.find(field => field.name === issue.name)?.label ?? issue.name}`
+            : '格式或取值不符合要求'],
+        }));
+        if (cause.message.includes('需求名称')) issues.push({ name: 'name', errors: [cause.message] });
+        if (cause.message.includes('截止时间')) issues.push({ name: 'expires_at', errors: [cause.message] });
+        form.setFields(issues);
+      }
+    } finally { setSaving(false); }
   };
-  return <div className={styles.editPageRoot}>
-    <PageHeader className={styles.pageHeader} title="创建需求" onBack={onBack} extra={<Button onClick={() => void recognize()} loading={recognizing} disabled={loading.submitLoading}>识别填充</Button>} />
-    <div className={styles.whiteBody}>
-      <ProEditPage groups={groups} onCancel={onBack} beforeSubmit={data => { setError(''); return data; }} onSubmitSuccess={row => onSaved(row as Schema['RequirementOut'])} onSubmitError={handleError}>
-        <div className={proEditPageShellStyles.formScrollBody}>
-          {error && <Alert type="danger" title={error} />}
-          <Form initialValues={{}} formProps={{ labelPlacement: 'top' }} borderedGroups={false} gridProps={{ columnCount: columns, gutter: 40 }} />
+  const renderField = (name: string) => {
+    const field = allFields.find(item => item.name === name)!;
+    const full = ['daily_hours', 'personnel_profile', 'rule_document_url'].includes(name);
+    const wide = ['domain_knowledge', 'tool_capabilities', 'target_efficiency', 'target_accuracy'].includes(name);
+    return <div key={name} data-field-key={name} className={full ? styles.full : wide ? styles.wide : undefined}>
+      <Form.Item name={name} label={field.label} rules={[
+        ...(field.required ? [{ required: true, whitespace: true, message: `请填写${field.label}` }] : []),
+        ...(field.kind === 'number' ? [{ validator: (_: unknown, value: unknown) =>
+          value == null || value === '' || (/^\d+$/.test(String(value)) && Number(value) >= 1 && Number(value) <= 2147483647)
+            ? Promise.resolve() : Promise.reject(new Error('请填写有效人数')) }] : []),
+      ]}>
+        {fieldControl(field)}
+      </Form.Item>
+    </div>;
+  };
+  return <div className={styles.page}>
+    <header className={styles.header}><Button type="text" icon={<ArrowLeftOutlined />} aria-label="返回" onClick={onBack} /><h1>创建需求</h1></header>
+    {error && <Alert className={styles.error} type="error" showIcon title={error} />}
+    <Form form={form} name="requirement-create" layout="vertical" onFinish={values => void submit(values)} disabled={saving} requiredMark scrollToFirstError>
+      <div className={styles.layout}>
+        <aside className={styles.source}>
+          <h2>原文识别</h2>
+          <Form.Item name="source_text" label="需求原文"><Input.TextArea rows={12} maxLength={20000} /></Form.Item>
+          <Button block onClick={() => void recognize()} loading={recognizing} disabled={saving}>识别填充</Button>
+        </aside>
+        <div className={styles.formPanel}>
+          <section className={styles.section}><h2>客户与需求</h2><div className={styles.grid}>
+            <div data-field-key="requirement_code"><Form.Item name="requirement_code" label="需求 ID"><Input maxLength={64} /></Form.Item></div>
+            <div data-field-key="customer_id"><Form.Item name="customer_id" label="客户" rules={[{ required: true, message: '请选择客户' }]}>
+              <Select showSearch={{ filterOption: false, onSearch: setQuery }} allowClear placeholder="请选择客户" options={customers.map(item => ({ value: item.id, label: item.title }))} />
+            </Form.Item></div>
+            {renderField('name')}
+          </div></section>
+          {sections.map(section => <section className={styles.section} key={section.title}><h2>{section.title}</h2>
+            <div className={styles.grid}>{section.fields.map(renderField)}</div>
+          </section>)}
+          <footer className={styles.footer}><Space><Button onClick={onBack} disabled={saving}>取消</Button><Button type="primary" htmlType="submit" aria-label="创建需求" aria-busy={saving} loading={saving} disabled={recognizing}>创建需求</Button></Space></footer>
         </div>
-        <div className={proEditPageShellStyles.inlineEditFooter}><Space><CancelButton disabled={loading.submitLoading}>取消</CancelButton><SubmitButton disabled={recognizing}>创建需求</SubmitButton></Space></div>
-      </ProEditPage>
-    </div>
+      </div>
+    </Form>
   </div>;
 }
 
@@ -146,10 +161,8 @@ export function RequirementCreatePage({ navigate, canViewList, canViewCreatedRec
     }).finally(() => { inFlight.current = null; });
     return inFlight.current;
   }, []);
-  return <PageOwnedMountBoundary suppressSharedHeader={false}>
-    {created ? <div><PageHeader title="创建成功" /><Space><Button onClick={onBack}>返回</Button><Button type="primary" onClick={() => { key.current = createIdempotencyKey(); setCreated(undefined); }}>继续创建</Button></Space></div> :
-      <ProEditPageProvider submitRequest={submitRequest}><CreateForm onBack={onBack} onSaved={row => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} /></ProEditPageProvider>}
-  </PageOwnedMountBoundary>;
+  return created ? <Result status="success" title="创建成功" extra={<Space><Button aria-label="返回" onClick={onBack}>返回</Button><Button type="primary" onClick={() => { key.current = createIdempotencyKey(); setCreated(undefined); }}>继续创建</Button></Space>} /> :
+    <CreateForm submitRequest={submitRequest} onBack={onBack} onSaved={row => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} />;
 }
 
 export default RequirementCreatePage;
