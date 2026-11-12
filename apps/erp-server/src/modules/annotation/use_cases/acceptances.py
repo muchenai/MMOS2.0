@@ -29,7 +29,7 @@ from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from ..project_status import ProjectStatus
-from .acceptance_company import freeze_company, require_frozen_company
+from .acceptance_company import freeze_company
 from .acceptance_eligibility import creation_status_allowed
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
 from .access import check_url, project_for_actor, visible_projects
@@ -554,8 +554,6 @@ def acceptance_review(actor, acceptance_id, data):
     if not data["approve"] and not data["reason"]:
         raise HttpError(422, "退回必须填写原因")
     before = _snapshot(batch)
-    if data["approve"]:
-        require_frozen_company(batch, batch.project)
     batch.status = S.INTERNAL_APPROVED if data["approve"] else S.NEEDS_CHANGES
     if not data["approve"] and batch.is_final:
         from .delivery import reopen_after_final_rejection

@@ -63,14 +63,25 @@ def billing_scenario(db, settings, tmp_path, request):
         ),
     )
     actor = get_user_model().objects.get(pk=finance.session["_auth_user_id"])
+    from modules.annotation import services
+
+    confirmed = services.billing_application_confirm_company(
+        actor,
+        response.json()["id"],
+        {
+            "company_id": project.company_id,
+            "version": response.json()["version"],
+            "idempotency_key": "scenario-confirm",
+        },
+    )
     file_id = invoice_file(actor, project, settings, tmp_path)
     return (
         pmo,
         finance,
-        response.json(),
+        confirmed,
         {
             "application_id": response.json()["id"],
-            "version": response.json()["version"],
+            "version": confirmed["version"],
             "invoice_no": "APP-INVOICE-1",
             "issued_on": "2026-10-20",
             "invoice_file_id": file_id,

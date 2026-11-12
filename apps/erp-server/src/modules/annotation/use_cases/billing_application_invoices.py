@@ -99,8 +99,8 @@ def create_billing_application_invoice(actor, data):
 @transaction.atomic
 def _create(actor, data, *, prepared):
     from .acceptance_billing import _complete_zero_request, sync_billing_completion
+    from .billing_application_company import confirmed_values
     from .billing_applications import sync_application_completion
-    from .customer_companies import company_snapshot
     from .settlements import _actor, _audit, _hash, _invoice_write_result, _replay
     from .stage_invoice_lifecycle import sync_stage_invoice_status
 
@@ -132,7 +132,7 @@ def _create(actor, data, *, prepared):
         group=None,
         billing_application=application,
         company=application.company,
-        company_snapshot=company_snapshot(application.company),
+        company_snapshot=application.company_snapshot,
         actor=actor,
         amount=application.total_amount,
         invoice_no=payload["invoice_no"],
@@ -155,7 +155,7 @@ def _create(actor, data, *, prepared):
                     reason="同申请正金额批次开票完成，零金额批次无需开票",
                 )
             continue
-        terms = member.snapshot.get("payment_terms_days", application.company.payment_terms_days)
+        terms = application.company_snapshot.get("payment_terms_days")
         try:
             due = payload["issued_on"] + timedelta(days=terms) if terms is not None else None
         except (OverflowError, TypeError):
@@ -164,7 +164,7 @@ def _create(actor, data, *, prepared):
             invoice=invoice,
             batch=member.batch,
             amount=member.target_amount,
-            **{key: member.snapshot.get(key, "") for key in BUYER_FIELDS},
+            **{key: confirmed_values(application)[key] for key in BUYER_FIELDS},
         )
         SettlementReceivable.objects.create(
             project=member.batch.project,

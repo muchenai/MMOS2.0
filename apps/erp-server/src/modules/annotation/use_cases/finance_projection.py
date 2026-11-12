@@ -202,6 +202,9 @@ MAPS = {
     },
     "invoice": {key: key for key in INVOICE_FIELDS}
     | {
+        "company_confirmed_at": "confirmed_at",
+        "company_confirmed_by_id": "confirmed_by_name",
+        "company_confirmed_by_name": "confirmed_by_name",
         "invoice_file_id": "invoice_file",
         "invoice_file_name": "invoice_file",
         "evidence_file_id": "evidence_file",
@@ -229,6 +232,7 @@ TECHNICAL = frozenset(
         "group_id",
         "billing_application_id",
         "submitted_at",
+        "company_confirmed",
         "needs_reconfirmation",
         "reconfirmation_reason",
         "batch_id",
@@ -575,6 +579,7 @@ class FinanceProjection:
             "can_allocate",
             "can_record_receipt",
             "can_create_invoice",
+            "can_confirm_company",
             "can_complete_zero",
             "can_retry",
         ):
@@ -584,6 +589,7 @@ class FinanceProjection:
                     "can_return": ("reason",),
                     "can_reverse": ("reason", "reversal_evidence_url"),
                     "can_create_invoice": ("invoice_no", "issued_on", "amount", "invoice_file"),
+                    "can_confirm_company": (),
                     "can_complete_zero": ("reason",),
                     "can_record_receipt": (),
                     "can_allocate": (),

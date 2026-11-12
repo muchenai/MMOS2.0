@@ -17,7 +17,13 @@ import { moneyTotal, newRequestKey } from "./validation";
 
 const labels: Record<BillingApplicationStatus, string> = { SUBMITTED: "待财务开票", RETURNED: "开票问题待处理", CANCELLED: "已取消", INVOICED: "已开票", COMPLETED_ZERO: "无需开票" };
 const go = (navigate: ((path: string) => void) | undefined, path: string) => navigate ? navigate(path) : window.location.assign(path);
-const textValue = (value: unknown) => value == null ? "无权查看" : String(value || "—");
+const textValue = (value: unknown) => value == null ? "无权查看" : value === "" ? "—" : String(value);
+
+function applicationCompanyLabel(application: BillingApplication) {
+  const amount = application.total_amount;
+  if (application.status === "COMPLETED_ZERO" || (amount != null && String(amount).trim() !== "" && Number(amount) === 0)) return "无需绑定";
+  return application.company_confirmed || application.invoice_id ? companyLabel(application.company_snapshot) : "待确认";
+}
 
 export function BillingCandidates({ allowed, navigate }: { allowed: boolean; navigate: (path: string) => void }) {
   if (!allowed) return <Alert type="warning" title="无权管理 PMO 开票申请" />;
@@ -32,7 +38,7 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   const attempt = useRef({ content: "", key: "" });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.candidates({ search, offset: (page - 1) * 20, limit: 20 }, signal), [page, search]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(error => { setPreview(false); setSelected([]); state.deny(error); });
-  const incompatible = selected.length > 0 && selected.some(row => row.customer_id !== selected[0].customer_id || row.company_id == null || row.company_id !== selected[0].company_id || row.customer_full_name?.trim() !== selected[0].customer_full_name?.trim() || row.taxpayer_id?.trim() !== selected[0].taxpayer_id?.trim());
+  const incompatible = selected.some(row => row.customer_id !== selected[0].customer_id);
   const submit = () => {
     if (!state.data || !selected.length || incompatible || mutation.pending) return;
     const body = { items: selected.map(row => ({ acceptance_id: row.acceptance_id, version: row.version })), reason: reason.trim() };
@@ -40,16 +46,15 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
     void mutation.run(() => billingApplicationApi.create({ ...body, idempotency_key: attempt.current.key }), application => { refreshTodos(); navigate(withFinanceReturnTo(`/billing-applications/${application.id}`)); });
   };
-  return <EntityListPage title="待安排开票" description="选择同一客户、同一公司主体且购买方名称与税号一致的已通过验收批次，提交一张开票申请。可跨项目选择。">
+  return <EntityListPage title="待安排开票">
     <Space wrap><Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); setSelected([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} /><Button onClick={() => { setSelected([]); state.reload(); }}>刷新</Button><Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setPreview(true)}>预览开票申请</Button></Space>
-    {incompatible && <Alert type="warning" showIcon title="只能合并同一客户、同一公司主体且购买方名称、税号一致的验收批次；缺少主体时请先完成归属核对" />}
+    {incompatible && <Alert type="warning" showIcon title="只能合并同一客户的验收批次" />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>符合条件 {state.data.count} 个批次 · 已选择 {selected.length} 个</Typography.Paragraph><Table<BillingCandidate> rowKey="acceptance_id" dataSource={state.data.items} pagination={false} scroll={{ x: 1300 }} rowSelection={{ selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => setSelected(rows) }} columns={[
-      { title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "客户", dataIndex: "customer_name" }, { title: "公司主体", render: (_, row) => companyLabel(row.company_snapshot) }, { title: "购买方", dataIndex: "customer_full_name" }, { title: "税号", dataIndex: "taxpayer_id" }, { title: "本次开票金额（CNY）", dataIndex: "target_amount" },
+      { title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "客户", dataIndex: "customer_name" }, { title: "来源主体", render: (_, row) => companyLabel(row.company_snapshot) }, { title: "本次开票金额（CNY）", dataIndex: "target_amount" },
     ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ candidate_page: value }); }} /></>}
     <Modal title="确认 PMO 开票申请" open={preview && !!state.data} onCancel={() => !mutation.pending && setPreview(false)} onOk={submit} okText="确认提交申请" cancelText="取消" confirmLoading={mutation.pending} width={800}>
-      <Alert type="info" title="提交后，财务按以下全部批次登记一张发票；零金额申请确认无需开票。调整批次须先反馈开票问题或取消申请。" />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Descriptions column={1} items={[{ key: "customer", label: "客户", children: selected[0]?.customer_name }, { key: "company", label: "公司主体", children: companyLabel(selected[0]?.company_snapshot) }, { key: "buyer", label: "购买方", children: selected[0]?.customer_full_name }, { key: "tax", label: "税号", children: selected[0]?.taxpayer_id }]} />
+      <Descriptions column={1} items={[{ key: "customer", label: "客户", children: selected[0]?.customer_name }]} />
       <Typography.Paragraph>合计 CNY {moneyTotal(selected.map(row => String(row.target_amount)))} · {selected.length} 个验收批次</Typography.Paragraph>
       <Table<BillingCandidate> rowKey="acceptance_id" dataSource={selected} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "金额（CNY）", dataIndex: "target_amount" }]} />
       <Input.TextArea aria-label="申请说明" placeholder="申请说明（选填）" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} />
@@ -64,10 +69,10 @@ export function BillingApplications({ finance = false, navigate, access }: { fin
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("application_search") ?? "");
   const [status, setStatus] = useState<BillingApplicationStatus | undefined>(() => { const value = new URLSearchParams(window.location.search).get("application_status"); return value === "ALL" ? undefined : value && Object.hasOwn(labels, value) ? value as BillingApplicationStatus : finance ? "SUBMITTED" : undefined; });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.list(finance, { status: canFilterStatus ? status : undefined, search: canSearch ? search : undefined, offset: (page - 1) * 20, limit: 20 }, signal), [finance, status, search, page, canFilterStatus, canSearch]), { refreshOnPermissionsChanged: true });
-  return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "PMO 开票申请"} description="每份申请对应一张真实发票，批次和金额由 PMO 确认。零金额申请由财务确认无需开票。">
+  return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "PMO 开票申请"}>
     <Space wrap>{canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); updateFinanceQuery({ application_search: value, application_page: undefined }); }} />}{canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ application_status: value ?? "ALL", application_page: undefined }); }} />}<Button onClick={state.reload}>刷新</Button></Space>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>当前条件共 {state.data.count} 份申请</Typography.Paragraph><Table<BillingApplication> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1000 }} columns={[
-      { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => companyLabel(row.company_snapshot) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（CNY）", dataIndex: "total_amount", render: textValue }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
+      { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => applicationCompanyLabel(row) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（CNY）", dataIndex: "total_amount", render: textValue }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
       { title: "操作", render: (_, row) => <Button type="link" onClick={() => go(navigate, withFinanceReturnTo(`${finance ? "/finance" : ""}/billing-applications/${row.id}`))}>查看申请</Button> },
     ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ application_page: value }); }} /></>}
   </EntityListPage>;
@@ -93,21 +98,58 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
     void mutation.run(() => (zero ? billingApplicationApi.completeZero(id, { ...body, idempotency_key: attempt.current.key }) : billingApplicationApi.close(id, finance, { ...body, idempotency_key: attempt.current.key })), () => { setClosing(false); refreshTodos(); state.reload(); });
   };
   return <ObjectDetailPage title={`开票申请 #${id}`} back={{ label: projectId !== undefined ? "返回项目财务" : "返回列表", onClick: () => navigate(back) }}>
-    <Descriptions column={2} items={[{ key: "status", label: "申请状态", children: application.status ? labels[application.status] : "无权查看" }, { key: "customer", label: "客户", children: textValue(application.customer_name) }, { key: "company", label: "公司主体", children: companyLabel(application.company_snapshot) }, { key: "amount", label: "整票金额（CNY）", children: textValue(application.total_amount) }, { key: "reason", label: "申请说明", children: textValue(application.reason) }, { key: "closed", label: "处理说明", children: textValue(application.closed_reason) }]} />
+    <Descriptions column={{ xs: 1, sm: 2 }} items={[{ key: "status", label: "申请状态", children: application.status ? labels[application.status] : "无权查看" }, { key: "customer", label: "客户", children: textValue(application.customer_name) }, { key: "company", label: "公司主体", children: applicationCompanyLabel(application) }, { key: "amount", label: "整票金额（CNY）", children: textValue(application.total_amount) }, { key: "reason", label: "申请说明", children: textValue(application.reason) }, { key: "closed", label: "处理说明", children: textValue(application.closed_reason) }]} />
     {application.needs_reconfirmation && <Alert type="warning" showIcon title="申请内容已变更，需要重新安排开票" description={application.reconfirmation_reason || (finance ? "请反馈开票问题，由 PMO 重新安排验收批次和金额。" : "请取消当前申请后，重新选择验收批次并提交申请。")} />}
-    <Alert type="info" showIcon title="以下项目、公司主体、验收批次、购买方与金额为已提交申请内容；财务只登记发票资料。" />
+    {finance && canManage && application.can_confirm_company && <ApplicationCompanyEditor key={`${id}:${application.version}`} application={application} onChanged={() => { refreshTodos(); state.reload(); }} onDenied={state.deny} />}
+    {(application.company_confirmed || application.invoice_id) && <CompanyFacts company={{ ...application, full_name: application.customer_full_name }} />}
+    {(application.company_confirmed_at || application.company_confirmed_by_name) && <Descriptions column={{ xs: 1, sm: 2 }} items={[...(application.company_confirmed_by_name ? [{ key: "actor", label: "确认人", children: application.company_confirmed_by_name }] : []), ...(application.company_confirmed_at ? [{ key: "time", label: "确认时间", children: formatDateTime(application.company_confirmed_at) }] : [])]} />}
     <Table rowKey="key" dataSource={application.members.map((member, index) => ({ ...member, key: String(index) }))} pagination={false} scroll={{ x: 1300 }} columns={[
-      { title: "项目", dataIndex: "project_name", render: textValue }, { title: "公司主体", render: (_, row) => companyLabel(row.company_snapshot) }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => finance && projectId === undefined && !canReadField(row.field_access, "acceptance_no") ? "无权查看" : row.acceptance_no || `历史批次 #${row.acceptance_id ?? row.batch_id}` }, { title: "金额（CNY）", dataIndex: "target_amount", render: textValue }, { title: "购买方名称", dataIndex: "customer_full_name", render: textValue }, { title: "购买方税号", dataIndex: "taxpayer_id", render: textValue }, { title: "开票项目", dataIndex: "invoice_project_name", render: textValue }, { title: "税收编码", dataIndex: "tax_classification_code", render: textValue },
+      { title: "项目", dataIndex: "project_name", render: textValue }, { title: "来源主体", render: (_, row) => companyLabel(row.company_snapshot) }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => finance && projectId === undefined && !canReadField(row.field_access, "acceptance_no") ? "无权查看" : row.acceptance_no || `历史批次 #${row.acceptance_id ?? row.batch_id}` }, { title: "金额（CNY）", dataIndex: "target_amount", render: textValue },
       { title: "验收资料", render: (_, row) => <Space>{row.evidence_file_id && <FilePreviewLink fileId={row.evidence_file_id} label="验收截图" />}{row.acceptance_file_id && <FilePreviewLink fileId={row.acceptance_file_id} label="验收文件" />}</Space> },
     ]} />
-    <Space style={{ margin: "16px 0" }}><Button onClick={state.reload}>刷新申请</Button>{finance && canManage && !application.needs_reconfirmation && application.can_create_invoice && <ApplicationInvoiceEditor key={`${id}:${application.version}`} application={application} onChanged={() => { refreshTodos(); state.reload(); }} onDenied={state.deny} />}{canManage && (finance ? application.can_return : application.can_cancel) && <Button onClick={() => { setZero(false); form.resetFields(); setClosing(true); }}>{finance ? "反馈开票问题" : "取消申请"}</Button>}{finance && canManage && !application.needs_reconfirmation && application.can_complete_zero && <Button onClick={() => { setZero(true); form.resetFields(); setClosing(true); }}>确认无需开票</Button>}{application.invoice_id && finance && <Button onClick={() => navigate(projectId !== undefined ? `/projects/${projectId}/finance/invoices/${application.invoice_id}` : `/invoices/${application.invoice_id}`)}>查看真实发票</Button>}</Space>
-    <Typography.Title level={3}>申请记录</Typography.Title><Table rowKey="id" dataSource={application.application_history} pagination={false} columns={[{ title: "动作", dataIndex: "action", render: value => ({ SUBMITTED: "提交申请", RETURNED: "反馈开票问题", CANCELLED: "取消申请", COMPLETED_ZERO: "确认无需开票", INVOICED: "登记真实发票" } as Record<string, string>)[value] ?? textValue(value) }, { title: "说明", dataIndex: "reason", render: textValue }, { title: "时间", dataIndex: "created_at", render: formatDateTime }]} />
+    <Space wrap style={{ margin: "16px 0" }}><Button onClick={state.reload}>刷新申请</Button>{finance && canManage && !application.needs_reconfirmation && (application.can_create_invoice || (!application.company_confirmed && application.can_confirm_company && !application.can_complete_zero)) && <ApplicationInvoiceEditor key={`${id}:${application.version}`} application={application} onChanged={() => { refreshTodos(); state.reload(); }} onDenied={state.deny} />}{canManage && (finance ? application.can_return : application.can_cancel) && <Button onClick={() => { setZero(false); form.resetFields(); setClosing(true); }}>{finance ? "反馈开票问题" : "取消申请"}</Button>}{finance && canManage && !application.needs_reconfirmation && application.can_complete_zero && <Button onClick={() => { setZero(true); form.resetFields(); setClosing(true); }}>确认无需开票</Button>}{application.invoice_id && finance && <Button onClick={() => navigate(projectId !== undefined ? `/projects/${projectId}/finance/invoices/${application.invoice_id}` : `/invoices/${application.invoice_id}`)}>查看真实发票</Button>}</Space>
+    <Typography.Title level={3}>申请记录</Typography.Title><Table rowKey="id" dataSource={application.application_history} pagination={false} columns={[{ title: "动作", dataIndex: "action", render: value => ({ SUBMITTED: "提交申请", RETURNED: "反馈开票问题", CANCELLED: "取消申请", COMPLETED_ZERO: "确认无需开票", INVOICED: "登记真实发票", COMPANY_CONFIRMED: "确认主体" } as Record<string, string>)[value] ?? textValue(value) }, { title: "说明", dataIndex: "reason", render: textValue }, { title: "时间", dataIndex: "created_at", render: formatDateTime }]} />
     <Modal title={zero ? "确认无需开票" : finance ? "反馈开票问题" : "取消申请"} open={closing} onCancel={() => !mutation.pending && setClosing(false)} onOk={() => form.submit()} okText={zero ? "确认零金额处理" : finance ? "提交反馈" : "确认取消"} confirmLoading={mutation.pending}>
       {finance && !zero && <Alert type="info" showIcon title="问题反馈将交由 PMO 重新安排开票，已通过的验收及项目状态保持原样。" />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Form form={form} layout="vertical" onFinish={close}><Form.Item name="reason" label={zero ? "处理原因" : finance ? "开票问题说明" : "取消原因"} rules={[{ required: true, whitespace: true, message: "请填写原因" }]}><Input.TextArea maxLength={1000} /></Form.Item></Form>
     </Modal>
   </ObjectDetailPage>;
+}
+
+function CompanyFacts({ company }: { company: Record<string, unknown> }) {
+  return <Descriptions column={{ xs: 1, sm: 2 }} items={([
+    ["full_name", "购买方名称"], ["taxpayer_id", "购买方税号"], ["invoice_project_name", "开票项目"], ["tax_classification_code", "税收编码"], ["payment_terms_days", "账期天数"],
+  ] as const).map(([key, label]) => ({ key, label, children: textValue(company[key]) }))} />;
+}
+
+function ApplicationCompanyEditor({ application, onChanged, onDenied }: { application: BillingApplication; onChanged: () => void; onDenied: (error: Error) => void }) {
+  const [companyId, setCompanyId] = useState<number | undefined>(application.company_id ?? undefined);
+  const [search, setSearch] = useState("");
+  const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.companies(application.id, { search, offset: 0, limit: 50 }, signal), [application.id, search]), { refreshOnPermissionsChanged: true });
+  const mutation = useMutation(error => { state.deny(error); onDenied(error); });
+  const attempt = useRef({ content: "", key: "" });
+  const selected = state.data?.items.find(company => company.company_id === companyId);
+  const previewChanged = selected && (!application.company_confirmed || selected.company_id !== application.company_id || [
+    [selected.full_name, application.customer_full_name], [selected.taxpayer_id, application.taxpayer_id],
+    [selected.invoice_project_name, application.invoice_project_name], [selected.tax_classification_code, application.tax_classification_code],
+    [selected.payment_terms_days, application.payment_terms_days],
+  ].some(([current, confirmed]) => (current ?? null) !== (confirmed ?? null)));
+  const options = (state.data?.items ?? []).filter(company => company.status === "ACTIVE").map(company => ({ value: company.company_id, label: companyLabel(company), disabled: false }));
+  if (companyId != null && companyId === application.company_id && !options.some(option => option.value === companyId)) options.push({ value: companyId, label: companyLabel(application.company_snapshot), disabled: true });
+  const confirm = () => {
+    if (!selected || mutation.pending) return;
+    const body = { company_id: selected.company_id, version: application.version };
+    const content = JSON.stringify(body);
+    if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
+    void mutation.run(() => billingApplicationApi.confirmCompany(application.id, { ...body, idempotency_key: attempt.current.key }), onChanged);
+  };
+  return <Space orientation="vertical" style={{ width: "100%", marginBottom: 16 }}>
+    <Space wrap style={{ width: "100%" }}><Select aria-label="公司主体" placeholder="公司主体" showSearch filterOption={false} onSearch={setSearch} value={companyId} onChange={setCompanyId} loading={!state.data && !state.error} disabled={mutation.pending} style={{ width: 280, maxWidth: "100%" }} options={options} /><Button type="primary" disabled={!selected} loading={mutation.pending} onClick={confirm}>确认主体</Button></Space>
+    {selected && previewChanged && <div style={{ width: "100%" }}>{application.company_confirmed && <Typography.Text strong>待确认</Typography.Text>}<CompanyFacts company={selected} /></div>}
+    {state.error && <ResourceState error={state.error} reload={state.reload} />}
+    {mutation.error && <Alert type="error" title={mutation.error.message} />}
+  </Space>;
 }
 
 type InvoiceFields = { invoice_no: string; issued_on: string; invoice_type?: string; invoice_serial_number?: string; is_tax_inclusive?: boolean; quantity?: string; unit_price?: string; tax_rate?: string };
@@ -122,7 +164,7 @@ function ApplicationInvoiceEditor({ application, onChanged, onDenied }: { applic
   const access = application.field_access;
   const uploadProjectId = application.members[0]?.project_id;
   const allowed = !application.needs_reconfirmation && application.can_create_invoice && uploadProjectId != null && uploadProjectId > 0 && access?.amount?.read === "full" && ["invoice_no", "issued_on", "invoice_file"].every(key => canEditField(access, key));
-  if (!allowed) return null;
+  if (!allowed) return !application.company_confirmed && application.can_confirm_company && access?.amount?.read === "full" ? <Button type="primary" disabled>登记发票</Button> : null;
   const save = (values: InvoiceFields) => {
     if (!allowed || uploading || mutation.pending) return;
     if (file == null) { setValidation("请上传真实发票文件后确认开票"); return; }
@@ -131,8 +173,8 @@ function ApplicationInvoiceEditor({ application, onChanged, onDenied }: { applic
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
     void mutation.run(() => result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/from-billing-application", { body: { ...body, idempotency_key: attempt.current.key } })), () => { setOpen(false); onChanged(); });
   };
-  return <><Button type="primary" onClick={() => { form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记申请发票</Button>
-    <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => !mutation.pending && !uploading && setOpen(false)} onOk={() => form.submit()} okText="确认登记发票" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
+  return <><Button type="primary" onClick={() => { form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记发票</Button>
+    <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => !mutation.pending && !uploading && setOpen(false)} onOk={() => form.submit()} okText="确认登记" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
       <Typography.Paragraph>{application.members.length} 个验收批次 · 整票金额 CNY {textValue(application.total_amount)}</Typography.Paragraph>
       {(mutation.error || validation) && <Alert type="error" title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={save} disabled={mutation.pending}>

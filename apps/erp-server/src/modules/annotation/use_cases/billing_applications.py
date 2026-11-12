@@ -6,7 +6,7 @@ from itertools import islice
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import DecimalField, F, Func, JSONField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -36,15 +36,11 @@ from .acceptance_billing import _allocated
 from .acceptance_company import (
     CompanyReadFacts,
     billing_company_values,
-    require_billing_company,
-    require_frozen_company,
-    require_invoice_company,
     resolved_company_facts,
 )
 from .acceptance_v2 import _actor
 from .access import project_for_actor, visible_projects
 from .company_history import resolved_attribution
-from .customer_companies import company_snapshot
 from .finance_projection import FinanceProjection, require_payload, require_search
 from .project_read_authorization import ProjectReadAuthorization
 from .quotations import fingerprint, lock_idempotency
@@ -96,10 +92,10 @@ def legacy_confirmation_source(batch, *, events=None):
 
 def ensure_billing_snapshot(actor, batch):
     """Create only the accepted source fact, never a finance instruction or work item."""
-    company = require_frozen_company(batch, batch.project)
+    company, frozen_company = resolved_company_facts(batch)
     existing = AcceptanceBillingRequest.objects.select_for_update().filter(batch=batch).first()
     if existing is not None:
-        require_billing_company(existing, expected_company=company)
+        require_billing_source(existing, batch)
         return existing
     if batch.workflow_version == 1:
         event = legacy_confirmation_source(batch)
@@ -108,9 +104,9 @@ def ensure_billing_snapshot(actor, batch):
         request = AcceptanceBillingRequest.objects.create(
             batch=batch,
             project=batch.project,
-            customer_id=company.customer_id,
+            customer_id=batch.project.customer_id,
             company=company,
-            company_snapshot=resolved_company_facts(batch)[1],
+            company_snapshot=frozen_company,
             pm_id=batch.project.pm_id,
             project_code=batch.project.project_code,
             project_name=batch.project.project_name,
@@ -126,7 +122,6 @@ def ensure_billing_snapshot(actor, batch):
             source_event=event,
             created_by=actor,
         )
-        require_billing_company(request, expected_company=company)
         return request
     event = batch.events.filter(action="APPROVE").order_by("-pk").first()
     snapshot = event.after.get("billing_snapshot") if event else None
@@ -135,9 +130,9 @@ def ensure_billing_snapshot(actor, batch):
     request = AcceptanceBillingRequest.objects.create(
         batch=batch,
         project_id=batch.project_id,
-        customer_id=company.customer_id,
+        customer_id=batch.project.customer_id,
         company=company,
-        company_snapshot=resolved_company_facts(batch)[1],
+        company_snapshot=frozen_company,
         pm_id=snapshot["pm_id"],
         project_code=snapshot["project_code"],
         project_name=snapshot["project_name"],
@@ -159,7 +154,6 @@ def ensure_billing_snapshot(actor, batch):
         source_event=event,
         created_by=actor,
     )
-    require_billing_company(request, expected_company=company)
     return request
 
 
@@ -328,38 +322,27 @@ def application_snapshots_current(
             .values_list("batch_id", "total")
         )
     )
-    resolve = company_facts.resolve if company_facts else resolved_company_facts
-    company, frozen = resolve(application)
-    if (
-        not members
-        or company is None
-        or company.status != "ACTIVE"
-        or frozen.get("company_id") != company.pk
-        or frozen.get("customer_id") != company.customer_id
-        or company.customer_id != application.customer_id
-    ):
-        return False
-    if application.total_amount > 0 and (
-        not company.full_name.strip() or not company.taxpayer_id.strip()
-    ):
-        return False
-    return sum(
-        (member.target_amount for member in members), ZERO
-    ) == application.total_amount and all(
-        member.active
-        and member.batch.status == "ACCEPTED"
-        and member.billing_request.batch_id == member.batch_id
-        and member.batch.project.customer_id == application.customer_id
-        and billing_company_matches(member.billing_request, company, company_facts=company_facts)
-        and member.snapshot.get("company_id") == company.pk
-        and current_target(member.billing_request)
-        == Decimal(member.snapshot["current_target_amount"])
-        and allocated.get(member.batch_id, ZERO) == Decimal(member.snapshot["prior_invoice_total"])
+    return (
+        bool(members)
+        and sum((member.target_amount for member in members), ZERO) == application.total_amount
         and all(
-            billing_company_values(company)[key] == member.snapshot[key] for key in BUYER_FIELDS
+            member.active
+            and member.batch.status == "ACCEPTED"
+            and member.billing_request.batch_id == member.batch_id
+            and member.billing_request.project_id == member.batch.project_id
+            and member.billing_request.customer_id == application.customer_id
+            and member.batch.project.customer_id == application.customer_id
+            and member.snapshot.get("project_id") == member.batch.project_id
+            and member.snapshot.get("customer_id") == application.customer_id
+            and current_target(member.billing_request)
+            == Decimal(member.snapshot["current_target_amount"])
+            and allocated.get(member.batch_id, ZERO)
+            == Decimal(member.snapshot["prior_invoice_total"])
+            and member.target_amount
+            == Decimal(member.snapshot["current_target_amount"])
+            - Decimal(member.snapshot["prior_invoice_total"])
+            for member in members
         )
-        and company.payment_terms_days == member.snapshot.get("payment_terms_days")
-        for member in members
     )
 
 
@@ -367,15 +350,12 @@ def validate_application_targets(application, members):
     if application.status != "SUBMITTED" or not members or application.invoices.exists():
         raise HttpError(409, "申请已处理，请刷新后重试")
     customer = Customer.objects.select_for_update().get(pk=application.customer_id)
-    company = require_invoice_company(application)
-    for member in members:
-        require_billing_company(member.billing_request, expected_company=company)
-    if application.total_amount > 0 and (
-        not company.full_name.strip() or not company.taxpayer_id.strip()
-    ):
-        raise HttpError(409, "购方抬头和纳税人识别号未完善，请反馈开票问题，由 PMO 核对")
+    if application.total_amount > 0:
+        from .billing_application_company import require_confirmed_company
+
+        require_confirmed_company(application)
     if not application_snapshots_current(application, members, customer):
-        raise HttpError(409, "申请金额或购方信息已变化，请反馈开票问题，由 PMO 重新安排")
+        raise HttpError(409, "申请金额或验收来源已变化，请反馈开票问题，由 PMO 核对后重新安排")
 
 
 def application_out(actor, application, *, finance=False, project_read=False):
@@ -401,7 +381,30 @@ def application_out(actor, application, *, finance=False, project_read=False):
     needs_reconfirmation = pending and not application_snapshots_current(
         application, members, application.customer
     )
+    from modules.iam.services import user_display_names
+
+    from .billing_application_company import (
+        confirmation_allowed,
+        confirmed_company_ready,
+        confirmed_values,
+    )
+
     value = {
+        **confirmed_values(application),
+        "company_confirmed": bool(
+            application.company_confirmed_at and application.company_confirmed_by_id
+        ),
+        "company_confirmed_at": application.company_confirmed_at,
+        "company_confirmed_by_id": application.company_confirmed_by_id,
+        "company_confirmed_by_name": user_display_names([application.company_confirmed_by_id]).get(
+            application.company_confirmed_by_id, ""
+        )
+        if application.company_confirmed_by_id
+        else None,
+        "can_confirm_company": can_finance
+        and pending
+        and application.total_amount > 0
+        and confirmation_allowed(actor, members),
         "id": application.pk,
         "company_id": company.pk if company else None,
         "company_snapshot": basic_company_display(frozen_company),
@@ -421,13 +424,14 @@ def application_out(actor, application, *, finance=False, project_read=False):
         "can_create_invoice": can_finance
         and pending
         and not needs_reconfirmation
-        and application.total_amount > 0,
+        and application.total_amount > 0
+        and confirmed_company_ready(application),
         "can_complete_zero": can_finance
         and pending
         and not needs_reconfirmation
         and application.total_amount == 0,
         "needs_reconfirmation": needs_reconfirmation,
-        "reconfirmation_reason": "申请金额或购方资料已变化，请反馈开票问题，由 PMO 核对后重新安排"
+        "reconfirmation_reason": "申请金额或验收来源已变化，请反馈开票问题，由 PMO 核对后重新安排"
         if needs_reconfirmation
         else "",
         "members": [
@@ -455,6 +459,7 @@ def application_out(actor, application, *, finance=False, project_read=False):
         result.update(
             can_cancel=False,
             can_return=False,
+            can_confirm_company=False,
             can_create_invoice=False,
             can_complete_zero=False,
             application_history=[],
@@ -515,104 +520,13 @@ def billing_applications(
     }
 
 
-def _json_id(field):
-    return Func(F(field), function="to_jsonb", output_field=JSONField())
-
-
-def _direct_candidate_eligibility():
-    """The direct-relation equivalent of the read-only company guards."""
-    company = (
-        Q(company__status="ACTIVE")
-        & Q(company_snapshot__company_id=_json_id("company_id"))
-        & Q(company_snapshot__customer_id=_json_id("company__customer_id"))
-        & Q(company_id=F("project__company_id"))
-        & Q(company__customer_id=F("project__customer_id"))
-    )
-    request = (
-        Q(billing_request__company_id=F("company_id"))
-        & Q(billing_request__company_snapshot__company_id=_json_id("company_id"))
-        & Q(billing_request__company_snapshot__customer_id=_json_id("company__customer_id"))
-        & Q(billing_request__project_id=F("project_id"))
-        & Q(billing_request__customer_id=F("company__customer_id"))
-    )
-    group = (
-        Q(approval_group_member__group__company_id=F("company_id"))
-        & Q(approval_group_member__group__company_snapshot__company_id=_json_id("company_id"))
-        & Q(
-            approval_group_member__group__company_snapshot__customer_id=_json_id(
-                "company__customer_id"
-            )
-        )
-        & Q(approval_group_member__snapshot__project_id=_json_id("billing_request__project_id"))
-    )
-    return company & (
-        Q(billing_request__isnull=True)
-        | (request & (Q(approval_group_member__isnull=True) | group))
-    )
-
-
-def _legacy_candidate_ids(rows):
-    """Validate bounded historical facts before count/page without loading full histories."""
-    source = (
-        rows.select_related(
-            "project",
-            "company",
-            "billing_request__company",
-            "approval_group_member__group__company",
-        )
-        .order_by("pk")
-        .iterator(chunk_size=100)
-    )
-    eligible = []
-    while batches := list(islice(source, 100)):
-        records = list(batches)
-        for batch in batches:
-            request = getattr(batch, "billing_request", None)
-            if request is not None:
-                request.batch = batch
-                records.append(request)
-            member = getattr(batch, "approval_group_member", None)
-            if member is not None:
-                records.append(member.group)
-        facts = CompanyReadFacts(records)
-        legacy_ids = [batch.pk for batch in batches if batch.workflow_version == 1]
-        latest = (
-            AcceptanceEvent.objects.filter(
-                batch_id=OuterRef("batch_id"), action="CONFIRM", after__status="ACCEPTED"
-            )
-            .order_by("-pk")
-            .values("pk")[:1]
-        )
-        confirmations = {
-            event.batch_id: event
-            for event in AcceptanceEvent.objects.filter(batch_id__in=legacy_ids)
-            .annotate(_latest_confirmation=Subquery(latest))
-            .filter(pk=F("_latest_confirmation"))
-        }
-        for batch in batches:
-            event = confirmations.get(batch.pk)
-            if (
-                batch.workflow_version == 1
-                and legacy_confirmation_source(batch, events=[event] if event else []) is None
-            ):
-                continue
-            company, frozen = facts.resolve(batch)
-            if (
-                company is None
-                or company.status != "ACTIVE"
-                or frozen.get("company_id") != company.pk
-                or frozen.get("customer_id") != company.customer_id
-                or company.pk != batch.project.company_id
-                or company.customer_id != batch.project.customer_id
-            ):
-                continue
-            request = getattr(batch, "billing_request", None)
-            if request is not None and not billing_company_matches(
-                request, company, company_facts=facts
-            ):
-                continue
-            eligible.append(batch.pk)
-    return eligible
+def require_billing_source(request, batch):
+    if (
+        request.batch_id != batch.pk
+        or request.project_id != batch.project_id
+        or request.customer_id != batch.project.customer_id
+    ):
+        raise HttpError(409, "验收来源归属冲突，请核对")
 
 
 def billing_application_candidates(actor, *, customer_id=None, search="", offset=0, limit=50):
@@ -662,18 +576,36 @@ def billing_application_candidates(actor, *, customer_id=None, search="", offset
         Q(candidate_target__gt=F("candidate_invoiced"))
         | (Q(candidate_target=0, candidate_invoiced=0) & ~Q(billing_request__status="COMPLETED"))
     )
-    direct_facts = (
-        ~Q(workflow_version=1)
-        & Q(company_id__isnull=False)
-        & (Q(billing_request__isnull=True) | Q(billing_request__company_id__isnull=False))
-        & (
-            Q(approval_group_member__isnull=True)
-            | Q(approval_group_member__group__company_id__isnull=False)
+    latest = (
+        AcceptanceEvent.objects.filter(
+            batch_id=OuterRef("pk"), action="CONFIRM", after__status="ACCEPTED"
+        )
+        .order_by("-pk")
+        .values("pk")[:1]
+    )
+    legacy_ids = []
+    source = (
+        rows.filter(workflow_version=1)
+        .select_related("project")
+        .annotate(confirmation_id=Subquery(latest))
+        .order_by("pk")
+        .iterator(chunk_size=100)
+    )
+    while batches := list(islice(source, 100)):
+        confirmations = AcceptanceEvent.objects.in_bulk(
+            batch.confirmation_id for batch in batches if batch.confirmation_id is not None
+        )
+        for batch in batches:
+            event = confirmations.get(batch.confirmation_id)
+            if legacy_confirmation_source(batch, events=[event] if event else []) is not None:
+                legacy_ids.append(batch.pk)
+    eligible = rows.filter(~Q(workflow_version=1) | Q(pk__in=legacy_ids)).filter(
+        Q(billing_request__isnull=True)
+        | Q(
+            billing_request__project_id=F("project_id"),
+            billing_request__customer_id=F("project__customer_id"),
         )
     )
-    legacy_ids = _legacy_candidate_ids(rows.exclude(direct_facts))
-    direct = rows.filter(direct_facts).filter(_direct_candidate_eligibility())
-    eligible = rows.filter(Q(pk__in=direct.values("pk")) | Q(pk__in=legacy_ids))
     count = eligible.count()
     batches = list(
         acceptance_read_rows(eligible.order_by("pk")).select_related("company", "project__company")[
@@ -693,7 +625,7 @@ def billing_application_candidates(actor, *, customer_id=None, search="", offset
                 **_result(actor, batch, projection=projection),
                 "customer_id": batch.project.customer_id,
                 "customer_name": batch.project.customer.customer_name,
-                "company_id": company.pk,
+                "company_id": company.pk if company else None,
                 "company_snapshot": basic_company_display(frozen_company),
                 **billing_company_values(company),
                 "target_amount": remaining,
@@ -752,20 +684,11 @@ def billing_application_create(actor, data):
             raise HttpError(409, "请求键已用于其他申请内容")
         return application_out(actor, existing)
     if len({p.customer_id for p in projects.values()}) != 1:
-        raise HttpError(409, "仅同一客户且购方一致的验收可合并申请")
+        raise HttpError(409, "仅同一客户的验收可合并申请")
     batches = list(AcceptanceBatch.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
     customer = Customer.objects.select_for_update().get(
         pk=next(iter(projects.values())).customer_id
     )
-    companies = {}
-    for batch in batches:
-        batch.project = projects[batch.project_id]
-        subject = require_invoice_company(batch, batch.project)
-        companies[subject.pk] = subject
-    if len(companies) != 1:
-        raise HttpError(409, "仅同一客户、同一公司主体的验收可合并申请")
-    company = next(iter(companies.values()))
-    frozen_company = company_snapshot(company)
     prepared = []
     for item, batch in zip(items, batches, strict=True):
         batch.project = projects[batch.project_id]
@@ -776,7 +699,8 @@ def billing_application_create(actor, data):
         if BillingApplicationMember.objects.filter(batch=batch, active=True).exists():
             raise HttpError(409, "验收已被其他申请占用")
         request = ensure_billing_snapshot(actor, batch)
-        require_billing_company(request, expected_company=company)
+        require_billing_source(request, batch)
+        company, frozen_company = resolved_company_facts(request)
         target, invoiced = current_target(request), _allocated(batch)
         if target < invoiced or (
             target == invoiced and (target > 0 or request.status == "COMPLETED")
@@ -793,24 +717,20 @@ def billing_application_create(actor, data):
             "prior_invoice_total": str(invoiced),
             "customer_name": customer.customer_name,
             "customer_id": customer.pk,
-            "company_id": company.pk,
+            "company_id": company.pk if company else None,
             "company_snapshot": frozen_company,
             "pm_name": request.pm_name,
-            "payment_terms_days": company.payment_terms_days,
+            "payment_terms_days": company.payment_terms_days if company else None,
             "evidence_file_id": batch.evidence_file_id,
             "acceptance_file_id": batch.acceptance_file_id,
             **billing_company_values(company),
         }
         prepared.append((batch, request, target - invoiced, snapshot))
     total = sum((row[2] for row in prepared), ZERO)
-    if total > 0 and (not company.full_name.strip() or not company.taxpayer_id.strip()):
-        raise HttpError(409, "请先完善客户购方抬头和纳税人识别号，再提交开票申请")
     if total > Decimal("9999999999999999.99"):
         raise HttpError(422, "申请金额超出支持范围")
     application = BillingApplication.objects.create(
         customer=customer,
-        company=company,
-        company_snapshot=frozen_company,
         total_amount=total,
         submitted_by=actor,
         reason=data["reason"].strip(),

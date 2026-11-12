@@ -134,7 +134,7 @@ def _sync_receivable(actor, company, target_id):
 
     row = (
         SettlementReceivable.objects.select_for_update(of=("self",))
-        .select_related("invoice_allocation__invoice")
+        .select_related("invoice_allocation__invoice__billing_application")
         .filter(
             attributed_company_filter(
                 SettlementInvoice, company, prefix="invoice_allocation__invoice__"
@@ -153,12 +153,15 @@ def _sync_receivable(actor, company, target_id):
     ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
     if paid >= row.amount:
         return
+    invoice = row.invoice_allocation.invoice
+    application = invoice.billing_application
+    terms = (
+        invoice.company_snapshot.get("payment_terms_days")
+        if application is not None and application.company_confirmed_at is not None
+        else company.payment_terms_days
+    )
     try:
-        due = (
-            row.invoice_allocation.invoice.issued_on + timedelta(days=company.payment_terms_days)
-            if company.payment_terms_days is not None
-            else None
-        )
+        due = invoice.issued_on + timedelta(days=terms) if terms is not None else None
     except OverflowError:
         raise HttpError(422, "账期导致预计回款日期超出可用范围") from None
     if row.due_date != due:

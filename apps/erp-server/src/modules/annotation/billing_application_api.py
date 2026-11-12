@@ -6,6 +6,7 @@ from . import services
 from .billing_application_schemas import (
     BillingApplicationAction,
     BillingApplicationCandidatePage,
+    BillingApplicationCompanyConfirm,
     BillingApplicationCreate,
     BillingApplicationOut,
     BillingApplicationPage,
@@ -13,6 +14,7 @@ from .billing_application_schemas import (
     InvoiceMatterPage,
     InvoiceMatterStatus,
 )
+from .customer_companies_schemas import CustomerCompanyPage
 from .schemas import Limit, Offset
 
 router = Router(tags=["annotation-billing-applications"])
@@ -176,4 +178,28 @@ def finance_billing_application_complete_zero(
 ):
     return services.billing_application_action(
         request.auth, application_id, payload.model_dump(), action="COMPLETED_ZERO"
+    )
+
+
+@router.post(
+    "finance/billing-applications/{application_id}/confirm-company",
+    response={200: BillingApplicationOut, **ERRORS},
+)
+def finance_billing_application_confirm_company(
+    request, application_id: PositiveId, payload: BillingApplicationCompanyConfirm
+):
+    return services.billing_application_confirm_company(
+        request.auth, application_id, payload.model_dump()
+    )
+
+
+@router.get(
+    "finance/billing-applications/{application_id}/companies",
+    response={200: CustomerCompanyPage, **ERRORS},
+)
+def finance_billing_application_companies(
+    request, application_id: PositiveId, search: str = "", offset: Offset = 0, limit: Limit = 50
+):
+    return services.billing_application_companies(
+        request.auth, application_id, search=search, offset=offset, limit=limit
     )
