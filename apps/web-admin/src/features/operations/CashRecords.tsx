@@ -2,7 +2,7 @@ import { financeItems } from "../../shared/finance/financeItems";
 import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("cash");
 import { financeTable } from "../../shared/finance/FinanceTable";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Collapse, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography } from "antd";
 import { clickableRow } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -21,14 +21,26 @@ const statusLabels: Record<string, string> = { linked: "已关联", partial: "�
 export function CashRecords({ query, canManage, onChanged }: { query: CashEntriesQuery; canManage: boolean; onChanged?: () => void }) {
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<number>();
+  const [detailOpen, setDetailOpen] = useState(false);
+  const trigger = useRef<HTMLElement | null>(null);
+  const fallback = useRef<HTMLDivElement | null>(null);
+  const openDetail = (id: number) => {
+    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDetail(id); setDetailOpen(true);
+  };
+  const restoreFocus = () => {
+    setDetail(undefined);
+    const target = trigger.current?.isConnected ? trigger.current : fallback.current;
+    target?.focus();
+  };
   const key = JSON.stringify(query);
   const [previousKey, setPreviousKey] = useState(key);
   if (previousKey !== key) { setPreviousKey(key); setPage(1); }
   const state = useCashResource(useCallback((signal) => cashApi.entries({ ...query, offset: (page - 1) * 20, limit: 20 }, signal), [query, page]), `${key}:${page}`);
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
-  return <>
+  return <div ref={fallback} tabIndex={-1} aria-label="日记账列表">
     {state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
-    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> onRow={row => clickableRow(() => setDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
+    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
       { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", ellipsis: true }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
       { title: "账户余额（元）", dataIndex: "account_balance", render: (value: string | null) => value ?? "待核对" },
@@ -45,20 +57,21 @@ export function CashRecords({ query, canManage, onChanged }: { query: CashEntrie
       { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={value === "pending_check" ? "orange" : undefined}>{statusLabels[value] ?? value}</Tag> },
       { title: "状态", render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
-      { title: "操作", render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => setDetail(entry.id)}>查看明细</Button> },
+      { title: "操作", render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
     ]} locale={{ emptyText: "当前条件没有登记记录；不代表已核实零业务。" }} /><Pagination current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} style={{ marginTop: 16 }} /></>}
-    {detail !== undefined && <CashDetail entryId={detail} canManage={canManage} onClose={() => setDetail(undefined)} onChanged={changed} />}
-  </>;
+    {detail !== undefined && <CashDetail entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />}
+  </div>;
 }
 
-export function CashDetail({ entryId, canManage, onClose, onChanged }: { entryId: number; canManage: boolean; onClose: () => void; onChanged: () => void }) {
+export function CashDetail({ entryId, canManage, onClose, onChanged, open = true, afterClose }: { open?: boolean; afterClose?: () => void; entryId: number; canManage: boolean; onClose: () => void; onChanged: () => void }) {
   const state = useCashResource(useCallback((signal) => cashApi.detail(entryId, signal), [entryId]), String(entryId));
   const [append, setAppend] = useState(false);
   const entry = state.data;
   const changed = () => { state.reload(); onChanged(); };
   return <Modal
     title={`日记账 #${entryId}`}
-    open
+    open={open}
+    afterClose={afterClose}
     centered
     width={1000}
     onCancel={onClose}
@@ -72,7 +85,7 @@ export function CashDetail({ entryId, canManage, onClose, onChanged }: { entryId
       <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} />
       {canReadField(entry.field_access, 'source_kind') && entry.bank_import_batch_id != null && <Space style={{ marginBottom: 16 }}><a href={`/finance/banking?batch=${entry.bank_import_batch_id}`}>导入批次 #{entry.bank_import_batch_id}</a>{entry.bank_import_row_id != null && <Typography.Text>原始行 #{entry.bank_import_row_id}</Typography.Text>}</Space>}
       {entry.source_kind === "LEGACY" && (!entry.inclusion_state || entry.inclusion_state === "PENDING_REVIEW") && <Alert type="info" title="历史来源待核对" style={{ marginBottom: 16 }} />}
-      <Descriptions column={1} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", transfer: "transfer_status", date: "business_date", purpose: "purpose", evidence: "evidence_reference", reference: "transaction_reference", referenceScope: "reference_scope", original: "original_entry_id", summary: "summary", payer: "payer", income: "income", expense: "expense", opening: "is_opening", remarks: "remarks", balance: "balance", before: "balance_before", actor: "recorded_actor_name", inclusion: "inclusion_state", allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
+      <Descriptions column={1} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", transfer: "transfer_status", date: "business_date", purpose: "purpose", evidence: "evidence_reference", reference: "transaction_reference", referenceScope: "reference_scope", original: "original_entry_id", summary: "summary", payer: "payer", income: "income", expense: "expense", opening: "is_opening", remarks: "remarks", balance: "balance", before: "balance_before", actor: "recorded_actor", inclusion: "inclusion_state", allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
         { key: "account", label: "银行账户", children: entry.account_label ?? "未归属" }, { key: "accountBalance", label: "账户余额", children: entry.account_balance ?? "待核对" }, { key: "transfer", label: "转账状态", children: entry.transfer_status ?? "—" },
         { key: "date", label: "实际收付日期", children: entry.business_date }, { key: "created", label: "登记时间", children: formatDateTime(entry.created_at) }, { key: "updated", label: "最近操作时间", children: formatDateTime(entry.updated_at) }, { key: "summary", label: "摘要", children: entry.summary }, { key: "payer", label: "收付款人", children: entry.payer || "未填写" },
         { key: "purpose", label: "资金用途", children: cashPurposeLabel(entry.purpose) }, { key: "evidence", label: "收付依据", children: entry.evidence_reference || "—" }, { key: "reference", label: "交易凭证号", children: entry.transaction_reference || "—" }, { key: "referenceScope", label: "凭证来源", children: entry.reference_scope || "—" }, { key: "original", label: "原流水", children: entry.original_entry_id ? `#${entry.original_entry_id}` : "—" }, { key: "income", label: "收入（元）", children: entry.income }, { key: "expense", label: "支出（元）", children: entry.expense }, { key: "opening", label: "期初记录", children: entry.is_opening ? "是，排除实际收支" : "否" }, { key: "remarks", label: "备注", children: entry.remarks || "—" },

@@ -38,3 +38,8 @@ it("scrubs company confirmation audit facts without hiding its technical state",
   expect(projectFinancialResponse("invoice", row)).toMatchObject({ company_confirmed: true, company_confirmed_at: null, company_confirmed_by_id: null, company_confirmed_by_name: null });
   expect(projectFinancialResponse("invoice", { ...row, field_access: { confirmed_at: full, confirmed_by_name: full } })).toMatchObject({ company_confirmed: true, company_confirmed_at: "2026-11-12T08:00:00Z", company_confirmed_by_id: 8, company_confirmed_by_name: "财务小陈" });
 });
+
+it("protects cash actor names using the canonical actor permission", () => {
+  expect(projectFinancialResponse("cash", { recorded_actor_name: "操作人甲", field_access: { recorded_actor: full } }).recorded_actor_name).toBe("操作人甲");
+  expect(projectFinancialResponse("cash", { recorded_actor_name: "保密姓名", field_access: {} }).recorded_actor_name).toBeNull();
+});

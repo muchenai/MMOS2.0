@@ -1,0 +1,2 @@
+import { defineConfig, devices } from "@playwright/test";
+export default defineConfig({ testDir:"./project-specs",testMatch:"bug-audit.spec.ts",workers:1,timeout:30000,reporter:"line",outputDir:"test-results/bug-audit",use:{baseURL:"http://127.0.0.1:4298",trace:"retain-on-failure"},webServer:{command:"pnpm --filter @mmos/web-admin dev --host 127.0.0.1 --port 4298 --strictPort",cwd:"../..",url:"http://127.0.0.1:4298/test/browser/bug-audit.html",reuseExistingServer:false},projects:[{name:"chromium",use:{...devices["Desktop Chrome"]}}]});

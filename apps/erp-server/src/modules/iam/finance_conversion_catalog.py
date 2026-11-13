@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from .finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
 
-VERSION = "finance-source-paths.v1"
+VERSION = "finance-source-paths.v2"
 FIELDS = {
     "customer": """customer_code customer_name customer_full_name taxpayer_id invoice_project_name
         tax_classification_code payment_terms_days project_prefix status
@@ -19,7 +19,18 @@ FIELDS = {
         object_key receivable_id finance_approval_id allocation_amount business_label project_name
         project_code acceptance_no approval_type detail_path invoice_no currency available_amount
         allocated_amount unallocated_amount selected_category_amount allocation_status balance
-        balance_status source_kind reason history_actor""",
+        balance_status source_kind reason history_actor balance_before inclusion_state
+        recorded_actor
+        purpose evidence_reference transaction_reference reference_scope original_entry_id
+        refundable_amount repayable_amount""",
+    "cash_balance": """opening_date opening_amount current_balance period_opening period_income
+        period_expense period_closing readiness pending_count date_from date_to currency reason
+        evidence_reference source_count source_income source_expense trend as_of_date actual_balance
+        system_balance difference""",
+    "bank": """bank_id bank_name name holder_name branch_name account_number currency status
+        opening_date opening_amount current_balance total_balance period_opening period_income
+        period_expense period_closing readiness reason evidence_reference as_of_date actual_balance
+        system_balance difference original_file""",
     "cash_overview": """income expense net count coverage period category category_amount payer
         payer_amount exclusion_reason source_note""",
     "invoice": """project_name project_code invoice_no issued_on amount currency status evidence_url
@@ -58,6 +69,44 @@ FIELDS = {
         original_file submitted_file actor_name interval_start interval_end affected_project_count
         saved_report_count
         unsubmitted_week_count blocked_source_count""",
+}
+# Banking arrived after the legacy financial paths. Its fields need explicit
+# grants; catalogue completeness must not silently grant them from old cash roles.
+BANK_CASH_FIELDS = (
+    "bank_import_batch_id",
+    "bank_import_row_id",
+    "bank_account_id",
+    "account_label",
+    "account_balance",
+    "transfer_id",
+    "transfer_status",
+)
+FIELDS["cash"] += " " + " ".join(BANK_CASH_FIELDS)
+MANUAL_ONLY = {
+    *(f"iam.fin_bank_{key}_view" for key in FIELDS["bank"].split()),
+    *(
+        f"iam.fin_bank_{key}_edit"
+        for key in [
+            "bank_id",
+            "bank_name",
+            "name",
+            "holder_name",
+            "branch_name",
+            "account_number",
+            "currency",
+            "status",
+            "opening_date",
+            "opening_amount",
+            "reason",
+            "evidence_reference",
+            "as_of_date",
+            "actual_balance",
+        ]
+    ),
+    "iam.fin_bank_evidence_reference_export",
+    "iam.fin_bank_original_file_export",
+    *(f"iam.fin_cash_{key}_view" for key in BANK_CASH_FIELDS),
+    "iam.fin_cash_bank_account_id_edit",
 }
 FIELDS = {resource: tuple(keys.split()) for resource, keys in FIELDS.items()}
 
@@ -153,7 +202,7 @@ PATHS = [
     _path(
         "annotation.view_cash_journal",
         "cash",
-        FIELDS["cash"],
+        tuple(key for key in FIELDS["cash"] if key not in BANK_CASH_FIELDS),
         proof="cash entry/history/candidates",
     ),
     _path(
@@ -165,10 +214,11 @@ PATHS = [
     _path(
         "annotation.create_cash_entry",
         "cash",
-        "business_date payer summary income expense remarks",
+        "business_date payer summary income expense remarks purpose evidence_reference "
+        "transaction_reference reference_scope reason",
         "edit",
         prerequisites=("annotation.view_cash_journal", "annotation.allocate_cash_entry"),
-        proof="cash_commands.FIELDS; create requires allocation",
+        proof="cash_commands.FIELDS and refund evidence; allocation gate retained",
     ),
     _path(
         "annotation.allocate_cash_entry",
@@ -371,6 +421,58 @@ for _field in ("evidence_url", "reversal_evidence_url"):
             proof="existing receipt/allocation evidence URL; not new controlled bytes",
         )
     )
+# These operations already have independent business gates. Never infer balance
+# access or correction authority from journal read access.
+PATHS.append(
+    _path(
+        "annotation.view_cash_balance",
+        "cash_balance",
+        FIELDS["cash_balance"],
+        proof="cash_balance._authorize and cash_reconciliations; independent balance read gate",
+    )
+)
+for _source in ("confirm_cash_opening", "correct_cash_opening"):
+    PATHS.append(
+        _path(
+            "annotation." + _source,
+            "cash_balance",
+            "opening_date opening_amount reason evidence_reference",
+            "edit",
+            prerequisites=("annotation.view_cash_balance",),
+            proof="cash_balance opening preview/confirm with explicit opening action",
+        )
+    )
+PATHS.append(
+    _path(
+        "annotation.reconcile_cash_balance",
+        "cash_balance",
+        "as_of_date actual_balance reason evidence_reference",
+        "edit",
+        prerequisites=("annotation.view_cash_balance",),
+        proof="cash_adjustments.cash_reconcile_balance validated inputs",
+    )
+)
+for _source in ("correct_cash_entry", "review_cash_history"):
+    PATHS.append(
+        _path(
+            "annotation." + _source,
+            "cash",
+            "reason evidence_reference",
+            "edit",
+            prerequisites=("annotation.view_cash_journal",),
+            proof="cash_adjustments._evidence with independent correction/review gate",
+        )
+    )
+PATHS.append(
+    _path(
+        "annotation.reverse_settlement_receipt",
+        "receipt",
+        "reason reversal_evidence_url",
+        "edit",
+        prerequisites=(PROJECT, RECEIPT),
+        proof="cash_adjustments._source_permissions correcting receipt evidence",
+    )
+)
 PATHS = tuple(PATHS)
 
 # Entry-only operations retain their own page/action gates; never infer fields.
@@ -413,6 +515,16 @@ def conversion_catalogue():
     for source in (*edges, *GATE_ONLY):
         edges.setdefault(source, set()).add(FINANCE_WORKSPACE)
     classified = {code for codes in edges.values() for code in codes}
+    if classified & MANUAL_ONLY:
+        errors.append("manual_only_granted")
+    known = {
+        field.code(action)
+        for fields in FINANCE_FIELDS.values()
+        for field in fields.values()
+        for action in field.actions
+    }
+    errors.extend(sorted(MANUAL_ONLY - known))
+    classified |= MANUAL_ONLY
     for fields in FINANCE_FIELDS.values():
         for field in fields.values():
             for action in field.actions:

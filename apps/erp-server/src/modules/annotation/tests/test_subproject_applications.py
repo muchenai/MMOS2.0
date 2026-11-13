@@ -419,3 +419,39 @@ def test_http_draft_validation_null_detail_permissions_versions_and_replay(subpr
     assert client.post(url, changed, content_type="application/json").status_code == 200
     assert client_for(f.pa).get(f"{base}subprojects/parent-options").status_code == 403
     assert ProjectInitiationRequest.objects.count() == 1
+
+
+def test_inactive_customer_blocks_existing_draft_save_without_mutation(subproject_fixture):
+    f = subproject_fixture
+    draft = f.save(project_name="原名称")
+    before = ProjectInitiationRequest.objects.filter(pk=draft["id"]).values().get()
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    with pytest.raises(HttpError, match="客户已停用"):
+        f.save(
+            application_id=draft["id"],
+            version=draft["version"],
+            project_name="不能保存",
+            idempotency_key="inactive-save",
+        )
+    assert ProjectInitiationRequest.objects.filter(pk=draft["id"]).values().get() == before
+
+
+def test_inactive_customer_draft_can_switch_to_active_customer(subproject_fixture):
+    f = subproject_fixture
+    draft = f.save(project_name="原名称")
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    active = Customer.objects.create(
+        customer_code="NEW", customer_name="替换客户", project_prefix="NEW"
+    )
+    result = f.save(
+        application_id=draft["id"],
+        version=draft["version"],
+        project_name="更新名称",
+        idempotency_key="replace-inactive-customer",
+        project_fields={"customer_id": active.pk},
+    )
+    assert result["snapshot"]["customer_id"] == active.pk
+    assert result["snapshot"]["project_name"] == "更新名称"
+    assert result["version"] == draft["version"] + 1
