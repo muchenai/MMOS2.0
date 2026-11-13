@@ -262,7 +262,7 @@ it("keeps the selected list stage when returning from a project-name link", asyn
 
 it("loads aggregate tabs and backend pagination", async () => {
   mount(); await screen.findByText("报价项目");
-  expect(screen.getByLabelText("待报价数量")).toHaveTextContent("6");
+  expect(screen.queryByLabelText("待报价数量")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "待报价" }));
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toEqual({ search: "", stage: "ACTIONABLE", offset: 0, limit: 20 }));
   fireEvent.click(screen.getByTitle("2"));

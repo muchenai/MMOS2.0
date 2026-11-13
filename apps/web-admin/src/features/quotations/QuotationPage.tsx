@@ -46,10 +46,8 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
   const setSearch = (search: string) => onFilter({ search });
   const setPage = (page: number) => onFilter({ page });
   const state = useResource(useCallback((signal: AbortSignal) => quotationApi.list(search, stage, (page - 1) * 20, signal), [search, stage, page]), { refreshOnPermissionsChanged: true });
-  const summary = state.data?.summary;
-  const counts = [(summary?.WAITING_QUOTE ?? 0) + (summary?.DRAFT ?? 0) + (summary?.RETURNED ?? 0), summary?.SUBMITTED ?? 0, summary?.SUCCEEDED ?? 0];
-  return <CommercialWorkbench title="报价管理" description="试标成功后提交项目报价，由有权限的审核人完成内部审核。"
-    stats={["待报价", "待审核", "报价结果"].map((label, index) => ({ label, value: state.data ? counts[index] : undefined }))}
+  return <CommercialWorkbench title="报价管理" description=""
+    stats={[]}
     tabs={{ activeKey: stage, onChange: key => { setStage(key as QuoteStage); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "ACTIONABLE", label: "待报价" }, { key: "SUBMITTED", label: "待审核" }, { key: "SUCCEEDED", label: "报价结果" }] }}
     toolbar={<><Input.Search aria-label="搜索报价项目" placeholder="搜索项目编号、名称、客户或 PM" defaultValue={search} allowClear onSearch={value => { setSearch(value.trim()); setPage(1); }} /></>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema["QuotationListItem"]> tableLayout="fixed" onRow={(row) => clickableRow(() => navigate(destination(row)))} rowKey="project_id" size="small" dataSource={state.data.items} locale={{ emptyText: "暂无报价项目" }} scroll={{ x: 1560 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
