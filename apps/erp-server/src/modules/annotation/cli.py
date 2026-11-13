@@ -582,7 +582,11 @@ def with_effective_actions(kind, result):
             ):
                 if get(flag):
                     candidates.append("acceptance." + action)
-        if kind == "application" and get("can_direct_initiate"):
+        if (
+            kind == "application"
+            and get("project_type") == "ORDINARY"
+            and get("can_direct_initiate")
+        ):
             candidates.append("application.direct-initiate")
             candidates = [
                 candidate for candidate in candidates if candidate != "application.submit"

@@ -667,12 +667,7 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
     return _application_result(application, actor)
 
 
-@transaction.atomic
-def review_application(actor, application_id, data, *, task_id=None):
-    lock_structure_mutation()
-    application = get_object_or_404(
-        ProjectInitiationRequest.objects.select_for_update(), pk=application_id
-    )
+def validate_application_review(actor, application, data, *, task_id=None):
     if application.project_type == "SUBPROJECT":
         raise HttpError(409, "子项目须使用专用审核入口")
     payload = validated(ApplicationReview, data)
@@ -702,6 +697,16 @@ def review_application(actor, application_id, data, *, task_id=None):
     round_number = len(application.details.get("submissions", []))
     if round_number < 1:
         raise HttpError(409, "申请缺少有效提交快照")
+    return payload, round_number
+
+
+@transaction.atomic
+def review_application(actor, application_id, data, *, task_id=None):
+    lock_structure_mutation()
+    application = get_object_or_404(
+        ProjectInitiationRequest.objects.select_for_update(), pk=application_id
+    )
+    payload, round_number = validate_application_review(actor, application, data, task_id=task_id)
     decision = "APPROVED" if payload["decision"] == "APPROVE" else "RETURNED"
     decided_at = timezone.now()
     review = {

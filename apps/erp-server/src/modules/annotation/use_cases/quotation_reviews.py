@@ -28,11 +28,7 @@ from .quotations import (
 )
 
 
-@transaction.atomic
-def quotation_review(actor, quote_id, data, *, task_id=None):
-    lock_structure_mutation()
-    payload = validated(QuotationReview, data)
-    project, quote = locked_quote(actor, quote_id, write=False)
+def validate_quotation_review(actor, project, quote, payload, task, *, task_id=None):
     if (
         not business_permissions_enabled() and not manages_projects(actor)
     ) or not project_has_permission(
@@ -48,7 +44,6 @@ def quotation_review(actor, quote_id, data, *, task_id=None):
     reason = payload["reason"].strip()
     if payload["decision"] == "RETURN" and not reason:
         raise HttpError(422, "退回报价必须填写原因")
-    task = current_business_task(approval_type="PROJECT_QUOTATION", object_id=quote.pk, lock=True)
     if not task or task.status != "PENDING" or (task_id is not None and task.pk != task_id):
         raise HttpError(409, "审批待办已更新")
     if (
@@ -61,6 +56,16 @@ def quotation_review(actor, quote_id, data, *, task_id=None):
         actor, task, owner_person_id=project.pm_id, decision=payload["decision"]
     ):
         raise PermissionDenied
+    return reason
+
+
+@transaction.atomic
+def quotation_review(actor, quote_id, data, *, task_id=None):
+    lock_structure_mutation()
+    payload = validated(QuotationReview, data)
+    project, quote = locked_quote(actor, quote_id, write=False)
+    task = current_business_task(approval_type="PROJECT_QUOTATION", object_id=quote.pk, lock=True)
+    reason = validate_quotation_review(actor, project, quote, payload, task, task_id=task_id)
     before = quote_snapshot(quote)
     signing_fields = apply_signing(actor, project, quote, payload)
     quote.status = "SUCCEEDED" if payload["decision"] == "APPROVE" else "RETURNED"

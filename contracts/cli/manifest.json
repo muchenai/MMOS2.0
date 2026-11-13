@@ -48083,6 +48083,562 @@
       "availability": "available",
       "cli_path": [
         "approval",
+        "application",
+        "approve"
+      ],
+      "command_id": "approval.application.approve",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ],
+        "title": "ReviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "notification_status": {
+            "default": "INDEPENDENT",
+            "title": "Notification Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "status"
+        ],
+        "title": "ReviewResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "approval:application:approve"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "approval",
+        "application",
+        "return"
+      ],
+      "command_id": "approval.application.return",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ],
+        "title": "ReviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "notification_status": {
+            "default": "INDEPENDENT",
+            "title": "Notification Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "status"
+        ],
+        "title": "ReviewResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "approval:application:return"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "approval",
+        "quotation",
+        "approve"
+      ],
+      "command_id": "approval.quotation.approve",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ],
+        "title": "ReviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "notification_status": {
+            "default": "INDEPENDENT",
+            "title": "Notification Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "status"
+        ],
+        "title": "ReviewResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "approval:quotation:approve"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "approval",
+        "quotation",
+        "return"
+      ],
+      "command_id": "approval.quotation.return",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ],
+        "title": "ReviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "notification_status": {
+            "default": "INDEPENDENT",
+            "title": "Notification Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "status"
+        ],
+        "title": "ReviewResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "approval:quotation:return"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "approval",
+        "acceptance",
+        "approve"
+      ],
+      "command_id": "approval.acceptance.approve",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Period Start"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ],
+        "title": "AcceptanceReviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "notification_status": {
+            "default": "INDEPENDENT",
+            "title": "Notification Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "status"
+        ],
+        "title": "ReviewResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "approval:acceptance:approve"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "approval",
+        "acceptance",
+        "return"
+      ],
+      "command_id": "approval.acceptance.return",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Period Start"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "version"
+        ],
+        "title": "AcceptanceReviewInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "notification_status": {
+            "default": "INDEPENDENT",
+            "title": "Notification Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "status"
+        ],
+        "title": "ReviewResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "approval:acceptance:return"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "approval",
         "list"
       ],
       "command_id": "approval.list",

@@ -385,6 +385,22 @@ def acceptance_withdraw_v2(actor, acceptance_id, data):
     return result
 
 
+def validate_acceptance_review(actor, batch, payload, task, *, task_id=None):
+    if batch.status != S.SUBMITTED:
+        raise HttpError(409, "当前验收状态不可审核")
+    if batch.submitted_by_id == actor.pk:
+        raise PermissionDenied
+    if not task or task.status != "PENDING" or (task_id is not None and task.pk != task_id):
+        raise HttpError(409, "审批待办已更新")
+    reason = payload["reason"].strip()
+    if not payload["approve"] and not reason:
+        raise HttpError(422, "退回必须填写原因")
+    start = payload["period_start"] or batch.period_start
+    end = payload["period_end"] or batch.period_end
+    _validate({"period_start": start, "period_end": end})
+    return reason, start, end
+
+
 def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
     actor = _actor(actor)
     payload = validated(AcceptanceReview, data)
@@ -415,21 +431,12 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             review=True,
             operation="approve_acceptance" if payload["approve"] else "return_acceptance",
         )
-        if batch.status != S.SUBMITTED:
-            raise HttpError(409, "当前验收状态不可审核")
-        if batch.submitted_by_id == actor.pk:
-            raise PermissionDenied
         task = current_business_task(
             approval_type="PROJECT_ACCEPTANCE", object_id=batch.pk, lock=True
         )
-        if not task or task.status != "PENDING" or (task_id is not None and task.pk != task_id):
-            raise HttpError(409, "审批待办已更新")
-        reason = payload["reason"].strip()
-        if not payload["approve"] and not reason:
-            raise HttpError(422, "退回必须填写原因")
-        start = payload["period_start"] or batch.period_start
-        end = payload["period_end"] or batch.period_end
-        _validate({"period_start": start, "period_end": end})
+        reason, start, end = validate_acceptance_review(
+            actor, batch, payload, task, task_id=task_id
+        )
         before = _snapshot(batch)
         if payload["approve"]:
             batch.period_start = start

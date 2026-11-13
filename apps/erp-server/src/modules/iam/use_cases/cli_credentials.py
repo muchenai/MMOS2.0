@@ -57,6 +57,12 @@ SCOPES = frozenset(
         "acceptance:read",
         "settlement:read",
         "approval:read",
+        "approval:application:approve",
+        "approval:application:return",
+        "approval:quotation:approve",
+        "approval:quotation:return",
+        "approval:acceptance:approve",
+        "approval:acceptance:return",
         "file:read",
         "file:write",
     }

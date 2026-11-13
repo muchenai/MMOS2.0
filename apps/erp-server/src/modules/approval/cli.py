@@ -170,7 +170,10 @@ class CliTodoDetail(CliTodo):
 
 
 def cli_operations():
+    from .cli_sensitive import operations
+
     return (
+        *operations(),
         OperationSpec(
             "approval.list",
             ("approval", "list"),

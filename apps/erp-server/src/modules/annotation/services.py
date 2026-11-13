@@ -1840,3 +1840,6 @@ from .cli_sensitive import execute as cli_sensitive_execute  # noqa: E402, F401
 from .cli_sensitive import prepare as cli_sensitive_prepare  # noqa: E402, F401
 from .cli_sensitive import preview as cli_sensitive_preview  # noqa: E402, F401
 from .cli_sensitive import result as cli_sensitive_result  # noqa: E402, F401
+from .use_cases.cli_approval_preview import preview as cli_approval_preview  # noqa: E402
+
+__all__ += ["cli_approval_preview"]

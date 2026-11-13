@@ -26,7 +26,12 @@ def digest(value):
 
 
 def domain_adapter(command_id):
-    # Fixed domain registry. Approval is deliberately registered in its own task.
+    from modules.approval import services as approval
+
+    if command_id in {
+        spec.command_id for spec in approval.cli_operations() if spec.confirmation_mode == "session"
+    }:
+        return approval
     if any(
         spec.command_id == command_id and spec.confirmation_mode == "session"
         for spec in annotation.cli_operations()

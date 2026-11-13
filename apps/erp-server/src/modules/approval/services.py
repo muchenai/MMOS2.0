@@ -297,3 +297,23 @@ __all__ += [
     "preview_quotation_reassignment",
     "save_quotation_reassignment",
 ]
+
+from .cli_sensitive import (  # noqa: E402
+    execute as cli_sensitive_execute,
+)
+from .cli_sensitive import (  # noqa: E402
+    prepare as cli_sensitive_prepare,
+)
+from .cli_sensitive import (  # noqa: E402
+    preview as cli_sensitive_preview,
+)
+from .cli_sensitive import (  # noqa: E402
+    result as cli_sensitive_result,
+)
+
+__all__ += [
+    "cli_sensitive_preview",
+    "cli_sensitive_prepare",
+    "cli_sensitive_execute",
+    "cli_sensitive_result",
+]
