@@ -1,11 +1,12 @@
 """Concurrent writers commit before locked preview can bind the current ledger."""
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event
+from queue import Queue
+from time import monotonic, sleep
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections, connections, transaction
+from django.db import close_old_connections, connection, connections, transaction
 from ninja.errors import HttpError
 from tests.test_cli_finance_preview import income_params
 from tests.test_finance_1030_cash import debts as debts
@@ -26,13 +27,15 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 def concurrent_change(actor, command, params, mutation):
     before = services.cli_sensitive_preview(actor, command, params)
-    started = Event()
+    contender = Queue()
 
     def inspect():
         close_old_connections()
         try:
             current = get_user_model().objects.get(pk=actor.pk)
-            started.set()
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                contender.put(cursor.fetchone()[0])
             with transaction.atomic():
                 try:
                     return services.cli_sensitive_preview(
@@ -47,8 +50,16 @@ def concurrent_change(actor, command, params, mutation):
         with transaction.atomic():
             lock_structure_mutation()
             future = pool.submit(inspect)
-            assert started.wait(10)
-            assert not future.done()
+            pid = contender.get(timeout=10)
+            deadline = monotonic() + 10
+            while True:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))", [pid])
+                    blocked = cursor.fetchone()[0]
+                if blocked:
+                    break
+                assert monotonic() < deadline, "contender never waited on holder"
+                sleep(0.01)
             mutation()
         after = future.result(timeout=20)
     assert after != before.bindings

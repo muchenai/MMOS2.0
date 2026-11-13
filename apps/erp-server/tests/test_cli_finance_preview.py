@@ -274,6 +274,11 @@ def test_group_plan_execute_replay_skips_missing_storage(client, monkeypatch, se
     assert plan_response.status_code == 200, plan_response.content
     plan = plan_response.json()["data"]
     path = f"/api/v1/assistant/plans/{plan['id']}"
+    fetched = client.get(path, **headers)
+    assert fetched.status_code == 200, fetched.content
+    assert fetched.json()["data"] == plan
+    confirmation = browser.get(path + "/confirmation")
+    assert confirmation.json()["data"] == plan
     confirmed = post(browser, path + "/confirmation", {})
     assert confirmed.status_code == 200, confirmed.content
     executed = post(client, path + "/execute", {"idempotency_key": "e2e"}, **headers)
@@ -360,6 +365,8 @@ def test_financial_permission_cannot_replace_related_project_visibility(settings
         }
     with pytest.raises((PermissionDenied, Http404, HttpError)):
         services.cli_sensitive_preview(actor, command, params)
+    with pytest.raises((PermissionDenied, Http404, HttpError)):
+        services.cli_sensitive_authorize_plan(actor, command, params, {}, {"project_ids": []})
     assert not CashJournalEntry.objects.exists()
 
 
@@ -475,3 +482,161 @@ def test_confirmed_file_purpose_change_returns_plan_stale(client, settings):
     FileObject.objects.filter(pk=params["invoice_file_id"]).update(purpose="ACCEPTANCE")
     response = post(client, path + "/execute", {"idempotency_key": "file-stale"}, **headers)
     assert response.json()["error"]["code"] == "PLAN_STALE", response.content
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "settlement.invoice.create",
+        "settlement.group-invoice.create",
+        "settlement.invoice.reverse",
+        "settlement.invoice.register-receipt",
+        "settlement.income.create",
+        "settlement.income.allocate",
+        "settlement.group.complete-zero",
+    ],
+)
+def test_finance_plan_get_confirmation_and_expiry(client, settings, finance, debts, command):
+    from datetime import timedelta
+
+    from django.core.cache import cache
+    from django.utils import timezone
+    from tests.test_cli_auth import pair, post
+
+    from modules.annotation.models.settlement import SettlementInvoice
+    from modules.assistant.models import CommandPlan
+    from modules.assistant.services import command_specs
+    from modules.integration.models import FileObject
+
+    cache.clear()
+    settings.MMOS_CLI_INSTANCE_ID = "finance-get"
+    browser, _, _, _, group, batches, body = approved_group()
+    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
+    actor.is_superuser = True
+    actor.save(update_fields=["is_superuser"])
+    body.pop("idempotency_key")
+    if command == "settlement.group-invoice.create":
+        params = body
+    elif command == "settlement.group.complete-zero":
+        AcceptanceBillingRequest.objects.filter(batch__in=batches).update(current_target_amount=0)
+        params = {"group_id": group.pk, "reason": "zero"}
+    elif command == "settlement.invoice.create":
+        project = debts[0].project
+        project.customer.taxpayer_id = "TEST-TAX"
+        project.customer.save()
+        SettlementInvoice.objects.filter(pk=debts[0].invoice_allocation.invoice_id).update(
+            status="REVERSED"
+        )
+        FileObject.objects.filter(pk=body["invoice_file_id"]).update(project=project)
+        params = {
+            "project_id": project.pk,
+            "invoice_no": "CLI-GET",
+            "issued_on": "2026-01-01",
+            "invoice_file_id": body["invoice_file_id"],
+            "amount": "6000.00",
+            "allocations": [{"batch_id": debts[0].batch_id, "amount": "6000.00"}],
+        }
+    elif command == "settlement.invoice.reverse":
+        params = {
+            "invoice_id": debts[0].invoice_allocation.invoice_id,
+            "version": 1,
+            "reason": "reverse",
+            "evidence_url": "https://example.com/evidence",
+        }
+    elif command == "settlement.invoice.register-receipt":
+        params = invoice_payload(debts[0], "1", summary="receipt")
+        params.pop("idempotency_key")
+        params["invoice_id"] = debts[0].invoice_allocation.invoice_id
+    elif command == "settlement.income.allocate":
+        entry = services.cash_create_entry(actor, payload(debts[0]))
+        params = {
+            "cash_entry_id": entry["id"],
+            "version": 1,
+            "allocations": [{"receivable_id": debts[1].pk, "amount": "1"}],
+        }
+    else:
+        params = income_params(debts[0])
+    _, tokens = pair(client, browser, [command.replace(".", ":")])
+    headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
+    created = post(
+        client,
+        "/api/v1/assistant/plans",
+        {
+            "command_id": command,
+            "operation_revision": command_specs()[command].operation_revision,
+            "params": params,
+        },
+        **headers,
+    )
+    assert created.status_code == 200, created.content
+    plan = created.json()["data"]
+    assert set(plan["bindings"]) <= {"facts_digest", "file"}
+    path = f"/api/v1/assistant/plans/{plan['id']}"
+    fetched = client.get(path, **headers)
+    assert fetched.status_code == 200, fetched.content
+    assert fetched.json()["data"] == plan
+    confirmation = browser.get(path + "/confirmation")
+    assert confirmation.status_code == 200, confirmation.content
+    assert confirmation.json()["data"] == plan
+    assert post(browser, path + "/confirmation", {}).status_code == 200
+    CommandPlan.objects.filter(pk=plan["id"]).update(
+        expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    assert client.get(path, **headers).json()["data"]["status"] == "EXPIRED"
+    assert browser.get(path + "/confirmation").json()["error"]["code"] == "PLAN_EXPIRED"
+    CommandPlan.objects.filter(pk=plan["id"]).update(
+        expires_at=timezone.now() + timedelta(minutes=5)
+    )
+    executed = post(client, path + "/execute", {"idempotency_key": "get-seven"}, **headers)
+    assert executed.status_code == 200, executed.content
+    CommandPlan.objects.filter(pk=plan["id"]).update(
+        expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    assert client.get(path, **headers).json()["data"]["status"] == "CONSUMED"
+    replay = post(client, path + "/execute", {"idempotency_key": "get-seven"}, **headers)
+    assert replay.status_code == 200, replay.content
+    assert replay.json()["data"] == executed.json()["data"]
+    lookup = post(
+        client,
+        "/api/v1/assistant/executions/lookup",
+        {"command_id": command, "idempotency_key": "get-seven"},
+        **headers,
+    )
+    assert lookup.json()["data"]["status"] == "SUCCEEDED"
+    from granular_helpers import activate_granular_permissions
+
+    activate_granular_permissions()
+    actor.is_superuser = False
+    actor.save(update_fields=["is_superuser"])
+    assert client.get(path, **headers).status_code in {403, 404}
+    actor.is_active = False
+    actor.save(update_fields=["is_active"])
+    assert client.get(path, **headers).status_code == 401
+
+
+def test_receipt_plan_read_checks_unselected_invoice_receivables(monkeypatch):
+    from django.http import Http404
+
+    from modules.annotation.use_cases import settlement_access
+
+    browser, _, _, _, _, _, body = approved_group()
+    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
+    invoice = services.create_group_invoice(actor, body)
+    selected, hidden = [line["receivable_id"] for line in invoice["allocations"]]
+    original = settlement_access.operation_rows
+
+    def rows(actor, query, permission, *args, **kwargs):
+        result = original(actor, query, permission, *args, **kwargs)
+        if permission == "annotation.view_settlement_receivable":
+            return result.exclude(pk=hidden)
+        return result
+
+    monkeypatch.setattr(settlement_access, "operation_rows", rows)
+    with pytest.raises(Http404):
+        services.cli_sensitive_authorize_plan(
+            actor,
+            "settlement.invoice.register-receipt",
+            {"invoice_id": invoice["id"], "allocations": [{"receivable_id": selected}]},
+            {},
+            {"project_ids": []},
+        )

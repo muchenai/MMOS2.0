@@ -296,6 +296,16 @@ def execute(actor, command_id, params, *, key, prepared):
     return reference, result(actor, command_id, reference)
 
 
+def authorize_plan(actor, command_id, params, bindings, impact):
+    from .cli_finance import INPUTS
+
+    if command_id in INPUTS:
+        from .use_cases.cli_finance_preview import authorize_plan as authorize_finance
+
+        return authorize_finance(actor, command_id, params, impact)
+    return result(actor, command_id, bindings["result_reference"])
+
+
 def result(actor, command_id, reference):
     from .cli_finance import INPUTS
 

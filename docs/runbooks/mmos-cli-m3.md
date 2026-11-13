@@ -156,3 +156,14 @@ M0/M1 的 auth/profile/whoami/doctor/capabilities/schema/skills/shortcuts、只�
 历史精确基线保留以下差异。requirement relist 的 LEGACY/GRANULAR 返回 can_relist=true，旧交付测试仍向停用 receipt 入口请求 200，错误项目利润文件得到 422 而测试期望 404，验收组非最终项目状态为 STAGE_DELIVERED 而测试期望 OPERATING，other_member income targets 得到 403 而测试期望 200。rev7 试标失败的旧测试缺产出来源，granular catalog 的旧集合也在900a147c精确节点失败。Web App 的三项无关标题/权限文案失败已在 db9011d7 独立 archive 重现。验收组零额及 mixed-zero 历史失败经 Task4 必要修复后通过。
 
 当前仅有局部和受影响域验证，完整后端与全 Web 未重跑，远端 CI 未运行。Task5 双轴 gate、最终分支审阅及人工验收尚待协调完成。
+
+
+### 2026-11-13 财务计划 GET 修复验证
+
+七个财务命令的计划读取改走领域公开只读授权，覆盖保存和实时关联对象；创建动作不再依赖尚不存在的结果引用。GET 保留安全事实摘要与金额字符串，允许当前仍有读取权限的原 actor/grant 查看过期、已消费计划；首次确认和执行仍重新校验写入条件，成功回执恢复独立。
+
+本轮真实 PostgreSQL 定向验证五文件116项通过；最后财务预览文件34项通过，二者有重叠，不相加。覆盖七类 GET/Session GET 相同投影、到期、消费、原键重放、lookup、撤权及隐藏关联。10项财务竞争测试通过 `pg_blocking_pids` 确认真实锁等待后再放行。
+
+`pnpm test:e2e:cli` 最终 Chromium **3项通过（57.4秒）**：保留原M2核心链与M3敏感动作确认/失响应恢复链，新增真实CLI资金 plan → get → 浏览器Session确认 → execute → result，并验证消费后get与同键重放。使用独立财务profile和最小财务读写授权的合成员工，未改变生产权限规则。Ruff/ESLint、工作区TypeScript、Django check、Migration漂移检查及契约一致性检查通过。CLI源码、DTO、路由与模型未变；无新增pack要求。
+
+以上仍为本地受影响范围证据，未运行完整远端CI或真实SSO/TOS验收；最终独立复核与人工验收由协调者继续完成。

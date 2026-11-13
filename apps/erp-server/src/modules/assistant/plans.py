@@ -150,9 +150,15 @@ def get_plan(request, plan_id):
     operation(request, plan.command_id)
     if plan.grant_id != request.auth.pk:
         raise CliError("UNKNOWN_PLAN", 404)
-    domain_adapter(plan.command_id).cli_sensitive_result(
-        request.auth.actor, plan.command_id, plan.bindings["result_reference"]
-    )
+    adapter = domain_adapter(plan.command_id)
+    if adapter is annotation:
+        adapter.cli_sensitive_authorize_plan(
+            request.auth.actor, plan.command_id, plan.canonical_params, plan.bindings, plan.impact
+        )
+    else:
+        adapter.cli_sensitive_result(
+            request.auth.actor, plan.command_id, plan.bindings["result_reference"]
+        )
     return projection(plan)
 
 

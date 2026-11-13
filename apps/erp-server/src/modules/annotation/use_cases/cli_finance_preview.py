@@ -38,6 +38,73 @@ from .settlement_access import require_operation
 ZERO = Decimal("0.00")
 
 
+def authorize_plan(actor, command_id, params, impact):
+    """Authorize saved and current associations without first-write eligibility checks."""
+    from django.core.exceptions import PermissionDenied
+
+    from .acceptance_groups import group_members, require_group_access
+    from .project_read_authorization import ProjectReadAuthorization
+    from .settlement_access import operation_rows
+
+    project_ids = set(impact["project_ids"])
+    invoice_ids = set()
+    debt_ids = {
+        line["receivable_id"] for line in params.get("allocations", []) if "receivable_id" in line
+    }
+    if "project_id" in params:
+        project_ids.add(params["project_id"])
+    if "group_id" in params:
+        group = get_object_or_404(AcceptanceApprovalGroup, pk=params["group_id"])
+        require_group_access(actor, group_members(group), finance=True)
+    for line in params.get("allocations", []):
+        if "batch_id" in line:
+            project_ids.add(get_object_or_404(AcceptanceBatch, pk=line["batch_id"]).project_id)
+    if "invoice_id" in params:
+        invoice_ids.add(params["invoice_id"])
+    if command_id == "settlement.invoice.register-receipt":
+        debt_ids.update(
+            SettlementReceivable.objects.filter(
+                invoice_allocation__invoice_id=params["invoice_id"]
+            ).values_list("pk", flat=True)
+        )
+    if command_id.startswith("settlement.income.") or command_id.endswith("register-receipt"):
+        cash_queries._authorize(actor)
+    if "cash_entry_id" in params:
+        entry = get_object_or_404(CashJournalEntry, pk=params["cash_entry_id"])
+        for line in entry.allocations.all():
+            if not line.receivable_id or line.finance_approval_id:
+                raise PermissionDenied
+            debt_ids.add(line.receivable_id)
+    authorization = ProjectReadAuthorization(actor)
+    for debt_id in debt_ids:
+        debt = get_object_or_404(
+            operation_rows(
+                actor,
+                SettlementReceivable.objects.all(),
+                "annotation.view_settlement_receivable",
+                "project__pm_id",
+                authorization=authorization,
+            ),
+            pk=debt_id,
+        )
+        project_ids.add(debt.project_id)
+        invoice_ids.add(debt.invoice_allocation.invoice_id)
+    for invoice_id in invoice_ids:
+        get_object_or_404(
+            group_invoices.group_invoice_rows(actor, authorization=authorization), pk=invoice_id
+        )
+    for project_id in project_ids:
+        project = project_for_actor(actor, project_id)
+        require_operation(actor, project, "annotation.view_settlement_invoice")
+    if "invoice_file_id" in params:
+        owner_id = params.get("project_id")
+        if owner_id is None:
+            owner_id = get_object_or_404(
+                AcceptanceBatch, pk=params["allocations"][0]["batch_id"]
+            ).project_id
+        inspect_file_reference(actor, params["invoice_file_id"], project_id=owner_id, write=False)
+
+
 def _rows(query, lock):
     return query.select_for_update() if lock else query
 

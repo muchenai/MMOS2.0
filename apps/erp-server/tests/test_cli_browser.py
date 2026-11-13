@@ -65,6 +65,54 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
         )
         for index in range(2)
     ]
+    from modules.annotation.models import AcceptanceBatch
+    from modules.annotation.models.settlement import (
+        InvoiceAllocation,
+        SettlementInvoice,
+        SettlementReceivable,
+    )
+
+    for code in (
+        "view_cash_journal",
+        "create_cash_entry",
+        "allocate_cash_entry",
+        "manage_cash_journal",
+        "view_settlement_invoice",
+        "view_settlement_receivable",
+        "view_settlement_receipt",
+        "create_settlement_receipt",
+        "allocate_settlement_receipt",
+    ):
+        grant_operation(ctx.person, "annotation." + code, "all")
+    ctx.project.status = "OPERATING"
+    ctx.project.save(update_fields=["status"])
+    finance_batch = AcceptanceBatch.objects.create(
+        project=ctx.project,
+        sequence=99,
+        title="CLI finance",
+        amount=10,
+        delivery_scope="finance",
+        status="ACCEPTED",
+        recorded_by=ctx.actor,
+    )
+    finance_invoice = SettlementInvoice.objects.create(
+        project=ctx.project,
+        actor=ctx.actor,
+        invoice_no="CLI-BROWSER-FINANCE",
+        issued_on=timezone.localdate(),
+        amount=10,
+        idempotency_key="browser-invoice",
+        request_hash="test",
+    )
+    finance_line = InvoiceAllocation.objects.create(
+        invoice=finance_invoice, batch=finance_batch, amount=10
+    )
+    finance_debt = SettlementReceivable.objects.create(
+        project=ctx.project,
+        batch=finance_batch,
+        invoice_allocation=finance_line,
+        amount=10,
+    )
     loss_marker = tmp_path / "lose-execution-response"
     from erp_server.middleware import RequestIdMiddleware
 
@@ -164,6 +212,8 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
     helpers.write_private_json(
         fixtures,
         {
+            "finance_receivable_id": finance_debt.pk,
+            "finance_date": timezone.localdate().isoformat(),
             "plan_requirement_ids": [row.pk for row in plan_requirements],
             "loss_marker": str(loss_marker),
             "project_id": ctx.project.pk,

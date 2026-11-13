@@ -256,3 +256,39 @@ test('sensitive plan Session confirmation, stale rejection and lost response rec
   await expect(page.getByText(/PLAN_STALE/)).toBeVisible();
   await expect(page.getByRole('button', { name: '确认此计划' })).toHaveCount(0);
 });
+
+
+test('finance CLI plan, GET, Session confirmation, execute and result', async ({ page, context }) => {
+  const fixture = JSON.parse(readFileSync(process.env.MMOS_CLI_E2E_FIXTURES!, 'utf8'));
+  await context.addCookies(fixture.storage.cookies);
+  cli(['profile', 'add', 'finance-test', '--url', process.env.MMOS_CLI_E2E_ORIGIN!]);
+  cli(['profile', 'use', 'finance-test']);
+  const command = 'settlement.income.create';
+  const login = cli(['auth', 'login', '--no-wait', '--scopes', command.replaceAll('.', ':')]);
+  await page.goto(login.verification_uri);
+  await page.getByLabel('我已核对终端中的确认码一致').check();
+  await page.getByRole('button', { name: '允许授权' }).click();
+  await expect(page.getByText('已授权，请返回终端继续。')).toBeVisible();
+  cli(['auth', 'wait', '--request-id', login.request_id]);
+  const input = resolve('../../scratch/cli/finance-plan.json');
+  writeFileSync(input, JSON.stringify({ business_date: fixture.finance_date, payer: '客户', summary: '到账',
+    income: '1.00', allocations: [{ receivable_id: fixture.finance_receivable_id, amount: '1.00' }] }));
+  const planned = spawnSync(process.execPath, [executable, 'operation', 'plan', '--command-id', command, '--data', `@${input}`],
+    { env: process.env, encoding: 'utf8', timeout: 35000 });
+  expect(planned.status, planned.stdout + planned.stderr).toBe(10);
+  const plan = JSON.parse(planned.stdout).data;
+  expect(cli(['operation', 'get', '--id', plan.id]).bindings).toEqual(plan.bindings);
+  await page.goto(plan.confirmation_url);
+  await expect(page.getByRole('heading', { name: 'CLI 计划确认' })).toBeVisible();
+  await page.getByLabel('我已核对以上对象、动作和实际影响').check();
+  await page.getByRole('button', { name: '确认此计划' }).click();
+  await expect(page.getByText('已确认，请返回 CLI 使用原计划和幂等键执行。')).toBeVisible();
+  const key = 'browser-finance';
+  const result = cli(['operation', 'execute', '--id', plan.id, '--idempotency-key', key]);
+  expect(result.income).toBe('1.00');
+  expect(cli(['operation', 'get', '--id', plan.id]).status).toBe('CONSUMED');
+  expect(cli(['operation', 'execute', '--id', plan.id, '--idempotency-key', key])).toEqual(result);
+  const receipt = cli(['operation', 'result', '--command-id', command, '--idempotency-key', key]);
+  expect(receipt.status).toBe('SUCCEEDED');
+  expect(receipt.result).toEqual(result);
+});
