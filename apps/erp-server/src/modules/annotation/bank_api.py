@@ -124,8 +124,12 @@ def attribute(request, entry_id: PositiveId, payload: BankAttributionInput):
 
 
 @router.get("bank-transfers/candidates", response={200: BankTransferPage, **ERRORS})
-def transfer_candidates(request, offset: Offset = 0, limit: Limit = 50):
-    return services.bank_transfer_candidates(request.auth, offset=offset, limit=limit)
+def transfer_candidates(
+    request, offset: Offset = 0, limit: Limit = 50, entry_id: PositiveId | None = None
+):
+    return services.bank_transfer_candidates(
+        request.auth, entry_id=entry_id, offset=offset, limit=limit
+    )
 
 
 @router.post("bank-transfers", response={200: BankTransferOut, **ERRORS})

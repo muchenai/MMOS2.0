@@ -3,7 +3,6 @@ import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, S
 import { PageHeader } from '@mmos/ui';
 import { BalanceAction } from './BankBalanceAction';
 import { CashRecords } from '../operations/CashRecords';
-import { CashBalancePanel } from '../operations/CashBalancePanel';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -12,7 +11,6 @@ import { useMutation, useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { bankingApi, type Bank, type BankAccount } from './api';
 import { BankImportDetail, BankImportHistory, BankImportWizard } from './BankImports';
-import { BankTransfers, LegacyBankAttribution } from './BankTransfers';
 import './banking.css';
 
 const accountStates: Record<string, string> = { ACTIVE: '启用', DISABLED: '停用', CLOSED: '已关闭' };
@@ -68,10 +66,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
           { title: '操作', fixed: screens.md ? 'right' : undefined, width: 360, render: (_, row) => <Space wrap>{row.can_manage && <Button size="small" onClick={() => { setSelectedAccount(row); setEditor('account'); }}>编辑</Button>}{row.can_open && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('opening'); }}>确认期初</Button>}{row.can_reconcile && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('reconcile'); }}>余额核对</Button>}<Button size="small" onClick={() => { setSelectedAccount(row); setAction('history'); }}>账户详情</Button></Space> },
         ]} />}{bankId != null && can('view_cash_journal') && <><Typography.Title level={5}>银行流水</Typography.Title><CashRecords query={{ bank_id: bankId }} canManage={false} onChanged={changed} /></>}</> },
       { key: 'imports', label: '导入批次', children: <BankImportHistory /> },
-      { key: 'transfers', label: '内部转账', children: <BankTransfers canManage={can('manage_bank_transfers')} onChanged={changed} /> },
-      { key: 'history', label: '旧总账', children: <CashBalancePanel enabled={capabilities.operations?.['annotation.view_cash_balance'] === true} /> },
-      { key: 'legacy', label: '历史归属', children: <LegacyBankAttribution canManage={can('match_bank_statements')} onChanged={changed} /> },
-    ].filter(item => (({ imports: can('import_bank_statements'), transfers: can('manage_bank_transfers'), legacy: can('view_cash_journal'), history: can('view_cash_balance') } as Record<string, boolean>)[item.key] ?? true))} />
+    ].filter(item => item.key !== 'imports' || can('import_bank_statements'))} />
     {editor === 'bank' && <BankEditor bank={selectedBank} onClose={() => setEditor(undefined)} onChanged={() => { setEditor(undefined); changed(); }} />}
     {editor === 'account' && <AccountEditor account={selectedAccount} banks={banks.data?.items ?? []} onClose={() => setEditor(undefined)} onChanged={() => { setEditor(undefined); changed(); }} />}
     {action && action !== 'history' && <BalanceAction kind={action} account={selectedAccount} onClose={() => setAction(undefined)} onChanged={() => { setAction(undefined); changed(); }} />}

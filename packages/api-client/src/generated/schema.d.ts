@@ -13343,6 +13343,11 @@ export interface components {
              */
             can_correct: boolean;
             /**
+             * Can Manage Transfer
+             * @default false
+             */
+            can_manage_transfer: boolean;
+            /**
              * Can Refund
              * @default false
              */
@@ -33443,6 +33448,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                entry_id?: number | null;
             };
             header?: never;
             path?: never;

@@ -202,6 +202,7 @@ class CashRevisionOut(Schema):
 
 class CashEntryOut(CashSnapshot):
     replacement_entry_id: int | None = None
+    can_manage_transfer: bool = False
     can_correct: bool = False
     can_refund: bool = False
     can_repay: bool = False

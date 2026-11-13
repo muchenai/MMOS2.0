@@ -36,7 +36,7 @@ export const bankingApi = {
   reconciliations: (account_id: number, signal?: AbortSignal) => bank(result(erpApi.GET(`${base}/bank-accounts/{account_id}/reconciliations`, { params: { path: { account_id } }, signal }))),
   reconcile: (account_id: number, body: Schema['BankReconciliationInput']) => bank(result(erpApi.POST(`${base}/bank-accounts/{account_id}/reconciliations`, { params: { path: { account_id } }, body }))),
   attribute: (entry_id: number, body: Schema['BankAttributionInput']) => result(erpApi.POST(`${base}/cash-journal/{entry_id}/bank-account`, { params: { path: { entry_id } }, body })),
-  transfers: (query: { offset?: number; limit?: number } = {}, signal?: AbortSignal) => bankTransfer(result(erpApi.GET(`${base}/bank-transfers/candidates`, { params: { query }, signal }))),
+  transfers: (query: { entry_id?: number; offset?: number; limit?: number } = {}, signal?: AbortSignal) => bankTransfer(result(erpApi.GET(`${base}/bank-transfers/candidates`, { params: { query }, signal }))),
   transfer: (body: Schema['BankTransferInput']) => bankTransfer(result(erpApi.POST(`${base}/bank-transfers`, { body }))),
   cancelTransfer: (transfer_id: number, body: Schema['BankCancelInput']) => bankTransfer(result(erpApi.POST(`${base}/bank-transfers/{transfer_id}/cancel`, { params: { path: { transfer_id } }, body }))),
   createTransferIntent: (body: Schema['BankTransferIntentInput']) => bankTransfer(result(erpApi.POST(`${base}/bank-transfers/intents`, { body }))),

@@ -109,11 +109,21 @@ def eligible(row):
     )
 
 
-def bank_transfer_candidates(actor, *, offset=0, limit=50):
+def bank_transfer_candidates(actor, *, entry_id=None, offset=0, limit=50):
     fields = transfer_access(actor)
     page(offset, limit)
+    anchor = get_object_or_404(CashJournalEntry, pk=entry_id) if entry_id is not None else None
+    scope = Q()
+    if anchor is not None:
+        # Scope before counting/pagination: never scan unrelated pair combinations.
+        scope = Q(pk=anchor.pk) | (
+            Q(income=anchor.expense, expense=0)
+            if anchor.expense
+            else Q(expense=anchor.income, income=0)
+        )
     rows = list(
         CashJournalEntry.objects.filter(
+            scope,
             status="ACTIVE",
             inclusion_state="POSTED",
             bank_account__isnull=False,
@@ -148,6 +158,11 @@ def bank_transfer_candidates(actor, *, offset=0, limit=50):
     )
     outgoing = [r for r in rows if r.expense]
     incoming = [r for r in rows if r.income]
+    if anchor is not None:
+        if anchor.expense:
+            outgoing = [r for r in outgoing if r.pk == anchor.pk]
+        else:
+            incoming = [r for r in incoming if r.pk == anchor.pk]
     intents = list(
         BankTransferIntent.objects.filter(status="ACTIVE")
         .select_related("entry__bank_account", "target_account")
@@ -217,17 +232,26 @@ def bank_transfer_candidates(actor, *, offset=0, limit=50):
                 break
         if len(pairs) == limit:
             break
+    transfers = BankTransfer.objects.filter(status="ACTIVE").order_by("id")
+    if anchor is not None:
+        entries = [row for row in entries if row.pk == anchor.pk]
+        intents = [row for row in intents if row.entry_id == anchor.pk]
+        transfers = transfers.filter(Q(outgoing_entry=anchor) | Q(incoming_entry=anchor))
     return dict(
         items=pairs,
         count=total,
         field_access=fields,
-        entries=[transfer_entry_out(row) for row in entries[offset : offset + limit]],
-        entries_count=len(entries),
-        intents=[intent_out(row, fields) for row in intents[offset : offset + limit]],
-        intents_count=len(intents),
-        transfers=[
-            transfer_out(r) for r in BankTransfer.objects.filter(status="ACTIVE").order_by("id")
+        entries=[
+            transfer_entry_out(row)
+            for row in (entries if anchor else entries[offset : offset + limit])
         ],
+        entries_count=len(entries),
+        intents=[
+            intent_out(row, fields)
+            for row in (intents if anchor else intents[offset : offset + limit])
+        ],
+        intents_count=len(intents),
+        transfers=[transfer_out(r) for r in transfers],
     )
 
 

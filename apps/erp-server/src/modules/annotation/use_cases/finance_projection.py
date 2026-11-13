@@ -266,6 +266,7 @@ TECHNICAL = frozenset(
         "sync_pending",
         "can_view_receipts",
         "replacement_entry_id",
+        "can_manage_transfer",
         "can_correct",
         "can_refund",
         "can_repay",

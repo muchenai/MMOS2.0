@@ -528,6 +528,7 @@ def balance_adjustment_capabilities(actor):
 
 def entry_capabilities(actor, entry):
     result = dict(
+        can_manage_transfer=False,
         can_correct=False,
         can_refund=False,
         can_repay=False,
@@ -555,6 +556,16 @@ def entry_capabilities(actor, entry):
     from ..banking.transfers import entry_transfer, entry_transfer_intent
 
     internal_transfer = bool(entry_transfer(entry) or entry_transfer_intent(entry))
+    from ..banking.transfers import eligible, transfer_access
+
+    try:
+        transfer_access(actor)
+        result["can_manage_transfer"] = (internal_transfer or bool(eligible(entry))) and all(
+            access[key]["read"] == "full"
+            for key in ("bank_account_id", "transfer_status", "transfer_id")
+        )
+    except PermissionDenied:
+        pass
     bank_linked = entry.bank_import_rows.filter(status__in=["POSTED", "MATCHED"]).exists()
     # Capability checks do not acquire write locks; command rechecks sources under locks.
     try:

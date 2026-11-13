@@ -8,6 +8,7 @@ import { clickableRow } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { cashApi, type CashEntry, type CashEntriesQuery } from "./cashApi";
 import { CashJournalEditor } from "./CashJournalEditor";
+import { CashTransferAction } from "./CashTransferAction";
 import { CashEntryActions } from "./CashEntryActions";
 import { cashPurposeLabel } from "./cashPurposes";
 import { CashAllocationTable } from "./CashAllocationTable";
@@ -44,7 +45,7 @@ export function CashRecords({ query, canManage, onChanged }: { query: CashEntrie
       { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", ellipsis: true }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
       { title: "账户余额（元）", dataIndex: "account_balance", render: (value: string | null) => value ?? "待核对" },
-      { title: "内部转账", dataIndex: "transfer_status", render: (value: string | null) => value === "PAIRED" || value === "ACTIVE" ? "已配对" : value === "IN_TRANSIT" ? "在途" : "—" },
+      { title: "内部转账", dataIndex: "transfer_status", render: (value: string | null) => value === "PAIRED" || value === "ACTIVE" ? "已配对" : value === "IN_TRANSIT" ? "待配对" : "—" },
       { title: "资金用途", dataIndex: "purpose", render: cashPurposeLabel },
       { title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" },
       { title: "变动前余额（元）", dataIndex: "balance_before", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
@@ -87,9 +88,10 @@ export function CashDetail({ entryId, canManage, onClose, onChanged, open = true
         {canReadField(entry.field_access, "status") && entry.status === "VOIDED" && <Tag>已作废</Tag>}
         {canReadField(entry.field_access, "inclusion_state") && entry.inclusion_state && entry.inclusion_state !== "POSTED" && <Tag>{inclusionLabels[entry.inclusion_state] ?? "待核对"}</Tag>}
         {canReadField(entry.field_access, "is_opening") && entry.is_opening && <Tag>期初余额</Tag>}
-        {canReadField(entry.field_access, "transfer_status") && entry.transfer_status && <Tag>{entry.transfer_status === "IN_TRANSIT" ? "转账在途" : ["PAIRED", "ACTIVE"].includes(entry.transfer_status) ? "内部转账" : "转账待核对"}</Tag>}
+        {canReadField(entry.field_access, "transfer_status") && entry.transfer_status && <Tag>{entry.transfer_status === "IN_TRANSIT" ? "待配对" : ["PAIRED", "ACTIVE"].includes(entry.transfer_status) ? "内部转账" : "转账待核对"}</Tag>}
       </Space>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><Space wrap style={{ marginBottom: 16 }}>{canManage && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>关联业务</Button>}</Space>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><Space wrap style={{ marginBottom: 16 }}>{canManage && !entry.transfer_status && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>关联业务</Button>}</Space>
+      <CashTransferAction entry={entry} onChanged={changed} onDenied={state.deny} />
       <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} /></div>
       {entry.source_kind === "LEGACY" && !entry.inclusion_state && <Tag>待核对</Tag>}
       <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", purpose: "purpose", payer: "payer", summary: "summary" }, [

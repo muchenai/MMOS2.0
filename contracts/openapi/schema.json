@@ -15418,6 +15418,11 @@
             "title": "Can Correct",
             "type": "boolean"
           },
+          "can_manage_transfer": {
+            "default": false,
+            "title": "Can Manage Transfer",
+            "type": "boolean"
+          },
           "can_refund": {
             "default": false,
             "title": "Can Refund",
@@ -65785,6 +65790,23 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entry_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entry Id"
             }
           }
         ],

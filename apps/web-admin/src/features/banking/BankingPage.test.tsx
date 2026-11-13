@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { legacyCapabilities } from '../../test/fixtures';
-import { fullFinanceAccess } from '../../test/financeFixtures';
 import BankingPage from './BankingPage';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -28,14 +27,12 @@ it('creates a separate bank institution through the bank form', async () => {
   fireEvent.change(screen.getByLabelText('银行名称'), { target: { value: '新银行' } }); fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/banks', expect.objectContaining({ body: expect.objectContaining({ name: '新银行' }) })));
 });
-it.each([true, false])('gates legacy attribution by statement matching permission %s', async allowed => {
-  const originalGet = get.getMockImplementation()!;
-  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/cash-journal') ? ok({ items: [{ id: 15, version: 1, business_date: '2026-11-12', income: '5.00', expense: '0.00', summary: '合成旧流水', bank_account_id: null, is_opening: false, field_access: fullFinanceAccess('cash') }], total: 1, field_access: fullFinanceAccess('cash') }) : originalGet(path, options));
-  render(<AppProviders><BankingPage capabilities={{ ...caps, operations: { ...caps.operations, 'annotation.manage_bank_accounts': !allowed, 'annotation.match_bank_statements': allowed } }} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('tab', { name: '历史归属' }));
-  await screen.findByText('合成旧流水');
-  if (allowed) expect(screen.getByRole('button', { name: '归属账户' })).toBeInTheDocument();
-  else expect(screen.queryByRole('button', { name: '归属账户' })).not.toBeInTheDocument();
+it('keeps transfers and legacy maintenance out of bank management', async () => {
+  openPage();
+  await screen.findByRole('tab', { name: '银行账户' });
+  for (const name of ['内部转账', '旧总账', '历史归属']) {
+    expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
+  }
 });
 it('uses bank summaries without an account activation gate', async () => {
   openPage();
