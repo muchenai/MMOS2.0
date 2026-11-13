@@ -91011,6 +91011,16 @@
           },
           {
             "in": "query",
+            "name": "project_search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Project Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "project_id",
             "required": false,
             "schema": {

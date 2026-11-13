@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Input, Pagination, Select, Space, Table, Tag, Typography } from "antd";
-import { EntityListPage, clickableRow } from "@mmos/ui";
+import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { canReadField, financialResponse, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
@@ -35,12 +35,10 @@ export function InvoiceMatters({ projectId, access, navigate, onDenied }: { proj
     const path = withFinanceReturnTo(row.target_url);
     if (navigate) navigate(path); else window.location.assign(path);
   };
-  return <EntityListPage title="开票事项">
-    <Space wrap style={{ marginBottom: 16 }}>
-      {canSearch && <Input.Search aria-label="搜索开票事项" placeholder="搜索客户、项目、验收编号" defaultValue={search} onSearch={value => { setSearch(value.trim()); setPage(1); updateFinanceQuery({ matter_search: value.trim(), matter_page: undefined }); }} />}
+  return <EntityListPage title="开票事项" variant="commercial" filters={<FilterPanel>
+      {canSearch && <Input.Search aria-label="搜索开票事项" placeholder="搜索客户、项目名称、编号或验收编号" allowClear defaultValue={search} onSearch={value => { setSearch(value.trim()); setPage(1); updateFinanceQuery({ matter_search: value.trim(), matter_page: undefined }); }} />}
       {canFilterStatus && <Select<Status> aria-label="开票事项状态" allowClear placeholder="全部状态" value={status} style={{ minWidth: 160 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ matter_status: value, matter_page: undefined }); }} />}
-      <Button onClick={state.reload}>刷新</Button>
-    </Space>
+    </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Typography.Paragraph>当前条件共 {state.data.count} 项</Typography.Paragraph>
       <Table<Matter> rowKey="key" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} onRow={row => clickableRow(() => open(row))} columns={[

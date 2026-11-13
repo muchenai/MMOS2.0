@@ -46,12 +46,18 @@ def allocation_options(
 def invoices(
     request,
     search: str = "",
+    project_search: str = "",
     project_id: PositiveId | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
     return services.settlement_invoices(
-        request.auth, search=search, project_id=project_id, offset=offset, limit=limit
+        request.auth,
+        search=search,
+        project_search=project_search,
+        project_id=project_id,
+        offset=offset,
+        limit=limit,
     )
 
 

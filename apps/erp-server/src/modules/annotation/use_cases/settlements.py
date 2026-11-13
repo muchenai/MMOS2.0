@@ -398,10 +398,28 @@ def _invoice_read_rows(actor, authorization, *, search="", project_id=None):
     )
 
 
-def _read_settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
+def _read_settlement_invoices(
+    actor, *, search="", project_search="", project_id=None, offset=0, limit=50
+):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
     rows = _invoice_read_rows(actor, authorization, search=search, project_id=project_id)
+    term = project_search.strip()
+    if term:
+        from ..models.acceptance_groups import AcceptanceApprovalMember
+
+        # Multi-project headers have no project_id; search their authorized members too.
+        groups = AcceptanceApprovalMember.objects.filter(
+            Q(batch__project__project_name__icontains=term)
+            | Q(batch__project__project_code__icontains=term)
+        ).values("group_id")
+        rows = rows.filter(
+            Q(project__project_name__icontains=term)
+            | Q(project__project_code__icontains=term)
+            | Q(group_id__in=groups)
+            | Q(billing_application__members__batch__project__project_name__icontains=term)
+            | Q(billing_application__members__batch__project__project_code__icontains=term)
+        ).distinct()
     count = rows.count()
     page = list(rows[offset : offset + limit])
     names = user_display_names(row.confirmed_by_id for row in page)
@@ -740,7 +758,12 @@ def settlement_project_totals(project):
 
 
 @finance_read("invoice")
-def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50):
+def settlement_invoices(
+    actor, *, search="", project_search="", project_id=None, offset=0, limit=50
+):
+    if project_search.strip():
+        # A matched invoice can include other projects; an anchor must not relax field scope.
+        require_search(actor, "invoice", ("project_name", "project_code"))
     if search.strip():
         require_search(
             actor,
@@ -749,7 +772,12 @@ def settlement_invoices(actor, *, search="", project_id=None, offset=0, limit=50
             project_id=project_id,
         )
     return _read_settlement_invoices(
-        actor, search=search, project_id=project_id, offset=offset, limit=limit
+        actor,
+        search=search,
+        project_search=project_search,
+        project_id=project_id,
+        offset=offset,
+        limit=limit,
     )
 
 

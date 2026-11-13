@@ -6,7 +6,7 @@ import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { ProjectRead } from "../../shared/finance/projectFinancialContext";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Input, Pagination, Space, Tag, Tabs } from "antd";
-import { clickableRow, EntityListPage } from "@mmos/ui";
+import { clickableRow, EntityListPage, FilterPanel } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Invoice, type Receipt, type Receivable } from "./api";
@@ -44,7 +44,7 @@ function useFilters(fixedProjectId: number | undefined, prefix: string, projectK
   const setPage = (value: number) => { changePage(value); updateFinanceQuery({ [`${prefix}_page`]: value === 1 ? undefined : value }); };
   const setSearch = (value: string) => { changeSearch(value); changePage(1); updateFinanceQuery({ [`${prefix}_search`]: value, [`${prefix}_page`]: undefined }); };
   const setProjectId = (value: number | undefined) => { changeProject(value); changePage(1); updateFinanceQuery({ [`${prefix}_project_id`]: value, [`${prefix}_page`]: undefined }); };
-  return { page, setPage, search, projectId, projectSearch, controls: <Space wrap style={{ marginBottom: 16 }}><Input.Search aria-label="搜索台账" placeholder="搜索台账" defaultValue={search} onSearch={setSearch} />{fixedProjectId === undefined && (projectKeyword ? <Space.Compact><Input aria-label="项目名称或编号" placeholder="项目名称或编号" value={projectDraft} onChange={event => setProjectDraft(event.target.value)} onPressEnter={submitProject} /><Button onClick={submitProject}>搜索</Button></Space.Compact> : <ProjectSelect value={projectId} onChange={setProjectId} />)}</Space> };
+  return { page, setPage, search, projectId, projectSearch, controls: <Space wrap style={{ marginBottom: 16 }}><Input.Search aria-label="搜索台账" placeholder="搜索台账" allowClear={prefix === "invoice"} defaultValue={search} onSearch={setSearch} />{fixedProjectId === undefined && (projectKeyword ? <Space.Compact><Input aria-label="项目名称或编号" placeholder="项目名称或编号" value={projectDraft} onChange={event => setProjectDraft(event.target.value)} onPressEnter={submitProject} /><Button onClick={submitProject}>搜索</Button></Space.Compact> : <ProjectSelect value={projectId} onChange={setProjectId} />)}</Space> };
 }
 function openLedger(kind: "invoices" | "receipts", id: number, projectId: number | undefined, navigate?: (path: string) => void) {
   const query = new URLSearchParams(window.location.search);
@@ -75,26 +75,26 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
   if (props.embedded) return <InvoiceRecords {...props} />;
   return <Tabs activeKey={activeKey} onChange={key => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); }} destroyOnHidden items={[
     { key: "matters", label: "开票事项", children: <InvoiceMatters projectId={props.projectId} navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} /> },
-    { key: "invoices", label: "历史开票", children: <EntityListPage title="历史开票"><InvoiceRecords {...props} /></EntityListPage> },
+    { key: "invoices", label: "历史开票", children: <EntityListPage title="历史开票" variant="commercial"><InvoiceRecords {...props} /></EntityListPage> },
   ]} />;
 }
 function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate }: ScopeProps & { canManage: boolean }) {
-  const filter = useFilters(projectId, "invoice");
+  const filter = useFilters(projectId, "invoice", true);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     try {
-      return await (projectId ? settlementApi.projectInvoices(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.invoices({ search: filter.search, project_id: filter.projectId, offset: (filter.page - 1) * 20, limit: 20 }, signal));
+      return await (projectId ? settlementApi.projectInvoices(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.invoices({ search: filter.search, project_search: filter.projectSearch.term, offset: (filter.page - 1) * 20, limit: 20 }, signal));
     } catch (error) {
       // Mark the owner denied before result()'s delayed permission notification.
       // An effect after rendering the error can lose this race and reload it.
       if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) onDenied?.(error);
       throw error;
     }
-  }, [filter.search, filter.projectId, filter.page, onDenied, projectId]));
+  }, [filter.search, filter.projectSearch, filter.page, onDenied, projectId]));
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const changed = () => { state.reload(); onChanged?.(); };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  const content = <>{filter.controls}<Space><Button onClick={state.reload}>刷新</Button></Space>
+  const content = <><FilterPanel>{filter.controls}</FilterPanel>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate)}>查看详情</Button>{financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
