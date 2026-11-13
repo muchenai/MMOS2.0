@@ -22,28 +22,8 @@ from .cash_queries import _authorize
 ZERO = Decimal("0.00")
 
 
-@transaction.atomic
-def register_invoice_receipt(actor, invoice_id, data):
-    lock_structure_mutation()
-    actor = _authorize(actor, write=True, lock=True, operation="create")
-    data = validated(InvoiceReceiptRegister, data)
-    if not data["payer"].strip() or not data["summary"].strip():
-        raise HttpError(422, "付款人和摘要不能为空")
-    if data["received_on"] > timezone.localdate():
-        raise HttpError(422, "实际到账日期不能晚于今天")
-    receivables = list(_income_rows(actor).filter(invoice_allocation__invoice_id=invoice_id))
-    if not receivables:
-        raise HttpError(404, "未找到可登记回款的发票")
-    invoice = get_object_or_404(
-        SettlementInvoice.objects.select_for_update(), pk=invoice_id, status="ISSUED"
-    )
-    # A partly visible invoice must never be paid through a concealed project.
-    if len(receivables) != invoice.allocations.count():
-        raise HttpError(404, "未找到可登记回款的发票")
-    digest = command_hash({"operation": "invoice-receipt", "invoice_id": invoice_id, **data})
-    replay = command_replay(actor, data["idempotency_key"], digest)
-    if replay:
-        return settlement_invoice_detail(actor, invoice_id)
+def validate_cumulative_receipt(invoice, receivables, data):
+    """Apply existing cumulative rules and calculate new-money deltas only."""
     if invoice.version != data["version"]:
         raise HttpError(409, "发票回款已变更，请刷新后重试")
     existing = {row.pk: _received(row) for row in receivables}
@@ -70,6 +50,33 @@ def register_invoice_receipt(actor, invoice_id, data):
             raise HttpError(422, "验收累计分配不得超过本条应收金额")
         if requested > existing[row.pk]:
             delta_lines.append({"receivable_id": row.pk, "amount": requested - existing[row.pk]})
+    return previous, delta_lines
+
+
+@transaction.atomic
+def register_invoice_receipt(actor, invoice_id, data):
+    lock_structure_mutation()
+    actor = _authorize(actor, write=True, lock=True, operation="create")
+    data = validated(InvoiceReceiptRegister, data)
+    if not data["payer"].strip() or not data["summary"].strip():
+        raise HttpError(422, "付款人和摘要不能为空")
+    if data["received_on"] > timezone.localdate():
+        raise HttpError(422, "实际到账日期不能晚于今天")
+    receivables = list(_income_rows(actor).filter(invoice_allocation__invoice_id=invoice_id))
+    if not receivables:
+        raise HttpError(404, "未找到可登记回款的发票")
+    invoice = get_object_or_404(
+        SettlementInvoice.objects.select_for_update(), pk=invoice_id, status="ISSUED"
+    )
+    # A partly visible invoice must never be paid through a concealed project.
+    if len(receivables) != invoice.allocations.count():
+        raise HttpError(404, "未找到可登记回款的发票")
+    digest = command_hash({"operation": "invoice-receipt", "invoice_id": invoice_id, **data})
+    replay = command_replay(actor, data["idempotency_key"], digest)
+    if replay:
+        return settlement_invoice_detail(actor, invoice_id)
+    previous, delta_lines = validate_cumulative_receipt(invoice, receivables, data)
+    cumulative = data["cumulative_amount"]
     entry_id = None
     if cumulative > previous:
         cash_key = (

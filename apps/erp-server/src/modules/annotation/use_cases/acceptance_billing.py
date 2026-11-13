@@ -490,8 +490,9 @@ def billing_request_out(
     }
 
 
-def validate_zero_request(row):
-    if hasattr(row.batch, "approval_group_member"):
+def validate_zero_request(row, *, group_id=None):
+    member = getattr(row.batch, "approval_group_member", None)
+    if member is not None and member.group_id != group_id:
         raise HttpError(409, "合并组分项须通过整组开票事项处理")
     target = row.current_target_amount if row.current_target_amount is not None else row.amount
     if target != 0 or row.status != "PENDING" or _allocated(row.batch) != 0:
@@ -499,7 +500,7 @@ def validate_zero_request(row):
 
 
 @transaction.atomic
-def _complete_zero_request(actor, request_id, data):
+def _complete_zero_request(actor, request_id, data, *, group_id=None):
     payload = validated(AcceptanceZeroComplete, data)
     reference = get_object_or_404(AcceptanceBillingRequest, pk=request_id)
     project = project_for_actor(actor, reference.project_id, lock=True)
@@ -511,7 +512,7 @@ def _complete_zero_request(actor, request_id, data):
         .select_related("customer")
         .get(pk=request_id)
     )
-    validate_zero_request(row)
+    validate_zero_request(row, group_id=group_id)
     row.status = "COMPLETED"
     row.completed_by = actor
     row.completed_at = timezone.now()

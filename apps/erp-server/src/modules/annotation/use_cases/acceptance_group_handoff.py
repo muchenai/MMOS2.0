@@ -268,21 +268,11 @@ def recover_acceptance_group_handoffs():
     return sum(process_group_handoff(pk) for pk in ids)
 
 
-@transaction.atomic
-def complete_zero_acceptance_group(actor, group_id, data):
+def validate_zero_group(handoff, requests):
     from ninja.errors import HttpError
 
-    from .acceptance_billing import _complete_zero_request
+    from .acceptance_billing import validate_zero_request
 
-    actor = _actor(actor)
-    payload = validated(AcceptanceZeroComplete, data)
-    group = get_object_or_404(AcceptanceApprovalGroup, pk=group_id)
-    lock_group_projects(group)
-    members = group_members(group)
-    require_group_access(actor, members, finance=True)
-    require_group_access(actor, members, operation="annotation.create_settlement_invoice")
-    handoff = AcceptanceGroupHandoff.objects.select_for_update().get(group=group)
-    requests = [getattr(member.batch, "billing_request", None) for member in members]
     if handoff.status != "READY" or any(
         request is None
         or (
@@ -296,7 +286,26 @@ def complete_zero_acceptance_group(actor, group_id, data):
         raise HttpError(409, "仅全组零金额事项可确认无需开票")
     for request in requests:
         if request.status != "COMPLETED":
-            _complete_zero_request(actor, request.pk, payload)
+            validate_zero_request(request, group_id=handoff.group_id)
+
+
+@transaction.atomic
+def complete_zero_acceptance_group(actor, group_id, data):
+    from .acceptance_billing import _complete_zero_request
+
+    actor = _actor(actor)
+    payload = validated(AcceptanceZeroComplete, data)
+    group = get_object_or_404(AcceptanceApprovalGroup, pk=group_id)
+    lock_group_projects(group)
+    members = group_members(group)
+    require_group_access(actor, members, finance=True)
+    require_group_access(actor, members, operation="annotation.create_settlement_invoice")
+    handoff = AcceptanceGroupHandoff.objects.select_for_update().get(group=group)
+    requests = [getattr(member.batch, "billing_request", None) for member in members]
+    validate_zero_group(handoff, requests)
+    for request in requests:
+        if request.status != "COMPLETED":
+            _complete_zero_request(actor, request.pk, payload, group_id=group.pk)
     from .group_invoices import sync_group_invoice_work
 
     sync_group_invoice_work(group_id)

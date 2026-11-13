@@ -201,6 +201,12 @@ def canonical(command_id, params):
 
 
 def preview(actor, command_id, params, *, lock=False):
+    from .cli_finance import INPUTS
+
+    if command_id in INPUTS:
+        from .use_cases.cli_finance_preview import preview as finance_preview
+
+        return finance_preview(actor, command_id, params, lock=lock)
     from .use_cases.cli_sensitive_preview import domain_preview, unpublish_preview
 
     if command_id == "requirement.unpublish":
@@ -216,10 +222,22 @@ def preview(actor, command_id, params, *, lock=False):
 
 
 def prepare(actor, command_id, params):
+    from .cli_finance import INPUTS
+
+    if command_id in INPUTS:
+        from .cli_finance import prepare as finance_prepare
+
+        return finance_prepare(actor, command_id, params)
     return None
 
 
 def execute(actor, command_id, params, *, key, prepared):
+    from .cli_finance import INPUTS
+
+    if command_id in INPUTS:
+        from .cli_finance import execute_prepared
+
+        return execute_prepared(actor, command_id, params, key=key, prepared=prepared)
     from erp_server.cli import CliError
 
     from . import services
@@ -279,6 +297,12 @@ def execute(actor, command_id, params, *, key, prepared):
 
 
 def result(actor, command_id, reference):
+    from .cli_finance import INPUTS
+
+    if command_id in INPUTS:
+        from .cli_finance import result as finance_result
+
+        return finance_result(actor, command_id, reference)
     from django.shortcuts import get_object_or_404
 
     from . import services

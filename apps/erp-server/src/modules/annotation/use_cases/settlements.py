@@ -518,6 +518,64 @@ def _receipt_write_result(actor, row):
     )
 
 
+def validate_invoice_create(project, data, *, lock=False):
+    """Validate the existing legacy invoice rule with optional batch row locks."""
+    from ..models.acceptance import AcceptanceBatch
+
+    if project.flow_revision >= 7:
+        raise HttpError(409, "新版项目请从财务验收组开票事项登记发票")
+    lines = data["allocations"]
+    if len({line["batch_id"] for line in lines}) != len(lines):
+        raise HttpError(422, "同一发票不能重复分配验收批次")
+    if sum((line["amount"] for line in lines), ZERO) != data["amount"]:
+        raise HttpError(422, "发票分配合计必须等于票面金额")
+    if SettlementInvoice.objects.filter(invoice_no=data["invoice_no"]).exists():
+        raise HttpError(409, "发票号码已登记")
+    if project.customer.status != "ACTIVE":
+        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
+    if SettlementInvoice.objects.filter(
+        invoice_file_id=data["invoice_file_id"], status="ISSUED"
+    ).exists():
+        raise HttpError(409, "该发票文件已关联有效发票，请核对")
+    from ..invoice_money import invoice_detail_values
+
+    try:
+        details = invoice_detail_values(data)
+        terms = project.customer.payment_terms_days
+        due_date = data["issued_on"] + timedelta(days=terms) if terms is not None else None
+    except (ValueError, OverflowError) as exc:
+        raise HttpError(422, f"开票资料无效：{exc}") from None
+    locked_batches = {}
+    buyer_snapshots = {}
+    rows = AcceptanceBatch.objects.select_for_update() if lock else AcceptanceBatch.objects.all()
+    for line in sorted(lines, key=lambda item: item["batch_id"]):
+        batch = get_object_or_404(rows, pk=line["batch_id"], project=project)
+        allocated = _sum(InvoiceAllocation.objects.filter(batch=batch, invoice__status="ISSUED"))
+        request = getattr(batch, "billing_request", None)
+        target = (
+            request.current_target_amount
+            if request is not None and request.current_target_amount is not None
+            else batch.amount
+        )
+        if batch.status != "ACCEPTED" or allocated or line["amount"] != target:
+            raise HttpError(409, "验收未生效、已有发票或开票金额不等于当前应开票金额")
+        locked_batches[batch.pk] = batch
+        buyer = request if request is not None else project.customer
+        snapshot = {
+            key: getattr(buyer, key).strip()
+            for key in (
+                "customer_full_name",
+                "taxpayer_id",
+                "invoice_project_name",
+                "tax_classification_code",
+            )
+        }
+        if not snapshot["customer_full_name"] or not snapshot["taxpayer_id"]:
+            raise HttpError(422, "请补录客户购买方名称和税号后确认开票")
+        buyer_snapshots[batch.pk] = snapshot
+    return locked_batches, buyer_snapshots, details, due_date
+
+
 def settlement_create_invoice(actor, data):
     from modules.integration.services import prepare_file_reference
 
@@ -548,8 +606,6 @@ def settlement_create_invoice(actor, data):
 
 @transaction.atomic
 def _settlement_create_invoice(actor, data, *, prepared):
-    from ..models.acceptance import AcceptanceBatch
-
     actor = _actor(actor)
     data = validated(SettlementInvoiceCreate, data)
     data["invoice_no"] = data["invoice_no"].strip()
@@ -565,15 +621,6 @@ def _settlement_create_invoice(actor, data, *, prepared):
     replay = _replay(SettlementInvoice, actor, data)
     if replay:
         return _invoice_write_result(actor, replay)
-    lines = data["allocations"]
-    if len({line["batch_id"] for line in lines}) != len(lines):
-        raise HttpError(422, "同一发票不能重复分配验收批次")
-    if sum((line["amount"] for line in lines), ZERO) != data["amount"]:
-        raise HttpError(422, "发票分配合计必须等于票面金额")
-    if SettlementInvoice.objects.filter(invoice_no=data["invoice_no"]).exists():
-        raise HttpError(409, "发票号码已登记")
-    if project.customer.status != "ACTIVE":
-        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
     from modules.integration.services import validate_file_reference
 
     file = validate_file_reference(
@@ -584,45 +631,10 @@ def _settlement_create_invoice(actor, data, *, prepared):
         write=True,
         prepared=prepared,
     )
-    if SettlementInvoice.objects.filter(invoice_file=file, status="ISSUED").exists():
-        raise HttpError(409, "该发票文件已关联有效发票，请核对")
-    from ..invoice_money import invoice_detail_values
-
-    try:
-        details = invoice_detail_values(data)
-        terms = project.customer.payment_terms_days
-        due_date = data["issued_on"] + timedelta(days=terms) if terms is not None else None
-    except (ValueError, OverflowError) as exc:
-        raise HttpError(422, f"开票资料无效：{exc}") from None
-    locked_batches = {}
-    buyer_snapshots = {}
-    for line in sorted(lines, key=lambda item: item["batch_id"]):
-        batch = get_object_or_404(
-            AcceptanceBatch.objects.select_for_update(), pk=line["batch_id"], project=project
-        )
-        allocated = _sum(InvoiceAllocation.objects.filter(batch=batch, invoice__status="ISSUED"))
-        request = getattr(batch, "billing_request", None)
-        target = (
-            request.current_target_amount
-            if request is not None and request.current_target_amount is not None
-            else batch.amount
-        )
-        if batch.status != "ACCEPTED" or allocated or line["amount"] != target:
-            raise HttpError(409, "验收未生效、已有发票或开票金额不等于当前应开票金额")
-        locked_batches[batch.pk] = batch
-        buyer = request if request is not None else project.customer
-        snapshot = {
-            key: getattr(buyer, key).strip()
-            for key in (
-                "customer_full_name",
-                "taxpayer_id",
-                "invoice_project_name",
-                "tax_classification_code",
-            )
-        }
-        if not snapshot["customer_full_name"] or not snapshot["taxpayer_id"]:
-            raise HttpError(422, "请补录客户购买方名称和税号后确认开票")
-        buyer_snapshots[batch.pk] = snapshot
+    locked_batches, buyer_snapshots, details, due_date = validate_invoice_create(
+        project, data, lock=True
+    )
+    lines = data["allocations"]
     row = SettlementInvoice.objects.create(
         project=project,
         actor=actor,
@@ -690,9 +702,18 @@ def _write_reference(actor, model, pk, read_code):
     return get_object_or_404(rows, pk=pk)
 
 
-def _reverse_document(actor, row, data):
+def validate_invoice_reverse(row, data):
+    """Reject paid, changed or reversed invoices before applying the existing reversal."""
+    if ReceiptAllocation.objects.filter(
+        receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
+    ).exists():
+        raise HttpError(409, "请先冲销关联回款分配")
     _version(row, data["version"])
     check_url(data["evidence_url"])
+
+
+def _reverse_document(actor, row, data):
+    validate_invoice_reverse(row, data)
     row.status = "REVERSED"
     row.version += 1
     row.reason = data["reason"]
@@ -716,10 +737,6 @@ def settlement_reverse_invoice(actor, invoice_id, data):
     )
     _project(actor, reference.project_id, "annotation.reverse_settlement_invoice")
     row = SettlementInvoice.objects.select_for_update().get(pk=invoice_id)
-    if ReceiptAllocation.objects.filter(
-        receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
-    ).exists():
-        raise HttpError(409, "请先冲销关联回款分配")
     _reverse_document(actor, row, data)
     from .acceptance_billing import sync_billing_completion
 

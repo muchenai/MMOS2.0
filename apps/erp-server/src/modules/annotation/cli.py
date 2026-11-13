@@ -413,6 +413,8 @@ _READS = (
 
 
 def cli_operations():
+    from .cli_finance import legacy_operations
+    from .cli_finance import operations as finance_operations
     from .cli_sensitive import operations as sensitive_operations
     from .cli_writes import WRITE_INPUTS
 
@@ -475,6 +477,8 @@ def cli_operations():
             ),
         )
         + sensitive_operations()
+        + legacy_operations()
+        + finance_operations()
         + _base_operations()
         + tuple(
             OperationSpec(

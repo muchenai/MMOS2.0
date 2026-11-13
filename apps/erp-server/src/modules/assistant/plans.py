@@ -208,7 +208,7 @@ def revalidate(actor, plan, *, lock):
             actor, plan.command_id, plan.canonical_params, lock=lock
         )
     except HttpError as error:
-        if error.status_code == 409:
+        if error.status_code in {409, 422}:
             raise CliError("PLAN_STALE", 409) from None
         raise
     if digest(preview.bindings) != plan.bindings_digest:
@@ -279,6 +279,11 @@ def execute_plan(request, plan_id, idempotency_key):
             if not created:
                 return current_result(request.auth.actor, spec, execution)
             if preparation_error is not None:
+                if isinstance(preparation_error, HttpError) and preparation_error.status_code in {
+                    409,
+                    422,
+                }:
+                    raise CliError("PLAN_STALE", 409) from None
                 raise preparation_error
             plan = load(plan.pk, request.auth.actor, lock=True)
             first_execution(request, plan, spec)

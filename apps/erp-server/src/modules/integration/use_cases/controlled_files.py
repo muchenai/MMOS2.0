@@ -209,6 +209,16 @@ def _authorized_file_reference(actor, file_id, *, project_id, purpose, write, ro
     return row
 
 
+def inspect_file_reference(actor, file_id, *, project_id, purpose=None, write=True, lock=False):
+    """Authorize database metadata and return a safe binding without storage IO."""
+    rows = FileObject.objects.select_for_update() if lock else FileObject.objects.all()
+    row = get_object_or_404(rows, pk=file_id, status="READY")
+    row = _authorized_file_reference(
+        actor, file_id, project_id=project_id, purpose=purpose, write=write, row=row
+    )
+    return {"file_id": row.pk, "fingerprint": _file_fingerprint(row)}
+
+
 def prepare_file_reference(actor, file_id, *, project_id, purpose=None, write=True):
     """Authorize and probe before entering the caller's business transaction."""
     row = _authorized_file_reference(

@@ -30436,6 +30436,3345 @@
     },
     {
       "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "settlement",
+        "receipt",
+        "create"
+      ],
+      "command_id": "settlement.receipt.create",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "DisabledInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {},
+        "title": "DisabledOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "旧回款登记已停用，请使用 settlement.income.create 或 settlement.invoice.register-receipt，资金流水使用 cash_entry_id",
+      "reason_code": "LEGACY_RECEIPT_REPLACED",
+      "risk": "write",
+      "scope": "settlement:receipt:create"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "settlement",
+        "receipt",
+        "allocate"
+      ],
+      "command_id": "settlement.receipt.allocate",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "DisabledInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {},
+        "title": "DisabledOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "旧回款分配已停用，请使用 settlement.income.allocate 并提供 cash_entry_id",
+      "reason_code": "LEGACY_RECEIPT_REPLACED",
+      "risk": "write",
+      "scope": "settlement:receipt:allocate"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "settlement",
+        "receipt",
+        "reverse"
+      ],
+      "command_id": "settlement.receipt.reverse",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "DisabledInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {},
+        "title": "DisabledOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "当前尚无回款冲销业务能力",
+      "reason_code": "BUSINESS_OPERATION_UNAVAILABLE",
+      "risk": "write",
+      "scope": "settlement:receipt:reverse"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "settlement",
+        "allocation",
+        "reverse"
+      ],
+      "command_id": "settlement.allocation.reverse",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "DisabledInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {},
+        "title": "DisabledOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "当前尚无分配冲销业务能力",
+      "reason_code": "BUSINESS_OPERATION_UNAVAILABLE",
+      "risk": "write",
+      "scope": "settlement:allocation:reverse"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "invoice",
+        "create"
+      ],
+      "command_id": "settlement.invoice.create",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": {
+        "mapping": "sha256-command-actor-key-v1",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "http_reference": "POST /api/v1/annotation-projects/settlement/invoices",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CliInvoiceLine": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "batch_id": {
+                "exclusiveMinimum": 0,
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Due Date"
+              }
+            },
+            "required": [
+              "batch_id",
+              "amount"
+            ],
+            "title": "CliInvoiceLine",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliInvoiceLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "invoice_file_id": {
+            "exclusiveMinimum": 0,
+            "title": "Invoice File Id",
+            "type": "integer"
+          },
+          "invoice_no": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Tax Inclusive"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "project_id",
+          "invoice_no",
+          "issued_on",
+          "amount",
+          "allocations",
+          "invoice_file_id"
+        ],
+        "title": "CliInvoiceCreate",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliSettlementInvoiceLineOut": {
+            "properties": {
+              "acceptance_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance File Id"
+              },
+              "acceptance_no": {
+                "default": "",
+                "title": "Acceptance No",
+                "type": "string"
+              },
+              "acceptance_url": {
+                "default": "",
+                "title": "Acceptance Url",
+                "type": "string"
+              },
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "approved_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Approved At"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "batch_title": {
+                "title": "Batch Title",
+                "type": "string"
+              },
+              "customer_full_name": {
+                "default": "",
+                "title": "Customer Full Name",
+                "type": "string"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Due Date"
+              },
+              "effective_actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Effective Actions",
+                "type": "array"
+              },
+              "evidence_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Evidence File Id"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "invoice_project_name": {
+                "default": "",
+                "title": "Invoice Project Name",
+                "type": "string"
+              },
+              "is_final": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Is Final"
+              },
+              "mentor_pm_name": {
+                "default": "",
+                "title": "Mentor Pm Name",
+                "type": "string"
+              },
+              "ocr_remark": {
+                "default": "",
+                "title": "Ocr Remark",
+                "type": "string"
+              },
+              "outstanding_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outstanding Amount"
+              },
+              "parent_project_name": {
+                "default": "",
+                "title": "Parent Project Name",
+                "type": "string"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "pm_name": {
+                "default": "",
+                "title": "Pm Name",
+                "type": "string"
+              },
+              "previous_pm_name": {
+                "default": "",
+                "title": "Previous Pm Name",
+                "type": "string"
+              },
+              "project_code": {
+                "default": "",
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_ended_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Ended On"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
+              },
+              "project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
+              },
+              "project_started_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Started On"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "receivable_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Receivable Id"
+              },
+              "received_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Received Amount"
+              },
+              "tax_classification_code": {
+                "default": "",
+                "title": "Tax Classification Code",
+                "type": "string"
+              },
+              "taxpayer_id": {
+                "default": "",
+                "title": "Taxpayer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "batch_id",
+              "batch_title",
+              "amount",
+              "due_date",
+              "receivable_id"
+            ],
+            "title": "CliSettlementInvoiceLineOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliSettlementInvoiceLineOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "can_record_receipt": {
+            "default": false,
+            "title": "Can Record Receipt",
+            "type": "boolean"
+          },
+          "can_reverse": {
+            "title": "Can Reverse",
+            "type": "boolean"
+          },
+          "can_view_receipts": {
+            "default": false,
+            "title": "Can View Receipts",
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Confirmed At"
+          },
+          "confirmed_by_name": {
+            "default": "",
+            "title": "Confirmed By Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "evidence_url": {
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Invoice File Id"
+          },
+          "invoice_file_name": {
+            "default": "",
+            "title": "Invoice File Name",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Tax Inclusive"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Net Amount"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outstanding Amount"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Status"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Received Amount"
+          },
+          "reversal_evidence_url": {
+            "title": "Reversal Evidence Url",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          },
+          "unit_price_source": {
+            "default": "",
+            "title": "Unit Price Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "currency",
+          "amount",
+          "status",
+          "version",
+          "evidence_url",
+          "reason",
+          "reversal_evidence_url",
+          "can_reverse",
+          "invoice_no",
+          "issued_on",
+          "allocations"
+        ],
+        "title": "CliSettlementInvoiceOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:invoice:create"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "group-invoice",
+        "create"
+      ],
+      "command_id": "settlement.group-invoice.create",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": {
+        "mapping": "sha256-command-actor-key-v1",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "http_reference": "POST /api/v1/annotation-projects/settlement/invoices/from-group",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CliGroupInvoiceLine": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "batch_id": {
+                "exclusiveMinimum": 0,
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "customer_full_name": {
+                "anyOf": [
+                  {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Full Name"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Due Date"
+              },
+              "invoice_project_name": {
+                "anyOf": [
+                  {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Project Name"
+              },
+              "tax_classification_code": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Classification Code"
+              },
+              "taxpayer_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Taxpayer Id"
+              }
+            },
+            "required": [
+              "batch_id",
+              "amount"
+            ],
+            "title": "CliGroupInvoiceLine",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliGroupInvoiceLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "evidence_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "group_id": {
+            "exclusiveMinimum": 0,
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "invoice_file_id": {
+            "exclusiveMinimum": 0,
+            "title": "Invoice File Id",
+            "type": "integer"
+          },
+          "invoice_no": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Tax Inclusive"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "group_id",
+          "invoice_no",
+          "issued_on",
+          "amount",
+          "allocations",
+          "invoice_file_id"
+        ],
+        "title": "CliGroupInvoiceCreate",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliSettlementInvoiceLineOut": {
+            "properties": {
+              "acceptance_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance File Id"
+              },
+              "acceptance_no": {
+                "default": "",
+                "title": "Acceptance No",
+                "type": "string"
+              },
+              "acceptance_url": {
+                "default": "",
+                "title": "Acceptance Url",
+                "type": "string"
+              },
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "approved_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Approved At"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "batch_title": {
+                "title": "Batch Title",
+                "type": "string"
+              },
+              "customer_full_name": {
+                "default": "",
+                "title": "Customer Full Name",
+                "type": "string"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Due Date"
+              },
+              "effective_actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Effective Actions",
+                "type": "array"
+              },
+              "evidence_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Evidence File Id"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "invoice_project_name": {
+                "default": "",
+                "title": "Invoice Project Name",
+                "type": "string"
+              },
+              "is_final": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Is Final"
+              },
+              "mentor_pm_name": {
+                "default": "",
+                "title": "Mentor Pm Name",
+                "type": "string"
+              },
+              "ocr_remark": {
+                "default": "",
+                "title": "Ocr Remark",
+                "type": "string"
+              },
+              "outstanding_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outstanding Amount"
+              },
+              "parent_project_name": {
+                "default": "",
+                "title": "Parent Project Name",
+                "type": "string"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "pm_name": {
+                "default": "",
+                "title": "Pm Name",
+                "type": "string"
+              },
+              "previous_pm_name": {
+                "default": "",
+                "title": "Previous Pm Name",
+                "type": "string"
+              },
+              "project_code": {
+                "default": "",
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_ended_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Ended On"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
+              },
+              "project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
+              },
+              "project_started_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Started On"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "receivable_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Receivable Id"
+              },
+              "received_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Received Amount"
+              },
+              "tax_classification_code": {
+                "default": "",
+                "title": "Tax Classification Code",
+                "type": "string"
+              },
+              "taxpayer_id": {
+                "default": "",
+                "title": "Taxpayer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "batch_id",
+              "batch_title",
+              "amount",
+              "due_date",
+              "receivable_id"
+            ],
+            "title": "CliSettlementInvoiceLineOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliSettlementInvoiceLineOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "can_record_receipt": {
+            "default": false,
+            "title": "Can Record Receipt",
+            "type": "boolean"
+          },
+          "can_reverse": {
+            "title": "Can Reverse",
+            "type": "boolean"
+          },
+          "can_view_receipts": {
+            "default": false,
+            "title": "Can View Receipts",
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Confirmed At"
+          },
+          "confirmed_by_name": {
+            "default": "",
+            "title": "Confirmed By Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "evidence_url": {
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Invoice File Id"
+          },
+          "invoice_file_name": {
+            "default": "",
+            "title": "Invoice File Name",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Tax Inclusive"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Net Amount"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outstanding Amount"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Status"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Received Amount"
+          },
+          "reversal_evidence_url": {
+            "title": "Reversal Evidence Url",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          },
+          "unit_price_source": {
+            "default": "",
+            "title": "Unit Price Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "currency",
+          "amount",
+          "status",
+          "version",
+          "evidence_url",
+          "reason",
+          "reversal_evidence_url",
+          "can_reverse",
+          "invoice_no",
+          "issued_on",
+          "allocations"
+        ],
+        "title": "CliSettlementInvoiceOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:group-invoice:create"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "invoice",
+        "reverse"
+      ],
+      "command_id": "settlement.invoice.reverse",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "invoice_id": {
+            "exclusiveMinimum": 0,
+            "title": "Invoice Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "evidence_url",
+          "invoice_id"
+        ],
+        "title": "CliInvoiceReverse",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliSettlementInvoiceLineOut": {
+            "properties": {
+              "acceptance_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance File Id"
+              },
+              "acceptance_no": {
+                "default": "",
+                "title": "Acceptance No",
+                "type": "string"
+              },
+              "acceptance_url": {
+                "default": "",
+                "title": "Acceptance Url",
+                "type": "string"
+              },
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "approved_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Approved At"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "batch_title": {
+                "title": "Batch Title",
+                "type": "string"
+              },
+              "customer_full_name": {
+                "default": "",
+                "title": "Customer Full Name",
+                "type": "string"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Due Date"
+              },
+              "effective_actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Effective Actions",
+                "type": "array"
+              },
+              "evidence_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Evidence File Id"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "invoice_project_name": {
+                "default": "",
+                "title": "Invoice Project Name",
+                "type": "string"
+              },
+              "is_final": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Is Final"
+              },
+              "mentor_pm_name": {
+                "default": "",
+                "title": "Mentor Pm Name",
+                "type": "string"
+              },
+              "ocr_remark": {
+                "default": "",
+                "title": "Ocr Remark",
+                "type": "string"
+              },
+              "outstanding_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outstanding Amount"
+              },
+              "parent_project_name": {
+                "default": "",
+                "title": "Parent Project Name",
+                "type": "string"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "pm_name": {
+                "default": "",
+                "title": "Pm Name",
+                "type": "string"
+              },
+              "previous_pm_name": {
+                "default": "",
+                "title": "Previous Pm Name",
+                "type": "string"
+              },
+              "project_code": {
+                "default": "",
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_ended_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Ended On"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
+              },
+              "project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
+              },
+              "project_started_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Started On"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "receivable_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Receivable Id"
+              },
+              "received_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Received Amount"
+              },
+              "tax_classification_code": {
+                "default": "",
+                "title": "Tax Classification Code",
+                "type": "string"
+              },
+              "taxpayer_id": {
+                "default": "",
+                "title": "Taxpayer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "batch_id",
+              "batch_title",
+              "amount",
+              "due_date",
+              "receivable_id"
+            ],
+            "title": "CliSettlementInvoiceLineOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliSettlementInvoiceLineOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "can_record_receipt": {
+            "default": false,
+            "title": "Can Record Receipt",
+            "type": "boolean"
+          },
+          "can_reverse": {
+            "title": "Can Reverse",
+            "type": "boolean"
+          },
+          "can_view_receipts": {
+            "default": false,
+            "title": "Can View Receipts",
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Confirmed At"
+          },
+          "confirmed_by_name": {
+            "default": "",
+            "title": "Confirmed By Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "evidence_url": {
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Invoice File Id"
+          },
+          "invoice_file_name": {
+            "default": "",
+            "title": "Invoice File Name",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Tax Inclusive"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Net Amount"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outstanding Amount"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Status"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Received Amount"
+          },
+          "reversal_evidence_url": {
+            "title": "Reversal Evidence Url",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          },
+          "unit_price_source": {
+            "default": "",
+            "title": "Unit Price Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "currency",
+          "amount",
+          "status",
+          "version",
+          "evidence_url",
+          "reason",
+          "reversal_evidence_url",
+          "can_reverse",
+          "invoice_no",
+          "issued_on",
+          "allocations"
+        ],
+        "title": "CliSettlementInvoiceOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:invoice:reverse"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "invoice",
+        "register-receipt"
+      ],
+      "command_id": "settlement.invoice.register-receipt",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": {
+        "mapping": "sha256-command-actor-key-v1",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "http_reference": "POST /api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CliIncomeLine": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "receivable_id": {
+                "exclusiveMinimum": 0,
+                "title": "Receivable Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "receivable_id",
+              "amount"
+            ],
+            "title": "CliIncomeLine",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliIncomeLine"
+            },
+            "maxItems": 100,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "cumulative_amount": {
+            "title": "Cumulative Amount",
+            "type": "string"
+          },
+          "invoice_id": {
+            "exclusiveMinimum": 0,
+            "title": "Invoice Id",
+            "type": "integer"
+          },
+          "payer": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Payer",
+            "type": "string"
+          },
+          "received_on": {
+            "format": "date",
+            "title": "Received On",
+            "type": "string"
+          },
+          "summary": {
+            "default": "发票回款",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "cumulative_amount",
+          "received_on",
+          "payer",
+          "invoice_id"
+        ],
+        "title": "CliInvoiceReceiptRegister",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliSettlementInvoiceLineOut": {
+            "properties": {
+              "acceptance_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance File Id"
+              },
+              "acceptance_no": {
+                "default": "",
+                "title": "Acceptance No",
+                "type": "string"
+              },
+              "acceptance_url": {
+                "default": "",
+                "title": "Acceptance Url",
+                "type": "string"
+              },
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "approved_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Approved At"
+              },
+              "batch_id": {
+                "title": "Batch Id",
+                "type": "integer"
+              },
+              "batch_title": {
+                "title": "Batch Title",
+                "type": "string"
+              },
+              "customer_full_name": {
+                "default": "",
+                "title": "Customer Full Name",
+                "type": "string"
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Due Date"
+              },
+              "effective_actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Effective Actions",
+                "type": "array"
+              },
+              "evidence_file_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Evidence File Id"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "invoice_project_name": {
+                "default": "",
+                "title": "Invoice Project Name",
+                "type": "string"
+              },
+              "is_final": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Is Final"
+              },
+              "mentor_pm_name": {
+                "default": "",
+                "title": "Mentor Pm Name",
+                "type": "string"
+              },
+              "ocr_remark": {
+                "default": "",
+                "title": "Ocr Remark",
+                "type": "string"
+              },
+              "outstanding_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outstanding Amount"
+              },
+              "parent_project_name": {
+                "default": "",
+                "title": "Parent Project Name",
+                "type": "string"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "pm_name": {
+                "default": "",
+                "title": "Pm Name",
+                "type": "string"
+              },
+              "previous_pm_name": {
+                "default": "",
+                "title": "Previous Pm Name",
+                "type": "string"
+              },
+              "project_code": {
+                "default": "",
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_ended_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Ended On"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
+              },
+              "project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
+              },
+              "project_started_on": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Started On"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "receivable_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Receivable Id"
+              },
+              "received_amount": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Received Amount"
+              },
+              "tax_classification_code": {
+                "default": "",
+                "title": "Tax Classification Code",
+                "type": "string"
+              },
+              "taxpayer_id": {
+                "default": "",
+                "title": "Taxpayer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "batch_id",
+              "batch_title",
+              "amount",
+              "due_date",
+              "receivable_id"
+            ],
+            "title": "CliSettlementInvoiceLineOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliSettlementInvoiceLineOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "can_record_receipt": {
+            "default": false,
+            "title": "Can Record Receipt",
+            "type": "boolean"
+          },
+          "can_reverse": {
+            "title": "Can Reverse",
+            "type": "boolean"
+          },
+          "can_view_receipts": {
+            "default": false,
+            "title": "Can View Receipts",
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Confirmed At"
+          },
+          "confirmed_by_name": {
+            "default": "",
+            "title": "Confirmed By Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "evidence_url": {
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Invoice File Id"
+          },
+          "invoice_file_name": {
+            "default": "",
+            "title": "Invoice File Name",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "invoice_serial_number": {
+            "default": "",
+            "title": "Invoice Serial Number",
+            "type": "string"
+          },
+          "invoice_type": {
+            "default": "",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "is_tax_inclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Tax Inclusive"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Net Amount"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outstanding Amount"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "receipt_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Status"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Received Amount"
+          },
+          "reversal_evidence_url": {
+            "title": "Reversal Evidence Url",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Rate"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          },
+          "unit_price_source": {
+            "default": "",
+            "title": "Unit Price Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "currency",
+          "amount",
+          "status",
+          "version",
+          "evidence_url",
+          "reason",
+          "reversal_evidence_url",
+          "can_reverse",
+          "invoice_no",
+          "issued_on",
+          "allocations"
+        ],
+        "title": "CliSettlementInvoiceOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:invoice:register-receipt"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "income",
+        "create"
+      ],
+      "command_id": "settlement.income.create",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": {
+        "mapping": "sha256-command-actor-key-v1",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "http_reference": "POST /api/v1/annotation-projects/cash-journal",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CliIncomeLine": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "receivable_id": {
+                "exclusiveMinimum": 0,
+                "title": "Receivable Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "receivable_id",
+              "amount"
+            ],
+            "title": "CliIncomeLine",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliIncomeLine"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "income": {
+            "default": "0.00",
+            "title": "Income",
+            "type": "string"
+          },
+          "payer": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Payer",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Remarks",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business_date",
+          "summary"
+        ],
+        "title": "CliIncomeCreate",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliIncomeAllocationOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "invoice_id": {
+                "title": "Invoice Id",
+                "type": "integer"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "receivable_id": {
+                "title": "Receivable Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "receivable_id",
+              "invoice_id",
+              "project_id",
+              "amount"
+            ],
+            "title": "CliIncomeAllocationOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "allocated": {
+            "title": "Allocated",
+            "type": "string"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliIncomeAllocationOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "cash_entry_id": {
+            "title": "Cash Entry Id",
+            "type": "integer"
+          },
+          "income": {
+            "title": "Income",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unallocated": {
+            "title": "Unallocated",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cash_entry_id",
+          "version",
+          "status",
+          "business_date",
+          "income",
+          "allocated",
+          "unallocated",
+          "allocations"
+        ],
+        "title": "CliIncomeOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:income:create"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "income",
+        "allocate"
+      ],
+      "command_id": "settlement.income.allocate",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": {
+        "mapping": "sha256-command-actor-key-v1",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "http_reference": "POST /api/v1/annotation-projects/cash-journal/{entry_id}/allocations",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CliIncomeLine": {
+            "additionalProperties": false,
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "receivable_id": {
+                "exclusiveMinimum": 0,
+                "title": "Receivable Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "receivable_id",
+              "amount"
+            ],
+            "title": "CliIncomeLine",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliIncomeLine"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "cash_entry_id": {
+            "exclusiveMinimum": 0,
+            "title": "Cash Entry Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "allocations",
+          "cash_entry_id"
+        ],
+        "title": "CliIncomeAllocate",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliIncomeAllocationOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "invoice_id": {
+                "title": "Invoice Id",
+                "type": "integer"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "receivable_id": {
+                "title": "Receivable Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "receivable_id",
+              "invoice_id",
+              "project_id",
+              "amount"
+            ],
+            "title": "CliIncomeAllocationOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "allocated": {
+            "title": "Allocated",
+            "type": "string"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/$defs/CliIncomeAllocationOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "cash_entry_id": {
+            "title": "Cash Entry Id",
+            "type": "integer"
+          },
+          "income": {
+            "title": "Income",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unallocated": {
+            "title": "Unallocated",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cash_entry_id",
+          "version",
+          "status",
+          "business_date",
+          "income",
+          "allocated",
+          "unallocated",
+          "allocations"
+        ],
+        "title": "CliIncomeOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:income:allocate"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "settlement",
+        "group",
+        "complete-zero"
+      ],
+      "command_id": "settlement.group.complete-zero",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/annotation-projects/finance-groups/{group_id}/complete-zero",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "exclusiveMinimum": 0,
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "group_id"
+        ],
+        "title": "CliGroupCompleteZero",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "status"
+        ],
+        "title": "CliZeroGroupOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "settlement:group:complete-zero"
+    },
+    {
+      "audit_action": "cli_command",
       "availability": "available",
       "cli_path": [
         "project",

@@ -12720,7 +12720,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 46,
+            "maxItems": 57,
             "title": "Scopes",
             "type": "array"
           }
@@ -16420,7 +16420,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 46,
+            "maxItems": 57,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"

@@ -1037,3 +1037,12 @@ __all__ += [
     "execute_cli_file_cleanup",
     "recover_cli_file_cleanup",
 ]
+
+
+def inspect_file_reference(actor, file_id, **options):
+    from .use_cases.controlled_files import inspect_file_reference as execute
+
+    return execute(actor, file_id, **options)
+
+
+__all__ += ["inspect_file_reference"]

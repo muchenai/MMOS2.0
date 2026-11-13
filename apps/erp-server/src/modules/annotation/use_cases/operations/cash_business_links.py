@@ -138,12 +138,25 @@ def resolve_links(actor, lines, *, income, lock=True):
     return targets
 
 
-def write_links(actor, entry, targets):
-    invoices = set()
+def validate_links(actor, targets):
+    """Check authorized targets and balances without creating cash facts."""
     for line, target in targets:
         amount = line["amount"]
         if amount <= ZERO:
             raise HttpError(422, "关联金额必须大于零")
+        if isinstance(target, dict):
+            continue
+        if _received(target) + amount > target.amount:
+            raise HttpError(409, "关联金额超过该验收应收未收金额")
+        require_operation(actor, target.project, "annotation.create_settlement_receipt")
+        require_operation(actor, target.project, "annotation.allocate_settlement_receipt")
+
+
+def write_links(actor, entry, targets):
+    validate_links(actor, targets)
+    invoices = set()
+    for line, target in targets:
+        amount = line["amount"]
         if isinstance(target, dict):
             CashJournalAllocation.objects.create(
                 entry=entry,
@@ -153,10 +166,6 @@ def write_links(actor, entry, targets):
                 object_key=f"finance-approval/{target['id']}",
             )
             continue
-        if _received(target) + amount > target.amount:
-            raise HttpError(409, "关联金额超过该验收应收未收金额")
-        require_operation(actor, target.project, "annotation.create_settlement_receipt")
-        require_operation(actor, target.project, "annotation.allocate_settlement_receipt")
         receipt = (
             SettlementReceipt.objects.select_for_update()
             .filter(cash_entry=entry, project_id=target.project_id)

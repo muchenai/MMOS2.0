@@ -105,6 +105,14 @@ def cash_create_entry(actor, data, *, source_kind="MANUAL"):
     return serialize_entry(entry, history=True, actor=actor)
 
 
+def validate_append(entry, data):
+    """Check append-only version and remaining cash without modifying the entry."""
+    if entry.version != data["version"] or entry.status != "ACTIVE" or entry.is_opening:
+        raise HttpError(409, "日记账已变更或不能追加关联，请刷新后重试")
+    allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
+    _date_and_total(data, amount=(entry.income or entry.expense) - allocated)
+
+
 @transaction.atomic
 def cash_append_allocations(actor, entry_id, data):
     lock_structure_mutation()
@@ -118,10 +126,7 @@ def cash_append_allocations(actor, entry_id, data):
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
         return serialize_entry(entry, history=True, actor=actor)
-    if entry.version != data["version"] or entry.status != "ACTIVE" or entry.is_opening:
-        raise HttpError(409, "日记账已变更或不能追加关联，请刷新后重试")
-    allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
-    _date_and_total(data, amount=(entry.income or entry.expense) - allocated)
+    validate_append(entry, data)
     before = {"version": entry.version, "status": entry.status}
     write_links(actor, entry, targets)
     entry.version += 1

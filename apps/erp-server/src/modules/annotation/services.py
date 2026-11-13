@@ -1843,3 +1843,23 @@ from .cli_sensitive import result as cli_sensitive_result  # noqa: E402, F401
 from .use_cases.cli_approval_preview import preview as cli_approval_preview  # noqa: E402
 
 __all__ += ["cli_approval_preview"]
+
+
+def settlement_create_invoice_prepared(actor, data, *, prepared):
+    from .use_cases.settlements import _settlement_create_invoice
+
+    return _settlement_create_invoice(actor, data, prepared=prepared)
+
+
+def create_group_invoice_prepared(actor, data, *, prepared):
+    from .use_cases.group_invoices import _create_group_invoice
+
+    return _create_group_invoice(actor, data, prepared=prepared)
+
+
+__all__ += ["settlement_create_invoice_prepared", "create_group_invoice_prepared"]
+
+from .cli_finance import execute_prepared as cli_finance_execute_prepared  # noqa: E402, F401
+from .cli_finance import prepare as cli_finance_prepare  # noqa: E402, F401
+
+__all__ += ["cli_finance_prepare", "cli_finance_execute_prepared"]
