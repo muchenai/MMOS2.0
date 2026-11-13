@@ -5,12 +5,17 @@ import os
 import shutil
 import subprocess
 import time
+from datetime import timedelta
 from pathlib import Path
+from threading import Event, Thread
 
 import httpx
 import pytest
 from django.conf import settings as django_settings
+from django.db import close_old_connections
 from django.test import Client
+from django.utils import timezone
+from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
 from modules.iam.models import FeishuIdentity
@@ -25,7 +30,7 @@ pytestmark = [
 ]
 
 
-def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path):
+def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, monkeypatch):
     database = str(django_settings.DATABASES["default"]["NAME"])
     if not database.startswith("test_mmos_granular_") or os.getenv("E2E_BASE_URL"):
         raise RuntimeError("CLI acceptance requires a Pytest-owned database")
@@ -36,6 +41,9 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path):
     settings.SESSION_COOKIE_SECURE = False
     settings.CSRF_COOKIE_SECURE = False
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    settings.STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}
+    settings.MEDIA_ROOT = tmp_path / "files"
+    grant_operation(ctx.person, "annotation.create_acceptance", "self")
     for code in ("annotation.view_project", "annotation.view_quotation", "annotation.view_trial"):
         grant_operation(ctx.person, code, "self")
     for code in (
@@ -50,6 +58,72 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path):
     session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.actor).pk
     session["iam_auth_version"] = ctx.actor.auth_version
     session.save()
+    other_browser = Client()
+    other_browser.force_login(ctx.other)
+    other_session = other_browser.session
+    other_session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.other).pk
+    other_session["iam_auth_version"] = ctx.other.auth_version
+    other_session.save()
+    upload_path = tmp_path / "验收截图.png"
+    upload_path.write_bytes(PNG)
+    prepare_marker = tmp_path / "prepare-files"
+    ready_marker = tmp_path / "files-ready"
+    stop = Event()
+    preparation_errors = []
+
+    def prepare_files():
+        close_old_connections()
+        try:
+            while not stop.wait(0.05):
+                if not prepare_marker.exists():
+                    continue
+                from modules.annotation.models import AcceptanceBatch
+                from modules.integration import services
+                from modules.integration.models import CliFileUpload
+
+                CliFileUpload.objects.filter(actor=ctx.actor).update(
+                    ready_at=timezone.now() - timedelta(hours=25)
+                )
+                bound = CliFileUpload.objects.get(idempotency_key="browser-file-bound")
+                AcceptanceBatch.objects.create(
+                    project=ctx.project,
+                    sequence=1,
+                    title="bound",
+                    amount=1,
+                    delivery_scope="",
+                    recorded_by=ctx.actor,
+                    evidence_file=bound.file_object,
+                )
+                services.discover_cli_file_cleanup_candidates()
+                ready_marker.write_text("ready", encoding="utf-8")
+                return
+        except Exception as error:
+            preparation_errors.append(error)
+        finally:
+            close_old_connections()
+
+    from modules.integration import tasks
+    from modules.integration.use_cases import cli_files
+
+    storage_for = cli_files.get_file_storage
+
+    class FailingDeleteStorage:
+        def delete(self, name):
+            raise OSError("synthetic storage deletion failure")
+
+    monkeypatch.setattr(
+        cli_files,
+        "get_file_storage",
+        lambda row: (
+            FailingDeleteStorage()
+            if row.original_name == "delete-failure.png"
+            else storage_for(row)
+        ),
+    )
+    # Exercise the real task/service synchronously at the queue boundary.
+    monkeypatch.setattr(tasks.execute_cli_file_cleanup, "delay", tasks.execute_cli_file_cleanup.run)
+    preparation = Thread(target=prepare_files, daemon=True)
+    preparation.start()
     spec = importlib.util.spec_from_file_location(
         "cli_e2e_helpers", ROOT / "tests/e2e/run-project-e2e.py"
     )
@@ -65,6 +139,10 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path):
         fixtures,
         {
             "project_id": ctx.project.pk,
+            "upload_path": str(upload_path),
+            "prepare_marker": str(prepare_marker),
+            "ready_marker": str(ready_marker),
+            "other_session": other_session.session_key,
             "storage": {
                 "cookies": [
                     dict(
@@ -145,7 +223,21 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path):
             )
             print((result.stdout + result.stderr).replace(session.session_key, "[redacted]"))
             assert result.returncode == 0, "CLI browser acceptance failed"
+            assert not preparation_errors, preparation_errors
+            from modules.integration.models import CliFileUpload
+
+            success = CliFileUpload.objects.get(idempotency_key="browser-file-success")
+            failure = CliFileUpload.objects.get(idempotency_key="browser-file-failure")
+            bound = CliFileUpload.objects.get(idempotency_key="browser-file-bound")
+            assert success.status == "DELETED"
+            assert not storage_for(success.file_object).exists(success.file_object.storage_key)
+            assert failure.status == "DELETE_FAILED"
+            assert storage_for(failure.file_object).exists(failure.file_object.storage_key)
+            assert bound.file_object.status == "READY"
+            assert storage_for(bound.file_object).exists(bound.file_object.storage_key)
     finally:
+        stop.set()
+        preparation.join(timeout=10)
         fixtures.unlink(missing_ok=True)
         if frontend and frontend.poll() is None:
             if os.name == "nt":

@@ -9,6 +9,7 @@ export function AccountPage({ user }: { user: Schema["SessionUser"] }) {
       description="身份信息由公司人员资料和飞书认证共同确认。"
     >
       <Typography.Paragraph><Typography.Link href="/cli/devices">管理我的 CLI 委托</Typography.Link></Typography.Paragraph>
+      <Typography.Paragraph><Typography.Link href="/cli/files">清理我的 CLI 文件</Typography.Link></Typography.Paragraph>
       <Descriptions
         bordered
         column={1}

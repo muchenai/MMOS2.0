@@ -12,6 +12,7 @@ import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
 const CliDevicesPage = lazy(() => import('../features/cli/CliDevicesPage').then(module => ({ default: module.CliDevicesPage })));
+const CliFilesPage = lazy(() => import('../features/cli/CliFilesPage').then(module => ({ default: module.CliFilesPage })));
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -82,6 +83,7 @@ export function AppRoutes({
     return <CliAuthorizePage key={requestId} user={user} requestId={requestId} />;
   }
   if (path === '/cli/devices') return <CliDevicesPage />;
+  if (path === '/cli/files') return <CliFilesPage />;
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/settings") return <PersonalSettingsPage />;
   if (path === "/system") return <SystemPage />;

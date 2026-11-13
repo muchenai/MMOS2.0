@@ -1,5 +1,7 @@
 import { manifest } from '../commands.js';
 import { downloadFile } from '../runtime/download.js';
+import { uploadFile } from '../runtime/upload.js';
+import { commandSpec, validateParams, invocationPayload } from '../commands.js';
 import { HttpClient } from '../runtime/http.js';
 import { CliError, result, type Envelope } from '../runtime/output.js';
 import { CredentialStore, withLock, type Credentials, type Device, type Tokens } from './credentials.js';
@@ -135,6 +137,13 @@ export class Session {
   }
   async download(id: number, output: string, overwrite = false) {
     return this.authenticated(token => downloadFile(this.http.origin, `/api/v1/assistant/files/${id}/download`, token, output, overwrite));
+  }
+  async upload(params: Record<string, unknown>, key: string) {
+    const spec = commandSpec('file.upload');
+    if (spec.transport !== 'multipart' || spec.idempotency_mode !== 'upload_receipt') throw new CliError('PROTOCOL_MISMATCH', 6);
+    validateParams(spec.command_id, params);
+    invocationPayload({ id: spec.command_id, path: spec.cli_path, params, flags: { 'idempotency-key': key }, format: 'json' }, params);
+    return this.authenticated(token => uploadFile(this.http.origin, token, params, key, spec.operation_revision));
   }
   private async authenticated<T>(action: (token:string) => Promise<T>): Promise<T> {
     const token = await this.token();

@@ -29,6 +29,8 @@ interface CommandSpec {
   operation_revision: string;
   pagination_mode: string;
   risk?: string;
+  transport?: string;
+  idempotency_mode?: string;
   idempotency_key_schema?: Field | null;
   domain_idempotency_key?: { parameter: string; mapping: string; must_match: boolean } | null;
   input_schema: { properties: Record<string, Field>; required?: string[]; $defs?: Record<string, Field> };
@@ -130,6 +132,7 @@ export function parseCommand(argv: string[]): Parsed {
   else id = manifest.commands.find(command => command.cli_path.join(' ') === path.join(' '))?.command_id;
   const params: Record<string, unknown> = {};
   if (id) {
+    if (commandSpec(id).transport === 'multipart' && flags.data !== undefined) throw new CliError('MULTIPART_REQUIRED', 2, 'Use multipart upload flags --project-id ID --purpose PURPOSE --file PATH --idempotency-key KEY');
     const properties = commandSpec(id).input_schema.properties;
     allowed = ['data', 'dry-run', ...Object.keys(properties).map(key => key.replaceAll('_', '-'))];
     if (commandSpec(id).pagination_mode === 'offset') allowed.push('page-all', 'max-pages');
@@ -162,6 +165,11 @@ export function parseCommand(argv: string[]): Parsed {
     else if (key === 'profile use' && path.length === 3) { /* positional name */ }
     else if (key === 'profile list' && path.length === 2) { /* no arguments */ }
     else if (key === 'auth login' && path.length === 2) allowed = ['no-wait', 'scopes'];
+    else if (key === 'file upload-result' && path.length === 2) {
+      allowed = ['idempotency-key'];
+      const spec = commandSpec('file.upload');
+      if (!spec.idempotency_key_schema || !matchesField(spec.idempotency_key_schema, flags['idempotency-key'], spec.input_schema)) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+    }
     else if (key === 'operation result' && path.length === 2) {
       allowed = ['command-id', 'idempotency-key'];
       if (typeof flags['command-id'] !== 'string' || commandSpec(flags['command-id']).risk !== 'write' || typeof flags['idempotency-key'] !== 'string') throw new CliError('MISSING_PARAMETER');

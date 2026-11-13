@@ -52,3 +52,23 @@
 安全审计已增加 nullable CLI 关联字段，签发、刷新、撤销和只读命令关联当前可信 grant、请求与命令。历史记录保留。当前登记共 18 个 scope，IAM DTO 上限按登记表数量计算，客户端默认仅请求 manifest risk=read 的 9 个 scope。
 
 本地专项验证不代表全仓通过。前述 25 项 Web 既有失败与未完成的后端全量结果继续保留。另在旧基线独立环境已复现 `test_group_approval_preserves_original_ids_and_closes_only_final_project` 的 STAGE_DELIVERED 与 OPERATING 差异。本次未重新执行全仓测试或远端 CI，未部署，人工验收延后。M3 高危操作待后续评估，上传生命周期由独立 Task4 实施。本节不包含尚未执行的 Task4 验证。
+
+## 2026-11-13 M2 Task4 文件生命周期专项
+
+基线 `d9ee7f0c` 已包含 Task4A 后端及契约修复。本节追加客户端与 Session 清理页证据，保留上方历史记录。
+
+| 范围 | 实际结果 |
+| --- | --- |
+| CLI | lint、typecheck、build 通过，9 个测试文件共 125 项通过，包含流式 multipart、真实 CLI 进程与专用上传 lookup |
+| Web | CliFilesPage、CliPages、client、breadcrumbs 四文件共 72 项通过，typecheck、build 通过 |
+| 静态检查 | `pnpm verify:static` 通过，包含共享 Python Ruff 与全工作区 ESLint |
+| 契约 | `pnpm contracts:check` 输出 OpenAPI snapshot and TypeScript client are up to date |
+| 真实后端与 Chromium | `pnpm test:e2e:cli` 通过，扩展既有端到端用例，覆盖 CLI 上传→发现→Session 确认→真实 worker 任务成功/存储失败展示 |
+
+UI 先以空实现运行，6 项行为测试失败后实现转绿。中文用途和错误解释又经历 2 失败→通过。新增测试覆盖初始加载、本人候选入口、明确确认/取消、失败展示、服务端状态、CSRF 携带与 401 身份失效事件。
+
+真实 E2E 上传三个合成 PNG，使用测试夹具推进就绪时间并发现候选，绑定文件排除。撤销上传 grant 后当前 Session 继续确认，验证 Bearer、缺 CSRF、不同员工和引用保护。任务调度边界调用真实 Celery task 的 run 和公开服务，临时本地存储执行真实删除，并注入特定文件的删除异常。该结果覆盖任务与文件状态转换，实际 Redis 队列调度、TOS 和真实飞书仍待目标环境验收。
+
+已目视检查 1440、768、390 宽度截图，首轮窄屏表格需横向滚动，调整为逐文件列表后重跑成功。最终截图位于 ignored 的 `scratch/cli/files-{1440,768,390}.png`、`files-confirm-390.png` 和 `files-results-390.png`。用途与清理错误有中文解释，保留错误码供核查。
+
+Task4A 已验证的后端专项 89 项及本次 CLI 阶段 125 项证据按相同代码复用。本次没有运行全仓业务测试或远端 CI，没有部署。完整本地记录在 ignored 的 `.superpowers/sdd/m2-task4b-report.md`。人工最终验收由测试员执行。

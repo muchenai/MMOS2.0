@@ -38,6 +38,35 @@ async function invoke(directory: string, argv: string[]) {
   catch (error) { return error as { stdout: string; stderr: string; code: number }; }
 }
 
+it('routes real CLI multipart and both upload recovery commands through the dedicated upload protocol', async () => {
+  const paths: string[] = [];
+  const context = await setup(async (request, response) => {
+    paths.push(request.url!);
+    let body = '';
+    for await (const chunk of request) body += chunk.toString('utf8');
+    if (request.url === '/api/v1/assistant/files/upload') {
+      expect(body).toContain('filename="中文.pdf"');
+      json(response, result({ file_id: 1, project_id: 1, original_name: '中文.pdf', purpose: 'INVOICE', content_type: 'application/pdf', size: 9 }));
+    } else {
+      expect(JSON.parse(body)).toEqual({ idempotency_key: 'upload-1' });
+      json(response, result({ status: 'NOT_OBSERVED' }));
+    }
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const file = join(context.directory, '中文.pdf');
+  await writeFile(file, '%PDF-test');
+  const uploaded = await invoke(context.directory, ['call', 'file.upload', '--project-id', '1', '--purpose', 'INVOICE', '--file', file, '--idempotency-key', 'upload-1']);
+  expect(uploaded.code).toBe(0);
+  expect(uploaded.stderr).toBe('');
+  expect(JSON.parse(uploaded.stdout)).toMatchObject({ ok: true, data: { file_id: 1 } });
+  for (const command of [['file', 'upload-result'], ['operation', 'result', '--command-id', 'file.upload']]) {
+    const response = await invoke(context.directory, [...command, '--idempotency-key', 'upload-1']);
+    expect(response.code).toBe(0);
+    expect(JSON.parse(response.stdout).data.status).toBe('NOT_OBSERVED');
+  }
+  expect(paths).toEqual(['/api/v1/assistant/files/upload', '/api/v1/assistant/files/uploads/lookup', '/api/v1/assistant/files/uploads/lookup']);
+}, 20_000);
+
 it('no-wait stores private device state securely and prints only safe verification fields', async () => {
   const context = await setup((_, response) => json(response, result({ id: 'device', instance_id: 'instance', device_secret: 'private-device', interval: 2, verification_code: 'ABC123', verification_uri: '/cli/authorize', expires_at: future() })));
   const response = await invoke(context.directory, ['auth', 'login', '--no-wait']);

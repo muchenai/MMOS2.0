@@ -15,7 +15,7 @@ const detailLabels: Record<string, string> = {
 export function buildBreadcrumbs(path: string, title: string, navigation: NavigationItem[]): AppBreadcrumbItem[] {
   const root: AppBreadcrumbItem = { label: title, href: "/" };
   const labels = new Map<string, string>([
-    ["/cli/authorize", "CLI 设备授权"], ["/cli/devices", "我的 CLI 委托"],
+    ["/cli/authorize", "CLI 设备授权"], ["/cli/devices", "我的 CLI 委托"], ["/cli/files", "我的 CLI 文件清理"],
     ["/", "工作台"], ["/account", "我的账号"], ["/settings", "我的设置"], ["/todos", "待办中心"],
   ]);
   const collect = (items: NavigationItem[]) => {

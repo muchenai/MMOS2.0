@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from '@playwright/test';
@@ -116,4 +116,65 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await expect(page.getByRole('button',{name:/^撤销 /}).first()).toBeDisabled();
   const denied = spawnSync(process.execPath,[executable,'operation','result','--command-id','requirement.create','--idempotency-key','browser-create-1'],{env:process.env,encoding:'utf8',timeout:35000});
   expect(denied.status).toBe(3);
+  const uploadLogin = cli(['auth', 'login', '--no-wait', '--scopes', 'file:write']);
+  await page.goto(uploadLogin.verification_uri);
+  await expect(page.getByLabel('上传项目受控文件')).toBeChecked();
+  await page.getByLabel('我已核对终端中的确认码一致').check();
+  await page.getByRole('button', { name: '允许授权' }).click();
+  await expect(page.getByText('已授权，请返回终端继续。')).toBeVisible();
+  cli(['auth', 'wait', '--request-id', uploadLogin.request_id]);
+  const uploaded: number[] = [];
+  for (const [key, name] of [['success', '验收截图.png'], ['failure', 'delete-failure.png'], ['bound', 'bound.png']]) {
+    const file = resolve(fixture.upload_path, '..', name);
+    if (file !== fixture.upload_path) copyFileSync(fixture.upload_path, file);
+    const receipt = cli(['file', 'upload', '--project-id', String(fixture.project_id), '--purpose', 'EVIDENCE',
+      '--file', file, '--idempotency-key', `browser-file-${key}`]);
+    uploaded.push(receipt.file_id);
+  }
+  writeFileSync(fixture.prepare_marker, 'prepare');
+  await expect.poll(() => existsSync(fixture.ready_marker)).toBe(true);
+  // A revoked upload grant still allows current employee Session cleanup.
+  cli(['auth', 'logout']);
+  await page.goto('/account');
+  await page.getByRole('link', { name: '清理我的 CLI 文件' }).click();
+  await expect(page.getByRole('heading', { name: '我的 CLI 文件清理' })).toBeVisible();
+  await expect(page.getByText('验收截图.png', { exact: true })).toBeVisible();
+  await expect(page.getByText('bound.png', { exact: true })).toHaveCount(0);
+  const csrf = (await context.cookies()).find(cookie => cookie.name === 'erp_csrftoken')!.value;
+  const confirmPath = (id: number) => `/api/v1/integrations/cli-files/${id}/confirm`;
+  const bearer = await page.request.post(confirmPath(uploaded[0]), { headers: { Authorization: 'Bearer synthetic', 'X-CSRFToken': csrf } });
+  expect(bearer.status()).toBe(403);
+  const noCsrf = await page.request.post(confirmPath(uploaded[0]));
+  expect(noCsrf.status()).toBe(403);
+  const other = await context.browser()!.newContext({ baseURL: process.env.MMOS_CLI_E2E_ORIGIN });
+  await other.addCookies([{ name: 'erp_sessionid', value: fixture.other_session, domain: '127.0.0.1', path: '/' }]);
+  await other.request.get('/api/v1/iam/session');
+  const otherCsrf = (await other.cookies()).find(cookie => cookie.name === 'erp_csrftoken')!.value;
+  expect((await other.request.get('/api/v1/integrations/cli-files')).status()).toBe(200);
+  expect((await (await other.request.get('/api/v1/integrations/cli-files')).json()).items).toEqual([]);
+  expect((await other.request.post(confirmPath(uploaded[0]), { headers: { 'X-CSRFToken': otherCsrf } })).status()).toBe(404);
+  await other.close();
+  expect((await page.request.post(confirmPath(uploaded[2]), { headers: { 'X-CSRFToken': csrf } })).status()).toBe(409);
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `../../scratch/cli/files-${width}.png`, fullPage: true, animations: 'disabled' });
+  }
+  await page.getByRole('button', { name: '清理 验收截图.png' }).click();
+  await expect(page.getByRole('dialog')).toContainText('验收截图.png');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: '确认删除' }).scrollIntoViewIfNeeded();
+  await page.getByRole('dialog').screenshot({ path: '../../scratch/cli/files-confirm-390.png', animations: 'disabled' });
+  await page.getByRole('button', { name: '确认删除' }).click();
+  await expect(page.getByText('已请求删除', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^刷\s*新$/ }).click();
+  await expect(page.getByText('已删除', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '清理 delete-failure.png' }).click();
+  await page.getByRole('button', { name: '确认删除' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: /^刷\s*新$/ }).click();
+  await expect(page.getByText('删除失败', { exact: true })).toBeVisible();
+  await expect(page.getByText('STORAGE_DELETE_FAILED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^刷\s*新$/ })).toBeEnabled();
+  await page.screenshot({ path: '../../scratch/cli/files-results-390.png', fullPage: true, animations: 'disabled' });
 });

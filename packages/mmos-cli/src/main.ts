@@ -18,6 +18,8 @@ project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-p
 project get --id ID | quotation context --project-id ID
 project +brief --id ID | work +today
 file download --id ID --output PATH [--overwrite]
+file upload --project-id ID --purpose PURPOSE --file PATH --idempotency-key KEY
+file upload-result --idempotency-key KEY
 Operations and their flags are listed by schema. Boolean filters accept true/false.
 call ID --data @file.json|- [--idempotency-key KEY] [--dry-run]
 operation result --command-id ID --idempotency-key KEY
@@ -126,6 +128,7 @@ async function run(command: Parsed): Promise<Envelope> {
       case 'logout': return session.logout();
     }
   }
+  if (command.path.join(' ') === 'file upload-result' || (command.path[0] === 'operation' && command.flags['command-id'] === 'file.upload')) return session.request('/api/v1/assistant/files/uploads/lookup', { idempotency_key: command.flags['idempotency-key'] });
   if (command.path[0] === 'operation') return session.request('/api/v1/assistant/executions/lookup', { command_id: command.flags['command-id'], idempotency_key: command.flags['idempotency-key'] });
   if (command.path[0] === 'whoami') return session.status();
   if (command.path[0] === 'doctor') {
@@ -146,6 +149,7 @@ async function run(command: Parsed): Promise<Envelope> {
     if (typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
     return result(await session.download(Number(command.params.id), command.flags.output, command.flags.overwrite === true));
   }
+  if (command.id === 'file.upload') return session.upload(command.params, String(command.flags['idempotency-key']));
   if (command.id) return invoke(command, command.params, session);
   throw new CliError('UNKNOWN_COMMAND');
 }
