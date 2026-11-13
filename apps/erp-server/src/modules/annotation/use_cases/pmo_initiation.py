@@ -56,10 +56,12 @@ def pm_candidates():
     )
 
 
-def selected_pm(person_id):
+def selected_pm(person_id, *, lock=True):
     if not person_id:
         raise HttpError(422, "请选择项目经理")
-    person = get_object_or_404(pm_candidates().select_for_update(), pk=person_id)
+    person = get_object_or_404(
+        (pm_candidates().select_for_update() if lock else pm_candidates()), pk=person_id
+    )
     user = UserPersonLink.objects.select_related("user").get(person=person).user
     if active_person_id(user) != person.pk:
         raise HttpError(422, "所选PM的系统访问资格已失效，请重新选择")

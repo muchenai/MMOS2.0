@@ -17,11 +17,14 @@ def eligible_people():
     )
 
 
-def role_snapshots(values, *, existing=None):
+def role_snapshots(values, *, existing=None, lock=True):
     """Only explicitly provided IDs change snapshots; preserve unbound historical text."""
     ids = {values[f"{role}_id"] for role in ROLE_FIELDS if values.get(f"{role}_id") is not None}
     people = {
-        person.pk: person for person in eligible_people().select_for_update().filter(pk__in=ids)
+        person.pk: person
+        for person in (eligible_people().select_for_update() if lock else eligible_people()).filter(
+            pk__in=ids
+        )
     }
     if ids - people.keys():
         raise HttpError(422, "角色负责人必须是人员主库中有工号的在职内部人员，请重新选择")
@@ -31,7 +34,7 @@ def role_snapshots(values, *, existing=None):
             continue
         selected = role_ids(values, role)
         retained = role_ids(existing or {}, role)
-        role_people = validate_role_ids(selected, retained=retained)
+        role_people = validate_role_ids(selected, retained=retained, lock=lock)
         snapshots[f"{role}_ids"] = selected
         snapshots[f"{role}_people"] = [
             {"id": p.pk, "name": p.name, "employee_no": p.employee_no or ""} for p in role_people

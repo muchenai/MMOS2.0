@@ -123,14 +123,17 @@ def role_owners(project):
     )
 
 
-def validate_role_ids(ids, *, retained=()):
+def validate_role_ids(ids, *, retained=(), lock=True):
     if (
         not isinstance(ids, list)
         or any(type(pk) is not int or not 0 < pk < 2**63 for pk in ids)
         or len(set(ids)) != len(ids)
     ):
         raise HttpError(422, "角色人员 ID 必须为不重复的正整数列表")
-    people = {p.pk: p for p in Person.objects.select_for_update().filter(pk__in=ids)}
+    people = {
+        p.pk: p
+        for p in (Person.objects.select_for_update() if lock else Person.objects).filter(pk__in=ids)
+    }
     if set(ids) - people.keys() or any(
         pk not in retained
         and (

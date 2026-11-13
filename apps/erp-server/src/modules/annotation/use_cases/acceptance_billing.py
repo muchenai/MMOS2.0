@@ -481,12 +481,21 @@ def billing_request_out(
         "invoice_status": invoice_status,
         "receipt_status": receipt_status,
         "can_complete_zero": can_manage
+        and not hasattr(row.batch, "approval_group_member")
         and target_amount == 0
         and row.status == "PENDING"
         and invoice_status != "ADJUSTMENT_PENDING",
         "created_at": row.created_at,
         "completed_at": row.completed_at,
     }
+
+
+def validate_zero_request(row):
+    if hasattr(row.batch, "approval_group_member"):
+        raise HttpError(409, "合并组分项须通过整组开票事项处理")
+    target = row.current_target_amount if row.current_target_amount is not None else row.amount
+    if target != 0 or row.status != "PENDING" or _allocated(row.batch) != 0:
+        raise HttpError(409, "仅待处理的零金额事项可确认无需开票")
 
 
 @transaction.atomic
@@ -502,11 +511,7 @@ def _complete_zero_request(actor, request_id, data):
         .select_related("customer")
         .get(pk=request_id)
     )
-    target_amount = (
-        row.current_target_amount if row.current_target_amount is not None else row.amount
-    )
-    if target_amount != 0 or row.status != "PENDING" or _allocated(row.batch) != 0:
-        raise HttpError(409, "仅待处理的零金额事项可确认无需开票")
+    validate_zero_request(row)
     row.status = "COMPLETED"
     row.completed_by = actor
     row.completed_at = timezone.now()

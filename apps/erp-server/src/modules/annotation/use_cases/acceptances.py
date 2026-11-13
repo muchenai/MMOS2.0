@@ -344,10 +344,10 @@ def acceptance_detail(actor, acceptance_id, *, authorization=None):
     return _result(actor, batch, projection=AcceptanceReadProjection([batch], authorization))
 
 
-def _locked(actor, acceptance_id, version, *, operation):
+def _locked(actor, acceptance_id, version, *, operation, lock=True):
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
     try:
-        project = project_for_actor(actor, pointer.project_id, lock=True)
+        project = project_for_actor(actor, pointer.project_id, lock=lock)
     except (PermissionDenied, Http404):
         if not business_permissions_enabled():
             raise
@@ -357,7 +357,7 @@ def _locked(actor, acceptance_id, version, *, operation):
         rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
     except PermissionDenied:
         rows = rows.none()
-    batch = get_object_or_404(rows.select_for_update(), pk=acceptance_id)
+    batch = get_object_or_404(rows.select_for_update() if lock else rows, pk=acceptance_id)
     batch.project = project
     require_operation(actor, project, "annotation." + operation)
     if batch.version != version:
@@ -542,6 +542,19 @@ def acceptance_review(actor, acceptance_id, data):
     return _save(actor, batch, "APPROVE" if data["approve"] else "REJECT", before, data["reason"])
 
 
+def validate_customer_confirmation(batch, data):
+    if batch.status != S.INTERNAL_APPROVED:
+        raise HttpError(409, "当前验收状态不可记录客户确认")
+    if data["accepted"]:
+        check_url(data["evidence_url"])
+        if not data["evidence_url"] or not data["confirmed_on"]:
+            raise HttpError(422, "客户验收必须填写证据链接和确认日期")
+        if data["confirmed_on"] > timezone.localdate():
+            raise HttpError(422, "客户确认日期不能在未来")
+    elif not data["reason"]:
+        raise HttpError(422, "客户退回必须填写原因")
+
+
 @transaction.atomic
 def acceptance_confirm(actor, acceptance_id, data):
     if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
@@ -554,21 +567,13 @@ def acceptance_confirm(actor, acceptance_id, data):
         data["version"],
         operation=("confirm_acceptance" if data["accepted"] else "return_customer_acceptance"),
     )
-    if batch.status != S.INTERNAL_APPROVED:
-        raise HttpError(409, "当前验收状态不可记录客户确认")
+    validate_customer_confirmation(batch, data)
     before = _snapshot(batch)
     if data["accepted"]:
-        check_url(data["evidence_url"])
-        if not data["evidence_url"] or not data["confirmed_on"]:
-            raise HttpError(422, "客户验收必须填写证据链接和确认日期")
-        if data["confirmed_on"] > timezone.localdate():
-            raise HttpError(422, "客户确认日期不能在未来")
         batch.status = S.ACCEPTED
         batch.evidence_url = data["evidence_url"]
         batch.confirmed_on = data["confirmed_on"]
     else:
-        if not data["reason"]:
-            raise HttpError(422, "客户退回必须填写原因")
         batch.status = S.NEEDS_CHANGES
         if batch.is_final:
             from .delivery import reopen_after_final_rejection

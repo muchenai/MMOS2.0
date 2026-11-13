@@ -27,7 +27,10 @@ def digest(value):
 
 def domain_adapter(command_id):
     # Fixed domain registry. Approval is deliberately registered in its own task.
-    if command_id == "requirement.unpublish":
+    if any(
+        spec.command_id == command_id and spec.confirmation_mode == "session"
+        for spec in annotation.cli_operations()
+    ):
         return annotation
     raise CliError("COMMAND_NOT_ENABLED", 409)
 

@@ -544,10 +544,21 @@ def with_effective_actions(kind, result):
     )
     candidates = []
     if kind == "project":
+        for flag, action in (("can_reassign", "reassign"), ("can_void", "void")):
+            if get(flag):
+                candidates.append("project." + action)
+        candidates.extend(
+            "project.delivery." + action.lower().replace("_", "-")
+            for action in get("lifecycle_actions", [])
+        )
         if get("can_edit_basics") or get("can_update_progress"):
             candidates.append("project.update")
         if get("can_create_acceptance"):
             candidates.append("acceptance.create")
+    elif kind == "trial" and get("can_record_result"):
+        candidates.append("trial.result")
+    elif kind == "settlement" and get("can_complete_zero") and get("batch_id"):
+        candidates.append("settlement.billing-request.complete-zero")
     elif kind in {"requirement", "application", "acceptance", "quotation"}:
         for flag, action in (
             ("can_edit", "update"),
@@ -563,7 +574,16 @@ def with_effective_actions(kind, result):
             candidates = []
         if kind == "quotation" and get("commercial_workflow_version", 2) != 2:
             candidates = []
+        if kind == "acceptance" and get("workflow_version", 1) == 1:
+            for flag, action in (
+                ("can_confirm", "confirm"),
+                ("can_customer_return", "customer-return"),
+                ("can_void", "void"),
+            ):
+                if get(flag):
+                    candidates.append("acceptance." + action)
         if kind == "application" and get("can_direct_initiate"):
+            candidates.append("application.direct-initiate")
             candidates = [
                 candidate for candidate in candidates if candidate != "application.submit"
             ]

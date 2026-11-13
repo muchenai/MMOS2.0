@@ -36,8 +36,10 @@ from .application_people import role_snapshots
 from .project_names import project_name_write, validate_project_name
 
 
-def valid_pm(person_id):
-    person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+def valid_pm(person_id, *, lock=True):
+    person = get_object_or_404(
+        (Person.objects.select_for_update() if lock else Person.objects), pk=person_id
+    )
     if person.status != "ACTIVE" or person.person_type != "INTERNAL" or not person.employee_no:
         raise HttpError(422, "PM 须为有效且有员工编号的内部人员")
     return person
