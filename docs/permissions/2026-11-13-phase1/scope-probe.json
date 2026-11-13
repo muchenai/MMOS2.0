@@ -1,0 +1,13 @@
+{
+  "kind": "source-extracted branch probe; no Django, ORM, database or HTTP execution",
+  "allow": [
+    "all"
+  ],
+  "deny": [
+    "self"
+  ],
+  "iam_effective_scope": "all_except_self",
+  "actual_query_branch": "applicant=current_actor",
+  "finding": "all_except_self falls through to applicant=current_actor",
+  "production_exposure": "not assessed; requires actual grants and isolated ORM/API reproduction"
+}
