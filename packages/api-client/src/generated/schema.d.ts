@@ -50100,6 +50100,7 @@ export interface operations {
         parameters: {
             query?: {
                 search?: string;
+                project_search?: string;
                 project_id?: number | null;
                 offset?: number;
                 limit?: number;
@@ -50448,6 +50449,7 @@ export interface operations {
         parameters: {
             query?: {
                 search?: string;
+                project_search?: string;
                 project_id?: number | null;
                 outstanding_only?: boolean;
                 offset?: number;

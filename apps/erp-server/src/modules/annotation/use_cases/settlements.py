@@ -470,10 +470,22 @@ def _receipt_read_out(actor, row, authorization):
     )
 
 
-def _read_settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+def _filter_project_keyword(rows, keyword):
+    term = keyword.strip()
+    if term:
+        rows = rows.filter(
+            Q(project__project_name__icontains=term) | Q(project__project_code__icontains=term)
+        )
+    return rows
+
+
+def _read_settlement_receipts(
+    actor, *, search="", project_search="", project_id=None, offset=0, limit=50
+):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
     rows = _receipt_read_rows(actor, authorization, search=search, project_id=project_id)
+    rows = _filter_project_keyword(rows, project_search)
     return {
         "count": rows.count(),
         "items": [
@@ -491,7 +503,14 @@ def _read_settlement_receipt_detail(actor, receipt_id):
 
 
 def _read_settlement_receivables(
-    actor, *, search="", project_id=None, outstanding_only=False, offset=0, limit=50
+    actor,
+    *,
+    search="",
+    project_search="",
+    project_id=None,
+    outstanding_only=False,
+    offset=0,
+    limit=50,
 ):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
@@ -507,6 +526,7 @@ def _read_settlement_receivables(
         .filter(invoice_allocation__invoice__status="ISSUED")
         .select_related("batch", "invoice_allocation__invoice")
     )
+    rows = _filter_project_keyword(rows, project_search)
     paid = (
         ReceiptAllocation.objects.filter(
             receivable_id=OuterRef("pk"), status="POSTED", receipt__status="POSTED"
@@ -739,12 +759,22 @@ def settlement_invoice_detail(actor, invoice_id):
 
 
 @finance_read("receipt")
-def settlement_receipts(actor, *, search="", project_id=None, offset=0, limit=50):
+def settlement_receipts(
+    actor, *, search="", project_search="", project_id=None, offset=0, limit=50
+):
+    if project_search.strip():
+        require_search(actor, "receipt", ("project_name",), project_id=project_id)
+        require_search(actor, "invoice", ("project_code",), project_id=project_id)
     if search.strip():
         require_search(actor, "receipt", ("project_name", "reference"), project_id=project_id)
         require_search(actor, "invoice", ("project_code",), project_id=project_id)
     return _read_settlement_receipts(
-        actor, search=search, project_id=project_id, offset=offset, limit=limit
+        actor,
+        search=search,
+        project_search=project_search,
+        project_id=project_id,
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -755,8 +785,18 @@ def settlement_receipt_detail(actor, receipt_id):
 
 @finance_read("receivable")
 def settlement_receivables(
-    actor, *, search="", project_id=None, outstanding_only=False, offset=0, limit=50
+    actor,
+    *,
+    search="",
+    project_search="",
+    project_id=None,
+    outstanding_only=False,
+    offset=0,
+    limit=50,
 ):
+    if project_search.strip():
+        require_search(actor, "receivable", ("project_name",), project_id=project_id)
+        require_search(actor, "invoice", ("project_code",), project_id=project_id)
     if search.strip():
         require_search(actor, "receivable", ("project_name", "invoice_no"), project_id=project_id)
         require_search(actor, "invoice", ("project_code",), project_id=project_id)
@@ -765,6 +805,7 @@ def settlement_receivables(
     return _read_settlement_receivables(
         actor,
         search=search,
+        project_search=project_search,
         project_id=project_id,
         outstanding_only=outstanding_only,
         offset=offset,

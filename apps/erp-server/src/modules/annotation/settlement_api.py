@@ -101,12 +101,18 @@ def reverse_invoice(request, invoice_id: PositiveId, payload: SettlementReverse)
 def receipts(
     request,
     search: str = "",
+    project_search: str = "",
     project_id: PositiveId | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
     return services.settlement_receipts(
-        request.auth, search=search, project_id=project_id, offset=offset, limit=limit
+        request.auth,
+        search=search,
+        project_search=project_search,
+        project_id=project_id,
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -151,6 +157,7 @@ def reverse_allocation(request, allocation_id: PositiveId, payload: SettlementRe
 def receivables(
     request,
     search: str = "",
+    project_search: str = "",
     project_id: PositiveId | None = None,
     outstanding_only: bool = False,
     offset: Offset = 0,
@@ -159,6 +166,7 @@ def receivables(
     return services.settlement_receivables(
         request.auth,
         search=search,
+        project_search=project_search,
         project_id=project_id,
         outstanding_only=outstanding_only,
         offset=offset,
