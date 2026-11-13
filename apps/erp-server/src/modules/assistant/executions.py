@@ -26,6 +26,8 @@ def current_result(actor, spec, execution):
 
 def execute(request, spec, arguments, canonical_params, key):
     key = validate_key(key)
+    if "idempotency_key" in arguments and arguments["idempotency_key"] != key:
+        raise CliError("IDEMPOTENCY_KEY_MISMATCH", 422)
     digest = hashlib.sha256(
         json.dumps(
             {

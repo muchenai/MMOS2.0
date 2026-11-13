@@ -20,6 +20,14 @@ from ..models import CliCredential, CliDeviceRequest, CliGrant
 SCOPES = frozenset(
     {
         "project:read",
+        "project:write",
+        "requirement:submit",
+        "application:write",
+        "application:submit",
+        "quotation:write",
+        "quotation:submit",
+        "acceptance:write",
+        "acceptance:submit",
         "quotation:read",
         "requirement:read",
         "requirement:write",

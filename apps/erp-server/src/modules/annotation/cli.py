@@ -404,20 +404,54 @@ _READS = (
 
 
 def cli_operations():
-    from .cli_writes import RequirementCreateInput
+    from .cli_writes import WRITE_INPUTS
 
+    references = {
+        "requirement.create": "POST requirements",
+        "requirement.update": "PATCH requirements/{requirement_id}",
+        "requirement.submit": "POST requirements/{requirement_id}/submit",
+        "requirement.claim": "POST requirements/{requirement_id}/claim",
+        "application.update": "PATCH applications/{application_id}",
+        "application.submit": "POST applications/{application_id}/submit",
+        "application.withdraw": "POST applications/{application_id}/withdraw",
+        "quotation.create": "POST quotations",
+        "quotation.update": "PATCH quotations/{quote_id}",
+        "quotation.submit": "POST quotations/{quote_id}/submit",
+        "acceptance.create": "POST acceptances",
+        "acceptance.update": "PATCH acceptances/{acceptance_id}",
+        "acceptance.submit": "POST acceptances/{acceptance_id}/submit",
+        "acceptance.withdraw": "POST acceptances/{acceptance_id}/withdraw",
+        "project.update": "PATCH projects/{project_id}",
+    }
+    outputs = {
+        "requirement": dto.CliRequirementOut,
+        "application": dto.CliInitiationApplicationOut,
+        "quotation": dto.CliQuotationOut,
+        "acceptance": dto.CliAcceptanceOut,
+        "project": CliProjectOut,
+    }
     return (
-        (
+        tuple(
             OperationSpec(
-                "requirement.create",
-                ("requirement", "create"),
-                "requirement:write",
-                RequirementCreateInput,
-                dto.CliRequirementOut,
-                "POST /api/v1/annotation-projects/requirements",
+                command,
+                tuple(command.split(".")),
+                command.split(".")[0] + (":submit" if command.endswith(".submit") else ":write"),
+                input_schema,
+                outputs["application" if command == "requirement.claim" else command.split(".")[0]],
+                references[command].replace(" ", " /api/v1/annotation-projects/", 1),
                 risk="write",
                 idempotency_mode="required",
-            ),
+                idempotency_key_schema={
+                    "type": "string",
+                    "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+                    "minLength": 1,
+                    "maxLength": 64 if command == "acceptance.create" else 128,
+                },
+                domain_idempotency_parameter="idempotency_key"
+                if "idempotency_key" in input_schema.model_fields
+                else None,
+            )
+            for command, input_schema in WRITE_INPUTS.items()
         )
         + _base_operations()
         + tuple(
@@ -443,6 +477,7 @@ def cli_read(actor, command_id, params):
             continue
         query = getattr(services, service)
         result = query(actor, params[key]) if key else query(actor, **params)
+        result = with_effective_actions(command.split(".")[0], result)
         if "offset" in params:
             next_offset = params["offset"] + len(result["items"])
             return {
@@ -453,4 +488,58 @@ def cli_read(actor, command_id, params):
                 "truncated": False,
             }
         return result
-    return _base_read(actor, command_id, params)
+    return with_effective_actions(command_id.split(".")[0], _base_read(actor, command_id, params))
+
+
+def with_effective_actions(kind, result):
+    """Domain candidates use the same live capability projection as ERP."""
+
+    if isinstance(result, dict) and "items" in result:
+        return {
+            **result,
+            "items": [with_effective_actions(kind, item) for item in result["items"]],
+        }
+
+    def get(name, default=None):
+        return (
+            result.get(name, default)
+            if isinstance(result, dict)
+            else getattr(result, name, default)
+        )
+
+    capabilities = get("capabilities", {})
+    child = (
+        get("project_type") == "SUBPROJECT"
+        or (get("source") or {}).get("project_type") == "SUBPROJECT"
+    )
+    candidates = []
+    if kind == "project":
+        if get("can_edit_basics") or get("can_update_progress"):
+            candidates.append("project.update")
+        if get("can_create_acceptance"):
+            candidates.append("acceptance.create")
+    elif kind in {"requirement", "application", "acceptance", "quotation"}:
+        for flag, action in (
+            ("can_edit", "update"),
+            ("can_submit", "submit"),
+            ("can_claim", "claim"),
+            ("can_withdraw", "withdraw"),
+            ("can_create", "create"),
+        ):
+            if get(flag, capabilities.get(flag, False)):
+                candidates.append(kind + "." + action)
+        if child and kind in {"application", "quotation"}:
+            candidates = []
+        if kind == "quotation" and get("commercial_workflow_version", 2) != 2:
+            candidates = []
+        if kind == "application" and get("can_direct_initiate"):
+            candidates = [
+                candidate for candidate in candidates if candidate != "application.submit"
+            ]
+    from .cli_writes import WRITE_INPUTS
+
+    candidates = [candidate for candidate in candidates if candidate in WRITE_INPUTS]
+    if isinstance(result, dict):
+        return {**result, "effective_actions": candidates}
+    result.effective_actions = candidates
+    return result

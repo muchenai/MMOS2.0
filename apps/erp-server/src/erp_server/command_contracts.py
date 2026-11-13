@@ -16,6 +16,8 @@ class OperationSpec:
     pagination_mode: str = "none"
     risk: str = "read"
     idempotency_mode: str = "none"
+    idempotency_key_schema: dict[str, Any] | None = None
+    domain_idempotency_parameter: str | None = None
 
     def manifest(self):
         return {
@@ -30,6 +32,14 @@ class OperationSpec:
             "output_schema": self.output_schema.model_json_schema(),
             "http_reference": self.http_reference,
             "idempotency_mode": self.idempotency_mode,
+            "idempotency_key_schema": self.idempotency_key_schema,
+            "domain_idempotency_key": {
+                "parameter": self.domain_idempotency_parameter,
+                "mapping": "identity",
+                "must_match": True,
+            }
+            if self.domain_idempotency_parameter
+            else None,
             "confirmation_mode": "none",
             "audit_action": "cli_command",
             "pagination_mode": self.pagination_mode,

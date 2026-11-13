@@ -1817,13 +1817,20 @@ def authorize_contract_attachment(*args, **kwargs):
 
 
 def cli_write(actor, command_id, params):
-    if command_id == "requirement.create":
-        result = save_requirement(actor, params)
-        return {"id": result.pk}, result
-    raise ValueError("Unknown CLI write")
+    from .cli_writes import write
+
+    return write(actor, command_id, params)
 
 
 def cli_write_result(actor, command_id, reference):
-    if command_id == "requirement.create":
-        return requirement_detail(actor, reference["id"])
-    raise ValueError("Unknown CLI write")
+    kind = "application" if command_id == "requirement.claim" else command_id.split(".")[0]
+    readers = {
+        "requirement": requirement_detail,
+        "application": application_detail,
+        "quotation": quotation_detail,
+        "acceptance": acceptance_detail,
+        "project": project_detail,
+    }
+    from .cli import with_effective_actions
+
+    return with_effective_actions(kind, readers[kind](actor, reference["id"]))

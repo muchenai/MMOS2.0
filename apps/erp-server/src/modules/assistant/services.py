@@ -37,6 +37,8 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         raise CliError("UNKNOWN_COMMAND", 404)
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
+    if operation_revision is None and spec.risk == "read":
+        operation_revision = spec.operation_revision
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
     try:
@@ -47,13 +49,14 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
     if spec.risk == "write":
         from .executions import execute
 
-        return execute(
+        result = execute(
             request,
             spec,
             arguments,
             validated.model_dump(mode="json", exclude_unset=True),
             idempotency_key,
         )
+        return scope_effective_actions(result, request.auth.scopes)
     arguments = validated.model_dump()
     record_security_event(
         "cli_command", command_id, actor=request.auth.actor, request_id=request.request_id
@@ -61,7 +64,9 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
     domain = {"approval": approval, "file": integration}.get(command_id.split(".")[0], annotation)
     output = domain.cli_read(request.auth.actor, command_id, arguments)
     # Existing explicit domain DTOs project permitted fields and preserve nulls/decimals.
-    return spec.output_schema.model_validate(output).model_dump(mode="json")
+    return scope_effective_actions(
+        spec.output_schema.model_validate(output).model_dump(mode="json"), request.auth.scopes
+    )
 
 
 def download(request, file_id):
@@ -81,4 +86,29 @@ def lookup_execution(request, command_id, idempotency_key):
         raise CliError("UNKNOWN_COMMAND", 404)
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
-    return lookup(request, spec, idempotency_key)
+    return scope_effective_actions(lookup(request, spec, idempotency_key), request.auth.scopes)
+
+
+def scope_effective_actions(output, scopes):
+    specs = command_specs()
+
+    def trim(value):
+        if isinstance(value, dict):
+            result = {}
+            for key, item in value.items():
+                if key == "effective_actions":
+                    result[key] = [
+                        command
+                        for command in item
+                        if command in specs
+                        and specs[command].risk == "write"
+                        and specs[command].scope in scopes
+                    ]
+                else:
+                    result[key] = trim(item)
+            return result
+        if isinstance(value, list):
+            return [trim(item) for item in value]
+        return value
+
+    return trim(output)
