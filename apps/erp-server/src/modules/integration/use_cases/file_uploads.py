@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from ..models import FileMigrationItem, FileObject
+from ..models import CliFileUpload, FileMigrationItem, FileObject
 from ..storage import OwnedUploadConflict, save_owned_upload, validate_storage_key
 from .file_locations import capture_file_storage, get_file_storage
 
@@ -96,12 +96,15 @@ def _referenced(row):
         relation.related_model._base_manager.filter(**{relation.field.attname: row.pk}).exists()
         for relation in FileObject._meta.related_objects
         if not (
-            relation.related_model is FileMigrationItem and relation.field.name == "file_object"
+            relation.related_model in {FileMigrationItem, CliFileUpload}
+            and relation.field.name == "file_object"
         )
     )
 
 
-def _reserve(actor, *, owner_kind, owner_reference, purpose, data, name, content_type):
+def _reserve(
+    actor, *, owner_kind, owner_reference, purpose, data, name, content_type, cli_registration=None
+):
     checksum = hashlib.sha256(data).hexdigest()
     with transaction.atomic(durable=True):
         actor = _authorize(actor, owner_kind, owner_reference, purpose)
@@ -115,11 +118,17 @@ def _reserve(actor, *, owner_kind, owner_reference, purpose, data, name, content
         )
         if replay:
             return replay
+        if cli_registration:
+            from .cli_files import reserve_replay
+
+            replay = reserve_replay(actor, cli_registration)
+            if replay:
+                return replay
         backend, location = capture_file_storage()
         token = uuid4().hex
         key = f"controlled/{token}{PurePath(name).suffix.lower()}"
         validate_storage_key(key)
-        return FileObject.objects.create(
+        row = FileObject.objects.create(
             status="UPLOAD_RESERVED",
             storage_key=key,
             original_name=name,
@@ -139,6 +148,9 @@ def _reserve(actor, *, owner_kind, owner_reference, purpose, data, name, content
                 "cleanup_attempts": 0,
             },
         )
+        if cli_registration:
+            CliFileUpload.objects.create(actor=actor, file_object=row, **cli_registration)
+        return row
 
 
 def _publish(actor, reservation):
@@ -176,6 +188,9 @@ def _publish(actor, reservation):
             raise HttpError(409, "上传已失效，请重新提交")
         row.status = "READY"
         row.save(update_fields=["status", "updated_at"])
+        CliFileUpload.objects.filter(file_object=row).update(
+            status="READY", ready_at=timezone.now()
+        )
         _audit(actor, row, "file.uploaded")
         return row
 
@@ -223,6 +238,7 @@ def store_owned_file(
     data,
     original_name,
     content_type,
+    cli_registration=None,
 ):
     from .controlled_files import canonical_owner_reference
 
@@ -238,6 +254,7 @@ def store_owned_file(
         data=data,
         name=name,
         content_type=content_type,
+        cli_registration=cli_registration,
     )
     if reservation.status == "READY":
         return reservation

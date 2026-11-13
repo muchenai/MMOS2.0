@@ -57,7 +57,7 @@ def _audit(actor, row, action):
     )
 
 
-def upload_file(actor, project_id, purpose, upload):
+def upload_file(actor, project_id, purpose, upload, *, cli_registration=None):
     _project(actor, project_id, purpose=purpose, write=True)
     if purpose not in PURPOSES:
         raise HttpError(422, "文件用途不合法")
@@ -80,6 +80,7 @@ def upload_file(actor, project_id, purpose, upload):
         data=data,
         original_name=upload.name,
         content_type=content_type,
+        cli_registration=cli_registration,
     )
 
 
@@ -132,6 +133,7 @@ def store_owned_file(
     data: bytes,
     original_name: str,
     content_type: str,
+    cli_registration=None,
 ):
     from .file_uploads import store_owned_file as execute
 
@@ -143,6 +145,7 @@ def store_owned_file(
         data=data,
         original_name=original_name,
         content_type=content_type,
+        cli_registration=cli_registration,
     )
 
 
@@ -195,7 +198,8 @@ def _authorized_file_reference(actor, file_id, *, project_id, purpose, write, ro
     if row is None:
         row = get_object_or_404(FileObject, pk=file_id, status="READY")
     if (
-        row.owner_kind != "PROJECT"
+        row.status != "READY"
+        or row.owner_kind != "PROJECT"
         or row.project_id != project_id
         or (purpose is not None and row.purpose != purpose)
     ):
@@ -237,27 +241,25 @@ def validate_file_reference(
     write=True,
     prepared=None,
 ):
-    current = None
-    if prepared is not None:
-        rows = (
-            FileObject.objects.select_for_update()
-            if connection.in_atomic_block
-            else FileObject.objects.all()
-        )
-        current = rows.filter(pk=file_id).first()
-        if (
-            not isinstance(prepared, _FileReferenceProof)
-            or current is None
-            or prepared.actor_id != actor.pk
-            or prepared.file_id != file_id
-            or prepared.project_id != project_id
-            or prepared.write != write
-            or prepared.purpose != current.purpose
-            or (purpose is not None and prepared.purpose != purpose)
-            or prepared.expires_at < monotonic()
-            or prepared.fingerprint != _file_fingerprint(current)
-        ):
-            raise HttpError(409, "文件已更新或校验已失效，请重新提交")
+    rows = (
+        FileObject.objects.select_for_update()
+        if connection.in_atomic_block
+        else FileObject.objects.all()
+    )
+    current = rows.filter(pk=file_id).first()
+    if prepared is not None and (
+        not isinstance(prepared, _FileReferenceProof)
+        or current is None
+        or prepared.actor_id != actor.pk
+        or prepared.file_id != file_id
+        or prepared.project_id != project_id
+        or prepared.write != write
+        or prepared.purpose != current.purpose
+        or (purpose is not None and prepared.purpose != purpose)
+        or prepared.expires_at < monotonic()
+        or prepared.fingerprint != _file_fingerprint(current)
+    ):
+        raise HttpError(409, "文件已更新或校验已失效，请重新提交")
     row = _authorized_file_reference(
         actor,
         file_id,

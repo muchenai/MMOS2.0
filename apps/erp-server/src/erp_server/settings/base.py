@@ -430,3 +430,13 @@ MMOS_CLI_TRUSTED_PROXY_CIDRS = [
     for value in os.getenv("MMOS_CLI_TRUSTED_PROXY_CIDRS", "").split(",")
     if value.strip()
 ]
+
+
+CELERY_BEAT_SCHEDULE["discover-cli-file-cleanup"] = {
+    "task": "modules.integration.tasks.discover_cli_file_cleanup_candidates",
+    "schedule": 600.0,
+}
+CELERY_BEAT_SCHEDULE["recover-cli-file-cleanup"] = {
+    "task": "modules.integration.tasks.recover_cli_file_cleanup",
+    "schedule": 600.0,
+}

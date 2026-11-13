@@ -1,5 +1,7 @@
 """Delegated downloads use existing file owner and purpose authorization."""
 
+from typing import Literal
+
 from ninja import Schema
 
 from erp_server.business import PositiveId, StrictSchema
@@ -17,8 +19,40 @@ class FileDownloadOut(Schema):
     file_id: int
 
 
+class FileUploadInput(StrictSchema):
+    project_id: PositiveId
+    purpose: Literal["EVIDENCE", "ACCEPTANCE", "PROFIT", "SIGNING", "INVOICE"]
+    file: str
+
+
+class FileUploadOut(Schema):
+    file_id: int
+    project_id: int
+    original_name: str
+    content_type: str
+    size: int
+    purpose: str
+
+
 def cli_operations():
     return (
+        OperationSpec(
+            "file.upload",
+            ("file", "upload"),
+            "file:write",
+            FileUploadInput,
+            FileUploadOut,
+            "POST /api/v1/assistant/files/upload",
+            risk="write",
+            idempotency_mode="upload_receipt",
+            transport="multipart",
+            idempotency_key_schema={
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+            },
+        ),
         OperationSpec(
             "file.download",
             ("file", "download"),

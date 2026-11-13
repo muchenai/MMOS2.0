@@ -458,6 +458,8 @@ BUSINESS_ACTIONS = {
     "quotation.review",
     "project.quotation_workflow_upgraded",
     "file.uploaded",
+    "file.cli_cleanup_confirmed",
+    "file.cli_deleted",
     "file.downloaded",
     "file.previewed",
     "file.info_read",

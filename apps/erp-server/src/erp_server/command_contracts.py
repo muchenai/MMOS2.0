@@ -18,10 +18,12 @@ class OperationSpec:
     idempotency_mode: str = "none"
     idempotency_key_schema: dict[str, Any] | None = None
     domain_idempotency_parameter: str | None = None
+    transport: str = "json"
 
     def manifest(self):
         return {
             "command_id": self.command_id,
+            **({"transport": self.transport} if self.transport != "json" else {}),
             "cli_path": list(self.cli_path),
             "scope": self.scope,
             "risk": self.risk,

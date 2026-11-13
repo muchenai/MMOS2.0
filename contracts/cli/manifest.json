@@ -45313,6 +45313,101 @@
       "availability": "available",
       "cli_path": [
         "file",
+        "upload"
+      ],
+      "command_id": "file.upload",
+      "confirmation_mode": "none",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/assistant/files/upload",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "upload_receipt",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "purpose": {
+            "enum": [
+              "EVIDENCE",
+              "ACCEPTANCE",
+              "PROFIT",
+              "SIGNING",
+              "INVOICE"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "purpose",
+          "file"
+        ],
+        "title": "FileUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "integer"
+          },
+          "original_name": {
+            "title": "Original Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "project_id",
+          "original_name",
+          "content_type",
+          "size",
+          "purpose"
+        ],
+        "title": "FileUploadOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "risk": "write",
+      "scope": "file:write",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "file",
         "download"
       ],
       "command_id": "file.download",

@@ -56,6 +56,7 @@ def test_registry_is_explicit_and_parameters_bounded(client, employee):
         "approval.count",
         "approval.get",
         "file.download",
+        "file.upload",
     }
     for command, params in [
         ("project.list", {"limit": 101}),

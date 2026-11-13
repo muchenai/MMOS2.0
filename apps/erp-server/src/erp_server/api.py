@@ -16,6 +16,7 @@ from modules.hr.api import router as hr_router
 from modules.iam.api import router as iam_router
 from modules.iam.authentication import erp_session
 from modules.integration.api import router as integration_router
+from modules.integration.cli_file_api import router as cli_file_router
 from modules.organization.api import router as organization_router
 from modules.payroll.api import router as payroll_router
 
@@ -136,6 +137,7 @@ api.add_router("/hr/", hr_router)
 api.add_router("/annotation-projects/", annotation_router)
 api.add_router("/payroll/", payroll_router)
 api.add_router("/approvals/", approval_router)
+api.add_router("/integrations/cli-files", cli_file_router)
 api.add_router("/integrations/", integration_router)
 api.add_router("/audit/", audit_router)
 api.add_router("/assistant/", assistant_router)

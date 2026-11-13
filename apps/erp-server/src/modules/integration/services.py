@@ -983,3 +983,57 @@ __all__ += [
     "backfill_contract_attachments",
     "recover_contract_attachments",
 ]
+
+
+def cli_upload_file(actor, **data):
+    from .use_cases.cli_files import cli_upload_file as execute
+
+    return execute(actor, **data)
+
+
+def cli_upload_result(actor, idempotency_key):
+    from .use_cases.cli_files import cli_upload_result as execute
+
+    return execute(actor, idempotency_key)
+
+
+__all__ += ["cli_upload_file", "cli_upload_result"]
+
+
+def discover_cli_file_cleanup_candidates(**options):
+    from .use_cases.cli_files import discover_cli_file_cleanup_candidates as execute
+
+    return execute(**options)
+
+
+def my_cli_file_cleanup_candidates(actor):
+    from .use_cases.cli_files import my_cli_file_cleanup_candidates as execute
+
+    return execute(actor)
+
+
+def confirm_cli_file_cleanup(actor, file_id):
+    from .use_cases.cli_files import confirm_cli_file_cleanup as execute
+
+    return execute(actor, file_id)
+
+
+def execute_cli_file_cleanup(receipt_id):
+    from .use_cases.cli_files import execute_cli_file_cleanup as execute
+
+    return execute(receipt_id)
+
+
+def recover_cli_file_cleanup(**options):
+    from .use_cases.cli_files import recover_cli_file_cleanup as execute
+
+    return execute(**options)
+
+
+__all__ += [
+    "discover_cli_file_cleanup_candidates",
+    "my_cli_file_cleanup_candidates",
+    "confirm_cli_file_cleanup",
+    "execute_cli_file_cleanup",
+    "recover_cli_file_cleanup",
+]

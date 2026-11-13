@@ -46,6 +46,8 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         arguments = validated.model_dump(exclude_unset=True)
     except ValidationError:
         raise CliError("INVALID_PARAMS", 422) from None
+    if command_id == "file.upload":
+        raise CliError("MULTIPART_REQUIRED", 422)
     if spec.risk == "write":
         from .executions import execute
 
@@ -98,6 +100,8 @@ def lookup_execution(request, command_id, idempotency_key):
         raise CliError("UNKNOWN_COMMAND", 404)
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
+    if spec.idempotency_mode == "upload_receipt":
+        return integration.cli_upload_result(request.auth.actor, idempotency_key)
     return scope_effective_actions(lookup(request, spec, idempotency_key), request.auth.scopes)
 
 
@@ -124,3 +128,34 @@ def scope_effective_actions(output, scopes):
         return value
 
     return trim(output)
+
+
+def _upload_spec(request, revision=None):
+    spec = command_specs().get("file.upload")
+    if not spec:
+        raise CliError("UNKNOWN_COMMAND", 404)
+    if spec.scope not in request.auth.scopes:
+        raise CliError("SCOPE_DENIED", 403)
+    if revision is not None and revision != spec.operation_revision:
+        raise CliError("CONTRACT_MISMATCH", 409)
+    return spec
+
+
+def upload_file(request, **data):
+    _upload_spec(request, data["operation_revision"])
+    from modules.audit.services import cli_audit_context
+
+    with cli_audit_context(
+        request_id=request.request_id,
+        command_id="file.upload",
+        grant_id=request.auth.pk,
+        execution_id=None,
+    ):
+        return integration.cli_upload_file(
+            request.auth.actor, grant_id=request.auth.pk, request_id=request.request_id, **data
+        )
+
+
+def lookup_upload(request, key):
+    _upload_spec(request)
+    return integration.cli_upload_result(request.auth.actor, key)

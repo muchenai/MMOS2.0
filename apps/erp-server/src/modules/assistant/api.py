@@ -1,4 +1,5 @@
-from ninja import Router, Schema
+from ninja import File, Form, Router, Schema
+from ninja.files import UploadedFile
 
 from erp_server.business import PositiveId, StrictSchema
 from erp_server.cli import CLI_ERRORS, CliEnvelope, envelope
@@ -72,3 +73,39 @@ class ExecutionLookupInput(StrictSchema):
 @router.post("/executions/lookup", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
 def lookup_execution(request, payload: ExecutionLookupInput):
     return envelope(request, services.lookup_execution(request, **payload.model_dump()))
+
+
+@router.post("/files/upload", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
+def upload_file(
+    request,
+    project_id: Form[PositiveId],
+    purpose: Form[str],
+    idempotency_key: Form[str],
+    operation_revision: Form[str],
+    file: File[UploadedFile],
+):
+    return envelope(
+        request,
+        services.upload_file(
+            request,
+            project_id=project_id,
+            purpose=purpose,
+            idempotency_key=idempotency_key,
+            operation_revision=operation_revision,
+            upload=file,
+        ),
+        command="file.upload",
+    )
+
+
+class UploadLookupInput(StrictSchema):
+    idempotency_key: str
+
+
+@router.post(
+    "/files/uploads/lookup", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS}
+)
+def lookup_upload(request, payload: UploadLookupInput):
+    return envelope(
+        request, services.lookup_upload(request, payload.idempotency_key), command="file.upload"
+    )

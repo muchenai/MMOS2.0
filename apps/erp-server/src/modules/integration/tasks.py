@@ -214,3 +214,18 @@ def archive_contract_attachment_task(attachment_id):
 @shared_task(max_retries=0)
 def recover_contract_attachments_task():
     return services.recover_contract_attachments()
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def execute_cli_file_cleanup(receipt_id):
+    return services.execute_cli_file_cleanup(receipt_id)
+
+
+@shared_task(max_retries=0)
+def discover_cli_file_cleanup_candidates():
+    return services.discover_cli_file_cleanup_candidates()
+
+
+@shared_task(max_retries=0)
+def recover_cli_file_cleanup():
+    return services.recover_cli_file_cleanup()

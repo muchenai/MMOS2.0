@@ -37,6 +37,7 @@ SCOPES = frozenset(
         "settlement:read",
         "approval:read",
         "file:read",
+        "file:write",
     }
 )
 
