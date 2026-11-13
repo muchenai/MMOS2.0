@@ -57,7 +57,7 @@ export function OutputPersonTypeReclassification({ onClose, onDenied }: { onClos
       {data && <section aria-label="重新识别预览" className="output-type-preview">
         <h3>{data.project_name} · 预览结果</h3>
         <Space wrap>{[`已检查 ${data.total_count}`, `变更 ${data.changed_count}`, `冲突 ${data.conflict_count}`, `未变 ${data.unchanged_count}`, `受影响周报 ${data.affected_report_count}`].map(label => <Tag key={label}>{label}</Tag>)}</Space>
-        <Typography.Paragraph type="secondary">字典版本 {data.registry_version}。预览有效期30分钟，有效至 {new Date(data.expires_at).toLocaleString('zh-CN')}。{data.items_truncated ? '仅展示前100条明细，以上数量包含全部已检查记录。' : ''}</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">预览有效期30分钟，有效至 {new Date(data.expires_at).toLocaleString('zh-CN')}。{data.items_truncated ? '仅展示前100条明细，以上数量包含全部已检查记录。' : ''}</Typography.Paragraph>
         {expired && <Alert type="warning" showIcon title="预览已过期，请重新生成预览" />}
         <Table<Schema['OutputPersonTypePreviewItemOut']> size="small" rowKey="fact_id" scroll={{ x: 1000 }} dataSource={data.items} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
           { title: '日期', dataIndex: 'work_date', width: 105 }, { title: '姓名', dataIndex: 'person_name', width: 120 },
@@ -67,7 +67,7 @@ export function OutputPersonTypeReclassification({ onClose, onDenied }: { onClos
           { title: '处理说明', width: 210, render: (_, row) => row.reason ? reasonLabels[row.reason] ?? row.reason : row.can_apply ? '可应用；未变记录保留' : '冲突保留原记录' },
         ]} />
         <Alert type="info" showIcon title="冲突记录保留原记录，仅应用合法变更" description={`确认后将重新计算 ${data.affected_report_count} 份受影响周报，原计算结果会保留供追溯。不会修改飞书源表、人员主库或人工关联的外部人员。`} />
-        <Checkbox checked={acknowledged} disabled={mutation.pending || expired} onChange={event => setAcknowledged(event.target.checked)}>我已核对变更、冲突及周报影响，确认应用合法变更并重算受影响周报</Checkbox>
+        <Checkbox checked={acknowledged} disabled={mutation.pending || expired} onChange={event => setAcknowledged(event.target.checked)}>确认应用变更并重算受影响周报</Checkbox>
         <Button type="primary" disabled={!acknowledged || data.changed_count === 0 || expired || mutation.pending} loading={mutation.pending} onClick={() => {
           if (!preview || !acknowledged || data.changed_count === 0 || new Date(data.expires_at).getTime() <= Date.now()) return;
           void mutation.run(() => outputPersonTypeApi.confirm(data.id, preview.key), result => {

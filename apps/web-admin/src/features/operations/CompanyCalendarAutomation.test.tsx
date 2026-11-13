@@ -20,7 +20,7 @@ it("previews explicitly and requires history acknowledgement before applying the
   await screen.findByText(/第三方辅助来源/);
   expect(screen.getByText("国庆节")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "确认应用年度日历" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("checkbox", { name: /我确认历史日期及当前月份/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /确认影响历史周报并重新计算/ }));
   post.mockResolvedValue(ok({ changed_count: 1, pending_count: 0, affected_months: ["2026-10"], digest: preview.digest }));
   fireEvent.click(screen.getByRole("button", { name: "确认应用年度日历" }));
   await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));

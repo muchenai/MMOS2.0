@@ -31,7 +31,6 @@ const labels: Record<string, string> = {
   remarks: "备注",
   key_progress: "关键进展",
   management_document_url: "管理文档",
-  version: "版本",
 };
 const actions: Record<string, string> = {
   "project.created": "创建项目",
@@ -107,9 +106,7 @@ export function ProjectHistory({
   const requirement = application ? parseRequirementSnapshot(application.snapshot) : null;
   const snapshot = application ? (<>
       <Divider titlePlacement="left">创建申请快照</Divider>
-      <Typography.Paragraph type="secondary">
-        以下资料保留创建时的原始内容，与当前项目资料独立。
-      </Typography.Paragraph>
+
       <Descriptions
         items={[
           {
@@ -153,7 +150,7 @@ export function ProjectHistory({
         <Alert
           type="warning"
           showIcon
-          title="原始需求快照格式不完整"
+          title="原始需求资料不完整"
           description="项目与操作历史仍可查看，请联系管理员检查历史数据。"
         />
       )}

@@ -26,9 +26,9 @@ async function selectProject() {
 }
 async function fetchPreview() { await selectProject(); fireEvent.click(screen.getByRole('button', { name: '生成预览' })); await screen.findByText('合成待核对'); }
 
-it('shows immutable identity and current revision to readers without mutation controls', async () => {
+it('shows immutable identity without internal revisions or mutation controls to readers', async () => {
   mount(false); await screen.findByText('新方案名称');
-  expect(screen.getByText('EXTERNAL_1')).toBeVisible(); expect(screen.getByText('字典版本 8')).toBeVisible();
+  expect(screen.getByText('EXTERNAL_1')).toBeVisible(); expect(screen.queryByText('字典版本 8')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '新增类型' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重新识别历史产出' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '编辑新方案名称' })).not.toBeInTheDocument();
@@ -54,7 +54,7 @@ it('creates with the captured registry version and never triggers a reclassifica
   post.mockResolvedValue(ok(row)); mount(); fireEvent.click(await screen.findByRole('button', { name: '新增类型' }));
   fireEvent.change(screen.getByLabelText('类型名称'), { target: { value: '新增类型甲' } }); fireEvent.click(screen.getByRole('button', { name: '保存类型' }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1)); expect(post.mock.calls[0][1].body).toMatchObject({ name: '新增类型甲', registry_version: 8 });
-  await screen.findByText(/保存配置不会重新识别/); expect(post.mock.calls[0][0]).toMatch(/output-person-types$/);
+  await screen.findByText(/历史记录不自动更新/); expect(post.mock.calls[0][0]).toMatch(/output-person-types$/);
 });
 it('uses server search/status and pagination and keeps load failure empty', async () => {
   mount(false); await screen.findByText('新方案名称');
@@ -93,7 +93,7 @@ it('reuses confirmation key on network retry and invalidates a stale preview on 
 });
 it('does not confirm expired previews', async () => {
   post.mockResolvedValue(ok({ ...preview, expires_at: '2020-01-01T00:00:00Z' })); mount(); await fetchPreview(); fireEvent.click(screen.getByRole('checkbox'));
-  expect(screen.getByRole('button', { name: '确认应用重新识别' })).toBeDisabled(); expect(screen.getByText(/预览已过期/)).toBeVisible();
+  expect(screen.getByRole('button', { name: '确认应用重新识别' })).toBeDisabled(); await waitFor(() => expect(screen.getByText(/预览已过期/)).toBeVisible());
 });
 it('clears preview details on 403 without exposing them after permission events', async () => {
   mount(); await fetchPreview(); fireEvent.click(screen.getByRole('checkbox')); post.mockResolvedValue(fail(403, '权限已收回')); get.mockResolvedValue(fail(403, '权限已收回'));

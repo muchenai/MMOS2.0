@@ -117,7 +117,7 @@ function RosterEntries({
         <h3>确认填报内容</h3>
         <p className="attendance-month-note">
           {target.name}，本次提交 {selected.length}{" "}
-          人。请核对后确认，系统将在提交时校验数据并根据时限决定生效或转人事审核。
+          人。确认后提交，逾期需人事审核。
         </p>
         <Table
           size="small"
@@ -174,9 +174,6 @@ function RosterEntries({
           { title: "确认提交" },
         ]}
       />
-      <p className="attendance-month-note">
-        勾选需要填报的人员并填写出勤。提交范围为所选人员，其他有效记录继续保留。
-      </p>
       <Input.Search
         aria-label="填补人员搜索"
         placeholder="按员工编号或姓名查找"
@@ -304,7 +301,7 @@ export function MonthRosterFill({
       {!state.data.items.length && (
         <Alert
           type="info"
-          title="此 PM 和月份暂无可提报对象，请联系范围维护人员。"
+          title="暂无可提报人员，请联系范围管理员。"
         />
       )}
       {target && !monthId && (

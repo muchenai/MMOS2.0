@@ -65,7 +65,7 @@ function SubmitForm({
         )
           throw new Error();
       } catch {
-        setValidation("请提供包含 sheet 或 view 参数的飞书表格链接");
+        setValidation("请提供含 sheet 或 view 参数的飞书表格链接");
         return;
       }
     }
@@ -157,7 +157,7 @@ function SubmitForm({
       />
       <Alert
         type="info"
-        title="每月次月 3 日 23:59:59（上海时间）前提报；逾期需 HR 审核，提交结果以服务器判定为准。"
+        title="截止次月 3 日 23:59:59（上海时间），逾期需 HR 审核。"
       />
       <Segmented
         disabled={mutation.pending}

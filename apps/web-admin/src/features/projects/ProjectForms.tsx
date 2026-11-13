@@ -116,7 +116,7 @@ export function ProjectAction({
         title={
           action === "reassign"
             ? "改派后原 PM 将失去项目访问权限。"
-            : "作废后编号与历史保留，不能恢复；存在有效子项目或下游业务时不可作废。"
+            : "作废不可恢复，编号与历史保留；有有效子项目或下游业务时不可作废。"
         }
       />
       {action === "reassign" && (

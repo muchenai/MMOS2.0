@@ -52,7 +52,6 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, ref
         { key: 'version', label: '版本', children: batch.version },
         { key: 'error', label: '错误提示', children: batch.error_code || '—' },
       ]} />
-      {batch.schema_version !== 2 && <Alert type="warning" title="历史批次仅查看安全元数据，不提供旧 JSON 编辑或执行入口。" />}
       {invalidPreview && <Alert type="warning" title="映射或配置已变化，请重新生成目录预览；本批确认已关闭。" />}
       <Tabs items={[
         ...(section === 'directory' ? [{ key: 'items', label: '目录差异', children: <><Input.Search aria-label="搜索目录明细" placeholder="搜索人员、部门或外部编号" onSearch={value => { setQ(value); setPage(1); }} />{!currentItems ? <ResourceState error={items.error} reload={items.reload} /> : <SyncItemTable items={currentItems.items} total={currentItems.total} page={page} loading={mutation.pending} review={review && !conflict} onPage={setPage} decide={decide} navigate={navigate} />}

@@ -56,7 +56,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {canReadChanges(capabilities) && <><Typography.Title level={2}>关联人事异动</Typography.Title><Space wrap>{row.personnel_change_ids.length ? row.personnel_change_ids.map(id => <Button key={id} type="link" onClick={() => navigate(`/personnel-changes/${id}`)}>异动 #{id}</Button>) : '暂无可见人事异动'}</Space></>}
       <Typography.Title level={2}>事件时间线</Typography.Title>
       <Table bordered rowKey="id" dataSource={row.timeline} pagination={false} scroll={{ x: 760 }} columns={[
-        { title: '事件版本', dataIndex: 'event_version' }, { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
+         { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
         { title: 'ERP接收处理状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
         { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport' },
       ]} />

@@ -266,7 +266,7 @@ it("keeps ordinary withdrawal on the own-application route", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
   expect(screen.getByRole("dialog", { name: "撤回申请" })).toBeInTheDocument();
-  expect(screen.getByText(/来源需求恢复为可承接；若已过截止时间则自动下架/)).toBeInTheDocument();
+  expect(screen.getByText(/需求恢复可承接，已过截止时间则下架/)).toBeInTheDocument();
   expect(screen.queryByText(/承接关系保留/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "确认撤回" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "撤回原因" }), { target: { value: "   " } });
@@ -420,7 +420,7 @@ it("explains revision seven release and expiry on withdrawal", async () => {
   get.mockResolvedValue({ data: { ...application, flow_revision: 7 }, response: new Response() });
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "撤回申请" }));
-  expect(screen.getByText(/来源需求恢复为可承接/)).toBeInTheDocument();
-  expect(screen.getByText(/若已过截止时间则自动下架/)).toBeInTheDocument();
+  expect(screen.getByText(/需求恢复可承接/)).toBeInTheDocument();
+  expect(screen.getByText(/已过截止时间则下架/)).toBeInTheDocument();
   expect(screen.queryByText(/承接关系保留/)).not.toBeInTheDocument();
 });

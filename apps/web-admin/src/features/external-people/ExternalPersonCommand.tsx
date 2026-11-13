@@ -24,7 +24,7 @@ export function ExternalPersonCommand({ command, person, factIds, onClose, onDen
   };
   return <Modal open title={labels[command]} onCancel={onClose} footer={<Space><Button onClick={onClose}>取消</Button><Button type="primary" disabled={!valid} loading={mutation.pending} onClick={submit}>{command === "verify" ? "确认核实" : command === "link" ? "确认关联" : "确认拆分"}</Button></Space>} width={command === "link" ? 760 : 540}>
     <Form layout="vertical" disabled={mutation.pending}>
-      <Alert type="warning" showIcon title={command === "link" ? "请选择已核对的目标档案。将关联整份档案的来源与历史，全部项目均须有管理权限。" : command === "split" ? `仅拆分已选的 ${factIds.length} 条产出记录，后续同名记录仍需人工核对。` : "请先核对来源记录与人员身份，再确认核实。"} style={{ marginBottom: 16 }} />
+      <Alert type="warning" showIcon title={command === "link" ? "关联整份档案的来源与历史，须有全部项目管理权限。" : command === "split" ? `仅拆分已选的 ${factIds.length} 条产出记录，后续同名记录仍需人工核对。` : "请先核对来源记录与人员身份，再确认核实。"} style={{ marginBottom: 16 }} />
       {command === "link" && <LinkTarget excludedId={person.id} disabled={mutation.pending} value={target} onChange={setTarget} onDenied={onDenied} />}
       {command === "split" && <Form.Item label="拆分后姓名" required><Input aria-label="拆分后姓名" maxLength={128} value={displayName} onChange={event => setDisplayName(event.target.value)} /></Form.Item>}
       <Form.Item label="操作原因" required><Input.TextArea aria-label="操作原因" rows={3} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></Form.Item>

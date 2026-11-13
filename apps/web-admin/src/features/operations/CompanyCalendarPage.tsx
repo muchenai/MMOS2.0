@@ -15,7 +15,7 @@ function CalendarWorkspace() {
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <section className="cash-overview" aria-label="公司工作日历">
     <Typography.Title level={2}>公司工作日历</Typography.Title>
-    <Typography.Paragraph type="secondary">统一维护公司工作日、节假日和调休，供项目经营计算使用。修改后相关月份结果进入重算队列。</Typography.Paragraph>
+
     <CompanyCalendarEditor companies={state.data.companies} />
   </section>;
 }

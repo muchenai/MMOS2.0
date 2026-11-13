@@ -33,7 +33,7 @@ export function AcceptanceGroupDetail({ groupId, projectId, finance = false }: {
       { key: "handoff", label: "财务交接", children: handoffLabels[group.handoff_status ?? ""] },
       ...(finance ? [{ key: "target", label: "当前开票合计（CNY）", children: group.current_target_amount }, { key: "finance", label: "开票事项", children: group.finance_status === "COMPLETED" ? "已处理" : group.finance_status === "ADJUSTMENT_PENDING" ? "差额待处理" : "待处理" }] : []),
     ], projectRead)} />
-    <Alert showIcon type="info" title="历史验收组只读，保留原验收、审批金额与开票证据。新开票由 PMO 另行创建开票申请。" />
+    <Alert showIcon type="info" title="历史验收（只读）" />
     {group.company_current_status === "INACTIVE" && <Alert showIcon type="warning" title="公司主体已停用，不能新开票；已有单据继续按原流程处理。" />}
     {finance && group.finance_status === "ADJUSTMENT_PENDING" && <Alert type="warning" showIcon title="已有生效发票与当前开票目标不一致，请按原有差额更正或冲销流程处理。" />}
     {group.error_code && <Alert showIcon type="warning" title={handoffFailureMessage(group.error_code, "验收审批已通过，财务交接暂未完成。补推会复用本组，保留原审批和项目状态。")} />}

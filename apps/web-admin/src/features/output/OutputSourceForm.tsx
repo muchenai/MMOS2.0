@@ -93,7 +93,6 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
         ]}
       />
       {config.schema_status === "FAILED" && <Alert type="error" showIcon title="最近采集的字段校验失败，历史产出已保留" description={outputError(config.schema_error_code)} />}
-      <div>每次采集读取最新表头；上方列名记录保存来源时的校验结果。</div>
       {Boolean(config.missing_columns?.length) && (
         <Alert
           type="warning"
@@ -472,7 +471,7 @@ export function OutputSourceForm({
           <Form.Item
             name="sheet_name"
             label="Excel 工作表名称"
-            extra="包含多个有数据的工作表时，必须指定名称；CSV 可留空。"
+            extra="多个工作表有数据时须指定名称；CSV 可留空。"
           >
             <Input />
           </Form.Item>
@@ -481,9 +480,9 @@ export function OutputSourceForm({
       <p className="ant-typography-secondary">保存仅更新来源；采集数据需发起同步。</p>
       <details style={{ marginBottom: 12 }}><summary>读取规则</summary>
         <p>{kind === "FILE"
-          ? "文件是上传时的快照，修改后需重新上传。多工作表文件需指定工作表。"
-          : "可预览并切换子表或视图。保存后固定所选表，表格排序变化不影响绑定。缺省预览第一个子表或视图，请核对后保存。"}</p>
-        <p>预览仅校验表头；同步时重新读取完整数据。公式计算结果读取失败时保留历史记录，不自动删除缺失记录。</p>
+          ? "文件修改后须重新上传；多工作表须指定名称。"
+          : "请核对所选子表或视图，保存后固定绑定。"}</p>
+        <p>预览仅校验表头；同步读取完整数据，失败时保留历史记录。</p>
       </details>
       <Button loading={pending} onClick={() => void inspect()}>
         预览字段
@@ -520,7 +519,7 @@ export function OutputSourceForm({
               type="info"
               showIcon
               title="发现可对应的字段名称"
-              description="核对后采用并保存。未映射字段保持为空，不计为 0。"
+              description="未映射字段为空，不计为零。"
               action={
                 <Button
                   disabled={pending || sourceLocked}
@@ -609,7 +608,7 @@ export function OutputSourceForm({
           action={
             error instanceof ApiError && error.status === 409 ? (
               <Button loading={pending} onClick={() => void refreshVersion()}>
-                刷新版本并保留输入
+                刷新并保留输入
               </Button>
             ) : undefined
           }

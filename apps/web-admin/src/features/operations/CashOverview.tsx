@@ -78,7 +78,7 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
     </>}
     {!data && balanceTrend}
     <Drawer title={<span id="cash-drill-title">{drill?.title}</span>} aria-labelledby="cash-drill-title" open={Boolean(drill)} onClose={() => setDrill(undefined)} size={1100} destroyOnHidden>
-      {drill && canDrill(drill.query) && <><Typography.Paragraph type="secondary">{drill.query.date_from || "最早登记"} 至 {drill.query.date_to || "最新登记"} · {drill.query.payer ?? "全部收付款人"}</Typography.Paragraph>{drill.query.category && <Alert type="info" title="所选分类分配金额不等于整笔流水金额；此处保留命中的原始记录。" style={{ marginBottom: 16 }} />}<CashRecords query={drill.query} canManage={canAllocate} onChanged={state.reload} /></>}
+      {drill && canDrill(drill.query) && <><Typography.Paragraph type="secondary">{drill.query.date_from || "最早登记"} 至 {drill.query.date_to || "最新登记"} · {drill.query.payer ?? "全部收付款人"}</Typography.Paragraph><CashRecords query={drill.query} canManage={canAllocate} onChanged={state.reload} /></>}
     </Drawer>
   </section>;
   return renderContent(null, null);

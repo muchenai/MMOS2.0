@@ -163,7 +163,7 @@ function RequirementForm({
       {!current && (
         <aside className="requirement-source-panel" aria-label="原文识别">
           <h2>原文识别</h2>
-          <p>已有客户需求文字？粘贴后识别，自动补充表单中的空白字段。</p>
+
           <Form.Item
             name="source_text"
             label="原始需求文字"
@@ -172,7 +172,7 @@ function RequirementForm({
             <Input.TextArea
               autoSize={{ minRows: 8, maxRows: 26 }}
               maxLength={20000}
-              placeholder="例如：项目名称：语音标注；客户：某客户；业务类型：标注"
+              placeholder="粘贴需求原文"
             />
           </Form.Item>
           <Button block onClick={() => void recognize()} loading={recognizing}>
@@ -186,13 +186,13 @@ function RequirementForm({
             title="以下内容需要核对"
             description={<ul style={{ paddingLeft: 18, margin: 0 }}>{recognitionWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
           />}
-          <p className="requirement-source-note">也可直接填写表单。识别不会覆盖已填内容，请核对后创建；原文创建后只读保留。</p>
+
         </aside>
       )}
       <div className="requirement-fields-panel">
         <Alert
           type="info"
-          title="客户与需求 ID 在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
+          title="客户与需求 ID 创建后不可修改；密级仅为资料标记。"
         />
         {current?.pricing_method && !pricingMethods.some((value) => value === current.pricing_method) && (
           <Alert
@@ -218,7 +218,7 @@ function RequirementForm({
               { max: 64, message: "需求 ID 最多 64 个字符" },
               {
                 pattern: /^[A-Za-z0-9][A-Za-z0-9-]*$/,
-                message: "需求 ID 只能包含字母、数字和连字符，且须以字母或数字开头",
+                message: "仅限字母、数字、连字符，以字母或数字开头",
               },
             ]}
           >
@@ -353,7 +353,7 @@ export function RequirementDetail({
       }
     >
       {row.status === "AVAILABLE" && !canClaim && !canPmoInitiate && (
-        <Alert type="info" title="当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。" />
+        <Alert type="info" title="无法发起立项，请核对权限和人员关联。" />
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
@@ -366,7 +366,7 @@ export function RequirementDetail({
         okButtonProps={{ danger: true }} cancelButtonProps={{ disabled: unpublish.pending }}
         closable={!unpublish.pending} keyboard={!unpublish.pending} mask={{ closable: !unpublish.pending }}
         onCancel={() => setUnpublishOpen(false)} onOk={() => unpublishForm.submit()}>
-        <Alert type="warning" title="下架后无法再承接，需求记录将保留。此操作仅针对未承接需求。" />
+        <Alert type="warning" title="下架后不可承接，记录保留；仅限未承接需求。" />
         <Form form={unpublishForm} layout="vertical" onFinish={({ reason }) => {
           void unpublish.run(() => api.unpublishRequirement(row.id, row.version, (reason ?? "").trim()), () => {
             setUnpublishOpen(false); refresh();

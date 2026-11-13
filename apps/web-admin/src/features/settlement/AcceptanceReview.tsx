@@ -27,7 +27,7 @@ export function AcceptanceReview({ batch, canReview = batch.can_review, submitte
   return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue({ period_start: batch.period_start || "", period_end: batch.period_end || "" }); setOpen(true); }}>审核验收</Button>
     <Modal width="min(1080px, calc(100vw - 32px))" title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
       <AcceptanceReviewContext batch={batch} snapshot={submittedSnapshot} />
-      {(batch.flow_revision ?? 1) >= 7 && <Alert type="info" showIcon title={batch.is_final ? "最终验收通过后项目立即结束；其他原有申请和财务事项继续独立处理。" : "阶段验收通过只更新本申请，不覆盖项目当前的暂停或交付状态。"} />}
+      {(batch.flow_revision ?? 1) >= 7 && <Alert type="info" showIcon title={batch.is_final ? "通过后项目立即结束，财务事项继续处理。" : "通过后项目状态不变。"} />}
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
       <Form form={form} layout="vertical" disabled={mutation.pending}><div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
       <Space>{batch.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button>}{batch.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button>}</Space>

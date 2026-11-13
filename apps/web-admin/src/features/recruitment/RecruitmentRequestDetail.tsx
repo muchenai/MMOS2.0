@@ -53,14 +53,14 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
       ]} /> },
       { key: "operations", label: "操作记录", children: <Collapse items={[{ key: "versions", label: "历次提交", children: request.revisions?.length ? <Collapse items={request.revisions.map(revision => ({
         key: revision.version,
-        label: `第 ${revision.version} 版 · ${formatDateTime(revision.submitted_at)}`,
+        label: `提交于 ${formatDateTime(revision.submitted_at)}`,
         children: <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
           ...(["applicant", "department", "position", "ownership", "work_locations", "test_reviewers"] as const).map(name => ({ key: name, label: ({ applicant: "申请人", department: "申请部门", position: "岗位", ownership: "需求归属", work_locations: "工作地点", test_reviewers: "测试题审核人" })[name], children: displayValue(revision.snapshot[name]) })),
           ...formFields.filter(([name]) => name !== "test_reviewer_ids").map(([name, label]) => ({ key: name, label, children: displayValue(recordValue(revision.snapshot.form, name)) })),
         ]} />,
       }))} /> : <Empty description="暂无提交记录" /> },
       { key: "delivery", label: "回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
-        { title: "操作", dataIndex: "operation" }, { title: "版本", dataIndex: "version" }, { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
+        { title: "操作", dataIndex: "operation" }, { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
         { title: "说明", dataIndex: "error_message" }, { title: "外部记录", dataIndex: "record_id" },
       ]} /></> },
     ]} /> },
@@ -78,7 +78,7 @@ function recordValue(value: unknown, key: string): unknown {
 }
 
 const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", previous_status: "结束前状态", name: "名称", id: "编号" };
-const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
+const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "已确认结束" };
 
 function displayValue(value: unknown): string {
   if (value === undefined || value === null || value === "") return "—";

@@ -16,7 +16,7 @@ export function QuotationPolicySettings() {
   const policy = state.data.items.find(row => row.kind === selected);
   return <section className="settings-panel" aria-label="报价审批策略">
     <h2>报价审批策略</h2>
-    <p className="group-note">三类业务独立配置；发布仅影响新提交，不改变旧待办、已生效报价及历史票款。</p>
+    <p className="group-note">发布仅影响新提交；旧待办、已生效报价及历史票款不变。</p>
     {published && <Alert type="success" showIcon title="报价审批策略已发布" />}
     <Select aria-label="报价业务类型" value={selected} onChange={kind => { setSelected(kind); setPublished(false); }} options={Object.entries(quotationPolicyKinds).map(([value, label]) => ({ value, label }))} style={{ width: "100%", maxWidth: 400 }} />
     {policy && <>

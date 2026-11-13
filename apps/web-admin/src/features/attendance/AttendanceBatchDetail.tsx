@@ -179,8 +179,8 @@ function BatchDetailContent({
           type="warning"
           title={
             confirmed
-              ? "异常行已排除，原有效值保持不变。批次完成仅代表已提交子单处理完成。"
-              : "异常行不会覆盖原有效值，请修正源表重新解析，或明确确认排除异常行。"
+              ? "异常行未导入，原有效值保留。"
+              : "异常行未导入。请修正源表后重新解析，或确认排除。"
           }
         />
       )}
@@ -200,11 +200,6 @@ function BatchDetailContent({
             key: "sheet",
             label: "来源子表",
             children: batch.source.sheet_id || "—",
-          },
-          {
-            key: "revision",
-            label: "来源版本",
-            children: batch.source.revision || "—",
           },
           {
             key: "time",
@@ -370,7 +365,7 @@ function BatchDetailContent({
             </Checkbox>
           )}
           <p>
-            以确认提交时的服务器时间判定是否逾期。源表修改后需重新解析；当前预览不会写入有效数据。
+            预览尚未生效；源表修改后需重新解析。
           </p>
           {dirty && (
             <Alert type="info" title="选择已变化，请重新预览后确认。" />

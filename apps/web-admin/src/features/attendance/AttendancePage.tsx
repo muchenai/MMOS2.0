@@ -288,7 +288,7 @@ function ProjectMonth({
       {!editableMonth && (
         <Alert
           type="info"
-          title="历史月份仅供查看，新的提报和修改仅支持当前月或上个月。"
+          title="仅本月和上月可提报，历史月份只读。"
         />
       )}
       {result && (
@@ -353,7 +353,7 @@ function ProjectMonth({
       ) : (
         <Alert
           type="info"
-          title="当前仅有提报权限；读取有效数据和历史需独立授权。"
+          title="无数据查看权限，请联系管理员。"
         />
       )}
       <Modal
@@ -496,7 +496,7 @@ function AttendanceList({
           </Space>
         )}
       </div>
-      <p>上海时间每月次月 3 日 23:59:59 前提报；逾期提报进入固定 HR 审核。</p>
+      <p>截止次月 3 日 23:59:59（上海时间），逾期需 HR 审核。</p>
       {selectedId && month ? (
         <ProjectMonth
           key={`${selectedId}-${month}`}
@@ -508,7 +508,7 @@ function AttendanceList({
       ) : (
         <Alert
           type="info"
-          title="暂无可访问的项目，请确认出勤权限和项目 PM / PA 分工。"
+          title="暂无可访问项目，请联系管理员。"
         />
       )}
     </Card>
@@ -616,7 +616,7 @@ export default function AttendancePage({
   if (detail)
     return caps.can_read ? (
       <>
-        <Alert type="info" title="历史提报只读，新的出勤请使用 PM 月度表。" />
+        <Alert type="info" title="历史提报只读；新提报请用 PM 月度表。" />
         <AttendanceDetail
           key={path}
           id={Number(detail[1])}
@@ -643,7 +643,7 @@ export default function AttendancePage({
           />
           <Alert
             type="info"
-            title="旧口径提报仅供追溯，保留原有效数据；未完成迁移预检前不切换写入。"
+            title="历史提报只读。"
           />
           <HistoryList navigate={navigate} revision={0} />
         </>

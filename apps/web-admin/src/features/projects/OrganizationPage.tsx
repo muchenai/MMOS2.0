@@ -123,7 +123,7 @@ function OrganizationEditor({ editor, selectedDepartment, canSetStatus, onClose,
     }, onSaved)}>
       <Form.Item label="所属公司"><span>{companyName ?? "本公司"}</span></Form.Item>
       {editor.category === "data" && <Form.Item name="name" label={editor.kind === "department" ? "部门名称" : "职位名称"} rules={[{ required: true }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>}
-      {editor.category === "parent" && <Alert type="info" title="层级调整会影响整棵子树及授权范围，保存时将重新校验权限。" />}
+      {editor.category === "parent" && <Alert type="info" title="层级调整将影响整棵子树及授权范围。" />}
       {needsOptions && editor.kind === "department" && <Form.Item name="parent_id" label="上级部门" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" disabled={mutation.pending} options={(options.data ?? []).filter((item) => item.id !== editor.row?.organization_id).map((item) => ({ value: item.id, label: item.name }))} /></Form.Item>}
       {(editor.category === "status" || (!editor.row && canSetStatus)) && <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select disabled={mutation.pending} options={[{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}

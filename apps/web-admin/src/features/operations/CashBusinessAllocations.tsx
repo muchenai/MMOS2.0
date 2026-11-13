@@ -22,7 +22,7 @@ export function CashBusinessAllocations({ direction, disabled, onDenied }: { dir
   const options = (state.data?.items ?? []).map(target => ({ value: `${target.kind}:${target.id}`, label: targetLabel(target) }));
   return <section aria-label="业务关联" className="cash-business-allocations">
     <Typography.Title level={5}>业务关联</Typography.Title>
-    <Typography.Paragraph type="secondary">{direction === "income" ? "选择已开票记录的验收明细，填写本次关联金额。合票按各验收手工分配。" : "选择已读取的人民币项目付款、费用报销、对公付款或借款审批。"}</Typography.Paragraph>
+
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新读取业务</Button>} />}
     <Form.List name="allocations" rules={[{ validator: async (_, rows) => { if (!rows?.length) throw new Error("请至少添加一条业务关联"); } }]}>{(fields, { add, remove }, { errors }) => <>
       {fields.map(field => <div className="cash-allocation" key={field.key}>

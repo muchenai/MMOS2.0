@@ -38,7 +38,7 @@ export function ProjectMetrics({ projectId, navigate, onDocuments, active = true
   const reload = () => { setIssuesOpen(false); setDataIssuesOpen(false); setRefresh(value => value + 1); state.reload(); };
   const items = [
     ...(output ? [{ key: "output", label: "产出明细", children: output.logical_source_id ? <ProjectOutputRows key={`${month}:${confirmation}:${refresh}:${output.last_sync_at}`} projectId={projectId} source={output.logical_source_id} from={data.date_from} to={data.date_to} confirmation={confirmation} /> : <Alert type="info" title="尚未配置产出来源" /> }] : []),
-    ...(data.attendance ? [{ key: "attendance", label: "月度出勤", children: <><Typography.Paragraph type="secondary">当前生效记录 {data.attendance.row_count} 条，涉及 {data.attendance.people_count} 人；按人员、岗位、月份保留最新生效版本。出勤天数不折算为工时。</Typography.Paragraph><ProjectAttendanceRows key={`${month}:${refresh}`} projectId={projectId} month={month} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
+    ...(data.attendance ? [{ key: "attendance", label: "月度出勤", children: <><Typography.Paragraph type="secondary">当前生效记录 {data.attendance.row_count} 条，涉及 {data.attendance.people_count} 人；出勤天数不折算为工时。</Typography.Paragraph><ProjectAttendanceRows key={`${month}:${refresh}`} projectId={projectId} month={month} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
   ];
   return <section aria-label="项目产量与出勤"><Space orientation="vertical" size="middle" style={{ width: "100%" }}>
     <Space wrap><DatePicker aria-label="统计月份" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) { setMonth(value.format("YYYY-MM")); setConfirmation(""); setIssuesOpen(false); setDataIssuesOpen(false); } }} />
@@ -49,7 +49,7 @@ export function ProjectMetrics({ projectId, navigate, onDocuments, active = true
     </Space>
     {output ? <>
       <Alert type={output.last_sync_status === "FAILED" || output.last_sync_status === "PARTIAL" ? "warning" : "info"} showIcon title={output.source_status === "UNCONFIGURED" ? "未配置产出表" : output.source_status === "DISABLED" ? "产出来源已停用" : output.source_status === "NEEDS_VALIDATION" ? "产出来源待校验" : jobs[output.last_sync_status] || output.last_sync_status} description={`仅统计本项目当前产出来源，选定月份的数据覆盖：${output.coverage_from || "—"} 至 ${output.coverage_to || "—"}。最近任务：${formatDateTime(output.last_sync_at)}；最近成功/部分成功：${formatDateTime(output.last_success_at)}${output.error_count ? `；异常记录 ${output.error_count} 条` : ""}。`} />
-      {output.warnings.includes("SUMMARY_MISMATCH") && <Alert type="warning" title="项目汇总与人员明细产量不一致；总产量采用去重后的源表汇总，内部/外部产量采用人员明细。" />}
+      {output.warnings.includes("SUMMARY_MISMATCH") && <Alert type="warning" title="汇总与明细产量不一致；总量按源表去重汇总，内外部产量按人员明细。" />}
       {output.warnings.includes("UNKNOWN_PERSON_TYPE") && <Alert type="warning" showIcon title={`${output.unknown_type_rows ?? 0} 条明细涉及 ${output.unknown_type_people ?? 0} 位人员，内部／外部身份待核对。`}
         action={<Button onClick={() => setIssuesOpen(true)}>查看待核对明细</Button>} />}
       {Boolean(output.data_issue_count) && <Alert type="warning" showIcon title={`存在 ${output.data_issue_count} 处数据异常`} description={output.data_issue_summary?.map(item => `${item.column}：${numericIssueLabels[item.reason] || item.reason}（${item.count} 条）`).join("；")} action={<Button onClick={() => setDataIssuesOpen(true)}>查看数据异常</Button>} />}

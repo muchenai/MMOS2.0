@@ -27,13 +27,11 @@ it('explains the internal staffing scope when external-only costs have no intern
   render(<WeeklyStaffing report={{ automatic_quantity: '0', output_value: '0', total_cost: '200', profit: '-200', profit_margin: null, metrics: [], calculation_detail: { ...detail, position_attendance: [] } }} />);
   expect(screen.getByRole('heading', { name: '内部岗位与出勤' })).toBeVisible();
   expect(screen.getByText('暂无本周内部人员出勤记录')).toBeVisible();
-  expect(screen.getByText(/仅统计内部岗位.*外部人员.*成本明细/)).toBeVisible();
 });
 
 it('shows independent external hourly costs and zero unquoted revenue without an HR requirement', () => {
   render(<WeeklyCalculationTables detail={detail} />);
   const values = within(screen.getByRole('heading', { name: '产值明细' }).closest('section')!);
-  expect(values.getByText(/尚未报价，产值为0/)).toBeVisible();
   expect(values.getByRole('columnheader', { name: '出勤参考（小时）' })).toBeVisible();
   const cost = costSection();
   expect(cost.getByText('外部人员 · 兼职')).toBeVisible();

@@ -166,7 +166,7 @@ it('switches explicitly to scoped link pagination, preserves HR columns and only
   get.mockImplementation((path: string, options: { params?: { query?: { offset?: number } } }) => Promise.resolve(ok(path.includes('/person-links/') ? { count: 21, items: [{ ...person, person_id: options.params?.query?.offset ? 13 : 12, person: { ...directory, person_id: options.params?.query?.offset ? 13 : 12 } }] } : { count: 1, items: [directory] })));
   render(<AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '身份关联筛选与批量关联' }));
-  expect(await screen.findByText(/仅显示同时拥有人员和集成读取权限的人员/)).toBeInTheDocument();
+  expect(await screen.findByText(/仅显示同时具备人员、集成读取权限的人员/)).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: '公司职位' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: '选择人员 12' }));
   expect(screen.getByRole('button', { name: '预检已选人员（1/100）' })).toBeEnabled();

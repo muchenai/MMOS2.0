@@ -87,8 +87,7 @@ export function AttendanceBatchSubmit({
         ]}
       />
       <p>
-        选择统计月并粘贴指定子表链接。按项目编号匹配，确认后各项目分别生效或交
-        HR 审核。
+        确认后按项目生效；逾期需 HR 审核。
       </p>
       <div className="attendance-batch-source">
         <label>
@@ -117,7 +116,7 @@ export function AttendanceBatchSubmit({
             aria-label="飞书出勤表格链接"
             value={url}
             disabled={mutation.pending}
-            placeholder="粘贴包含 sheet 参数的飞书 Sheets 链接"
+            placeholder="飞书子表链接（含 sheet 参数）"
             onChange={(event) => {
               setUrl(event.target.value);
               change();
@@ -132,7 +131,7 @@ export function AttendanceBatchSubmit({
             try {
               if (!new URL(url).searchParams.get("sheet")) throw new Error();
             } catch {
-              setValidation("请提供包含 sheet 参数的飞书 Sheets 子表链接");
+              setValidation("请提供含 sheet 参数的飞书子表链接");
               return;
             }
             setValidation("");

@@ -109,12 +109,6 @@ function ChangeContent({
     },
     { title: "工号", dataIndex: "employee_no", width: 110 },
     { title: "姓名", dataIndex: "name", width: 110 },
-    {
-      title: "原有效版本",
-      dataIndex: "expected_effective_version",
-      width: 100,
-      render: displayValue,
-    },
     ...attendanceFields.map(([field, label]) => ({
       title: label,
       width: field === "remarks" ? 220 : 125,
@@ -216,7 +210,7 @@ function ChangeContent({
           title="本次出勤已提交，等待人事审核"
           description={
             change.late
-              ? "提交时间超过次月 3 日，整次变更将在审核通过后生效。"
+              ? "已逾期，审核通过后生效。"
               : "审核通过后，本次变更生效。"
           }
         />
@@ -238,7 +232,6 @@ function ChangeContent({
             label: "时限",
             children: change.late ? "逾期，统一人事审核" : "按时",
           },
-          { key: "version", label: "提交版本", children: change.version },
         ]}
       />
       {change.source_url && (
@@ -253,7 +246,7 @@ function ChangeContent({
       {["QUEUED", "RUNNING"].includes(change.status) && (
         <Alert
           type="info"
-          title="出勤表正在读取，初始提交时间已保留。读取完成后请核对并确认。"
+          title="正在读取，提交时间已保留。完成后请核对并确认。"
         />
       )}
       <Tabs

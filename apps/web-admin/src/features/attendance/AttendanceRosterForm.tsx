@@ -23,11 +23,6 @@ export function AttendanceRosterForm({
     onChange({ ...values, [key]: { ...values[key], [field]: value } });
   return (
     <>
-      <Alert
-        type="info"
-        showIcon
-        title="完整清单全部提报；异常行保留原有效值，不会覆盖其他人员。"
-      />
       <Table
         rowKey="person_key"
         size="small"

@@ -61,7 +61,6 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
     {!config.runtime_enabled && <Alert type="warning" showIcon title="运行开关未开启，当前无法开启自动生效。" />}
     <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
       { key: 'start', label: '首次启用起点（北京时间）', children: config.started_at ? formatCutoff(config.started_at) : '尚未启用，由服务器在首次开启时确定' },
-      { key: 'version', label: '配置版本', children: config.version },
       { key: 'scan', label: '最近核查时间', children: formatDateTime(config.last_scan_at) },
       { key: 'mapping', label: '目标映射', children: `部门 ${config.department_mapping_count} 项 · 职位 ${config.position_mapping_count} 项` },
     ]} />
@@ -73,8 +72,8 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
       <Form.Item label="授权有效期（北京时间）" extra="到期后停止执行；留空时是否可开启由预检判断。" validateStatus={validExpiry ? undefined : 'error'} help={validExpiry ? undefined : '请填写有效的北京时间'}>
         <Input aria-label="授权有效期（北京时间）" type="datetime-local" value={expiry} disabled={!config.can_manage || busy} onChange={event => { setExpiry(event.target.value); setPreflight(undefined); }} />
       </Form.Item>
-      {dirty && <Alert type="info" title="未保存时只预检所选审批类型；开启前请保存配置并重新预检。" />}
-      {(check.error || (!confirm && mutation.error)) && <Alert type="error" showIcon title={(mutation.error ?? check.error)?.message} description="编辑内容已保留。重新读取配置会丢弃本页尚未保存的修改。" action={<Button disabled={busy} onClick={onSaved}>重新读取配置</Button>} />}
+      {dirty && <Alert type="info" title="开启前须保存配置并重新预检。" />}
+      {(check.error || (!confirm && mutation.error)) && <Alert type="error" showIcon title={(mutation.error ?? check.error)?.message} description="输入已保留；重新读取将丢弃未保存修改。" action={<Button disabled={busy} onClick={onSaved}>重新读取配置</Button>} />}
       <Space wrap>
         <Button disabled={!config.can_manage || !dirty || busy || !validExpiry || !enabledTypes.length} loading={mutation.pending} onClick={() => config.enabled ? setConfirm('save') : save(false)}>保存配置</Button>
         <Button disabled={!config.can_manage || !enabledTypes.length || busy} loading={check.pending} onClick={() => { setPreflight(undefined); void check.run(() => hrApi.executionPreflight(config.config_id, new AbortController().signal, enabledTypes), setPreflight); }}>运行预检</Button>
@@ -92,7 +91,7 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
       if (confirm === 'enable' && !canEnable) return;
       save(confirm !== 'pause', confirm === 'pause');
     }}>
-      <p>{confirm === 'pause' ? '暂停后不再执行人员变更。已生效的人事异动会保留；恢复后继续核验首次启用起点之后的审批。' : confirm === 'save' ? '确认更新审批类型和授权有效期。后续执行会按新配置重新核验。' : config.started_at ? '恢复后继续核验首次启用起点之后的审批，起点保持不变。' : '首次开启时由服务器记录准确起点。只处理该起点后新发起的审批，通过后将按生效日期更新人员资料、任职或访问权限。'}</p>
+      <p>{confirm === 'pause' ? '暂停人员变更，已生效异动保留；恢复后继续处理首次启用后的审批。' : confirm === 'save' ? '更新审批类型和授权有效期？后续按新配置执行。' : config.started_at ? '恢复处理首次启用后的审批？' : '仅处理开启后新发起的审批，通过后按生效日期更新人员、任职或访问权限。'}</p>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
     </Modal>
   </Card>;

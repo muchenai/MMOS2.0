@@ -23,7 +23,7 @@ export function FinanceFieldMatrix({ permissions, selectedCodes, scopes, deny = 
   if (!financial.length) return null;
   return <section className="finance-field-matrix" aria-label="财务字段矩阵">
     {searchTerm === undefined && <Input.Search aria-label="搜索财务字段" placeholder="搜索字段名称或权限代码" value={search} onChange={e => setSearch(e.target.value)} allowClear />}
-    <Typography.Paragraph type="secondary">按字段配置授权。实际访问还需财务模块、原页面权限及字段依赖，数据范围按每个动作分别保存。</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">字段访问还需模块、页面及依赖权限；各动作独立设置范围。</Typography.Paragraph>
     <Collapse defaultActiveKey={Object.keys(resourceLabels)} items={Object.entries(resourceLabels).flatMap(([resource, label]) => {
       const rows = [...new Set(filtered.filter(p => p.finance_resource === resource).map(p => p.finance_field!))].map(field => ({ field, permissions: financial.filter(p => p.finance_resource === resource && p.finance_field === field) }));
       return rows.length ? [{ key: resource, label: `${label}（${rows.length}）`, children: <Table rowKey="field" size="small" pagination={false} dataSource={rows} scroll={{ x: 800 }} expandable={{ expandedRowRender: row => <Space orientation="vertical" className="finance-action-scopes">{row.permissions.map(p => {

@@ -114,9 +114,6 @@ function ManualSubmitDialog({
     return <Alert type="warning" title="当前无提报权限。" />;
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <p>
-        每次提报一个项目、一个月份。可从飞书读取出勤，也可按项目当前可提报人员清单手动填写。需要审批时，请到待办中心处理。
-      </p>
       <div className="oa-detail-toolbar attendance-submit-toolbar">
         <label className="attendance-submit-project-field">
           提报项目
@@ -498,7 +495,7 @@ export function AttendanceWorkspace({
       ) : (
         <Alert
           type="info"
-          title="当前仅有提报权限；读取有效数据和历史需独立授权。"
+          title="无数据查看权限，请联系管理员。"
         />
       )}
       {open && canSubmit && (

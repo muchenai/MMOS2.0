@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { DetailPageHeader } from "@mmos/ui";
 import {
-  Alert,
   Button,
   Checkbox,
   Descriptions,
@@ -295,11 +294,6 @@ export function AttendanceDetail({
         }
       />
       <AttendanceSummary submission={state.data} />
-      <Alert
-        type="info"
-        showIcon
-        title="候选行与异常行展示本次提报快照；待审批数据不会进入当前有效数据，异常行保留旧值。"
-      />
       <AttendanceRows
         key={state.data.version}
         submissionId={id}

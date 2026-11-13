@@ -375,7 +375,7 @@ it("refreshes a conflicted version while preserving the entered replacement sour
   );
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await screen.findByText(/配置已更新/);
-  fireEvent.click(screen.getByRole("button", { name: "刷新版本并保留输入" }));
+  fireEvent.click(screen.getByRole("button", { name: "刷新并保留输入" }));
   await waitFor(() =>
     expect(screen.queryByText(/配置已更新/)).not.toBeInTheDocument(),
   );

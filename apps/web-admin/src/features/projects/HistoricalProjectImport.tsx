@@ -98,7 +98,7 @@ export function HistoricalProjectImport({ navigate }: { navigate: (path: string)
   if (!capability.data) return <ResourceState error={capability.error} reload={capability.reload} />;
   if (!capability.data.allowed) return <Alert type="warning" title="当前无权导入历史项目" />;
   const findings = new Map(preview?.rows.map(row => [row.row_key, row]));
-  return <ObjectDetailPage title="历史项目导入" description="保留原项目编号，以进行中状态进入项目主库。先选择客户和 PM，再预检全部候选。" back={{ label: "返回项目主库", onClick: () => navigate("/projects"), disabled: editingLocked }}>
+  return <ObjectDetailPage title="历史项目导入" description="保留原项目编号，导入后为进行中。" back={{ label: "返回项目主库", onClick: () => navigate("/projects"), disabled: editingLocked }}>
     <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       <Alert type="info" showIcon title="只上传项目候选 JSON" description="最多 500 条、1 MiB。暂缓原因会保留；每个所选项目都必须明确选择有效 PM。导入不补造立项、试标或报价审批记录。" />
       <Space wrap align="end">
@@ -106,7 +106,7 @@ export function HistoricalProjectImport({ navigate }: { navigate: (path: string)
         <div><label htmlFor="historical-file">候选 JSON 文件</label><input ref={fileInput} hidden id="historical-file" type="file" accept=".json,application/json" disabled={editingLocked} onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); event.target.value = ""; }} /><Space wrap><Button aria-label="选择候选文件" loading={readingFile} disabled={editingLocked} onClick={() => fileInput.current?.click()}>选择候选文件</Button><Typography.Text type="secondary" role={readingFile ? "status" : undefined} style={{ maxWidth: 280, overflowWrap: "anywhere" }}>{readingFile ? `正在读取 ${fileName}，请稍候。` : fileName ? `已载入 ${fileName}` : "尚未选择候选文件"}</Typography.Text></Space></div>
         <Typography.Link download="historical-project-import.example.json" href={`data:application/json;charset=utf-8,${encodeURIComponent(historicalImportExample)}`}>下载 JSON 样例</Typography.Link>
       </Space>
-      <Typography.Text type="secondary">先搜索“字节”定位客户，再明确选择客户记录；同名客户须核实 ID。PM 选项包含工号，请按真实人员选择。</Typography.Text>
+      <Typography.Text type="secondary">同名客户请核实编号，PM 请核实工号。</Typography.Text>
       {error && <Alert type="error" showIcon title={error} />}
       {created && <Alert type="success" showIcon title={`已导入 ${created.created_count} 个项目${created.replayed ? "（已核对上次结果）" : ""}`} description={<Space wrap>{created.items.map(row => <Typography.Link key={row.row_key} href={`/projects/${row.project_id}`} onClick={event => { event.preventDefault(); navigate(`/projects/${row.project_id}`); }}>{row.project_code}</Typography.Link>)}</Space>} />}
       <Space wrap align="end">

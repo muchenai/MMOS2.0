@@ -59,7 +59,7 @@ it("category drilldown explains allocation amount versus the whole entry", async
   render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "支出业务构成" }));
   const drawer = await screen.findByRole("dialog", { name: "工资明细" });
-  expect(within(drawer).getByRole("alert")).toHaveTextContent("所选分类分配金额不等于整笔流水金额");
+  expect(await within(drawer).findByRole("columnheader", { name: "所选分类分配金额" })).toBeVisible();
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("cash-journal"), expect.objectContaining({ params: { query: expect.objectContaining({ category: "工资", direction: "expense" }) } })));
 });
 

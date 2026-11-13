@@ -51,14 +51,14 @@ function PricingContents({ projectId, navigate, canViewQuote, allowManage = true
       {!amountAllowed(data, 'value') ? <p className="project-pricing-note">无产值及报价金额查看权限</p> : data.approved_quote ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
         { key: "method", label: "计价方式", children: data.approved_quote.pricing_method },
         { key: "price", label: "客户单价（元）", children: data.approved_quote.unit_price ?? "未填写" },
-      ]} /> : <Alert type="info" title="暂无有效的已通过报价" description="可在报价前维护外包成本费率；收入和成本的计算状态请查看经营结果。" />}
+      ]} /> : <Alert type="info" title="暂无有效的已通过报价" />}
       <p className="project-pricing-note">客户报价用于产值；外包与兼职按各自成本结算方式计算，不跟随客户计价方式。</p>
     </section>
     <section aria-label="外包与兼职费率">
       <header><h3>外包与兼职费率</h3>{canManageRates && <Button onClick={() => setRate("new")}>新增费率</Button>}</header>
-      <p className="project-pricing-note">生产记录按人员类型和工作日期使用当日已生效的最新生产费率：包时按出勤工时、计件按产出量计算，另加独立试标成本，与客户报价方式无关。试标记录直接取来源表试标成本金额；保留的试标费率不参与当前试标计算。</p>
-      {conflicts.length > 0 && <Alert type="warning" showIcon title="同一人员类型、工作阶段和生效日期存在多种成本方式" description={<><p>{conflicts.join("；")}</p><p>冲突期间的成本无法确定。可新增更晚生效日期的费率，明确后续成本方式；历史冲突需单独核对。</p></>} />}
-      {data.rates.some((row) => ["包天", "包月"].includes(row.pricing_method)) && <p className="project-pricing-note">历史包天、包月费率仍按单价 × 小时数计算，单价单位为元/小时，不作天数或月度换算。</p>}
+
+      {conflicts.length > 0 && <Alert type="warning" showIcon title="同一人员类型、工作阶段和生效日期存在多种成本方式" description={<><p>{conflicts.join("；")}</p><p>历史成本待核对；请新增后续生效费率。</p></>} />}
+
       {!amountAllowed(data, 'cost') ? <p className="project-pricing-note">无成本费率查看权限</p> : <Table<ExternalRate> bordered rowKey="id" size="small" pagination={false} scroll={{ x: 760 }} dataSource={data.rates} columns={[
         { title: "人员类型", dataIndex: "person_type", render: personTypeLabel },
         { title: "工作阶段", dataIndex: "work_stage", render: (value: string) => <>{stageLabels[value] ?? value}{value === "TRIAL" && <div className="project-pricing-note">不参与当前试标计算</div>}</> },
@@ -93,12 +93,12 @@ function RateEditor({ projectId, row, options, onClose, onSaved, onDenied }: { p
   return <Modal open title={row ? "修改外包费率" : "新增外包费率"} onCancel={mutation.pending ? undefined : onClose} footer={<Button type="primary" loading={mutation.pending} onClick={() => form.submit()}>保存费率</Button>}>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     <Form form={form} layout="vertical" initialValues={row ?? { work_stage: "PRODUCTION", pricing_method: "包时" }} onFinish={(values) => { void mutation.run(() => sourceApi.rate(projectId, { ...values, version: row?.version ?? null }), () => { onClose(); onSaved(); }); }}>
-      <Form.Item name="person_type" label="人员类型" rules={[{ required: true }]} extra="显示当前类型名称，保存时使用固定计费键；停用类型仅保留历史费率。"><Select disabled={Boolean(row)} options={types} /></Form.Item>
+      <Form.Item name="person_type" label="人员类型" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={types} /></Form.Item>
       <Form.Item name="work_stage" label="工作阶段" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={options.work_stages.map((value) => ({ value, label: stageLabels[value] ?? value }))} /></Form.Item>
       <Form.Item name="pricing_method" label="成本结算方式" rules={[{ required: true }]}><Select disabled={Boolean(row)} options={methods.map((value) => ({ value, label: costMethodLabel(value) }))} /></Form.Item>
       <Form.Item name="effective_from" label="生效日期" rules={[{ required: true }]}><DateInput disabled={Boolean(row)} /></Form.Item>
-      <Form.Item name="unit_rate" label={`成本单价（${method === "计件" ? "元/件" : "元/小时"}）`} extra={stage === "TRIAL" ? "不参与当前试标计算；试标成本直接取来源表金额，此处保留费率配置。" : method === "计件" ? "单位：元/件。费率成本 = 单价 × 产出量。" : "单位：元/小时。费率成本 = 单价 × 出勤工时。"} rules={numericRules} validateTrigger="onBlur"><Input inputMode="decimal" /></Form.Item>
-      <Typography.Text type="secondary">{legacy ? "历史费率按小时单价保存，仅可修改原记录金额；请勿填入日价或月价，不进行金额换算。" : "改变阶段、成本结算方式或生效日期请新增费率；历史记录保留。同一人员类型、阶段和生效日期只能选择一种成本方式。"}</Typography.Text>
+      <Form.Item name="unit_rate" label={`成本单价（${method === "计件" ? "元/件" : "元/小时"}）`} extra={stage === "TRIAL" ? "试标费率（不参与计算）" : undefined} rules={numericRules} validateTrigger="onBlur"><Input inputMode="decimal" /></Form.Item>
+      <Typography.Text type="secondary">{legacy ? "历史费率仅可改金额，单位：元/小时。" : "阶段、方式和生效日期变更须新增费率"}</Typography.Text>
     </Form>
   </Modal>;
 }

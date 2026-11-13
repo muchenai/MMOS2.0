@@ -36,7 +36,7 @@ it("shows every PA and QA identity in array audit changes while keeping old scal
 
 it("reads a typed child creation snapshot without inventing a missing requirement warning", () => {
   render(<ProjectHistory snapshotOnly history={{ project_origin: "NATIVE", application: { routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, can_view_project: true, can_view_parent_project: true, id: 2, actor_id: 1, actor_name: "合成发起人", created_at: "2026-10-01T00:00:00Z", source: "ERP_WEB", status: "APPROVED", version: 1, reviews: [], snapshot: { project_type: "SUBPROJECT", project_name: "合成子项目", main_project_name: "合成父项目", pm_name: "合成创建PM" } }, statuses: [], operations: [] }} />);
-  expect(screen.queryByText("原始需求快照格式不完整")).not.toBeInTheDocument();
+  expect(screen.queryByText("原始需求资料不完整")).not.toBeInTheDocument();
   expect(screen.getByText("子项目立项无需来源需求或试标")).toBeInTheDocument();
 });
 

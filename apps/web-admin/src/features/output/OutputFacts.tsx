@@ -174,9 +174,6 @@ export function OutputFacts({
         >
           <Button>列配置</Button>
         </Popover>
-        <span>
-          确认状态来自产出记录；是否在项和待确认量尚无明确口径，显示为 —。
-        </span>
       </div>
       <Table
         className="oa-scroll-table"

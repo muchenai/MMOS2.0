@@ -68,7 +68,7 @@ it("saves an edited role with its preview token and only writable fields", async
   const dialog = await screen.findByRole("dialog", { name: "角色配置" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "变更原因" }), { target: { value: "修订" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
-  expect(await within(dialog).findByText("影响预览：0 人 · 配置版本 1", {}, { timeout: 5_000 })).toBeInTheDocument();
+  expect(await within(dialog).findByText("影响预览：0 人", {}, { timeout: 5_000 })).toBeInTheDocument();
   const saveButton = within(dialog).getByRole("button", { name: "确认保存配置" });
   expect(saveButton).toBeEnabled();
   expect(post.mock.calls[0][1].body).not.toHaveProperty("version");
@@ -425,7 +425,7 @@ it("retains original person IDs in archived configuration detail", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: "已删除授权" }));
   fireEvent.click(await screen.findByRole("button", { name: "原始配置" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByText(/"person_id": 4/)).toBeInTheDocument();
-  expect(dialog.getByText(/"id": 88/)).toBeInTheDocument();
+  expect(dialog.getAllByText("员工甲 (#4)")).toHaveLength(2);
+  expect(dialog.getByText("88")).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "删除授权" })).not.toBeInTheDocument();
 });

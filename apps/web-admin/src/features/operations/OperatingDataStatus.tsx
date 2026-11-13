@@ -1,6 +1,6 @@
 import { ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ContextHint } from '@mmos/ui';
-import { Button, Tooltip, Typography } from 'antd';
+import { Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 
@@ -12,9 +12,7 @@ export function OperatingDataStatus({ summary, onExplain }: {
     <div className="operating-data-statusbar">
       <div className="operating-data-overview">
         <Typography.Text>已纳入统计：<strong>{summary.project_count}</strong> 个项目</Typography.Text>
-        <Tooltip trigger={['hover', 'focus', 'click']} title="含按周人工核定计费量均摊值，非每日实际产出；人工补贴、额外成本及包月周产值按公司工作日分摊。利润为经营测算值。">
-          <Button type="text" size="small" icon={<InfoCircleOutlined aria-hidden />}>统计口径</Button>
-        </Tooltip>
+        <Typography.Text type="secondary">经营测算</Typography.Text>
       </div>
       <div className="operating-data-hints" role="group" aria-label="数据提示">
         {(summary.source_issue_project_count ?? 0) > 0 && <ContextHint

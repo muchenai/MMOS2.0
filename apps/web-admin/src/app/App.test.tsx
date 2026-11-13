@@ -133,16 +133,10 @@ describe("App", () => {
     expect(screen.queryByText("正在检查登录状态")).not.toBeInTheDocument();
   });
 
-  it("renders the architecture baseline after authentication", async () => {
-    window.history.replaceState(null, "", "/system");
+  it("omits engineering documentation from business navigation", async () => {
     renderApp();
-    expect(
-      await screen.findByText("为单人开发收敛的企业经营管理 ERP"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("为单人开发收敛的企业经营管理 ERP"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("agent-service")).not.toBeInTheDocument();
+    await screen.findByText("测试员工");
+    expect(screen.queryByText("系统说明")).not.toBeInTheDocument();
   });
 
   it("renders grouped project navigation from backend capabilities", async () => {

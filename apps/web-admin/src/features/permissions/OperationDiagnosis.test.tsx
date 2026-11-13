@@ -69,7 +69,7 @@ it("diagnoses only an explicit click and renders safe layered results without bu
   expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/diagnosis", expect.objectContaining({ body: { person_id: 1, object_type: "application", object_id: 31, operation: "application.approve" }, signal: expect.any(AbortSignal) }));
   for (const heading of ["身份与登录", "操作权限", "对象范围", "业务条件", "输入与并发校验"]) expect(screen.getByRole("heading", { name: heading })).toBeVisible();
   expect(screen.getByText("有条件通过")).toBeVisible();
-  expect(screen.getByText(/不保证实际操作成功/)).toBeVisible();
+  expect(screen.getByText(/实际操作仍需校验/)).toBeVisible();
   expect(within(screen.getByRole("region", { name: "待校验事项" })).getByText("需校验提交资料")).toBeVisible();
   expect(screen.getByText("已过期")).toBeVisible();
   expect(screen.getByText("明确禁止")).toBeVisible();

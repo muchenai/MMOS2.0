@@ -3,7 +3,6 @@ import { lazy, type ReactNode } from "react";
 import { PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
-import { SystemPage } from "./SystemPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
@@ -91,7 +90,6 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return capabilities.operations?.["iam.view_system_status"] === true ? <SystemStatusPage key={`runtime:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
-  if (path === "/system") return <SystemPage />;
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
   if (/^\/quotations(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;

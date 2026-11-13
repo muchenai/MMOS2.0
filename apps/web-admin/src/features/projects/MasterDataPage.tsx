@@ -120,16 +120,14 @@ function MasterForm({
         }, onSaved)
       }
     >
-      <Alert
+      {(people || !row) && <Alert
         type="info"
         title={
           people
-            ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
-            : !row
-              ? "客户编码由系统自动生成；项目编号前缀需手动填写，创建后不可修改。"
-              : "客户编码和项目编号前缀保持不变，公司资料在公司主体中维护。"
+            ? "已关联账号的员工编号不可更改。"
+            : "项目编号前缀创建后不可修改。"
         }
-      />
+      />}
       {!people && row && (
         <>
           <Form.Item label="客户编码">
@@ -143,11 +141,11 @@ function MasterForm({
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
-      {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" extra="用于生成该客户的项目编号，创建后不可修改。仅限1至16位英文字母或数字，字母统一保存为大写。" rules={[
+      {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" extra="1–16 位字母或数字，统一大写；创建后不可修改。" rules={[
         { required: true, whitespace: true, message: "请填写项目编号前缀" },
         { validator: (_, value: unknown) => typeof value === "string" && /^[A-Za-z0-9]{1,16}$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error("前缀须为1至16位英文字母或数字")) },
       ]}><Input placeholder="例如 MC" /></Form.Item>}
-      {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求；需要签单的项目须确认签单后才能启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
+      {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="勾选后，新立项项目须签单后启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
         {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
@@ -191,7 +189,7 @@ function MasterForm({
       onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), onDeleted)}
     >
       <p>即将删除客户“{row.name}”（{row.code}）。</p>
-      <p>删除后不可恢复。已有业务引用的客户无法删除，请改为停用。</p>
+      <p>删除不可恢复；已被业务引用的客户请改为停用。</p>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
     </Modal>}
     </>
@@ -400,7 +398,7 @@ function LoadedMasterDataPage({
       </Space>}
     >
       {canCheckHistorical && historicalCheck && <HistoricalPersonCheck onClose={() => setHistoricalCheck(false)} onImported={id => { setHistoricalCheck(false); state.reload(); if (navigate && canReadPersonDetail(capabilities)) navigate(`/people/${id}`); }} />}
-      {identityMode && <><Alert type="info" title="仅显示同时拥有人员和集成读取权限的人员；退出关联模式可返回原人员范围。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
+      {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
       {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}
       {edit !== undefined && editorAllowed && (
         <MasterForm

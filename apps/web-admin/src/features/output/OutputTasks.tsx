@@ -259,13 +259,12 @@ export function OutputJobDetail({
       <Collapse className="output-job-diagnostics" ghost items={[{
         key: "diagnostics", label: "同步诊断信息", children: <>
           <Descriptions size="small" column={{ xs: 1, sm: 3 }} items={[
-            { key: "source", label: "来源版本", children: job.source_version },
             { key: "attempt", label: "执行次数", children: job.attempt },
             { key: "delete", label: "删除校验", children: job.deletion_status === "VERIFIED" ? "删除已核实" : "删除待核实，原记录保留" },
           ]} />
           {attempts.map(attempt => <section key={attempt.attempt} className="output-job-attempt">
             <h3>第 {attempt.attempt} 次字段校验 <Tag color={attempt.status === "FAILED" ? "error" : attempt.status === "VALIDATED" ? "success" : "processing"}>{attempt.status === "FAILED" ? "失败" : attempt.status === "VALIDATED" ? "通过" : "读取中"}</Tag></h3>
-            {attempt.read_mode === "CALCULATED" && <p className="output-job-note">计算结果读取 · 版本 {attempt.source_revision || "未知"} · 不自动删除缺失记录</p>}
+            {attempt.read_mode === "CALCULATED" && <p className="output-job-note">计算结果读取 · 缺失记录保留</p>}
             <div className="output-job-schema">
               <div><h4>实际表头</h4><div className="output-job-columns">{attempt.actual_columns?.length ? attempt.actual_columns.map((column, index) => <Tag key={`${index}-${column}`}>{column}</Tag>) : <Typography.Text type="secondary">尚未读取到有效表头</Typography.Text>}</div></div>
               <div><h4>字段映射</h4>{Object.keys(attempt.field_mapping).length ? <Table size="small" pagination={false} rowKey="target" dataSource={Object.entries(attempt.field_mapping).map(([target, source]) => ({ target, source }))} columns={[{ title: "系统字段", dataIndex: "target" }, { title: "源表字段", dataIndex: "source" }]} /> : <Typography.Text type="secondary">使用标准原名列</Typography.Text>}</div>

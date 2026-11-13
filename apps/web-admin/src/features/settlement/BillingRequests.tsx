@@ -111,7 +111,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, navigate, deta
     { key: "type", label: "验收类型", children: detail.is_final ? "最终验收" : "阶段验收" }, { key: "period", label: "验收周期", children: periodText(detail) }, { key: "time", label: "审核通过时间", children: formatDateTime(detail.approved_at) },
     { key: "invoice", label: "开票状态", children: invoiceLabels[detail.invoice_status ?? ""] || "—" }, { key: "receipt", label: "到账状态", children: receiptLabels[detail.receipt_status ?? ""] || "—" }, { key: "file", label: "交付依据截图", children: detail.evidence_file_id ? <FilePreviewLink fileId={detail.evidence_file_id} label="查看截图" /> : "—" },
     { key: "created", label: "事项生成时间", children: formatDateTime(detail.created_at) }, { key: "completed", label: "处理完成时间", children: formatDateTime(detail.completed_at) },
-  ], !!projectId)} />{detail.invoice_facts && <InvoiceWorkFacts member={detail.invoice_facts} />}<Alert type="info" showIcon title="验收快照不可修改。新版项目最终验收通过后立即结束，财务交接、开票、回款和冲销独立处理。历史事项仅供查询；新开票和零金额处理请通过 PMO 开票申请。" /></Space>}
+  ], !!projectId)} />{detail.invoice_facts && <InvoiceWorkFacts member={detail.invoice_facts} />}<Alert type="info" showIcon title="历史记录（只读）" /></Space>}
   </ObjectDetailPage></section>;
   const list = projectId ? table : <CommercialWorkbench title="开票管理" description="历史验收开票事项只读，按实际发票与核销显示结果。"
     stats={[{ label: "待开票", value: state.data?.summary ? state.data.summary.PENDING ?? 0 : undefined }, { label: "已处理", value: state.data?.summary ? state.data.summary.COMPLETED ?? 0 : undefined }]}

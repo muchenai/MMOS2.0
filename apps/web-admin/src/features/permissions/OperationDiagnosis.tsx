@@ -63,7 +63,7 @@ function DiagnosisResult({ data }: { data: Diagnosis }) {
   const suggestions = [...new Set(data.suggestions)].flatMap(code => { const link = ownValue(suggestionLinks, code); return link ? [{ code, ...link }] : []; });
   return <section className="operation-diagnosis-result" aria-label="诊断结果">
     <Typography.Title level={3}>诊断结果</Typography.Title>
-    <Alert showIcon type={outcome[data.outcome][1]} title={outcome[data.outcome][0]} description="结果仅反映本次评估时点，不保证实际操作成功。未校验条件需在真实操作时确认；诊断不授予权限。" />
+    <Alert showIcon type={outcome[data.outcome][1]} title={outcome[data.outcome][0]} description="仅供诊断；实际操作仍需校验。" />
     <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "person", label: "被诊断人员", children: data.person_name },
       { key: "object", label: "诊断单据", children: data.object_label },
@@ -84,7 +84,7 @@ function DiagnosisResult({ data }: { data: Diagnosis }) {
     </section>)}
     <section aria-label="授权来源">
       <Typography.Title level={4}>授权来源与明确禁止</Typography.Title>
-      <Typography.Paragraph type="secondary">失效或不适用的来源仅供解释，不参与本次有效权限判断。禁止是否命中需结合对象匹配与来源状态。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">仅有效且匹配本对象的授权参与判定。</Typography.Paragraph>
       <Table<Schema["DiagnosisPermission"]> size="small" rowKey="code" pagination={false} scroll={{ x: 720 }} dataSource={data.permissions} locale={{ emptyText: "本次没有相关授权来源" }} columns={[
         { title: "权限", width: 180, render: (_, row) => <><div>{row.label}</div><Typography.Text type="secondary">{row.code}</Typography.Text></> },
         { title: "本对象判定", width: 130, render: (_, row) => <><Tag color={row.allowed ? "success" : "error"}>{row.allowed ? "通过" : "未通过"}</Tag><div>{ownValue(scopeLabels, row.effective_scope) ?? ownValue({ none: "无有效范围", restricted: "按组合条件判定", all_except_self: "全部（本人除外）" }, row.effective_scope) ?? "按有效范围判定"}</div></> },
@@ -171,7 +171,6 @@ export function OperationDiagnosis({ knownPeople }: { knownPeople: State["people
   const onDenied = useCallback((error: unknown) => setDenied(errorMessage(error)), []);
   if (denied) return <Alert showIcon type="error" title={denied} />;
   return <div className="operation-diagnosis">
-    <Alert type="info" showIcon title="只读解释，不改变授权或业务状态" description="仅支持立项通过与退回、报价提交、项目成本查看。每次诊断需要手动点击，真实操作仍会重新校验。" />
     <div className="operation-diagnosis-filters">
       <div><Typography.Text>诊断人员</Typography.Text><PersonSelect label="诊断人员" value={personId} known={knownPeople} onChange={value => setPersonId(value as number)} /></div>
       <div><label htmlFor="diagnosis-direction">诊断方向</label><Select id="diagnosis-direction" aria-label="诊断方向" value={direction} options={[{ value: "application", label: "立项审核" }, { value: "quotation", label: "报价提交" }, { value: "cost", label: "项目成本查看" }]} onChange={(value: Direction) => { setDirection(value); setOperation(operations[value][0].value); }} /></div>

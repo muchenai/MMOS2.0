@@ -33,14 +33,14 @@ export function RoutingAssignment({ assignment, taskId, onSaved, onDenied }: {
     <section aria-label="审批分派">
       <h3>
         {assignment.quotation_policy_kind && assignment.quotation_policy_mode
-          ? `本轮审批规则 · ${quotationPolicyKinds[assignment.quotation_policy_kind]} · ${quotationPolicyModes[assignment.quotation_policy_mode]} · 分派版本 ${assignment.assignment_version}`
+          ? `本轮审批规则 · ${quotationPolicyKinds[assignment.quotation_policy_kind]} · ${quotationPolicyModes[assignment.quotation_policy_mode]}`
           : assignment.routing_mode === "CONFIGURED"
-          ? `按审批配置分派 · 冻结候选 · 分派版本 ${assignment.assignment_version}`
+          ? "审批候选"
           : "旧规则 · 沿用原审批权限"}
       </h3>
       {["CONFIGURED", "QUOTATION_POLICY"].includes(assignment.routing_mode) && (
         <>
-          <p>名单为分派时记录，是否可审批仍按当前身份和权限校验。</p>
+
           <CandidateTable candidates={assignment.candidates ?? []} />
         </>
       )}

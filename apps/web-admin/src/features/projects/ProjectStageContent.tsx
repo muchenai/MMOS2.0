@@ -23,7 +23,7 @@ function HistoryStage({ project, stageKey, navigate, onDenied }: Props) {
   const state = useProjectHistory(project.project_id, onDenied);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   if (stageKey === "initiation") return <ProjectHistory history={state.data} snapshotOnly />;
-  if (project.project_origin === "HISTORICAL_IMPORT" && ["trial", "quotation"].includes(stageKey)) return <Alert type="info" title="历史资料未提供" description="历史导入未提供本阶段资料；当前进行中状态不代表前序审批完成。" />;
+  if (project.project_origin === "HISTORICAL_IMPORT" && ["trial", "quotation"].includes(stageKey)) return <Alert type="info" title="历史资料未提供" description="缺少本阶段资料；当前状态不代表前序审批已完成。" />;
   if (stageKey === "trial") {
     const exists = hasTrialDetail(project.status) || state.data.statuses.some((row) => (row.from_status && hasTrialDetail(row.from_status)) || hasTrialDetail(row.to_status));
     return exists ? <Button onClick={() => navigate(`/trials/${project.project_id}`)}>查看试标记录</Button> : <Alert type="info" title="暂无试标记录" description="试标启动后可在这里查看结果与复盘资料。" />;

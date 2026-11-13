@@ -333,7 +333,6 @@ it('groups detail provenance and exposes actionable dates without repeating fina
   expect(await screen.findByRole('heading', { name: '周补充' })).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: '计算明细' }));
   for (const name of ['产值明细', '成本明细']) expect(await screen.findByRole('heading', { name })).toBeVisible();
-  expect(screen.getByText(/自动行产值/)).toBeVisible();
   expect(screen.getAllByText('测试成员')).toHaveLength(2);
   fireEvent.click(screen.getByRole('tab', { name: '来源与核对' }));
   expect(screen.getByText('缺少出勤工时 · 13项')).toBeVisible();
@@ -477,7 +476,7 @@ it('keeps monthly system hours distinct from manual person-months and uses an ex
   expect(screen.getByText('160').closest('span.weekly-billing-value')).toHaveTextContent('160 小时');
   expect(screen.getByText('来源：结算工时')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '填写周补充' }));
-  expect(screen.getByText('请填写人月数；系统统计量为小时，两者单位不同，不可直接照抄。')).toBeVisible();
+  expect(screen.getByText('人工核定单位：人月；系统统计单位：小时。')).toBeVisible();
   const input = screen.getByLabelText('人工核定计费量（选填）');
   fireEvent.change(input, { target: { value: '' } });
   await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('本周产值采用：系统统计 160 小时')).toBeVisible());

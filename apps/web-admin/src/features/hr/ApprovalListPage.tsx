@@ -75,7 +75,6 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   return (
     <EntityListPage
       title={title}
-      description="已接收的飞书审批实例；接收日期按北京时间筛选，结束日包含整天。"
       filters={filters}
       summary={summary}
     >

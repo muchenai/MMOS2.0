@@ -63,7 +63,7 @@ it("offers PMO initiation without claim permission and removes its dialog when p
 it("does not present claiming or an unlinked-account warning in the PMO initiation mode", async () => {
   render(<ApplicationList navigate={vi.fn()} canClaim canPmoInitiate />);
   await screen.findByText("开放需求");
-  expect(screen.queryByText("当前账号尚未关联有效内部人员，关联后才能发起申请。")).not.toBeInTheDocument();
+  expect(screen.queryByText("请先关联有效内部人员。")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "查看并申请" })).not.toBeInTheDocument();
 });
 
@@ -127,7 +127,7 @@ it("keeps drafts visible without exposing claimable requirements to an unlinked 
   render(<ApplicationList navigate={vi.fn()} canClaim={false} />);
 
   expect(await screen.findByText("语音标注试点")).toBeInTheDocument();
-  expect(screen.getByText("当前账号尚未关联有效内部人员，关联后才能发起申请。")).toBeInTheDocument();
+  expect(screen.getByText("请先关联有效内部人员。")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "查看并申请" })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalledWith(
     "/api/v1/annotation-projects/requirements/available",
