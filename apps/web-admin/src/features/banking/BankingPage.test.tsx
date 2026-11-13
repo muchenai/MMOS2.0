@@ -73,3 +73,20 @@ it('opens the source import batch from its URL', async () => {
     window.history.replaceState(null, '', '/');
   }
 });
+
+
+it('shows loading rather than denied while the balance request is pending', () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, options: unknown) => path.endsWith('/bank-balances') ? new Promise(() => undefined) : originalGet(path, options));
+  const { container } = openPage();
+  expect(container.querySelector('.banking-status')).toHaveTextContent('加载中');
+  expect(container.querySelector('.banking-status')).not.toHaveTextContent('无权限');
+});
+
+it.each([500, 403])('distinguishes balance request failure from denied permission (%s)', async status => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, options: unknown) => path.endsWith('/bank-balances') ? Promise.resolve({ error: { detail: '读取失败' }, response: new Response(null, { status }) }) : originalGet(path, options));
+  const { container } = openPage();
+  await waitFor(() => expect(container.querySelector('.banking-status')).toHaveTextContent(status === 403 ? '无权限' : '加载失败'));
+  if (status === 500) expect(container.querySelector('.banking-status')).not.toHaveTextContent('无权限');
+});

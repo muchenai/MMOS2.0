@@ -7,7 +7,7 @@ import { CashBalancePanel } from '../operations/CashBalancePanel';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
-import type { Capabilities, Schema } from '../projects/api';
+import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { bankingApi, type Bank, type BankAccount } from './api';
@@ -43,10 +43,17 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
   useEffect(() => { const clear = () => { setTab('banks'); setBankId(undefined); setEditor(undefined); setAction(undefined); setImporting(false); setSourceBatchId(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
   const changed = () => { accounts.reload(); banks.reload(); balances.reload(); window.dispatchEvent(new Event('cash-journal:changed')); };
   const rows = (accounts.data?.items ?? []).map(account => ({ ...account, ...balances.data?.items.find(row => row.id === account.id) }));
+  const summaryAmount = (key: 'total_balance' | 'period_income' | 'period_expense') => {
+    if (balances.loading) return '加载中';
+    if (balances.error) return balances.error instanceof ApiError && balances.error.status === 403 ? '无权限' : balances.error instanceof ApiError && balances.error.status === 401 ? '请登录' : '加载失败';
+    if (!balances.data) return '加载失败';
+    if (!canReadField(balances.data.field_access, key)) return '无权限';
+    return balances.data[key] == null ? '待完善' : formatCashDisplay(balances.data[key]);
+  };
 
   return <section className="banking-page" aria-label="银行管理"><PageHeader title="银行管理" actions={<Space>{can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}<Button onClick={changed}>刷新</Button></Space>} />
-    <Space className="banking-status" wrap><Typography.Text strong>全部银行余额：{!canReadField(balances.data?.field_access, 'total_balance') ? '无权限' : balances.data?.total_balance == null ? '待完善' : formatCashDisplay(balances.data.total_balance)} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key}>{key === 'period_income' ? '对外收入' : '对外支出'}：{!canReadField(balances.data?.field_access, key) ? '无权限' : balances.data?.[key] == null ? '待完善' : formatCashDisplay(balances.data[key])}</Typography.Text>)}</Space>
-    {balances.error && <ResourceState error={balances.error} reload={balances.reload} />}
+    <Space className="banking-status" wrap><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key}>{key === 'period_income' ? '对外收入' : '对外支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>
+    {balances.error && <Alert type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />}
     <Tabs activeKey={tab} onChange={setTab} items={[
       { key: 'banks', label: '银行汇总', children: <>{can('manage_banks') && <Button className="banking-toolbar" type="primary" onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}<Table<Schema['BankSummaryOut']> rowKey="id" dataSource={balances.data?.banks ?? []} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} columns={[
         { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => { setBankId(row.bank_id!); setPage(1); setTab('accounts'); }}>{value ?? '无权限'}</Button> },
