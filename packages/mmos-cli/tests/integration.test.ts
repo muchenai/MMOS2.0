@@ -297,3 +297,73 @@ it('call file.download reads its payload and streams to the explicit output', as
   expect(await readFile(output, 'utf8')).toBe('downloaded bytes');
   expect(JSON.parse(response.stdout).data.bytes).toBe(16);
 });
+
+it('transmits write revision and key once, preserves PATCH, and looks up by command/key', async () => {
+  const calls: {path:string;body:unknown}[] = [];
+  const context = await setup((request, response) => {
+    let body = '';
+    request.on('data', chunk => {body += chunk;});
+    request.on('end', () => {
+      calls.push({path:request.url!,body:JSON.parse(body)});
+      json(response,result({status:'SUCCEEDED',result:{id:1}}));
+    });
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const file = join(context.directory,'patch.json');
+  await writeFile(file,JSON.stringify({id:1,version:2,source_text:null,accepts_part_time:false}));
+  expect((await invoke(context.directory,['requirement','update','--data',`@${file}`,'--idempotency-key','patch-1'])).code).toBe(0);
+  expect(calls[0]).toEqual({path:'/api/v1/assistant/commands/requirement.update/invoke',body:{params:{id:1,version:2,source_text:null,accepts_part_time:false},operation_revision:'1',idempotency_key:'patch-1'}});
+  expect((await invoke(context.directory,['operation','result','--command-id','requirement.update','--idempotency-key','patch-1'])).code).toBe(0);
+  expect(calls[1]).toEqual({path:'/api/v1/assistant/executions/lookup',body:{command_id:'requirement.update',idempotency_key:'patch-1'}});
+});
+it('stops on conflict without changing version or key and reports server lock uncertainty as exit6', async () => {
+  let calls = 0;
+  const context = await setup((_,response) => {
+    calls++;
+    json(response,{...result(null),ok:false,error:{type:'conflict',code:calls===1?'VERSION_CONFLICT':'EXECUTION_OUTCOME_UNKNOWN',retryable:false,hint:'read state'}},409);
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const args = ['requirement','submit','--id','1','--version','1','--idempotency-key','submit-1'];
+  expect((await invoke(context.directory,args)).code).toBe(5);
+  expect(calls).toBe(1);
+  const unknown = await invoke(context.directory,args);
+  expect(unknown.code).toBe(6);
+  expect(JSON.parse(unknown.stdout).error.code).toBe('EXECUTION_OUTCOME_UNKNOWN');
+  expect(calls).toBe(2);
+});
+it('validates writes locally in dry-run with no profile, credentials or HTTP calls', async () => {
+  let calls = 0;
+  const context = await setup((_, response)=>{calls++;json(response,result({}));});
+  const response = await invoke(context.directory,['requirement','update','--id','1','--version','2','--idempotency-key','patch-1','--dry-run']);
+  expect(response.code).toBe(0);
+  expect(JSON.parse(response.stdout).data).toMatchObject({params:{id:1,version:2},idempotency_key:'patch-1',dry_run:true});
+  expect(calls).toBe(0);
+});
+
+it.each(['proxy HTML', 'truncated JSON', 'disconnect'] as const)('recovers committed write after %s through lookup without repeating the business request', async failure => {
+  const calls: { path: string; body: unknown }[] = [];
+  const context = await setup((request, response) => {
+    let body = '';
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      calls.push({ path: request.url!, body: JSON.parse(body) });
+      if (request.url?.endsWith('/invoke')) {
+        if (failure === 'disconnect') { request.socket.destroy(); return; }
+        response.writeHead(failure === 'proxy HTML' ? 504 : 200);
+        response.end(failure === 'proxy HTML' ? '<html>upstream timeout</html>' : '{"ok":true,"data":');
+      } else json(response, result({ status: 'SUCCEEDED', result: { id: 1 } }));
+    });
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const failed = await invoke(context.directory, ['requirement', 'submit', '--id', '1', '--version', '1', '--idempotency-key', 'submit-original']);
+  expect(failed.code).toBe(6);
+  expect(JSON.parse(failed.stdout).error).toMatchObject({ code: 'EXECUTION_OUTCOME_UNKNOWN', hint: expect.stringContaining('operation result --command-id requirement.submit --idempotency-key submit-original') });
+  expect(calls).toHaveLength(1);
+  const recovered = await invoke(context.directory, ['operation', 'result', '--command-id', 'requirement.submit', '--idempotency-key', 'submit-original']);
+  expect(recovered.code).toBe(0);
+  expect(JSON.parse(recovered.stdout).data).toMatchObject({ status: 'SUCCEEDED', result: { id: 1 } });
+  expect(calls).toEqual([
+    { path: '/api/v1/assistant/commands/requirement.submit/invoke', body: { params: { id: 1, version: 1 }, operation_revision: '1', idempotency_key: 'submit-original' } },
+    { path: '/api/v1/assistant/executions/lookup', body: { command_id: 'requirement.submit', idempotency_key: 'submit-original' } },
+  ]);
+});

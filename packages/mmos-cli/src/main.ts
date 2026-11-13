@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
-import { parseCommand, manifest, commandSpec, mergePayload, validateParams, type Parsed } from './commands.js';
+import { parseCommand, manifest, commandSpec, mergePayload, validateParams, invocationPayload, type Parsed } from './commands.js';
 import { CliError, result, failure, render, type Envelope } from './runtime/output.js';
 import { ProfileStore } from './runtime/profile.js';
 import { HttpClient } from './runtime/http.js';
@@ -9,17 +9,18 @@ import { shortcut } from './shortcuts.js';
 import { Session } from './auth/session.js';
 
 const skills = ['mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval'];
-const help = `mmos-cli — employee-delegated read-only MMOS client
+const help = `mmos-cli — employee-delegated MMOS client
 
 profile add NAME --url URL | profile list | profile use NAME
-auth login [--no-wait] | auth wait [--request-id ID] | auth status | auth logout
+auth login [--no-wait] [--scopes SCOPE,SCOPE] | auth wait [--request-id ID] | auth status | auth logout
 whoami | doctor | capabilities | schema [ID] | skills list | skills read NAME
 project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-pages 1..100]
 project get --id ID | quotation context --project-id ID
 project +brief --id ID | work +today
 file download --id ID --output PATH [--overwrite]
-Read operations and their flags are listed by schema. Boolean filters accept true/false.
-call ID --data @file.json|- [--dry-run]
+Operations and their flags are listed by schema. Boolean filters accept true/false.
+call ID --data @file.json|- [--idempotency-key KEY] [--dry-run]
+operation result --command-id ID --idempotency-key KEY
 
 Global options --profile NAME, --json (default), --format table, --help, --version.
 Business commands support --data @file.json|- and local-only --dry-run.
@@ -52,7 +53,7 @@ async function payload(command: Parsed): Promise<Record<string, unknown>> {
 interface Page { count: number; items: unknown[]; has_more: boolean; next_offset: number | null; pages_read: number; truncated: boolean }
 async function invoke(command: Parsed, params: Record<string, unknown>, session: Session): Promise<Envelope> {
   const spec = commandSpec(command.id!);
-  const send = async (value: Record<string, unknown>) => session.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, { params: value, operation_revision: spec.operation_revision });
+  const send = async (value: Record<string, unknown>) => session.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, invocationPayload(command, value));
   const response = await send(params);
   if (spec.pagination_mode !== 'offset' || !command.flags['page-all']) return response;
   const page = response.data;
@@ -95,7 +96,8 @@ async function run(command: Parsed): Promise<Envelope> {
   if (command.id) {
     const params = await payload(command);
     validateParams(command.id, params);
-    if (command.flags['dry-run']) return result({ command_id: command.id, params, operation_revision: commandSpec(command.id).operation_revision, dry_run: true });
+    const invocation = invocationPayload(command, params);
+    if (command.flags['dry-run']) return result({ command_id: command.id, ...invocation, dry_run: true });
     if (command.id === 'file.download' && typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
     command.params = params;
   }
@@ -114,7 +116,7 @@ async function run(command: Parsed): Promise<Envelope> {
   if (command.path[0] === 'auth') {
     switch (command.path[1]) {
       case 'login': {
-        const login = await session.login();
+        const login = await session.login(typeof command.flags.scopes === 'string' ? command.flags.scopes.split(',').map(scope => scope.trim()) : undefined);
         if (command.flags['no-wait']) return login;
         process.stderr.write(JSON.stringify(login.data) + '\n');
         return session.wait();
@@ -124,6 +126,7 @@ async function run(command: Parsed): Promise<Envelope> {
       case 'logout': return session.logout();
     }
   }
+  if (command.path[0] === 'operation') return session.request('/api/v1/assistant/executions/lookup', { command_id: command.flags['command-id'], idempotency_key: command.flags['idempotency-key'] });
   if (command.path[0] === 'whoami') return session.status();
   if (command.path[0] === 'doctor') {
     const status = await session.status();
@@ -150,7 +153,7 @@ async function run(command: Parsed): Promise<Envelope> {
 try {
   const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
   if (command.flags.help) process.stdout.write(help);
-  else if (command.flags.version) process.stdout.write('0.1.0\n');
+  else if (command.flags.version === true) process.stdout.write('0.1.0\n');
   else process.stdout.write(render(await run(command), command.format) + '\n');
 } catch (error) {
   const failed = failure(error);

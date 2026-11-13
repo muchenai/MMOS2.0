@@ -31,3 +31,24 @@
 仅交付 M0 + M1a：登录委托、设备管理、`project.list`、`project.get`、`quotation.context`。业务写入、审批、财务操作、文件命令和其他操作系统安全凭据后端不在本次实现范围。合并或部署前需完成剩余全仓失败排查及目标环境验证。
 
 审计已记录员工、请求和动作；按具体 grant 串联签发、刷新、撤销与命令的关联字段仍按设计第 12 节留在 M2，当前不能据此完整追踪同一员工多个终端的活动链。
+
+
+## 2026-11-12 M1b 与 M2 客户端及授权专项
+
+基线已包含 M1b 及 M2 领域写入提交 `cca220f8`。本节追加 Task3 实际结果，保留上方 M0 历史记录。
+
+| 范围 | 实际结果 |
+| --- | --- |
+| CLI 全量 | `pnpm --filter @mmos/cli test`，88 项通过，包含写修订与键、PATCH、默认只读、显式 scope、dry-run、网络结果未知与回执 lookup |
+| CLI 静态与构建 | lint、typecheck、build 通过 |
+| 后端 CLI/领域/架构专项 | 9 个测试文件，211 项通过，collect-only 实际确认 211 项，覆盖 auth、commands、reads、writes、M2 domains 和 service boundaries |
+| Web 相关 | CliPages 与 breadcrumbs 共 61 项通过，Web typecheck 和 CLI 页面 ESLint 通过 |
+| Django 与 Ruff | `check` 无问题，Migration 漂移检查无变化，相关 Ruff 通过 |
+| 契约 | `pnpm api-client:generate` 与 `pnpm contracts:check` 通过 |
+| 真实浏览器 | `pnpm test:e2e:cli` 中 Chromium 1 项通过，浏览器用例 15.1 秒，Playwright 总计 15.8 秒 |
+
+真实联调使用随机独立 Pytest 数据库与合成 Session。覆盖默认只读授权、显式写 scope 的员工 Session 授权、客户选项、需求本地 dry-run、创建、同键防重、无 execution_id lookup、PATCH null/false、过期 version 冲突停止、版本保持与撤权后拒绝读取回执。授权页在 1440、768、390 宽度自动检查无水平溢出，已查看宽窄屏截图，图片保存于 ignored 的 scratch/cli。
+
+安全审计已增加 nullable CLI 关联字段，签发、刷新、撤销和只读命令关联当前可信 grant、请求与命令。历史记录保留。当前登记共 18 个 scope，IAM DTO 上限按登记表数量计算，客户端默认仅请求 manifest risk=read 的 9 个 scope。
+
+本地专项验证不代表全仓通过。前述 25 项 Web 既有失败与未完成的后端全量结果继续保留。另在旧基线独立环境已复现 `test_group_approval_preserves_original_ids_and_closes_only_final_project` 的 STAGE_DELIVERED 与 OPERATING 差异。本次未重新执行全仓测试或远端 CI，未部署，人工验收延后。M3 高危操作待后续评估，上传生命周期由独立 Task4 实施。本节不包含尚未执行的 Task4 验证。

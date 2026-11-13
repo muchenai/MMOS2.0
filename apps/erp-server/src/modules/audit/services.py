@@ -624,7 +624,18 @@ def business_operations_for_object(*, actor, object_type, object_id):
     )
 
 
-def record_security_event(action, outcome="ok", *, actor=None, target_user=None, request_id=None):
+def record_security_event(
+    action,
+    outcome="ok",
+    *,
+    actor=None,
+    target_user=None,
+    request_id=None,
+    command_id=None,
+    execution_id=None,
+    grant_id=None,
+    client_source=None,
+):
     if action not in SECURITY_ACTIONS:
         raise ValueError("Unknown security action")
     return AuditEvent.objects.create(
@@ -633,6 +644,10 @@ def record_security_event(action, outcome="ok", *, actor=None, target_user=None,
         actor=actor,
         target_user=target_user,
         request_id=request_id,
+        command_id=command_id,
+        execution_id=execution_id,
+        grant_id=grant_id,
+        client_source=client_source,
     )
 
 

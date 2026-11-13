@@ -46,7 +46,7 @@ export function CliAuthorizePage({ user, requestId }: Props) {
     } catch (cause) { setError(`操作失败：${cause instanceof Error ? cause.message : 'REQUEST_FAILED'}。请刷新核实请求状态。`); }
     finally { setBusy(false); }
   }
-  return <ObjectDetailPage title="CLI 设备授权" description="允许终端或 AI 助手通过你的员工身份查询 MMOS。">
+  return <ObjectDetailPage title="CLI 设备授权" description="核对终端申请的操作能力，并通过你的员工身份委托访问 MMOS。">
     <Space orientation="vertical" size={20} style={{ width: '100%' }}>
       {!validId ? <Alert type="error" title="授权链接无效，请从终端重新发起登录。" /> : <>
         {error && <Alert type="error" title={error} action={<Button onClick={() => setRetry(value => value + 1)} disabled={busy}>重新读取</Button>} />}
@@ -60,6 +60,7 @@ export function CliAuthorizePage({ user, requestId }: Props) {
             { key: 'expires', label: '请求截止时间', children: formatDateTime(device.expires_at) },
           ]} />
           <Alert type="info" title="授权范围：你当前可见的全部对象" description="所选操作始终受你的实时业务权限限制；对象权限变化时同步生效，不按单个项目隔离。委托最长 8 小时，到期需重新授权。" />
+          {device.scopes.some(scope => !scope.endsWith(':read')) && <Alert type="warning" title="写入授权可创建、修改或提交业务数据，请逐项核对所选能力。" />}
           {pending ? <>
             {!knownScopes && <Alert type="error" title="请求包含当前页面不支持的权限，请拒绝并升级客户端。" />}
             <Checkbox.Group options={device.scopes.map(scope => ({ label: scopeLabels[scope] ?? scope, value: scope }))}

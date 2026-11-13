@@ -112,7 +112,7 @@ def test_unknown_scopes_and_denial(client, employee):
     _, browser = employee
     assert (
         post(
-            client, BASE + "/device-requests", {"device_name": "PC", "scopes": ["project:write"]}
+            client, BASE + "/device-requests", {"device_name": "PC", "scopes": ["unknown:write"]}
         ).status_code
         == 422
     )

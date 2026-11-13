@@ -1,4 +1,4 @@
-"""Run CLI/browser acceptance against an isolated local PostgreSQL test database."""
+"""Run CLI/browser read and write acceptance against an isolated local PostgreSQL test database."""
 
 import os
 import shutil

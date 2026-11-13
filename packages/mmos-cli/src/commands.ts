@@ -1,9 +1,36 @@
 import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { CliError } from './runtime/output.js';
 
-interface Field { $ref?: string; const?: unknown; type?: string; anyOf?: Field[]; enum?: unknown[]; minimum?: number; maximum?: number; exclusiveMinimum?: number; maxLength?: number }
+interface Field {
+  $ref?: string;
+  const?: unknown;
+  type?: string;
+  anyOf?: Field[];
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  maxLength?: number;
+  minLength?: number;
+  pattern?: string;
+  format?: string;
+  items?: Field;
+  properties?: Record<string, Field>;
+  required?: string[];
+  additionalProperties?: boolean;
+  minItems?: number;
+  maxItems?: number;
+}
 interface CommandSpec {
-  command_id: string; scope: string; cli_path: string[]; operation_revision: string; pagination_mode: string;
+  command_id: string;
+  scope: string;
+  cli_path: string[];
+  operation_revision: string;
+  pagination_mode: string;
+  risk?: string;
+  idempotency_key_schema?: Field | null;
+  domain_idempotency_key?: { parameter: string; mapping: string; must_match: boolean } | null;
   input_schema: { properties: Record<string, Field>; required?: string[]; $defs?: Record<string, Field> };
 }
 // The build copies the server-owned contract. Source execution is used by Vitest only.
@@ -38,7 +65,20 @@ function matchesField(field: Field, value: unknown, schema: CommandSpec['input_s
       (resolved.minimum === undefined || (value as number) >= resolved.minimum) &&
       (resolved.maximum === undefined || (value as number) <= resolved.maximum) &&
       (resolved.exclusiveMinimum === undefined || (value as number) > resolved.exclusiveMinimum);
-    case 'string': return typeof value === 'string' && (resolved.maxLength === undefined || value.length <= resolved.maxLength);
+    case 'number': return typeof value === 'number' && Number.isFinite(value) &&
+      (resolved.minimum === undefined || value >= resolved.minimum) && (resolved.maximum === undefined || value <= resolved.maximum) &&
+      (resolved.exclusiveMinimum === undefined || value > resolved.exclusiveMinimum);
+    case 'array': return Array.isArray(value) && (resolved.minItems === undefined || value.length >= resolved.minItems) &&
+      (resolved.maxItems === undefined || value.length <= resolved.maxItems) && value.every(item => !resolved.items || matchesField(resolved.items, item, schema));
+    case 'object': {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      const object = value as Record<string, unknown>;
+      return (resolved.required ?? []).every(key => Object.hasOwn(object, key)) && Object.entries(object).every(([key, item]) =>
+        resolved.properties?.[key] ? matchesField(resolved.properties[key], item, schema) : resolved.additionalProperties !== false);
+    }
+    case 'string': return typeof value === 'string' && (resolved.maxLength === undefined || value.length <= resolved.maxLength) &&
+      (resolved.minLength === undefined || value.length >= resolved.minLength) && (!resolved.pattern || new RegExp(resolved.pattern).test(value)) &&
+      (resolved.format !== 'uuid' || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value));
     default: throw new CliError('UNSUPPORTED_SCHEMA', 6);
   }
 }
@@ -61,7 +101,7 @@ export interface Parsed {
   flags: Record<string, string | boolean>; format: string;
 }
 const booleanFlags = new Set(['json', 'dry-run', 'page-all', 'no-wait', 'help', 'version', 'overwrite']);
-const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id', 'output']);
+const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id', 'output', 'idempotency-key', 'command-id', 'scopes']);
 const globalFlags = ['profile', 'json', 'format', 'help', 'version'];
 export function parseCommand(argv: string[]): Parsed {
   const flags: Parsed['flags'] = {};
@@ -72,7 +112,8 @@ export function parseCommand(argv: string[]): Parsed {
     if (!argument.startsWith('--')) { path.push(argument); continue; }
     const name = argument.slice(2);
     if (Object.hasOwn(flags, name)) throw new CliError('DUPLICATE_FLAG');
-    if (booleanFlags.has(name)) flags[name] = true;
+    if (name === 'version' && argv[i + 1] && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
+    else if (booleanFlags.has(name)) flags[name] = true;
     else if (fieldFlags.get(name) === 'boolean') {
       const value = argv[i + 1];
       flags[name] = value === 'true' || value === 'false' ? argv[++i] === 'true' : true;
@@ -82,7 +123,7 @@ export function parseCommand(argv: string[]): Parsed {
   }
   const format = String(flags.format ?? 'json');
   if (!['json', 'table'].includes(format) || (flags.json && flags.format)) throw new CliError('INVALID_FORMAT');
-  if (flags.help || flags.version) return { path, params: {}, flags, format };
+  if (flags.help || flags.version === true) return { path, params: {}, flags, format };
   let id: string | undefined;
   let allowed: string[] = [];
   if (path[0] === 'call' && path.length === 2) id = commandSpec(path[1]).command_id;
@@ -95,9 +136,18 @@ export function parseCommand(argv: string[]): Parsed {
     for (const [name, field] of Object.entries(properties)) {
       const value = flags[name.replaceAll('_', '-')];
       const actualType = parameterType(field, commandSpec(id).input_schema);
-      if (value !== undefined) params[name] = actualType === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
+      if (value === undefined) continue;
+      if (actualType === 'array' || actualType === 'object') {
+        try { params[name] = JSON.parse(String(value)); }
+        catch { throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${name}`); }
+      } else params[name] = actualType === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
     }
+    if (commandSpec(id).risk === 'write') allowed.push('idempotency-key');
     if (id === 'file.download') allowed.push('output', 'overwrite');
+    if (commandSpec(id).domain_idempotency_key && flags['idempotency-key'] !== undefined) {
+      const domainKey = commandSpec(id).domain_idempotency_key!.parameter;
+      params[domainKey] = flags['idempotency-key'];
+    }
     if (!flags.data) validateParams(id, params);
   } else {
     const key = path.slice(0, 2).join(' ');
@@ -111,7 +161,13 @@ export function parseCommand(argv: string[]): Parsed {
     else if (key === 'profile add' && path.length === 3) allowed = ['url'];
     else if (key === 'profile use' && path.length === 3) { /* positional name */ }
     else if (key === 'profile list' && path.length === 2) { /* no arguments */ }
-    else if (key === 'auth login' && path.length === 2) allowed = ['no-wait'];
+    else if (key === 'auth login' && path.length === 2) allowed = ['no-wait', 'scopes'];
+    else if (key === 'operation result' && path.length === 2) {
+      allowed = ['command-id', 'idempotency-key'];
+      if (typeof flags['command-id'] !== 'string' || commandSpec(flags['command-id']).risk !== 'write' || typeof flags['idempotency-key'] !== 'string') throw new CliError('MISSING_PARAMETER');
+      const spec = commandSpec(flags['command-id']);
+      if (!spec.idempotency_key_schema || !matchesField(spec.idempotency_key_schema, flags['idempotency-key'], spec.input_schema)) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+    }
     else if (key === 'auth wait' && path.length === 2) allowed = ['request-id'];
     else if (['auth status', 'auth logout', 'skills list'].includes(key) && path.length === 2) { /* no arguments */ }
     else if (key === 'skills read' && path.length === 3) { /* positional skill */ }
@@ -129,9 +185,21 @@ export function mergePayload(command: Parsed, payload: unknown): Record<string, 
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new CliError('INVALID_PARAMS');
   const merged: Record<string, unknown> = { ...payload };
   for (const [key, value] of Object.entries(command.params)) {
-    if (Object.hasOwn(merged, key) && merged[key] !== value) throw new CliError('PARAMETER_CONFLICT', 2, `Conflicting parameter ${key}`);
+    if (Object.hasOwn(merged, key) && !isDeepStrictEqual(merged[key], value)) throw new CliError('PARAMETER_CONFLICT', 2, `Conflicting parameter ${key}`);
     merged[key] = value;
   }
   validateParams(command.id, merged);
   return merged;
+}
+
+export function invocationPayload(command: Parsed, params: Record<string, unknown>) {
+  const spec = commandSpec(command.id!);
+  if (spec.risk !== 'write') return { params, operation_revision: spec.operation_revision };
+  const domainParameter = spec.domain_idempotency_key?.parameter;
+  const supplied = command.flags['idempotency-key'];
+  const embedded = domainParameter ? params[domainParameter] : undefined;
+  if (supplied !== undefined && embedded !== undefined && supplied !== embedded) throw new CliError('IDEMPOTENCY_KEY_CONFLICT');
+  const key = supplied ?? embedded;
+  if (!spec.idempotency_key_schema || !matchesField(spec.idempotency_key_schema, key, spec.input_schema)) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+  return { params, operation_revision: spec.operation_revision, idempotency_key: key };
 }

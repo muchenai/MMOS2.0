@@ -34,6 +34,7 @@ def test_registry_is_explicit_and_parameters_bounded(client, employee):
         "requirement.list",
         "requirement.get",
         "requirement.available",
+        "requirement.options",
         "application.list",
         "application.get",
         "application.summary",

@@ -1,6 +1,6 @@
 ---
 name: mmos-shared
-description: Query MMOS using an employee-delegated read-only CLI.
+description: Query MMOS using an employee-delegated CLI.
 ---
 
 Use `mmos-cli --help`, `mmos-cli schema` and `mmos-cli schema ID` to discover supported commands and parameters.
@@ -14,6 +14,6 @@ Employee permissions and object visibility are checked by the server on every ca
 If a pairing or refresh response is lost, run auth login again. Logout revokes the current grant remotely.
 Exit 12 preserves partial/truncated data. Inspect has_more, next_offset, pages_read and truncated before using paginated results.
 
-Start with `mmos-cli schema` and `mmos-cli schema ID`, then query before deciding. Use exact IDs from responses. Do not guess business fields, enum values, required versions or missing records. Stop on version/state conflict and re-read. If enabled write commands are added later, reuse the same idempotency key for the same request and inspect its execution result after uncertainty. Follow server-required ERP Session confirmation for sensitive actions. M1b provides read operations only.
+Start with `mmos-cli schema` and `mmos-cli schema ID`, then query before deciding. Use exact IDs from responses. Do not guess business fields, enum values, required versions or missing records. Stop on version/state conflict and re-read. For registered M2 writes, use an explicit idempotency key and query `mmos-cli operation result --command-id ID --idempotency-key KEY` after uncertainty. NOT_OBSERVED permits an explicit identical resend with the same key. Never generate a replacement key automatically. Follow server-required ERP Session confirmation for sensitive actions. Login defaults to read scopes. Request write or submit scopes explicitly with `auth login --scopes requirement:read,requirement:write` and review them in the ERP Session.
 
 Delegation covers every object currently visible to the employee for each granted operation. Permissions and object scope are rechecked on every call. Handle 403 without widening scopes automatically. Inspect pagination has_more, truncated, pages_read and next_offset. `--page-all --max-pages 10` remains bounded. Exit 12 carries usable partial or truncated results.

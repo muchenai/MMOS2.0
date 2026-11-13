@@ -118,7 +118,7 @@ def create_device(request, *, device_name, scopes):
         verification_code=secrets.token_hex(3).upper(),
         expires_at=timezone.now() + timedelta(minutes=5),
     )
-    record_security_event("cli_pairing_created", request_id=request.request_id)
+    record_security_event("cli_pairing_created", request_id=request.request_id, client_source="cli")
     return {
         **device_info(device),
         "instance_id": deployment,
@@ -174,6 +174,8 @@ def consent(request, device_id, *, approved, scopes):
         "approved" if approved else "denied",
         actor=request.auth,
         request_id=request.request_id,
+        grant_id=device.grant_id,
+        client_source="cli",
     )
     return device_info(device)
 
@@ -228,7 +230,12 @@ def exchange(request, device_id, secret, *, cancel=False):
             CliGrant.objects.filter(pk=device.grant_id).update(revoked_at=timezone.now())
         device.status = "DENIED"
         device.save(update_fields=["status"])
-        record_security_event("cli_cancelled", request_id=request.request_id)
+        record_security_event(
+            "cli_cancelled",
+            request_id=request.request_id,
+            grant_id=device.grant_id,
+            client_source="cli",
+        )
         return {"cancelled": True}
     if device.status == "CLAIMED":
         raise CliError("ALREADY_CLAIMED", 409)
@@ -246,7 +253,13 @@ def exchange(request, device_id, secret, *, cancel=False):
     )
     device.status = "CLAIMED"
     device.save(update_fields=["status"])
-    record_security_event("cli_tokens_issued", actor=grant.actor, request_id=request.request_id)
+    record_security_event(
+        "cli_tokens_issued",
+        actor=grant.actor,
+        request_id=request.request_id,
+        grant_id=grant.pk,
+        client_source="cli",
+    )
     return issue(grant)
 
 
@@ -286,7 +299,11 @@ def refresh(request, token, *, logout=False):
             grant.revoked_at = timezone.now()
             grant.save(update_fields=["revoked_at"])
             record_security_event(
-                "cli_refresh_reused", actor=grant.actor, request_id=request.request_id
+                "cli_refresh_reused",
+                actor=grant.actor,
+                request_id=request.request_id,
+                grant_id=grant.pk,
+                client_source="cli",
             )
             result = CliError("REFRESH_REUSED")
         else:
@@ -297,14 +314,22 @@ def refresh(request, token, *, logout=False):
                 grant.revoked_at = timezone.now()
                 grant.save(update_fields=["revoked_at"])
                 record_security_event(
-                    "cli_revoked", actor=grant.actor, request_id=request.request_id
+                    "cli_revoked",
+                    actor=grant.actor,
+                    request_id=request.request_id,
+                    grant_id=grant.pk,
+                    client_source="cli",
                 )
                 result = {"revoked": True}
             else:
                 row.consumed_at = timezone.now()
                 row.save(update_fields=["consumed_at"])
                 record_security_event(
-                    "cli_refreshed", actor=grant.actor, request_id=request.request_id
+                    "cli_refreshed",
+                    actor=grant.actor,
+                    request_id=request.request_id,
+                    grant_id=grant.pk,
+                    client_source="cli",
                 )
                 result = issue(grant)
     if isinstance(result, CliError):
@@ -350,8 +375,14 @@ def revoke(request, *, grant_id=None, grant=None):
         query = query.filter(pk=grant_id)
         if not query.exists():
             raise CliError("UNKNOWN_GRANT", 404)
+    ids = list(query.values_list("pk", flat=True))
     query.update(revoked_at=timezone.now())
-    record_security_event(
-        "cli_revoked", actor=grant.actor if grant else request.auth, request_id=request.request_id
-    )
+    for revoked_id in ids:
+        record_security_event(
+            "cli_revoked",
+            actor=grant.actor if grant else request.auth,
+            request_id=request.request_id,
+            grant_id=revoked_id,
+            client_source="cli",
+        )
     return {"revoked": True}

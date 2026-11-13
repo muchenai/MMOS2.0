@@ -133,3 +133,14 @@ describe('CLI device management', () => {
     expect(screen.getByText('有效')).toBeInTheDocument();
   });
 });
+
+it('describes requested write and submit capabilities before allowing consent', async () => {
+  api.GET.mockResolvedValue(result({ ...device, scopes: ['requirement:read', 'requirement:write', 'requirement:submit'] }));
+  render(<CliAuthorizePage user={user} requestId={device.id} />);
+  await screen.findByText('A1B2C3');
+  expect(screen.getByLabelText('创建和修改需求、承接需求')).toBeInTheDocument();
+  expect(screen.getByLabelText('提交需求')).toBeInTheDocument();
+  expect(screen.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+  expect(screen.getByRole('button', { name: '允许授权' })).toBeEnabled();
+});

@@ -3,6 +3,15 @@ import type { components } from '@mmos/api-client';
 export type DeviceInfo = components['schemas']['DeviceInfo'];
 export type GrantInfo = components['schemas']['GrantInfo'];
 export const scopeLabels: Record<string, string> = {
+  'requirement:write': '创建和修改需求、承接需求',
+  'requirement:submit': '提交需求',
+  'application:write': '修改和撤回立项申请',
+  'application:submit': '提交立项申请',
+  'quotation:write': '创建和修改报价',
+  'quotation:submit': '提交报价',
+  'acceptance:write': '创建、修改和撤回验收',
+  'acceptance:submit': '提交验收',
+  'project:write': '修改项目基础资料和进展',
   'project:read': '读取项目', 'quotation:read': '读取报价',
   'requirement:read': '读取需求',
   'application:read': '读取立项申请',

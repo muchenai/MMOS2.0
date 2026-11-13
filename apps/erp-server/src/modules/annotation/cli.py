@@ -221,6 +221,15 @@ class PageMetadata(Schema):
     next_offset: int | None
 
 
+class CustomerOption(Schema):
+    id: int
+    label: str
+
+
+class CustomerOptionPage(PageMetadata):
+    items: list[CustomerOption]
+
+
 class RequirementPage(PageMetadata):
     items: list[dto.CliRequirementListItem]
 
@@ -453,6 +462,17 @@ def cli_operations():
             )
             for command, input_schema in WRITE_INPUTS.items()
         )
+        + (
+            OperationSpec(
+                "requirement.options",
+                ("requirement", "options"),
+                "requirement:read",
+                ProjectListInput,
+                CustomerOptionPage,
+                "GET /api/v1/annotation-projects/options/customers",
+                pagination_mode="offset",
+            ),
+        )
         + _base_operations()
         + tuple(
             OperationSpec(
@@ -472,6 +492,14 @@ def cli_operations():
 def cli_read(actor, command_id, params):
     from . import services
 
+    if command_id == "requirement.options":
+        result = services.options(actor, "customers", **params)
+        next_offset = params["offset"] + len(result["items"])
+        return {
+            **result,
+            "has_more": next_offset < result["count"],
+            "next_offset": next_offset if next_offset < result["count"] else None,
+        }
     for command, _input_schema, _output_schema, service, _path, key in _READS:
         if command != command_id:
             continue

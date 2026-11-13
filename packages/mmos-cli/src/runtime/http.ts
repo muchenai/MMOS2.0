@@ -7,12 +7,17 @@ export class HttpClient {
   async request<T>(path: string, body?: unknown, token?: string): Promise<Envelope<T>> {
     const url = new URL(path, this.origin);
     if (url.origin !== this.origin || !path.startsWith('/')) throw new CliError('ORIGIN_MISMATCH', 6);
+    const serializedBody = body === undefined ? undefined : JSON.stringify(body);
+    const command = /^\/api\/v1\/assistant\/commands\/([^/]+)\/invoke$/.exec(path)?.[1];
+    const key = body && typeof body === 'object' && 'idempotency_key' in body ? body.idempotency_key : undefined;
+    const write = command && typeof key === 'string' && key.length > 0;
+    let trustedRejection = false;
     try {
       const response = await fetch(url, {
         method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
         signal: AbortSignal.timeout(this.timeout),
         headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: serializedBody,
       });
       if (response.status >= 300 && response.status < 400) throw new CliError('REDIRECT_REJECTED', 6);
       if (!response.body) throw new CliError('PROTOCOL_MISMATCH', 6);
@@ -37,11 +42,15 @@ export class HttpClient {
       if (typeof envelope.ok !== 'boolean' || typeof envelope.meta?.request_id !== 'string' || envelope.meta.contract_version !== '1') throw new CliError('PROTOCOL_MISMATCH', 6);
       if (!response.ok || !envelope.ok) {
         if (!envelope.error || !/^[A-Z][A-Z0-9_]*$/.test(envelope.error.code)) throw new CliError('PROTOCOL_MISMATCH', 6);
-        const exitCode = response.status >= 500 ? 6 : (({ 401: 3, 403: 4, 409: 5, 429: 6 } as Record<number, number>)[response.status] ?? 2);
+        trustedRejection = response.status < 500 && envelope.ok === false &&
+          typeof envelope.error.type === 'string' && typeof envelope.error.retryable === 'boolean' && typeof envelope.error.hint === 'string';
+        const exitCode = envelope.error.code === 'EXECUTION_OUTCOME_UNKNOWN' ? 6 : response.status >= 500 ? 6 : (({ 401: 3, 403: 4, 409: 5, 429: 6 } as Record<number, number>)[response.status] ?? 2);
         throw new CliError(envelope.error.code, exitCode, envelope.error.hint, envelope);
       }
       return envelope;
     } catch (error) {
+      if (write && !trustedRejection) throw new CliError('EXECUTION_OUTCOME_UNKNOWN', 6,
+        `Query operation result --command-id ${command} --idempotency-key ${key}. Explicitly resend identical parameters with the same command and key if needed`);
       if (error instanceof CliError) throw error;
       throw new CliError('TRANSPORT_ERROR', 6, 'Request failed or response was lost');
     }

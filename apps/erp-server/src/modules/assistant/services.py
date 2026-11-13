@@ -59,7 +59,13 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         return scope_effective_actions(result, request.auth.scopes)
     arguments = validated.model_dump()
     record_security_event(
-        "cli_command", command_id, actor=request.auth.actor, request_id=request.request_id
+        "cli_command",
+        command_id,
+        actor=request.auth.actor,
+        request_id=request.request_id,
+        command_id=command_id,
+        grant_id=request.auth.pk,
+        client_source="cli",
     )
     domain = {"approval": approval, "file": integration}.get(command_id.split(".")[0], annotation)
     output = domain.cli_read(request.auth.actor, command_id, arguments)
@@ -73,7 +79,13 @@ def download(request, file_id):
     if "file:read" not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
     record_security_event(
-        "cli_command", "file.download", actor=request.auth.actor, request_id=request.request_id
+        "cli_command",
+        "file.download",
+        actor=request.auth.actor,
+        request_id=request.request_id,
+        command_id="file.download",
+        grant_id=request.auth.pk,
+        client_source="cli",
     )
     return integration.cli_download(request.auth.actor, file_id)
 

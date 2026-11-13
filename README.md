@@ -223,6 +223,6 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
 范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
 
-### MMOS CLI（M0 + M1a）
+### MMOS CLI（M0、M1b 与 M2）
 
-仓库内独立包 `packages/mmos-cli` 提供员工授权的只读项目查询。凭据和命令入口由现有 IAM/Assistant 模块承载，不直接访问数据库。首版支持 Windows DPAPI、设备授权/撤销及项目列表、详情、报价上下文；业务写入尚未开放。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
+仓库内独立包 `packages/mmos-cli` 提供员工授权的经营查询及普通项目草稿、修改与提交。凭据和命令入口由现有 IAM/Assistant 模块承载。默认登录仅申请只读 scope，写入须显式申请并经员工 Session 授权。写命令携带修订和幂等键，可按命令与键恢复回执。支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。

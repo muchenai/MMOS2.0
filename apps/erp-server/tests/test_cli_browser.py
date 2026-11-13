@@ -38,6 +38,12 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path):
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     for code in ("annotation.view_project", "annotation.view_quotation", "annotation.view_trial"):
         grant_operation(ctx.person, code, "self")
+    for code in (
+        "annotation.create_requirement",
+        "annotation.edit_requirement",
+        "annotation.view_all_requirements",
+    ):
+        grant_operation(ctx.person, code, "all")
     browser = Client()
     browser.force_login(ctx.actor)
     session = browser.session

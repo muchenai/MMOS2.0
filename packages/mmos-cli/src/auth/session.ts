@@ -59,7 +59,9 @@ export class Session {
       }
     });
   }
-  async login(): Promise<Envelope> {
+  async login(scopes?: string[]): Promise<Envelope> {
+    const requested = scopes ?? [...new Set(manifest.commands.filter(command => command.risk === 'read').map(command => command.scope))];
+    if (!requested.length || requested.some(scope => !manifest.commands.some(command => command.scope === scope))) throw new CliError('INVALID_SCOPE');
     return this.store.lock(async () => {
       const previous = await this.store.load();
       const liveGrant = previous?.tokens && Date.parse(verifyTokens(previous.tokens, previous).grant_expires_at) > Date.now();
@@ -89,7 +91,7 @@ export class Session {
         if (recovery?.previous_grant_id && recovery.previous_grant_id !== previous.tokens.grant_id) throw new CliError('RECOVERY_REVIEW_REQUIRED', 3, `Review previous grants at ${this.http.origin}/cli/devices before replacing local recovery state at ${this.store.path}`);
         recovery = { ...recovery, previous_grant_id: previous.tokens.grant_id };
       }
-      const response = await this.http.request<Device>(`${base}/device-requests`, { device_name: `mmos-cli ${process.platform}`, scopes: [...new Set(manifest.commands.map(command => command.scope))] });
+      const response = await this.http.request<Device>(`${base}/device-requests`, { device_name: `mmos-cli ${process.platform}`, scopes: [...new Set(requested)] });
       const device = response.data;
       if (!device || ['id', 'device_secret', 'instance_id', 'verification_code', 'verification_uri', 'expires_at'].some(key => typeof device[key as keyof Device] !== 'string' || !device[key as keyof Device]) || !Number.isFinite(Date.parse(device.expires_at)) || !Number.isFinite(device.interval) || device.interval < 1 || device.interval > 60) throw new CliError('PROTOCOL_MISMATCH', 6);
       const verification = new URL(device.verification_uri, this.http.origin);

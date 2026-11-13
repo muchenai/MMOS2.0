@@ -51,6 +51,7 @@ from .use_cases.business_authorization import (  # noqa: F401
     business_permissions_enabled,
     require_business_permission,
 )
+from .use_cases.cli_credentials import SCOPES as CLI_SCOPES  # noqa: F401
 from .use_cases.cli_credentials import authenticate_access as cli_authenticate_access  # noqa: F401
 from .use_cases.cli_credentials import cli_session as cli_session  # noqa: F401
 from .use_cases.cli_credentials import consent as cli_consent  # noqa: F401

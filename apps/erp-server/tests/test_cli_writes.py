@@ -324,3 +324,75 @@ def test_revision_mismatch_has_no_side_effect(client, writer):
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "CONTRACT_MISMATCH"
     assert not ProjectRequirement.objects.exists()
+
+
+def test_all_registered_scopes_fit_device_and_consent_dtos():
+    from modules.iam.cli_api import ConsentInput, DeviceInput
+    from modules.iam.use_cases.cli_credentials import SCOPES
+
+    assert len(DeviceInput(device_name="test", scopes=sorted(SCOPES)).scopes) == len(SCOPES)
+    assert len(ConsentInput(approved=True, scopes=sorted(SCOPES)).scopes) == len(SCOPES)
+
+
+def test_options_are_explicit_customer_projection_and_audited(client, writer):
+    from modules.audit.models import AuditEvent
+
+    user, browser, _, body = writer
+    headers = headers_for(client, browser, ["requirement:read"])
+    response = post(
+        client,
+        ROOT + "/commands/requirement.options/invoke",
+        {"params": {"search": "CLI", "offset": 0, "limit": 1}, "operation_revision": "1"},
+        **headers,
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["data"]["items"] == [{"id": body["customer_id"], "label": "CLI · CLI"}]
+    event = AuditEvent.objects.get(action="cli_command", outcome="requirement.options")
+    assert event.grant_id is not None
+    assert event.command_id == "requirement.options"
+    assert event.client_source == "cli"
+    assert event.request_id is not None
+    assert event.execution_id is None
+    assert event.actor_id == user.pk
+
+
+def test_cli_security_audits_keep_trusted_grant_for_issue_refresh_revoke(client, writer):
+    from tests.test_cli_auth import BASE
+
+    from modules.audit.models import AuditEvent
+
+    user, browser, _, _ = writer
+    _, tokens = pair(client, browser, ["requirement:read"])
+    refreshed = post(client, BASE + "/tokens/refresh", {"refresh_token": tokens["refresh_token"]})
+    assert refreshed.status_code == 200
+    revoked = post(browser, BASE + "/grants/" + tokens["grant_id"] + "/revoke", {})
+    assert revoked.status_code == 200
+    for action in ("cli_consent", "cli_tokens_issued", "cli_refreshed", "cli_revoked"):
+        event = AuditEvent.objects.get(action=action, actor=user)
+        assert str(event.grant_id) == tokens["grant_id"]
+        assert event.client_source == "cli"
+        assert event.request_id is not None
+        assert event.command_id is None
+        assert event.execution_id is None
+
+
+def test_customer_options_keep_domain_permission_and_reject_arbitrary_kind(client, writer):
+    user, browser, _, _ = writer
+    headers = headers_for(client, browser, ["requirement:read"])
+    user.is_superuser = False
+    user.is_staff = False
+    user.save()
+    response = post(
+        client,
+        ROOT + "/commands/requirement.options/invoke",
+        {"params": {}, "operation_revision": "1"},
+        **headers,
+    )
+    assert response.status_code == 403
+    response = post(
+        client,
+        ROOT + "/commands/requirement.options/invoke",
+        {"params": {"kind": "people"}, "operation_revision": "1"},
+        **headers,
+    )
+    assert response.status_code == 422

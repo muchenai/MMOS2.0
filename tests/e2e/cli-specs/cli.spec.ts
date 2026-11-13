@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from '@playwright/test';
@@ -34,6 +34,7 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await expect(page.getByText(login.verification_code, { exact: true })).toBeVisible();
   await expect(page.getByText('cli-browser-test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '允许授权' })).toBeDisabled();
+  await expect(page.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toHaveCount(0);
   mkdirSync('../../scratch/cli', { recursive: true });
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -75,4 +76,44 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   expect(scopeDenied.status).toBe(4);
   expect(JSON.parse(scopeDenied.stdout).error.code).toBe('SCOPE_DENIED');
   expect(cli(['auth', 'logout']).revoked).toBe(true);
+  const writeLogin = cli(['auth', 'login', '--no-wait', '--scopes', 'requirement:read,requirement:write']);
+  await page.goto(writeLogin.verification_uri);
+  await expect(page.getByLabel('创建和修改需求、承接需求')).toBeChecked();
+  await expect(page.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toBeVisible();
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path:`../../scratch/cli/authorize-write-${width}.png`,fullPage:true});
+  }
+  await page.getByLabel('我已核对终端中的确认码一致').check();
+  await page.getByRole('button', {name:'允许授权'}).click();
+  await expect(page.getByText('已授权，请返回终端继续。')).toBeVisible();
+  expect(cli(['auth','wait','--request-id',writeLogin.request_id]).authenticated).toBe(true);
+  const options = cli(['requirement','options','--limit','1']);
+  expect(options.items.length).toBe(1);
+  expect(Object.keys(options.items[0]).sort()).toEqual(['id','label']);
+  const createPath = resolve('../../scratch/cli/create.json');
+  writeFileSync(createPath,JSON.stringify({name:'CLI browser draft',business_type:'标注',customer_id:options.items[0].id}));
+  const args = ['requirement','create','--data',`@${createPath}`,'--idempotency-key','browser-create-1'];
+  expect(cli([...args,'--dry-run']).dry_run).toBe(true);
+  const created = cli(args);
+  const replay = cli(['call','requirement.create',...args.slice(2)]);
+  expect(replay.id).toBe(created.id);
+  const receipt = cli(['operation','result','--command-id','requirement.create','--idempotency-key','browser-create-1']);
+  expect(receipt.status).toBe('SUCCEEDED');
+  expect(receipt.result.id).toBe(created.id);
+  const patchPath = resolve('../../scratch/cli/patch.json');
+  writeFileSync(patchPath,JSON.stringify({id:created.id,version:created.version,accepts_part_time:false,source_text:null}));
+  const updated = cli(['requirement','update','--data',`@${patchPath}`,'--idempotency-key','browser-patch-1']);
+  expect(updated.accepts_part_time).toBe(false);
+  expect(updated.version).toBeGreaterThan(created.version);
+  const stale = spawnSync(process.execPath,[executable,'requirement','update','--data',`@${patchPath}`,'--idempotency-key','browser-stale-1'],{env:process.env,encoding:'utf8',timeout:35000});
+  expect(stale.status).toBe(5);
+  expect(JSON.parse(stale.stdout).ok).toBe(false);
+  expect(cli(['requirement','get','--id',String(created.id)]).version).toBe(updated.version);
+  await page.goto('/cli/devices');
+  await page.getByRole('button',{name:/^撤销 /}).first().click();
+  await expect(page.getByRole('button',{name:/^撤销 /}).first()).toBeDisabled();
+  const denied = spawnSync(process.execPath,[executable,'operation','result','--command-id','requirement.create','--idempotency-key','browser-create-1'],{env:process.env,encoding:'utf8',timeout:35000});
+  expect(denied.status).toBe(3);
 });
