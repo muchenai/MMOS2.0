@@ -12,7 +12,7 @@ from ...models.banking import Bank, BankAccount, BankReconciliation
 from ..operations.cash_balance import today
 from ..operations.cash_commands import _validate, command_hash
 from ..operations.cash_queries import _filter_dates
-from .access import access, project, require_bank_action, require_fields
+from .access import access, bank_read_scope, project, require_bank_action, require_fields
 from .accounts import account_out, audit, lock_banking, page, remember, replay
 
 ZERO = Decimal("0.00")
@@ -160,6 +160,13 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
 def bank_balances(actor, *, date_from=None, date_to=None):
     require_bank_action(actor, "view")
     lock_banking()
+    return _bank_balances_read(actor, date_from=date_from, date_to=date_to)
+
+
+@bank_read_scope
+def _bank_balances_read(actor, *, date_from=None, date_to=None):
+    # Build a fresh permission snapshot after lock acquisition; discard on return.
+    require_bank_action(actor, "view")
     start, end = _filter_dates(date_from, date_to)
     items = []
     for row in BankAccount.objects.select_related("bank").order_by("id"):
