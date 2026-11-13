@@ -157,6 +157,28 @@ def _scope(actor, action):
     return "all" if actor.has_perm(code) else "none"
 
 
+def _scope_allows_applicant(scope, actor_id, applicant_id):
+    own = actor_id == applicant_id
+    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def _can_submit(actor):
+    return all(
+        _scope_allows_applicant(_scope(actor, action), actor.pk, actor.pk)
+        for action in ("view_recruitment_requests", "submit_recruitment_request")
+    )
+
+
+def _visible_scope(rows, actor, scope, manager):
+    if scope == "all" and manager:
+        return rows
+    if scope == "all_except_self":
+        return rows.exclude(applicant=actor) if manager else rows.none()
+    if scope in {"self", "all"}:
+        return rows.filter(applicant=actor)
+    return rows.none()
+
+
 def _current_assignments(person_id):
     return _current_assignments_for_people([person_id])
 
@@ -574,7 +596,7 @@ def recruitment_request_options(actor, *, project_id=None):
 
 def _snapshot(actor, form, at):
     options = recruitment_request_options(actor)
-    if _scope(actor, "submit_recruitment_request") == "none":
+    if not _can_submit(actor):
         raise PermissionDenied
     if form.department_id != options["department_id"]:
         raise HttpError(409, "申请部门已发生变化，请刷新并复核表单")
@@ -631,7 +653,7 @@ def _snapshot(actor, form, at):
 
 def _capabilities(actor, row=None, *, base=None):
     base = base or {
-        "can_submit": _scope(actor, "submit_recruitment_request") != "none",
+        "can_submit": _can_submit(actor),
         "can_review": _manager(actor, "review_recruitment_request"),
         "can_assign": _manager(actor, "assign_recruitment_request"),
         "retry_scope": _scope(actor, "retry_recruitment_request"),
@@ -648,11 +670,7 @@ def _capabilities(actor, row=None, *, base=None):
         can_reassign=bool(row and row.status == "ACTIVE" and manager_assign),
         can_retry=bool(
             row
-            and (
-                base["retry_scope"] == "all"
-                or base["retry_scope"] == "self"
-                and row.applicant_id == actor.pk
-            )
+            and (_scope_allows_applicant(base["retry_scope"], actor.pk, row.applicant_id))
             and any(
                 job.status == "FAILED" and job.assignment_version == row.assignment_version
                 for job in row.deliveries.all()
@@ -666,9 +684,7 @@ def _visible(actor):
     rows = RecruitmentRequest.objects.all()
     if scope == "none" or active_person_id(actor) is None:
         return rows.none()
-    if scope == "all" and recruitment_manager_eligible(actor):
-        return rows
-    return rows.filter(applicant=actor)
+    return _visible_scope(rows, actor, scope, recruitment_manager_eligible(actor))
 
 
 def _get(actor, request_id, lock=False):
@@ -822,7 +838,7 @@ def recruitment_requests_page(
             query |= Q(pk=int(search))
         rows = rows.filter(query)
     base = {
-        "can_submit": _scope(actor, "submit_recruitment_request") != "none",
+        "can_submit": _can_submit(actor),
         "can_review": _manager(actor, "review_recruitment_request"),
         "can_assign": _manager(actor, "assign_recruitment_request"),
         "retry_scope": _scope(actor, "retry_recruitment_request"),
@@ -868,7 +884,7 @@ def _revision(row, actor, key, fingerprint):
 
 @transaction.atomic
 def submit_recruitment_request(actor, command):
-    if _scope(actor, "view_recruitment_requests") == "none" or active_person_id(actor) is None:
+    if not _can_submit(actor) or active_person_id(actor) is None:
         raise PermissionDenied
     command = RecruitmentSubmit.model_validate(command)
     _validate_project_context(actor, command)
@@ -908,6 +924,8 @@ def submit_recruitment_request(actor, command):
 
 @transaction.atomic
 def resubmit_recruitment_request(actor, request_id, command):
+    if not _can_submit(actor):
+        raise PermissionDenied
     command = RecruitmentResubmit.model_validate(command)
     row = _get(actor, request_id, lock=True)
     _validate_project_context(actor, command, row)
@@ -1146,7 +1164,7 @@ def reassign_recruitment_request(actor, request_id, command):
 def retry_recruitment_request(actor, request_id):
     row = end_recruitment_request(_get(actor, request_id, lock=True))
     scope = _scope(actor, "retry_recruitment_request")
-    if scope == "none" or scope == "self" and row.applicant_id != actor.pk:
+    if not _scope_allows_applicant(scope, actor.pk, row.applicant_id):
         raise PermissionDenied
     if row.status == "ENDED" and not row.external_record_id:
         return _result(actor, row)
@@ -1177,8 +1195,7 @@ def recruitment_task_scope(actor, *, tab, authorization=None):
         if eligible is None:
             eligible = recruitment_manager_eligible(actor)
         rows = RecruitmentRequest.objects.all()
-        if scope != "all" or not eligible:
-            rows = rows.filter(applicant=actor)
+        rows = _visible_scope(rows, actor, scope, eligible)
     else:
         rows = _visible(actor)
     if tab == "PENDING":
