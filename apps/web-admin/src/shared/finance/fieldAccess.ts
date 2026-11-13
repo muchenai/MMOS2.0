@@ -22,7 +22,7 @@ export function permittedCashQuery<T extends { date_from?: string; date_to?: str
 }
 
 const aliases: Partial<Record<FinanceResource, Record<string, string>>> = {
-  cash: { amount: "allocation_amount", label: "business_label", actor_id: "history_actor", impact: "income" },
+  cash: { recorded_actor_name: "recorded_actor", amount: "allocation_amount", label: "business_label", actor_id: "history_actor", impact: "income" },
   invoice: { company_confirmed_at: "confirmed_at", company_confirmed_by_id: "confirmed_by_name", company_confirmed_by_name: "confirmed_by_name", invoice_file_id: "invoice_file", invoice_file_name: "invoice_file", evidence_file_id: "evidence_file", acceptance_file_id: "acceptance_file", total_amount: "amount", target_amount: "amount", closed_reason: "reason", current_target_amount: "amount", current_target_total_amount: "amount", invoice_status: "status", title: "batch_title", sequence: "batch_title" },
   receipt: { cash_entry_id: "cash_amount" },
   cash_overview: { exclusion_reason: "exclusion_reason", label: "payer" },

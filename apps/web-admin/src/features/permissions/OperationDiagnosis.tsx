@@ -124,7 +124,7 @@ function DiagnosisSelection({ personId, operation, objectType, onDenied }: { per
     catch (cause) { if (!signal.aborted && cause instanceof ApiError && [401, 403].includes(cause.status)) onDenied(cause); throw cause; }
   }, [personId, objectType, search, offset, onDenied]);
   const options = useResource(loader);
-  const changeSearch = (value: string) => { cancel(); setObject(undefined); setSearch(value); setOffset(0); options.reload(); };
+  const changeSearch = (value: string) => { cancel(); setSearch(value); setOffset(0); options.reload(); };
   const changePage = (value: number) => { cancel(); setObject(undefined); setOffset(value); options.reload(); };
   async function diagnose() {
     if (!personId || !object || request.current.locked) return;

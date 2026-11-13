@@ -8,7 +8,7 @@ export type RecruitmentOptions = Schema["RecruitmentOptions"];
 export type RecruitmentRequest = Schema["RecruitmentRequestOut"];
 export type RecruitmentBatch = Schema["RecruitmentAssignmentBatch"];
 export const recruitmentApi = {
-  options: (signal?: AbortSignal, projectId?: number) => result(erpApi.GET("/api/v1/hr/recruitment-requests/options", { params: { query: { project_id: projectId } }, signal })),
+  options: (signal?: AbortSignal, projectId?: number, refreshOnDenied = true) => result(erpApi.GET("/api/v1/hr/recruitment-requests/options", { params: { query: { project_id: projectId } }, signal }), refreshOnDenied),
   list: (query: { project_id?: number; search?: string; status?: string; hr_person_id?: number; submitted_from?: string; submitted_to?: string; delivery_status?: string; offset: number; limit: number }, signal?: AbortSignal) => result(erpApi.GET("/api/v1/hr/recruitment-requests", { params: { query }, signal })),
   detail: (id: number, signal?: AbortSignal, projectId?: number) => result(erpApi.GET("/api/v1/hr/recruitment-requests/{request_id}", { params: { path: { request_id: id }, query: { project_id: projectId } }, signal })),
   create: (body: Schema["RecruitmentSubmit"]) => result(erpApi.POST("/api/v1/hr/recruitment-requests", { body })),

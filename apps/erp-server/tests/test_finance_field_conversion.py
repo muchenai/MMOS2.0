@@ -554,7 +554,7 @@ def test_read_only_preview_rejects_an_unbounded_write_plan(setup, monkeypatch):
     assert snapshot() == before
 
 
-def test_create_only_customer_keeps_explicit_active_status_without_page_or_status_operation(setup):
+def test_create_only_customer_preserves_current_customer_subject_boundary(setup):
     from modules.annotation.services import customers, save_customer
 
     ctx = setup
@@ -562,16 +562,17 @@ def test_create_only_customer_keeps_explicit_active_status_without_page_or_statu
     apply(ctx)
     data = {
         "customer_name": "converted create",
-        "customer_full_name": "Converted full",
-        "taxpayer_id": "SYNTHETIC-TAX",
-        "status": "ACTIVE",
+        "project_prefix": "CONV",
     }
     row = save_customer(ctx.actor, data)
     assert row["customer_name"] == "converted create"
     with pytest.raises(PermissionDenied):
         customers(ctx.actor)
-    with pytest.raises(PermissionDenied):
-        save_customer(ctx.actor, {**data, "customer_name": "not allowed", "status": "INACTIVE"})
+    for status in ("ACTIVE", "INACTIVE"):
+        with pytest.raises(HttpError, match="公司主体"):
+            save_customer(ctx.actor, {**data, "customer_name": "not allowed", "status": status})
+    with pytest.raises(HttpError, match="公司主体"):
+        save_customer(ctx.actor, {**data, "customer_full_name": "Not a customer field"})
 
 
 def test_trusted_resignation_cutoff_rejects_persisted_superuser_preview(
@@ -631,6 +632,7 @@ def test_personal_windows_within_one_millisecond_remain_distinct_after_conversio
 
 
 def test_submillisecond_source_change_invalidates_fingerprint_without_revision_bump(setup):
+    AuthorizationRevision.objects.get_or_create(pk=1)
     ctx = setup
     instant = (timezone.now() + timedelta(days=1)).replace(microsecond=123100)
     source = grant_operation(
@@ -662,3 +664,29 @@ def test_cli_preview_displays_exact_source_microseconds(setup):
     gate = next(row for row in value["sources"] if row["permission_code"] == "iam.access_finance")
     assert gate["valid_from"] == start.isoformat(timespec="microseconds").replace("+00:00", "Z")
     assert gate["valid_until"] == end.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def test_cash_balance_source_converts_without_granting_balance_writes(setup):
+    ctx = setup
+    bound(ctx, "annotation.view_cash_balance")
+    apply(ctx)
+    codes = set(
+        PermissionScope.objects.filter(binding=ctx.binding).values_list(
+            "permission__codename", flat=True
+        )
+    )
+    assert "fin_cash_balance_current_balance_view" in codes
+    assert "fin_cash_balance_opening_amount_edit" not in codes
+
+
+def test_cash_actor_deny_is_preserved_without_granting_new_actions(setup):
+    ctx = setup
+    grant_operation(ctx.person, "annotation.view_cash_journal", effect="deny")
+    apply(ctx)
+    row = PermissionScope.objects.get(
+        person=ctx.person, permission=permission("iam.fin_cash_recorded_actor_view")
+    )
+    assert row.effect == "deny"
+    assert not PermissionScope.objects.filter(
+        binding=ctx.binding, permission=permission("annotation.correct_cash_entry"), effect="allow"
+    ).exists()

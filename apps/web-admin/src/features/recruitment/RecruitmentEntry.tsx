@@ -2,13 +2,15 @@ import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Modal, Result } from "antd";
 import { recruitmentApi, type RecruitmentRequest } from "./api";
 import { RecruitmentRequestForm } from "./RecruitmentRequestForm";
+import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 
 export function RecruitmentEntry({ projectId, source, onSaved, label = "招聘提报" }: { onSaved?: (request: RecruitmentRequest) => void; label?: string; projectId?: number; source: "PROJECT" | "TRIAL" | "RECRUITMENT" }) {
   const [open, setOpen] = useState(false);
-  const permissions = useResource(useCallback((signal: AbortSignal) => recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined), [projectId, source]), { refreshOnPermissionsChanged: true });
+  const permissions = useResource(useCallback((signal: AbortSignal) => recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false), [projectId, source]), { refreshOnPermissionsChanged: true });
+  if (permissions.error instanceof ApiError && permissions.error.status === 403) return null;
   if (!permissions.data?.capabilities.can_submit) return permissions.error ? <Alert type="error" title={permissions.error.message} action={<Button onClick={permissions.reload}>重新加载招聘入口</Button>} /> : null;
   return <><Button type="primary" onClick={() => setOpen(true)}>{label}</Button>
     <Modal title="招聘提报" open={open} width={960} footer={null} destroyOnHidden onCancel={() => setOpen(false)}>
