@@ -5715,6 +5715,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/candidate-samples/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidate Sample Confirmations */
+        get: operations["candidateSampleConfirmations"];
+        put?: never;
+        /** Confirm Candidate Samples */
+        post: operations["confirmCandidateSamples"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/candidate-samples/copy-supplement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Candidate Copy Supplement */
+        post: operations["candidateCopySupplement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/candidate-samples/training": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Local Training Candidates */
+        get: operations["localTrainingCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/candidate-samples/training/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Local Training Action */
+        post: operations["recordLocalTrainingAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/historical-people": {
         parameters: {
             query?: never;
@@ -5760,6 +5829,108 @@ export interface paths {
         get: operations["modules_hr_api_historical_person_check"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-contract-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local Onboarding Contracts */
+        get: operations["localOnboardingContracts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local Onboarding Accounts */
+        get: operations["localOnboardingAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/contract-launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simulate Local Contract Launch */
+        post: operations["simulateLocalContractLaunch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/contract-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simulate Local Contract Receipt */
+        post: operations["simulateLocalContractReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Local Onboarding Person */
+        post: operations["registerLocalOnboardingPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simulate Local Onboarding Account */
+        post: operations["simulateLocalOnboardingAccount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12914,6 +13085,64 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** CandidateCopyRecord */
+        CandidateCopyRecord: {
+            /** Fields */
+            fields: {
+                [key: string]: string | number | null;
+            };
+            /** Record Id */
+            record_id: string;
+        };
+        /** CandidateCopySupplementInput */
+        CandidateCopySupplementInput: {
+            /**
+             * Apply
+             * @default false
+             */
+            apply: boolean;
+            /**
+             * Arrival From
+             * Format: date
+             */
+            arrival_from: string;
+            /**
+             * Arrival Through
+             * Format: date
+             */
+            arrival_through: string;
+            /** Records */
+            records: components["schemas"]["CandidateCopyRecord"][];
+        };
+        /** CandidateCopySupplementResult */
+        CandidateCopySupplementResult: {
+            /** Created */
+            created: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "internal" | "external" | "skip" | "review";
+            /**
+             * Recruitment Link
+             * @enum {string}
+             */
+            recruitment_link: "ready" | "missing" | "duplicate" | "incomplete" | "not_applicable";
+            /** Source Record Id */
+            source_record_id: string;
+        };
+        /** CandidateSampleConfirmationInput */
+        CandidateSampleConfirmationInput: {
+            /** Recruitment Number */
+            recruitment_number?: string | null;
+            /** Source Ids */
+            source_ids: string[];
+        };
+        /** CandidateSampleConfirmations */
+        CandidateSampleConfirmations: {
+            /** Confirmed Ids */
+            confirmed_ids: string[];
+        };
         /** Capabilities */
         Capabilities: {
             /**
@@ -17180,6 +17409,191 @@ export interface components {
             /** Position Name */
             position_name?: string | null;
         };
+        /** LocalContractLaunch */
+        LocalContractLaunch: {
+            /** Missing */
+            missing: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "launched" | "needs_review";
+            /** Task Id */
+            task_id: string | null;
+        };
+        /** LocalContractLaunchInput */
+        LocalContractLaunchInput: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "prepare" | "launch" | "timeout";
+        };
+        /** LocalContractReceiptInput */
+        LocalContractReceiptInput: {
+            /** Signed */
+            signed: boolean;
+        };
+        /** LocalContractResult */
+        LocalContractResult: {
+            /**
+             * Contract Status
+             * @enum {string}
+             */
+            contract_status: "unknown" | "unsigned" | "signed";
+        };
+        /** LocalOnboardingAccount */
+        LocalOnboardingAccount: {
+            /** Abandoned At */
+            abandoned_at?: string | null;
+            /** Activated At */
+            activated_at?: string | null;
+            /** Activation Check */
+            activation_check?: ("continue" | "review" | "abandoned") | null;
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "created" | "activated";
+        };
+        /** LocalOnboardingContractRow */
+        LocalOnboardingContractRow: {
+            /**
+             * Contract Status
+             * @enum {string}
+             */
+            contract_status: "unknown" | "unsigned" | "signed";
+            /** Id */
+            id: number | null;
+            /**
+             * Launch Status
+             * @enum {string}
+             */
+            launch_status: "launched" | "needs_review";
+            /** Onboarding Id */
+            onboarding_id: number;
+            /** Person Name */
+            person_name: string | null;
+            /** Recruitment Number */
+            recruitment_number: string | null;
+            /** Task Id */
+            task_id: string | null;
+        };
+        /** LocalOnboardingRegistrationInput */
+        LocalOnboardingRegistrationInput: {
+            /** Department Id */
+            department_id: number;
+            /** Employee No */
+            employee_no: string;
+            /**
+             * Identity Confirmed
+             * @constant
+             */
+            identity_confirmed: true;
+            /** Manager Id */
+            manager_id: number;
+            /**
+             * Materials Confirmed
+             * @constant
+             */
+            materials_confirmed: true;
+            /** Name */
+            name: string;
+            /** Position Id */
+            position_id: number;
+            /** Work Location Id */
+            work_location_id: number;
+        };
+        /** LocalOnboardingRegistrationResult */
+        LocalOnboardingRegistrationResult: {
+            /** Person Id */
+            person_id: number;
+        };
+        /** LocalOnboardingRow */
+        LocalOnboardingRow: {
+            account: components["schemas"]["LocalOnboardingAccount"];
+            /** Can Simulate */
+            can_simulate: boolean;
+            contract_launch: components["schemas"]["LocalContractLaunch"];
+            /**
+             * Contract Status
+             * @enum {string}
+             */
+            contract_status: "unknown" | "unsigned" | "signed";
+            /** Employee No */
+            employee_no: string | null;
+            /** Hiring Confirmed */
+            hiring_confirmed: boolean;
+            /** Id */
+            id: number;
+            /** Person Name */
+            person_name: string | null;
+            /** Project */
+            project: string | null;
+            /** Recruitment Link Verified */
+            recruitment_link_verified: boolean;
+            /** Recruitment Number */
+            recruitment_number: string | null;
+            /** Registration Blockers */
+            registration_blockers: string[];
+            /** Registration Completed */
+            registration_completed: boolean;
+            /** Training Passed Date */
+            training_passed_date: string | null;
+        };
+        /** LocalOnboardingSimulationInput */
+        LocalOnboardingSimulationInput: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "create" | "activate" | "check_timeout" | "confirm_hiring" | "verify_materials";
+        };
+        /** LocalTrainingAction */
+        LocalTrainingAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "verify" | "day_one" | "day_two" | "day_one_eliminated" | "day_two_eliminated" | "day_two_reserve";
+            /** Recruitment Number */
+            recruitment_number?: string | null;
+            /** Reserve Requirement */
+            reserve_requirement?: string | null;
+            /** Subsidy Days */
+            subsidy_days?: string | null;
+        };
+        /** LocalTrainingRow */
+        LocalTrainingRow: {
+            /** Can Create Onboarding */
+            can_create_onboarding: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Day One Outcome */
+            day_one_outcome: ("passed" | "eliminated") | null;
+            /** Day One Passed */
+            day_one_passed: boolean;
+            /** Day Two Outcome */
+            day_two_outcome: ("passed" | "eliminated" | "reserve") | null;
+            /** Id */
+            id: number;
+            /** Number Verified */
+            number_verified: boolean;
+            /** Onboarding Id */
+            onboarding_id: number | null;
+            /** Recruitment Number */
+            recruitment_number: string | null;
+            /** Reserve Requirement */
+            reserve_requirement: string | null;
+            /** Source Record Id */
+            source_record_id: string;
+            /** Subsidy Amount */
+            subsidy_amount: number | null;
+            /** Subsidy Days */
+            subsidy_days: string | null;
+        };
         /** LoggedOut */
         LoggedOut: {
             /** Ok */
@@ -19859,7 +20273,7 @@ export interface components {
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
-            employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+            employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
             /** Employment Type */
             employment_type: string;
             /** Hire Date */
@@ -20217,7 +20631,7 @@ export interface components {
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
-            employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+            employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
             /** Manager Id */
             manager_id: number | null;
             /** Name */
@@ -20396,7 +20810,7 @@ export interface components {
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
-            employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+            employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
             /** Employment Type */
             employment_type?: string | null;
             /** Hire Date */
@@ -52855,6 +53269,345 @@ export interface operations {
             };
         };
     };
+    candidateSampleConfirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateSampleConfirmations"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmCandidateSamples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateSampleConfirmationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateSampleConfirmations"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    candidateCopySupplement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateCopySupplementInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateCopySupplementResult"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    localTrainingCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalTrainingRow"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordLocalTrainingAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalTrainingAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_apply_historical_person: {
         parameters: {
             query?: never;
@@ -53011,6 +53764,420 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalPersonCheck"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    localOnboardingContracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOnboardingContractRow"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    localOnboardingAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOnboardingRow"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    simulateLocalContractLaunch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalContractLaunchInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalContractLaunch"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    simulateLocalContractReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalContractReceiptInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalContractResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    registerLocalOnboardingPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalOnboardingRegistrationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOnboardingRegistrationResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    simulateLocalOnboardingAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalOnboardingSimulationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOnboardingAccount"];
                 };
             };
             /** @description Unauthorized */
@@ -53275,7 +54442,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                employment_status?: ("EMPLOYED" | "LEAVING" | "LEFT") | null;
+                employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
                 probation_status?: ("UNKNOWN" | "PROBATION" | "REGULAR") | null;
                 department_id?: number | null;
                 position_id?: number | null;

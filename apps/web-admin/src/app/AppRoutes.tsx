@@ -23,6 +23,7 @@ const SecurityEventsPage = lazy(() =>
 );
 const OutputAttendancePage = lazy(() => import("../features/output-attendance/OutputAttendancePage"));
 const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
+const OnboardingContracts = lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.OnboardingContracts })));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -71,7 +72,14 @@ export function AppRoutes({
   }
   if (path === '/contracts') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return financeAllowed(capabilities) ? <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return financeAllowed(capabilities) ? <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`}
+      capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
+  if (import.meta.env.DEV && path === '/hr/contracts') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return hasBusinessAccess(capabilities, "hr.view_people")
+      ? <OnboardingContracts key={`hr-contracts:${user.id}`} navigate={navigate} />
+      : <PageState state="forbidden" />;
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
@@ -104,7 +112,8 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
+  const isBusinessRoute = (import.meta.env.DEV && (path === "/hr/candidates" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path))) ||
+    /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
     /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|billing-applications|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,
     );

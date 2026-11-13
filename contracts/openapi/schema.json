@@ -14263,6 +14263,164 @@
         "title": "CallbackUnavailable",
         "type": "object"
       },
+      "CandidateCopyRecord": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 100,
+            "title": "Fields",
+            "type": "object"
+          },
+          "record_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "fields"
+        ],
+        "title": "CandidateCopyRecord",
+        "type": "object"
+      },
+      "CandidateCopySupplementInput": {
+        "properties": {
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "arrival_from": {
+            "format": "date",
+            "title": "Arrival From",
+            "type": "string"
+          },
+          "arrival_through": {
+            "format": "date",
+            "title": "Arrival Through",
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateCopyRecord"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "records",
+          "arrival_from",
+          "arrival_through"
+        ],
+        "title": "CandidateCopySupplementInput",
+        "type": "object"
+      },
+      "CandidateCopySupplementResult": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "internal",
+              "external",
+              "skip",
+              "review"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "recruitment_link": {
+            "enum": [
+              "ready",
+              "missing",
+              "duplicate",
+              "incomplete",
+              "not_applicable"
+            ],
+            "title": "Recruitment Link",
+            "type": "string"
+          },
+          "source_record_id": {
+            "title": "Source Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_record_id",
+          "outcome",
+          "recruitment_link",
+          "created"
+        ],
+        "title": "CandidateCopySupplementResult",
+        "type": "object"
+      },
+      "CandidateSampleConfirmationInput": {
+        "properties": {
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "source_ids": {
+            "items": {
+              "maxLength": 32,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 36,
+            "minItems": 1,
+            "title": "Source Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_ids"
+        ],
+        "title": "CandidateSampleConfirmationInput",
+        "type": "object"
+      },
+      "CandidateSampleConfirmations": {
+        "properties": {
+          "confirmed_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Confirmed Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "confirmed_ids"
+        ],
+        "title": "CandidateSampleConfirmations",
+        "type": "object"
+      },
       "Capabilities": {
         "properties": {
           "can_direct_create_project": {
@@ -28005,6 +28163,642 @@
         "title": "ItemResolution",
         "type": "object"
       },
+      "LocalContractLaunch": {
+        "properties": {
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "launched",
+              "needs_review"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "status",
+          "task_id",
+          "missing"
+        ],
+        "title": "LocalContractLaunch",
+        "type": "object"
+      },
+      "LocalContractLaunchInput": {
+        "properties": {
+          "action": {
+            "enum": [
+              "prepare",
+              "launch",
+              "timeout"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "LocalContractLaunchInput",
+        "type": "object"
+      },
+      "LocalContractReceiptInput": {
+        "properties": {
+          "signed": {
+            "title": "Signed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signed"
+        ],
+        "title": "LocalContractReceiptInput",
+        "type": "object"
+      },
+      "LocalContractResult": {
+        "properties": {
+          "contract_status": {
+            "enum": [
+              "unknown",
+              "unsigned",
+              "signed"
+            ],
+            "title": "Contract Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_status"
+        ],
+        "title": "LocalContractResult",
+        "type": "object"
+      },
+      "LocalOnboardingAccount": {
+        "properties": {
+          "abandoned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abandoned At"
+          },
+          "activated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activated At"
+          },
+          "activation_check": {
+            "anyOf": [
+              {
+                "enum": [
+                  "continue",
+                  "review",
+                  "abandoned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation Check"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "created",
+              "activated"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LocalOnboardingAccount",
+        "type": "object"
+      },
+      "LocalOnboardingContractRow": {
+        "properties": {
+          "contract_status": {
+            "enum": [
+              "unknown",
+              "unsigned",
+              "signed"
+            ],
+            "title": "Contract Status",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "launch_status": {
+            "enum": [
+              "launched",
+              "needs_review"
+            ],
+            "title": "Launch Status",
+            "type": "string"
+          },
+          "onboarding_id": {
+            "title": "Onboarding Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "contract_status",
+          "id",
+          "onboarding_id",
+          "person_name",
+          "recruitment_number",
+          "task_id",
+          "launch_status"
+        ],
+        "title": "LocalOnboardingContractRow",
+        "type": "object"
+      },
+      "LocalOnboardingRegistrationInput": {
+        "properties": {
+          "department_id": {
+            "exclusiveMinimum": 0,
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "employee_no": {
+            "maxLength": 64,
+            "pattern": "^MCE[0-9]+$",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "identity_confirmed": {
+            "const": true,
+            "title": "Identity Confirmed",
+            "type": "boolean"
+          },
+          "manager_id": {
+            "exclusiveMinimum": 0,
+            "title": "Manager Id",
+            "type": "integer"
+          },
+          "materials_confirmed": {
+            "const": true,
+            "title": "Materials Confirmed",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "position_id": {
+            "exclusiveMinimum": 0,
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "work_location_id": {
+            "exclusiveMinimum": 0,
+            "title": "Work Location Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "employee_no",
+          "name",
+          "department_id",
+          "position_id",
+          "work_location_id",
+          "manager_id",
+          "materials_confirmed",
+          "identity_confirmed"
+        ],
+        "title": "LocalOnboardingRegistrationInput",
+        "type": "object"
+      },
+      "LocalOnboardingRegistrationResult": {
+        "properties": {
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "LocalOnboardingRegistrationResult",
+        "type": "object"
+      },
+      "LocalOnboardingRow": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LocalOnboardingAccount"
+          },
+          "can_simulate": {
+            "title": "Can Simulate",
+            "type": "boolean"
+          },
+          "contract_launch": {
+            "$ref": "#/components/schemas/LocalContractLaunch"
+          },
+          "contract_status": {
+            "enum": [
+              "unknown",
+              "unsigned",
+              "signed"
+            ],
+            "title": "Contract Status",
+            "type": "string"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "hiring_confirmed": {
+            "title": "Hiring Confirmed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "recruitment_link_verified": {
+            "title": "Recruitment Link Verified",
+            "type": "boolean"
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "registration_blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Registration Blockers",
+            "type": "array"
+          },
+          "registration_completed": {
+            "title": "Registration Completed",
+            "type": "boolean"
+          },
+          "training_passed_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Passed Date"
+          }
+        },
+        "required": [
+          "contract_status",
+          "contract_launch",
+          "registration_blockers",
+          "recruitment_link_verified",
+          "id",
+          "recruitment_number",
+          "person_name",
+          "employee_no",
+          "project",
+          "hiring_confirmed",
+          "registration_completed",
+          "training_passed_date",
+          "account",
+          "can_simulate"
+        ],
+        "title": "LocalOnboardingRow",
+        "type": "object"
+      },
+      "LocalOnboardingSimulationInput": {
+        "properties": {
+          "stage": {
+            "enum": [
+              "create",
+              "activate",
+              "check_timeout",
+              "confirm_hiring",
+              "verify_materials"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "LocalOnboardingSimulationInput",
+        "type": "object"
+      },
+      "LocalTrainingAction": {
+        "properties": {
+          "action": {
+            "enum": [
+              "verify",
+              "day_one",
+              "day_two",
+              "day_one_eliminated",
+              "day_two_eliminated",
+              "day_two_reserve"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "reserve_requirement": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Requirement"
+          },
+          "subsidy_days": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Days"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "LocalTrainingAction",
+        "type": "object"
+      },
+      "LocalTrainingRow": {
+        "properties": {
+          "can_create_onboarding": {
+            "title": "Can Create Onboarding",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "day_one_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day One Outcome"
+          },
+          "day_one_passed": {
+            "title": "Day One Passed",
+            "type": "boolean"
+          },
+          "day_two_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated",
+                  "reserve"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two Outcome"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "number_verified": {
+            "title": "Number Verified",
+            "type": "boolean"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "reserve_requirement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Requirement"
+          },
+          "source_record_id": {
+            "title": "Source Record Id",
+            "type": "string"
+          },
+          "subsidy_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Amount"
+          },
+          "subsidy_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Days"
+          }
+        },
+        "required": [
+          "id",
+          "source_record_id",
+          "recruitment_number",
+          "number_verified",
+          "day_one_passed",
+          "day_one_outcome",
+          "day_two_outcome",
+          "subsidy_days",
+          "subsidy_amount",
+          "reserve_requirement",
+          "onboarding_id",
+          "can_edit",
+          "can_create_onboarding"
+        ],
+        "title": "LocalTrainingRow",
+        "type": "object"
+      },
       "LoggedOut": {
         "properties": {
           "ok": {
@@ -35488,6 +36282,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "PENDING_ONBOARDING",
                   "EMPLOYED",
                   "LEAVING",
                   "LEFT"
@@ -36642,6 +37437,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "PENDING_ONBOARDING",
                   "EMPLOYED",
                   "LEAVING",
                   "LEFT"
@@ -37372,6 +38168,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "PENDING_ONBOARDING",
                   "EMPLOYED",
                   "LEAVING",
                   "LEFT"
@@ -95639,6 +96436,438 @@
         ]
       }
     },
+    "/api/v1/hr/candidate-samples/confirmations": {
+      "get": {
+        "operationId": "candidateSampleConfirmations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSampleConfirmations"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Candidate Sample Confirmations",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "confirmCandidateSamples",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateSampleConfirmationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSampleConfirmations"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Confirm Candidate Samples",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/candidate-samples/copy-supplement": {
+      "post": {
+        "operationId": "candidateCopySupplement",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateCopySupplementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CandidateCopySupplementResult"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Candidate Copy Supplement",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/candidate-samples/training": {
+      "get": {
+        "operationId": "localTrainingCandidates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalTrainingRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Local Training Candidates",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/candidate-samples/training/{candidate_id}": {
+      "post": {
+        "operationId": "recordLocalTrainingAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalTrainingAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response",
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Record Local Training Action",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/historical-people": {
       "post": {
         "operationId": "modules_hr_api_apply_historical_person",
@@ -95897,6 +97126,556 @@
           }
         ],
         "summary": "Historical Person Check",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-contract-samples": {
+      "get": {
+        "operationId": "localOnboardingContracts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalOnboardingContractRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Local Onboarding Contracts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-samples": {
+      "get": {
+        "operationId": "localOnboardingAccounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalOnboardingRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Local Onboarding Accounts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/contract-launch": {
+      "post": {
+        "operationId": "simulateLocalContractLaunch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "onboarding_id",
+            "required": true,
+            "schema": {
+              "title": "Onboarding Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalContractLaunchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalContractLaunch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Simulate Local Contract Launch",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/contract-receipt": {
+      "post": {
+        "operationId": "simulateLocalContractReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "onboarding_id",
+            "required": true,
+            "schema": {
+              "title": "Onboarding Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalContractReceiptInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalContractResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Simulate Local Contract Receipt",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/register": {
+      "post": {
+        "operationId": "registerLocalOnboardingPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "onboarding_id",
+            "required": true,
+            "schema": {
+              "title": "Onboarding Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalOnboardingRegistrationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalOnboardingRegistrationResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Register Local Onboarding Person",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-samples/{onboarding_id}/simulate": {
+      "post": {
+        "operationId": "simulateLocalOnboardingAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "onboarding_id",
+            "required": true,
+            "schema": {
+              "title": "Onboarding Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalOnboardingSimulationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalOnboardingAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Simulate Local Onboarding Account",
         "tags": [
           "hr"
         ]
@@ -96226,6 +98005,7 @@
               "anyOf": [
                 {
                   "enum": [
+                    "PENDING_ONBOARDING",
                     "EMPLOYED",
                     "LEAVING",
                     "LEFT"

@@ -26,9 +26,12 @@ function rememberedPage(path: string, account = 'a') {
 function page(path: string, caps: Capabilities = capabilities) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} /></AppProviders>); }
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/approvals') ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
 
-it('provides four scoped HR destinations and removes identity linking even when its old flag is true', () => {
+it('provides scoped HR destinations and removes identity linking even when its old flag is true', () => {
   const items = buildNavigation({ capabilities: { ...capabilities, manage_person_links: true }, canReadAudit: false });
-  expect(items.find(item => item.key === 'hr-management')?.children?.map(item => item.key)).toEqual(['/people', '/hr-approvals', '/personnel-changes', '/directory-sync']);
+  expect(items.find(item => item.key === 'hr-management')?.children?.map(item => item.key)).toEqual([
+    ...(import.meta.env.DEV ? ['/hr/candidates', '/hr/onboarding', '/hr/contracts'] : []),
+    '/people', '/hr-approvals', '/personnel-changes', '/directory-sync',
+  ]);
   expect(items.find(item => item.key === 'hr-management')?.children?.find(item => item.key === '/hr-approvals')?.children?.map(item => [item.key, item.label])).toEqual([
     ['/hr-approvals/onboarding', '入职'], ['/hr-approvals/probation', '转正'], ['/hr-approvals/transfer', '调岗'], ['/hr-approvals/resignation', '离职'],
   ]);

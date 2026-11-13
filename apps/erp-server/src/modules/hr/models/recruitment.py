@@ -178,6 +178,7 @@ class RecruitmentProfile(models.Model):
 
 class Candidate(models.Model):
     id = models.BigAutoField(primary_key=True)
+    source_key = models.CharField(max_length=255, null=True, blank=True, unique=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

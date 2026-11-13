@@ -462,7 +462,7 @@ function LoadedMasterDataPage({
             aria-label="筛选在职状态" placeholder="在职状态" allowClear style={{ minWidth: 130 }}
             value={peopleFilters.employment_status}
             onChange={value => onPeopleFilters({ ...peopleFilters, employment_status: value })}
-            options={[{ value: "EMPLOYED", label: "在职" }, { value: "LEAVING", label: "离职中" }, { value: "LEFT", label: "离职" }]}
+            options={[{ value: "PENDING_ONBOARDING", label: "待入职" }, { value: "EMPLOYED", label: "在职" }, { value: "LEAVING", label: "离职中" }, { value: "LEFT", label: "离职" }]}
           />
           <Select<PeopleFilters["probation_status"]>
             aria-label="筛选人员阶段" placeholder="人员阶段" allowClear style={{ minWidth: 130 }}

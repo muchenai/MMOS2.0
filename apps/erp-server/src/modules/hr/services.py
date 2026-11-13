@@ -267,3 +267,90 @@ __all__ += [
     "person_onboarding_work_locations",
     "save_onboarding_work_location",
 ]
+
+
+def candidate_sample_confirmations(actor):
+    from .use_cases.candidate_sample_supplement import candidate_sample_confirmations as execute
+
+    return execute(actor)
+
+
+def confirm_candidate_samples(actor, source_ids, *, recruitment_number=None):
+    from .use_cases.candidate_sample_supplement import confirm_candidate_samples as execute
+
+    return execute(actor, source_ids, recruitment_number=recruitment_number)
+
+
+def supplement_candidate_copy(actor, records, *, criteria, apply=False):
+    from .use_cases.candidate_copy_supplement import supplement_candidate_copy as execute
+
+    return execute(actor, records, criteria=criteria, apply=apply)
+
+
+def supplement_candidate_copy_by_dates(actor, records, *, arrival_from, arrival_through, apply):
+    from .use_cases.candidate_intake import CandidateSupplementCriteria
+
+    criteria = CandidateSupplementCriteria(
+        arrival_from=arrival_from, arrival_through=arrival_through
+    )
+    return supplement_candidate_copy(actor, records, criteria=criteria, apply=apply)
+
+
+def record_local_training_pass(actor, candidate_id, *, day, **assessment):
+    from .use_cases.candidate_training import record_local_training_pass as execute
+
+    return execute(actor, candidate_id, day=day, **assessment)
+
+
+def record_local_account_result(actor, onboarding_id, *, account_id, activated=False):
+    from .use_cases.local_onboarding_account import record_local_account_result as execute
+
+    return execute(actor, onboarding_id, account_id=account_id, activated=activated)
+
+
+def list_local_onboarding_accounts(actor):
+    from .use_cases.local_onboarding_account import list_local_onboarding_accounts as execute
+
+    return execute(actor)
+
+
+def list_local_onboarding_contracts(actor):
+    from .use_cases.local_onboarding_account import list_local_onboarding_contracts as execute
+
+    return execute(actor)
+
+
+def register_local_onboarding_person(actor, onboarding_id, payload):
+    from .use_cases.local_onboarding_account import register_local_onboarding_person as execute
+
+    return execute(actor, onboarding_id, payload)
+
+
+def simulate_local_onboarding_account(actor, onboarding_id, *, stage):
+    from .use_cases.local_onboarding_account import simulate_local_onboarding_account as execute
+
+    return execute(actor, onboarding_id, stage=stage)
+
+
+def local_training_candidates(actor):
+    from .use_cases.candidate_training import local_training_candidates as execute
+
+    return execute(actor)
+
+
+def verify_local_recruitment_number(actor, candidate_id, *, recruitment_number=None):
+    from .use_cases.candidate_training import verify_local_recruitment_number as execute
+
+    return execute(actor, candidate_id, recruitment_number=recruitment_number)
+
+
+def simulate_local_contract_receipt(actor, onboarding_id, *, signed):
+    from .use_cases.local_onboarding_account import simulate_local_contract_receipt as execute
+
+    return execute(actor, onboarding_id, signed=signed)
+
+
+def simulate_local_contract_launch(actor, onboarding_id, *, action):
+    from .use_cases.local_onboarding_account import simulate_local_contract_launch as execute
+
+    return execute(actor, onboarding_id, action=action)

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { legacyCapabilities } from '../../test/fixtures';
-import ContractsPage from './ContractsPage';
+import ContractsPage, { OnboardingContracts } from './ContractsPage';
 import { ContractDetail } from './ContractDetail';
 import { contractsApi } from './api';
 import { ApiError } from '../projects/api';
@@ -14,6 +14,21 @@ vi.mock('../../shared/api/client', () => ({
 }));
 vi.mock('@mmos/api-client', () => ({ createErpApiClient: () => ({ GET: get }) }));
 beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); });
+
+it('opens the matching onboarding record from a refreshed local contract', async () => {
+  const navigate = vi.fn();
+  const contract = { id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', task_id: 'demo-contract-42', launch_status: 'launched' };
+  get.mockResolvedValue({ data: [{ ...contract, contract_status: 'unknown' }], response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText('待确认')).toBeInTheDocument();
+  get.mockResolvedValue({ data: [{ ...contract, contract_status: 'signed' }], response: new Response() });
+  fireEvent.click(screen.getByRole('button', { name: '刷新入职合同' }));
+  expect(await screen.findByText('已签署')).toBeInTheDocument();
+  expect(screen.getByText('待归档')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看入职办理' }));
+  expect(navigate).toHaveBeenCalledWith('/hr/onboarding/42');
+  expect(get.mock.calls.map(([path]) => path)).toEqual(Array(2).fill('/api/v1/hr/onboarding-contract-samples'));
+});
 
 it('omits a retained status filter when that field is revoked', async () => {
   get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });

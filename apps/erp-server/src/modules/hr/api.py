@@ -3,12 +3,31 @@ from typing import Annotated, Literal
 
 from django.core.exceptions import PermissionDenied
 from ninja import Query, Router
+from ninja.errors import HttpError
 from pydantic import Field
 
 from erp_server.business import ERRORS
 from modules.iam.services import business_permissions_enabled
 
 from . import services
+from .candidate_sample_schemas import (
+    CandidateCopySupplementInput,
+    CandidateCopySupplementResult,
+    CandidateSampleConfirmationInput,
+    CandidateSampleConfirmations,
+    LocalContractLaunch,
+    LocalContractLaunchInput,
+    LocalContractReceiptInput,
+    LocalContractResult,
+    LocalOnboardingAccount,
+    LocalOnboardingContractRow,
+    LocalOnboardingRegistrationInput,
+    LocalOnboardingRegistrationResult,
+    LocalOnboardingRow,
+    LocalOnboardingSimulationInput,
+    LocalTrainingAction,
+    LocalTrainingRow,
+)
 from .schemas import (
     AssignmentSubmissionOut,
     CompanyAssignmentHistoryPage,
@@ -101,7 +120,7 @@ def people(
     search: str = "",
     offset: Annotated[int, Field(ge=0)] = 0,
     limit: Annotated[int, Field(ge=1, le=100)] = 50,
-    employment_status: Literal["EMPLOYED", "LEAVING", "LEFT"] | None = None,
+    employment_status: Literal["PENDING_ONBOARDING", "EMPLOYED", "LEAVING", "LEFT"] | None = None,
     probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None = None,
     department_id: Annotated[int, Field(gt=0)] | None = None,
     position_id: Annotated[int, Field(gt=0)] | None = None,
@@ -196,3 +215,145 @@ def change_assignment(request, person_id: int, payload: CompanyAssignmentSubmitI
 )
 def get_assignment_history(request, person_id: int):
     return services.assignment_history(request.auth, person_id)
+
+
+@router.get(
+    "candidate-samples/confirmations",
+    response={200: CandidateSampleConfirmations, **ERRORS},
+    operation_id="candidateSampleConfirmations",
+)
+def candidate_sample_confirmations(request):
+    return services.candidate_sample_confirmations(request.auth)
+
+
+@router.post(
+    "candidate-samples/confirmations",
+    response={200: CandidateSampleConfirmations, **ERRORS},
+    operation_id="confirmCandidateSamples",
+)
+def confirm_candidate_samples(request, payload: CandidateSampleConfirmationInput):
+    return services.confirm_candidate_samples(
+        request.auth, payload.source_ids, recruitment_number=payload.recruitment_number
+    )
+
+
+@router.post(
+    "candidate-samples/copy-supplement",
+    response={200: list[CandidateCopySupplementResult], **ERRORS},
+    operation_id="candidateCopySupplement",
+)
+def candidate_copy_supplement(request, payload: CandidateCopySupplementInput):
+    try:
+        return services.supplement_candidate_copy_by_dates(
+            request.auth,
+            [record.model_dump() for record in payload.records],
+            arrival_from=payload.arrival_from,
+            arrival_through=payload.arrival_through,
+            apply=payload.apply,
+        )
+    except ValueError as exc:
+        raise HttpError(400, str(exc)) from exc
+
+
+@router.get(
+    "onboarding-samples",
+    response={200: list[LocalOnboardingRow], **ERRORS},
+    operation_id="localOnboardingAccounts",
+)
+def list_local_onboarding_accounts(request):
+    return services.list_local_onboarding_accounts(request.auth)
+
+
+@router.get(
+    "onboarding-contract-samples",
+    response={200: list[LocalOnboardingContractRow], **ERRORS},
+    operation_id="localOnboardingContracts",
+)
+def list_local_onboarding_contracts(request):
+    return services.list_local_onboarding_contracts(request.auth)
+
+
+@router.post(
+    "onboarding-samples/{onboarding_id}/register",
+    response={200: LocalOnboardingRegistrationResult, **ERRORS},
+    operation_id="registerLocalOnboardingPerson",
+)
+def register_local_onboarding_person(
+    request, onboarding_id: int, payload: LocalOnboardingRegistrationInput
+):
+    return services.register_local_onboarding_person(request.auth, onboarding_id, payload)
+
+
+@router.post(
+    "onboarding-samples/{onboarding_id}/simulate",
+    response={200: LocalOnboardingAccount, **ERRORS},
+    operation_id="simulateLocalOnboardingAccount",
+)
+def simulate_local_onboarding_account(
+    request, onboarding_id: int, payload: LocalOnboardingSimulationInput
+):
+    return services.simulate_local_onboarding_account(
+        request.auth, onboarding_id, stage=payload.stage
+    )
+
+
+@router.post(
+    "onboarding-samples/{onboarding_id}/contract-launch",
+    response={200: LocalContractLaunch, **ERRORS},
+    operation_id="simulateLocalContractLaunch",
+)
+def simulate_local_contract_launch(request, onboarding_id: int, payload: LocalContractLaunchInput):
+    return services.simulate_local_contract_launch(
+        request.auth, onboarding_id, action=payload.action
+    )
+
+
+@router.post(
+    "onboarding-samples/{onboarding_id}/contract-receipt",
+    response={200: LocalContractResult, **ERRORS},
+    operation_id="simulateLocalContractReceipt",
+)
+def simulate_local_contract_receipt(
+    request, onboarding_id: int, payload: LocalContractReceiptInput
+):
+    return services.simulate_local_contract_receipt(
+        request.auth, onboarding_id, signed=payload.signed
+    )
+
+
+@router.get(
+    "candidate-samples/training",
+    response={200: list[LocalTrainingRow], **ERRORS},
+    operation_id="localTrainingCandidates",
+)
+def local_training_candidates(request):
+    return services.local_training_candidates(request.auth)
+
+
+@router.post(
+    "candidate-samples/training/{candidate_id}",
+    response={200: bool, **ERRORS},
+    operation_id="recordLocalTrainingAction",
+)
+def record_local_training_action(request, candidate_id: int, payload: LocalTrainingAction):
+    if payload.action == "verify":
+        services.verify_local_recruitment_number(
+            request.auth, candidate_id, recruitment_number=payload.recruitment_number
+        )
+    else:
+        day, outcome = {
+            "day_one": (1, "passed"),
+            "day_two": (2, "passed"),
+            "day_one_eliminated": (1, "eliminated"),
+            "day_two_eliminated": (2, "eliminated"),
+            "day_two_reserve": (2, "reserve"),
+        }[payload.action]
+        services.record_local_training_pass(
+            request.auth,
+            candidate_id,
+            day=day,
+            outcome=outcome,
+            subsidy_days=payload.subsidy_days,
+            reserve_requirement=payload.reserve_requirement,
+        )
+    return True

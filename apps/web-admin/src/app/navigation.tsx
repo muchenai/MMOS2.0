@@ -66,6 +66,10 @@ export function buildNavigation({
   if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
   if (finance && canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", ...(canGroupFinanceApprovals(capabilities) ? { children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) } : {}) });
   if (can("hr.view_people")) {
+    if (import.meta.env.DEV) {
+      hrItems.push({ key: "/hr/candidates", label: "候选人库" }, { key: "/hr/onboarding", label: "入职清单" });
+      hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
+    }
     hrItems.push({ key: "/people", label: "人员主库" });
   }
   if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
@@ -126,6 +130,7 @@ const navigationIcons = {
   "/finance/banking": BankOutlined,
   "/finance/approvals": AuditOutlined,
   "/workbench/cash": FileTextOutlined,
+  "/hr/candidates": TeamOutlined,
   "/people": TeamOutlined,
   "/external-people": TeamOutlined,
   "/organization": ApartmentOutlined,

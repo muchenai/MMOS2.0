@@ -30,6 +30,7 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "candidate": {"source_record_id", "training_day", "training_outcome", "onboarding_id"},
     "recruitment_request": {
         "actor_name",
         "version",
@@ -503,6 +504,17 @@ BUSINESS_ACTIONS = {
     "feishu_directory.import_finished",
     "feishu_directory.import_confirmed",
     "directory_person.applied",
+    "candidate.sample_supplemented",
+    "candidate.training_passed",
+    "candidate.training_assessed",
+    "candidate.local_number_verified",
+    "onboarding.local_account_result",
+    "onboarding.local_activation_check",
+    "onboarding.local_hiring_confirmed",
+    "onboarding.local_materials_verified",
+    "onboarding.local_contract_receipt",
+    "onboarding.local_contract_launch",
+    "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
     "feishu_directory.requested",
@@ -1077,6 +1089,12 @@ BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"}
 BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
 
 BUSINESS_FIELDS["pending_onboarding"] = {
+    "activation_check",
+    "hiring_confirmed",
+    "materials_verified",
+    "contract_launch_status",
+    "contract_status",
+    "account_status",
     "onboarding_id",
     "work_location_id",
     "version",

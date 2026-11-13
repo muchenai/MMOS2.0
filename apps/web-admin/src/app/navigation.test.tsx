@@ -169,6 +169,9 @@ describe("buildNavigation", () => {
     expect(findNavigationLabel(items, "/finance/customers/7")).toBe("客户管理");
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
+      "/hr/candidates",
+      "/hr/onboarding",
+      "/hr/contracts",
       "/people",
     ]);
     expect(items.find((item) => item.key === "organization-management")?.label).toBe("组织管理");

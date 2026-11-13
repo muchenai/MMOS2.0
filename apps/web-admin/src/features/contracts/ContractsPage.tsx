@@ -2,7 +2,7 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Drawer, Input, Space, } from 'antd';
+import { Button, Descriptions, Drawer, Input, Modal, Select, Space, Table as AntTable } from 'antd';
 import { EntityListPage, FilterPanel, PageState } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -11,7 +11,60 @@ import { useResource } from '../projects/useResource';
 import { contractsApi } from './api';
 import { ContractDetail } from './ContractDetail';
 import { ContractSyncPanel } from './ContractSyncPanel';
+import { hrApi, type LocalOnboardingContractRow } from '../hr/api';
 import './contracts.css';
+
+const signingLabels = { unknown: "待确认", unsigned: "签署中", signed: "已签署" };
+const launchLabels = { launched: "已发起", needs_review: "待核对" };
+
+export function OnboardingContracts({ navigate }: { navigate: (path: string) => void }) {
+  const state = useResource(hrApi.localOnboardingContracts, { refreshOnPermissionsChanged: true });
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<LocalOnboardingContractRow["contract_status"]>();
+  const [detailId, setDetailId] = useState<number>();
+  const detail = state.data?.find(row => row.onboarding_id === detailId);
+  const query = search.trim().toLowerCase();
+  const rows = state.data?.filter(row =>
+    (!query || row.recruitment_number?.toLowerCase().includes(query)) &&
+    (!status || row.contract_status === status));
+  return <EntityListPage title="人员合同管理" description="本地入职合同"
+    actions={<Button aria-label="刷新入职合同" onClick={state.reload}>刷新</Button>}
+    filters={<FilterPanel onClear={query || status ? () => { setSearch(""); setStatus(undefined); } : undefined}>
+      <Input aria-label="搜索招聘编号" placeholder="搜索招聘编号" allowClear value={search}
+        onChange={event => setSearch(event.target.value)} />
+      <Select aria-label="筛选签署状态" placeholder="签署状态" allowClear value={status}
+        style={{ width: 140 }} onChange={setStatus}
+        options={Object.entries(signingLabels).map(([value, label]) => ({ value, label }))} />
+    </FilterPanel>}>
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> :
+      <AntTable<LocalOnboardingContractRow> rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
+        locale={{ emptyText: query || status ? "没有符合条件的入职合同" : "暂无入职合同" }} columns={[
+          { title: "姓名", dataIndex: "person_name", render: value => value || "—" },
+          { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "—" },
+          { title: "发起状态", render: (_, row) => launchLabels[row.launch_status] },
+          { title: "签署状态", render: (_, row) => signingLabels[row.contract_status] },
+          { title: "原件归档", render: (_, row) => row.contract_status === "signed" ? "待归档" : "—" },
+          { title: "操作", render: (_, row) => <Space wrap>
+            <Button type="link" onClick={() => setDetailId(row.onboarding_id)}>详情</Button>
+            <Button type="link" onClick={() => navigate(`/hr/onboarding/${row.onboarding_id}`)}>查看入职办理</Button>
+          </Space> },
+        ]} />}
+    {detail && <Modal open title="入职合同详情" footer={null} onCancel={() => setDetailId(undefined)}>
+      <Descriptions column={1} items={[
+        { key: "recruitment", label: "招聘编号", children: detail.recruitment_number || "—" },
+        { key: "onboarding", label: "入职清单编号", children: detail.onboarding_id },
+        { key: "task", label: "签署任务编号", children: detail.task_id || "待核对" },
+        { key: "launch", label: "发起状态", children: launchLabels[detail.launch_status] },
+        { key: "signing", label: "签署状态", children: signingLabels[detail.contract_status] },
+        { key: "archive", label: "原件归档", children: detail.contract_status === "signed" ? "待归档" : "—" },
+        ...(detail.launch_status === "needs_review" ? [{
+          key: "next", label: "下一步", children: "先核对签署任务是否已生成，确认前请勿重复发起。",
+        }] : []),
+      ]} />
+      <Button onClick={() => navigate(`/hr/onboarding/${detail.onboarding_id}`)}>查看入职办理</Button>
+    </Modal>}
+  </EntityListPage>;
+}
 
 export default function ContractsPage({ capabilities }: { capabilities: Capabilities }) {
   const [syncOpen, setSyncOpen] = useState(false);
