@@ -29,6 +29,10 @@ interface CommandSpec {
   operation_revision: string;
   pagination_mode: string;
   risk?: string;
+  availability?: string;
+  confirmation_mode?: string;
+  reason?: string | null;
+  reason_code?: string | null;
   transport?: string;
   idempotency_mode?: string;
   idempotency_key_schema?: Field | null;
@@ -103,7 +107,7 @@ export interface Parsed {
   flags: Record<string, string | boolean>; format: string;
 }
 const booleanFlags = new Set(['json', 'dry-run', 'page-all', 'no-wait', 'help', 'version', 'overwrite']);
-const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id', 'output', 'idempotency-key', 'command-id', 'scopes']);
+const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id', 'output', 'idempotency-key', 'command-id', 'scopes', 'decision']);
 const globalFlags = ['profile', 'json', 'format', 'help', 'version'];
 export function parseCommand(argv: string[]): Parsed {
   const flags: Parsed['flags'] = {};
@@ -169,6 +173,26 @@ export function parseCommand(argv: string[]): Parsed {
       allowed = ['idempotency-key'];
       const spec = commandSpec('file.upload');
       if (!spec.idempotency_key_schema || !matchesField(spec.idempotency_key_schema, flags['idempotency-key'], spec.input_schema)) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+    }
+    else if (key === 'operation plan' && path.length === 2) {
+      allowed = ['command-id', 'data', 'dry-run'];
+      if (typeof flags['command-id'] !== 'string') throw new CliError('MISSING_PARAMETER');
+      id = commandSpec(flags['command-id']).command_id;
+      if (!flags.data) validateParams(id, params);
+    }
+    else if (['operation get', 'operation execute'].includes(key) && path.length === 2) {
+      allowed = key === 'operation get' ? ['id'] : ['id', 'idempotency-key'];
+      if (typeof flags.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(flags.id)) throw new CliError('INVALID_PARAMETER');
+      if (key === 'operation execute' && (typeof flags['idempotency-key'] !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(flags['idempotency-key']))) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+    }
+    else if (key === 'approval review' && path.length === 2) {
+      allowed = ['task-id', 'decision', 'version', 'reason', 'period-start', 'period-end'];
+      if (!['approve','return'].includes(String(flags.decision))) throw new CliError('INVALID_PARAMETER');
+      for (const name of ['task-id','version']) {
+        if (!/^\d+$/.test(String(flags[name])) || !Number.isSafeInteger(Number(flags[name])) || Number(flags[name]) < 1) throw new CliError('INVALID_PARAMETER');
+        params[name.replaceAll('-','_')] = Number(flags[name]);
+      }
+      for (const name of ['reason','period-start','period-end']) if (flags[name] !== undefined) params[name.replaceAll('-','_')] = flags[name];
     }
     else if (key === 'operation result' && path.length === 2) {
       allowed = ['command-id', 'idempotency-key'];

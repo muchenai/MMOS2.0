@@ -334,7 +334,7 @@ it('transmits write revision and key once, preserves PATCH, and looks up by comm
     request.on('data', chunk => {body += chunk;});
     request.on('end', () => {
       calls.push({path:request.url!,body:JSON.parse(body)});
-      json(response,result({status:'SUCCEEDED',result:{id:1}}));
+      json(response,{...result({status:'SUCCEEDED',result:{id:1}}),command:'requirement.update'});
     });
   });
   await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
@@ -395,4 +395,106 @@ it.each(['proxy HTML', 'truncated JSON', 'disconnect'] as const)('recovers commi
     { path: '/api/v1/assistant/commands/requirement.submit/invoke', body: { params: { id: 1, version: 1 }, operation_revision: '1', idempotency_key: 'submit-original' } },
     { path: '/api/v1/assistant/executions/lookup', body: { command_id: 'requirement.submit', idempotency_key: 'submit-original' } },
   ]);
+});
+
+const planId = '11111111-1111-1111-1111-111111111111';
+it('plans from a Chinese payload path preserving decimal strings and returns exit10 with original envelope', async () => {
+  const calls: {path:string;body:unknown}[]=[];
+  const responseEnvelope = result({id:planId,command_id:'settlement.income.create',status:'PENDING',confirmation_url:`/cli/plans/${planId}`});
+  const context=await setup(async(request,response)=>{
+    let body=''; for await(const chunk of request) body+=chunk.toString('utf8');
+    calls.push({path:request.url!,body:JSON.parse(body)}); json(response,responseEnvelope);
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const file=join(context.directory,'收入 金额.json');
+  const params={business_date:'2026-11-13',summary:'中文收入',income:'9007199254740993.01'};
+  await writeFile(file,JSON.stringify(params));
+  const response=await invoke(context.directory,['operation','plan','--command-id','settlement.income.create','--data',`@${file}`]);
+  expect(response.code).toBe(10);expect(response.stderr).toBe('');expect(JSON.parse(response.stdout)).toEqual(responseEnvelope);
+  expect(calls).toEqual([{path:'/api/v1/assistant/plans',body:{command_id:'settlement.income.create',operation_revision:'1',params}}]);
+});
+it.each(['proxy','broken JSON','disconnect'] as const)('preserves original plan/key after %s then recovers with a replacement grant and expired plan',async failure=>{
+  const calls: {path:string;body:unknown}[]=[];
+  let consumed=false;
+  const context=await setup(async(request,response)=>{
+    let text='';for await(const chunk of request)text+=chunk.toString('utf8');
+    calls.push({path:request.url!,body:text?JSON.parse(text):null});
+    if(request.url?.endsWith('/execute')) {
+      consumed=true;
+      if(failure==='disconnect'){request.socket.destroy();return;}
+      response.writeHead(failure==='proxy'?504:200);response.end(failure==='proxy'?'<html>timeout</html>':'{"ok":true,');
+    } else if(request.url?.endsWith('/lookup')) {
+      expect(request.headers.authorization).toBe('Bearer replacement-access');
+      json(response,result({status:'SUCCEEDED',result:{id:8}}));
+    } else if(consumed) json(response,{...result(null),ok:false,error:{type:'domain',code:'PLAN_EXPIRED',retryable:false,hint:'expired'}},410);
+    else json(response,result({id:planId,command_id:'requirement.unpublish',status:'CONFIRMED'}));
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const args=['operation','execute','--id',planId,'--idempotency-key','original-key'];
+  const failed=await invoke(context.directory,args);
+  expect(failed.code).toBe(6);expect(failed.stderr).toBe('');
+  expect(JSON.parse(failed.stdout).error).toMatchObject({code:'EXECUTION_OUTCOME_UNKNOWN',hint:expect.stringContaining('operation result --command-id requirement.unpublish --idempotency-key original-key')});
+  expect(calls).toHaveLength(2);
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:{...tokens(),grant_id:'replacement',access_token:'replacement-access'}});
+  const recovered=await invoke(context.directory,['operation','result','--command-id','requirement.unpublish','--idempotency-key','original-key']);
+  expect(recovered.code).toBe(0);expect(JSON.parse(recovered.stdout).data.status).toBe('SUCCEEDED');
+  expect(calls).toEqual([
+    {path:`/api/v1/assistant/plans/${planId}`,body:null},
+    {path:`/api/v1/assistant/plans/${planId}/execute`,body:{idempotency_key:'original-key'}},
+    {path:'/api/v1/assistant/executions/lookup',body:{command_id:'requirement.unpublish',idempotency_key:'original-key'}},
+  ]);
+});
+it('retains get errors without issuing execute and keeps successful explicit same plan/key resends',async()=>{
+  const paths:string[]=[];let reads=0;
+  const context=await setup(async(request,response)=>{
+    paths.push(request.url!);
+    let body='';for await(const chunk of request)body+=chunk.toString('utf8');
+    if(!request.url?.endsWith('/execute')) {
+      if(++reads===1){json(response,{...result(null),ok:false,error:{type:'auth',code:'SCOPE_DENIED',retryable:false,hint:'scope'}},403);return;}
+      json(response,result({command_id:'requirement.unpublish',status:'CONSUMED'}));
+    } else {expect(JSON.parse(body)).toEqual({idempotency_key:'original-key'});json(response,{...result({status:'SUCCEEDED'}),command:'requirement.unpublish'});}
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const args=['operation','execute','--id',planId,'--idempotency-key','original-key'];
+  const denied=await invoke(context.directory,args);expect(denied.code).toBe(4);expect(JSON.parse(denied.stdout).error.code).toBe('SCOPE_DENIED');expect(paths).toHaveLength(1);
+  for(let i=0;i<2;i++) expect((await invoke(context.directory,args)).code).toBe(0);
+  expect(paths.filter(path=>path.endsWith('/execute'))).toHaveLength(2);
+});
+it.each([
+  ['PROJECT_INITIATION','application','approve'],['PROJECT_INITIATION','application','return'],
+  ['PROJECT_QUOTATION','quotation','approve'],['PROJECT_QUOTATION','quotation','return'],
+  ['PROJECT_ACCEPTANCE','acceptance','approve'],['PROJECT_ACCEPTANCE','acceptance','return'],
+])('maps real approval %s to fixed %s %s without invoking a write',async(type,kind,decision)=>{
+  const paths:string[]=[];
+  const context=await setup((request,response)=>{paths.push(request.url!);json(response,result({id:9,type}));});
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const reviewed=await invoke(context.directory,['approval','review','--task-id','9','--version','2','--decision',decision]);
+  expect(reviewed.code).toBe(10);expect(JSON.parse(reviewed.stdout).error.hint).toContain(`operation plan --command-id approval.${kind}.${decision}`);
+  expect(paths).toEqual(['/api/v1/assistant/commands/approval.get/invoke']);
+});
+it('preserves approval read scope denial and rejects unrelated real task types',async()=>{
+  let denied=true;
+  const context=await setup((_,response)=>{
+    if(denied)json(response,{...result(null),ok:false,error:{type:'auth',code:'SCOPE_DENIED',retryable:false,hint:'scope'}},403);
+    else json(response,result({id:9,type:'PROJECT_OUTPUT'}));
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const args=['approval','review','--task-id','9','--version','2','--decision','approve'];
+  expect((await invoke(context.directory,args)).code).toBe(4);
+  denied=false;const response=await invoke(context.directory,args);expect(response.code).toBe(2);expect(JSON.parse(response.stdout).error.code).toBe('UNSUPPORTED_APPROVAL_TYPE');
+});
+
+it('treats a pre-execute proxy failure as a read error and result NOT_OBSERVED makes no execution request',async()=>{
+  const paths:string[]=[];
+  const context=await setup((request,response)=>{
+    paths.push(request.url!);
+    if(request.url?.endsWith('/lookup'))json(response,result({status:'NOT_OBSERVED'}));
+    else{response.writeHead(504);response.end('<html>upstream timeout</html>');}
+  });
+  await context.store.save({origin:context.origin,instance_id:'instance',tokens:tokens()});
+  const failed=await invoke(context.directory,['operation','execute','--id',planId,'--idempotency-key','original-key']);
+  expect(failed.code).toBe(6);expect(JSON.parse(failed.stdout).error.code).toBe('PROTOCOL_MISMATCH');
+  const observed=await invoke(context.directory,['operation','result','--command-id','requirement.unpublish','--idempotency-key','original-key']);
+  expect(observed.code).toBe(0);expect(JSON.parse(observed.stdout).data.status).toBe('NOT_OBSERVED');
+  expect(paths).toEqual([`/api/v1/assistant/plans/${planId}`,'/api/v1/assistant/executions/lookup']);
 });

@@ -8,6 +8,8 @@ import { CredentialStore } from './auth/credentials.js';
 import { shortcut } from './shortcuts.js';
 import { Session } from './auth/session.js';
 
+import { operation, requireConfirmation, requireEnabled, reviewCommand } from './operations.js';
+
 const skills = ['mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval'];
 const help = `mmos-cli — employee-delegated MMOS client
 
@@ -22,12 +24,16 @@ file upload --project-id ID --purpose PURPOSE --file PATH --idempotency-key KEY
 file upload-result --idempotency-key KEY
 Operations and their flags are listed by schema. Boolean filters accept true/false.
 call ID --data @file.json|- [--idempotency-key KEY] [--dry-run]
+operation plan --command-id ID --data @payload.json
+operation get --id UUID
+operation execute --id UUID --idempotency-key KEY
 operation result --command-id ID --idempotency-key KEY
+approval review --task-id ID --version N --decision approve|return [--reason TEXT]
 
 Global options --profile NAME, --json (default), --format table, --help, --version.
 Business commands support --data @file.json|- and local-only --dry-run.
 Exit codes 0 success, 2 arguments, 3 login, 4 permission, 5 conflict,
-6 transport/local failure, 12 partial or truncated result.
+6 transport/local failure or unknown execution outcome, 10 Session confirmation required, 12 partial or truncated result.
 Authentication requires Windows CurrentUser DPAPI. MMOS_CLI_HOME selects the config directory.
 `;
 
@@ -55,7 +61,11 @@ async function payload(command: Parsed): Promise<Record<string, unknown>> {
 interface Page { count: number; items: unknown[]; has_more: boolean; next_offset: number | null; pages_read: number; truncated: boolean }
 async function invoke(command: Parsed, params: Record<string, unknown>, session: Session): Promise<Envelope> {
   const spec = commandSpec(command.id!);
-  const send = async (value: Record<string, unknown>) => session.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, invocationPayload(command, value));
+  const send = async (value: Record<string, unknown>) => {
+    const body = invocationPayload(command, value);
+    const options = 'idempotency_key' in body ? { executionContext: { commandId: spec.command_id, idempotencyKey: String(body.idempotency_key) } } : undefined;
+    return session.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, body, options);
+  };
   const response = await send(params);
   if (spec.pagination_mode !== 'offset' || !command.flags['page-all']) return response;
   const page = response.data;
@@ -98,7 +108,11 @@ async function run(command: Parsed): Promise<Envelope> {
   if (command.id) {
     const params = await payload(command);
     validateParams(command.id, params);
-    const invocation = invocationPayload(command, params);
+    requireEnabled(command.id);
+    const isPlan = command.path.join(' ') === 'operation plan';
+    const sensitiveDryRun = command.flags['dry-run'] && commandSpec(command.id).confirmation_mode === 'session';
+    if (!isPlan && !sensitiveDryRun) requireConfirmation(command.id);
+    const invocation = isPlan || sensitiveDryRun ? { params, operation_revision: commandSpec(command.id).operation_revision } : invocationPayload(command, params);
     if (command.flags['dry-run']) return result({ command_id: command.id, ...invocation, dry_run: true });
     if (command.id === 'file.download' && typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
     command.params = params;
@@ -128,8 +142,13 @@ async function run(command: Parsed): Promise<Envelope> {
       case 'logout': return session.logout();
     }
   }
-  if (command.path.join(' ') === 'file upload-result' || (command.path[0] === 'operation' && command.flags['command-id'] === 'file.upload')) return session.request('/api/v1/assistant/files/uploads/lookup', { idempotency_key: command.flags['idempotency-key'] });
-  if (command.path[0] === 'operation') return session.request('/api/v1/assistant/executions/lookup', { command_id: command.flags['command-id'], idempotency_key: command.flags['idempotency-key'] });
+  if (command.path.join(' ') === 'approval review') {
+    const id = await reviewCommand(command, session);
+    validateParams(id, command.params);
+    requireConfirmation(id);
+  }
+  if (command.path.join(' ') === 'file upload-result') return session.request('/api/v1/assistant/files/uploads/lookup', { idempotency_key: command.flags['idempotency-key'] });
+  if (command.path[0] === 'operation') return operation(command, session);
   if (command.path[0] === 'whoami') return session.status();
   if (command.path[0] === 'doctor') {
     const status = await session.status();
@@ -156,7 +175,7 @@ async function run(command: Parsed): Promise<Envelope> {
 
 try {
   const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
-  if (command.flags.help) process.stdout.write(help);
+  if (command.flags.help) process.stdout.write(help + '\n停用命令\n' + manifest.commands.filter(spec => spec.availability === 'not_enabled').map(spec => `${spec.command_id} — ${spec.reason_code} ${spec.reason}`).join('\n') + '\n');
   else if (command.flags.version === true) process.stdout.write('0.1.0\n');
   else process.stdout.write(render(await run(command), command.format) + '\n');
 } catch (error) {

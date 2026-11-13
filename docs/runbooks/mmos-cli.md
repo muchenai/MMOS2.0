@@ -76,11 +76,11 @@ M1b 扩展需求、申请、项目历史和汇总、试标、报价、验收、�
 
 `call ID` 与友好命令使用相同入口。每项写命令的键长度、格式和领域映射见 manifest。领域键声明 identity 时，JSON 中的 idempotency_key 与 flag 必须相同。可显式使用相同键与参数重发，客户端不会自动换键或版本。409 冲突使用退出码 5。NOT_OBSERVED 仅表示当前未观察到回执。
 
-安全审计新增 nullable command_id、execution_id、grant_id 与 client_source 关联，原记录保留。服务端使用可信请求及委托信息，审计不保存凭据和完整业务载荷。M3 高危操作仍待后续评估。此次未部署，人工验收延后，远端 CI 未执行。实际专项证据和既有全仓限制见验证记录。
+安全审计新增 nullable command_id、execution_id、grant_id 与 client_source 关联，原记录保留。服务端使用可信请求及委托信息，审计不保存凭据和完整业务载荷。M3 高危操作在该阶段仍待后续评估。该阶段未部署，人工验收延后，远端 CI 未执行。实际专项证据和既有全仓限制见验证记录。**当前 M3 实施状态、命令矩阵与验收流程见 [CLI M3 使用与验收](mmos-cli-m3.md)。**
 
 ## 2026-11-13 M2 文件上传与本人清理
 
-当前 manifest 登记 44 项操作、19 个 scope。默认 login 仍申请 9 个只读 scope。上传需显式申请 `file:write`，授权页显示“上传项目受控文件”，每次执行仍校验实时项目和用途权限。
+截至 M2 文件上传阶段，manifest 登记 44 项操作、19 个 scope。默认 login 仍申请 9 个只读 scope。上传需显式申请 `file:write`，授权页显示“上传项目受控文件”，每次执行仍校验实时项目和用途权限。
 
 ```powershell
 mmos-cli auth logout

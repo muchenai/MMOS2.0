@@ -2,7 +2,7 @@ import { manifest } from '../commands.js';
 import { downloadFile } from '../runtime/download.js';
 import { uploadFile } from '../runtime/upload.js';
 import { commandSpec, validateParams, invocationPayload } from '../commands.js';
-import { HttpClient } from '../runtime/http.js';
+import { HttpClient, type RequestOptions } from '../runtime/http.js';
 import { CliError, result, type Envelope } from '../runtime/output.js';
 import { CredentialStore, withLock, type Credentials, type Device, type Tokens } from './credentials.js';
 
@@ -132,8 +132,8 @@ export class Session {
       throw new CliError('PAIRING_EXPIRED', 3);
     });
   }
-  async request<T>(path: string, body?: unknown): Promise<Envelope<T>> {
-    return this.authenticated(token => this.http.request<T>(path, body, token));
+  async request<T>(path: string, body?: unknown, options?: RequestOptions): Promise<Envelope<T>> {
+    return this.authenticated(token => this.http.request<T>(path, body, token, options));
   }
   async download(id: number, output: string, overwrite = false) {
     return this.authenticated(token => downloadFile(this.http.origin, `/api/v1/assistant/files/${id}/download`, token, output, overwrite));

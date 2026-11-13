@@ -52,6 +52,32 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
         "annotation.view_all_requirements",
     ):
         grant_operation(ctx.person, code, "all")
+    from modules.annotation.models import ProjectRequirement
+
+    plan_requirements = [
+        ProjectRequirement.objects.create(
+            name=f"<img src=x onerror=alert(1)> {index}",
+            business_type="标注",
+            customer=ctx.project.customer,
+            status="AVAILABLE",
+            flow_revision=7,
+            is_legacy=False,
+        )
+        for index in range(2)
+    ]
+    loss_marker = tmp_path / "lose-execution-response"
+    from erp_server.middleware import RequestIdMiddleware
+
+    original_response = RequestIdMiddleware.__call__
+
+    def truncate_execution_response(middleware, request):
+        response = original_response(middleware, request)
+        if request.path.endswith("/execute") and loss_marker.exists():
+            loss_marker.unlink()
+            response.content = b'{"ok":true,"data":'
+        return response
+
+    monkeypatch.setattr(RequestIdMiddleware, "__call__", truncate_execution_response)
     browser = Client()
     browser.force_login(ctx.actor)
     session = browser.session
@@ -138,6 +164,8 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
     helpers.write_private_json(
         fixtures,
         {
+            "plan_requirement_ids": [row.pk for row in plan_requirements],
+            "loss_marker": str(loss_marker),
             "project_id": ctx.project.pk,
             "upload_path": str(upload_path),
             "prepare_marker": str(prepare_marker),
@@ -224,6 +252,18 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
             print((result.stdout + result.stderr).replace(session.session_key, "[redacted]"))
             assert result.returncode == 0, "CLI browser acceptance failed"
             assert not preparation_errors, preparation_errors
+            for row in plan_requirements:
+                row.refresh_from_db()
+            assert plan_requirements[0].status == "OFFLINE"
+            assert plan_requirements[1].status == "AVAILABLE"
+            from modules.assistant.models import CommandExecution
+
+            assert (
+                CommandExecution.objects.filter(
+                    actor=ctx.actor, command_id="requirement.unpublish"
+                ).count()
+                == 1
+            )
             from modules.integration.models import CliFileUpload
 
             success = CliFileUpload.objects.get(idempotency_key="browser-file-success")

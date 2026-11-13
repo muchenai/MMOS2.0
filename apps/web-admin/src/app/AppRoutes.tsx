@@ -10,6 +10,7 @@ import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canViewFinanceApprovals } from "../features/finance-approvals/access";
 
+const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
 const CliDevicesPage = lazy(() => import('../features/cli/CliDevicesPage').then(module => ({ default: module.CliDevicesPage })));
 const CliFilesPage = lazy(() => import('../features/cli/CliFilesPage').then(module => ({ default: module.CliFilesPage })));
@@ -78,6 +79,8 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <OutputAttendancePage path={path} navigate={navigate} capabilities={capabilities} />;
   }
+  const cliPlan = /^\/cli\/plans\/([^/]+)$/.exec(path);
+  if (cliPlan) return <CliPlanPage key={`${user.id}:${cliPlan[1]}`} planId={cliPlan[1]} />;
   if (path === '/cli/authorize') {
     const requestId = new URLSearchParams(window.location.search).get('request_id') ?? '';
     return <CliAuthorizePage key={requestId} user={user} requestId={requestId} />;

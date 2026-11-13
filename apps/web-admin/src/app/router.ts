@@ -8,6 +8,7 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string): string {
+  if (/^\/cli\/plans\//.test(path)) return '/account';
   const financeSection = financeApprovalNavigationSection(path);
   if (financeSection) return financeApprovalSectionPath(financeSection.type);
   if (path === "/workbench/cash") return "/workbench/cash";

@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react';
+import { Alert, Button, Checkbox, Descriptions, Space, Typography } from 'antd';
+import { ObjectDetailPage, PageState } from '@mmos/ui';
+import type { components } from '@mmos/api-client';
+import { erpApi } from '../../shared/api/client';
+import { formatDateTime } from '../../shared/presentation/dateTime';
+
+type Plan = NonNullable<components['schemas']['CliEnvelope_dict_']['data']>;
+const labels: Record<string, string> = {
+  id: '对象 ID', version: '对象版本', action: '实际动作', decision: '审批决定',
+  amount: '金额', cumulative_amount: '累计回款金额', actual_amount: '实际收入金额',
+  evidence: '证据', members: '成员', downstream: '下游影响', creates: '将创建',
+  name: '对象名称', status: '当前状态', from_status: '原状态', expires_at: '对象到期时间',
+  flow_revision: '流程修订', result_reference: '结果关联', claims: '承接记录',
+  to_status: '目标状态', reason: '原因', pm_id: '项目经理 ID',
+};
+function Facts({ value }: { value: unknown }) {
+  if (value === null || value === undefined) return <span>—</span>;
+  if (Array.isArray(value)) return <ul>{value.map((item, index) => <li key={index}><Facts value={item} /></li>)}</ul>;
+  if (typeof value === 'object') return <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
+    key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
+  }))} />;
+  return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(value)}</span>;
+}
+export function CliPlanPage({ planId }: { planId: string }) {
+  const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(planId);
+  const [plan, setPlan] = useState<Plan>();
+  const [error, setError] = useState('');
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!valid) return;
+    const controller = new AbortController();
+    void erpApi.GET('/api/v1/assistant/plans/{plan_id}/confirmation', {
+      params: { path: { plan_id: planId } }, signal: controller.signal,
+    }).then(({ data, error: failure, response }) => {
+      if (controller.signal.aborted) return;
+      if (!response.ok || !data?.ok || !data.data) throw new Error(JSON.stringify(failure ?? data));
+      setPlan(data.data); setError(''); setChecked(false);
+    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'REQUEST_FAILED'); });
+    return () => controller.abort();
+  }, [planId, valid, retry]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const expired = plan && (!Number.isFinite(Date.parse(String(plan.expires_at))) || Date.parse(String(plan.expires_at)) <= now);
+  const pending = plan?.status === 'PENDING' && !expired && !error;
+  async function confirm() {
+    if (!pending || !checked || busy) return;
+    setBusy(true);
+    try {
+      const { data, error: failure, response } = await erpApi.POST('/api/v1/assistant/plans/{plan_id}/confirmation', {
+        params: { path: { plan_id: planId } }, body: {},
+      });
+      if (!response.ok || !data?.ok || !data.data) throw new Error(JSON.stringify(failure ?? data));
+      setPlan(data.data); setChecked(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'REQUEST_FAILED'); }
+    finally { setBusy(false); }
+  }
+  return <ObjectDetailPage title="CLI 计划确认" description="Session 确认；不证明真人在场">
+    <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
+      {!valid ? <Alert type="error" title="计划链接无效，请从 CLI 重新获取。" /> : <>
+        {error && <Alert type="error" title="请求未完成，请重新读取核实状态。" description={<div style={{ overflowWrap: 'anywhere' }}>{error}</div>}
+          action={<Button disabled={busy} onClick={() => { setPlan(undefined); setChecked(false); setRetry(value => value + 1); }}>重新读取</Button>} />}
+        {!plan && !error && <PageState state="loading" />}
+        {plan && <>
+          <Descriptions column={{ xs: 1, md: 2 }} bordered items={[
+            { key: 'command', label: '命令', children: String(plan.command_id) },
+            { key: 'revision', label: '命令修订', children: String(plan.operation_revision) },
+            { key: 'status', label: '计划状态', children: String(plan.status) },
+            { key: 'expires', label: '到期时间（确认不续期）', children: formatDateTime(String(plan.expires_at)) },
+          ]} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, alignItems: 'start' }}>
+          <section style={{ minWidth: 0 }} aria-label="规范参数"><Typography.Title level={5}>规范参数</Typography.Title><Facts value={plan.params} /></section>
+          <section style={{ minWidth: 0 }} aria-label="关联事实"><Typography.Title level={5}>关联事实与证据</Typography.Title><Facts value={plan.bindings} /></section>
+          <section style={{ minWidth: 0 }} aria-label="实际影响"><Typography.Title level={5}>实际影响</Typography.Title><Facts value={plan.impact} /></section>
+          </div>
+          <Alert type="info" title="确认后由 CLI 单独执行。AI 同时控制浏览器也可能完成 Session 确认。" description="取消时可直接离开此页，计划到期后失效。" />
+          {expired && <Alert type="warning" title="计划已到期，请在 CLI 重新生成计划。" />}
+          {plan.status === 'CONFIRMED' && !error && <Alert type="success" title="已确认，请返回 CLI 使用原计划和幂等键执行。" />}
+          <Checkbox checked={checked} disabled={!pending || busy} onChange={event => setChecked(event.target.checked)}>我已核对以上对象、动作和实际影响</Checkbox>
+          <Button aria-label="确认此计划" type="primary" loading={busy} disabled={!pending || !checked} onClick={() => void confirm()}>确认此计划</Button>
+        </>}
+      </>}
+      <Typography.Link href="/account">取消并返回我的账号</Typography.Link>
+    </Space>
+  </ObjectDetailPage>;
+}
