@@ -190,7 +190,7 @@ def _download_allowed(actor, access, *, source_allowed=None):
 def _action_access(actor):
     return {
         action: _allowed(actor, action)
-        for action in ("post", "match", "import", "cancel", "source")
+        for action in ("post", "match", "import", "cancel", "source", "confirm_bank_opening")
     }
 
 
@@ -248,6 +248,13 @@ def _serialize(actor, batch, *, include_rows=True, access=None, actions=None):
         version=batch.version,
         status=batch.status,
         account_id=batch.account_id,
+        opening_confirmed=batch.account.opening_date is not None
+        and batch.account.opening_amount is not None,
+        can_open=actions["confirm_bank_opening"]
+        and all(
+            access["bank"][key]["editable"]
+            for key in ("opening_date", "opening_amount", "reason", "evidence_reference")
+        ),
         bank_name=_project(batch.account.bank.name, "bank", "bank_name", access),
         original_name=_project(batch.original_name, "bank", "original_file", access),
         format=batch.format,
@@ -501,11 +508,6 @@ def bank_import_confirm(actor, batch_id, data):
     decisions = {item["row_id"]: item for item in data["decisions"]}
     if len(decisions) != len(data["decisions"]) or set(decisions) != {row.pk for row in rows}:
         raise HttpError(422, "请为每一行明确选择处理方式")
-    if (
-        any(item["action"] in {"POST", "MATCH"} for item in decisions.values())
-        and not services.bank_mode_active()
-    ):
-        raise HttpError(409, "请先启用账户模式")
     counts = Counter(row.fingerprint for row in rows if row.status != "ERROR")
     context = _duplicate_context(batch, rows)
     for row in rows:

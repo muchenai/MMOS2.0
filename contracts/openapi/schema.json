@@ -10026,10 +10026,6 @@
       },
       "BankAccountPage": {
         "properties": {
-          "account_mode_active": {
-            "title": "Account Mode Active",
-            "type": "boolean"
-          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -10051,8 +10047,7 @@
         },
         "required": [
           "items",
-          "count",
-          "account_mode_active"
+          "count"
         ],
         "title": "BankAccountPage",
         "type": "object"
@@ -10242,14 +10237,12 @@
       },
       "BankBalancesOut": {
         "properties": {
-          "account_mode_active": {
-            "title": "Account Mode Active",
-            "type": "boolean"
-          },
-          "can_activate": {
-            "default": false,
-            "title": "Can Activate",
-            "type": "boolean"
+          "banks": {
+            "items": {
+              "$ref": "#/components/schemas/BankSummaryOut"
+            },
+            "title": "Banks",
+            "type": "array"
           },
           "field_access": {
             "additionalProperties": {
@@ -10265,17 +10258,27 @@
             "title": "Items",
             "type": "array"
           },
-          "opening_date": {
+          "period_expense": {
             "anyOf": [
               {
-                "format": "date",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Opening Date"
+            "title": "Period Expense"
+          },
+          "period_income": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Income"
           },
           "total_balance": {
             "anyOf": [
@@ -10287,16 +10290,11 @@
               }
             ],
             "title": "Total Balance"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
           }
         },
         "required": [
           "items",
-          "account_mode_active",
-          "version"
+          "banks"
         ],
         "title": "BankBalancesOut",
         "type": "object"
@@ -10484,6 +10482,11 @@
             ],
             "title": "Bank Name"
           },
+          "can_open": {
+            "default": false,
+            "title": "Can Open",
+            "type": "boolean"
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -10557,6 +10560,10 @@
             ],
             "title": "Income"
           },
+          "opening_confirmed": {
+            "title": "Opening Confirmed",
+            "type": "boolean"
+          },
           "original_name": {
             "anyOf": [
               {
@@ -10600,6 +10607,7 @@
           "version",
           "status",
           "account_id",
+          "opening_confirmed",
           "bank_name",
           "original_name",
           "format",
@@ -11263,6 +11271,136 @@
           "count"
         ],
         "title": "BankReconciliationPage",
+        "type": "object"
+      },
+      "BankSummaryOut": {
+        "properties": {
+          "account_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Count"
+          },
+          "bank_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Id"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "current_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Balance"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "opening_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Amount"
+          },
+          "period_closing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Closing"
+          },
+          "period_expense": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Expense"
+          },
+          "period_income": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Income"
+          },
+          "period_opening": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Opening"
+          },
+          "readiness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readiness"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "BankSummaryOut",
         "type": "object"
       },
       "BankTransferCandidate": {
@@ -15373,6 +15511,17 @@
             ],
             "title": "Is Opening"
           },
+          "legacy_funds_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Funds Kind"
+          },
           "original_entry_id": {
             "anyOf": [
               {
@@ -16872,6 +17021,17 @@
               }
             ],
             "title": "Is Opening"
+          },
+          "legacy_funds_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Funds Kind"
           },
           "original_entry_id": {
             "anyOf": [
@@ -28003,6 +28163,45 @@
           "action"
         ],
         "title": "ItemResolution",
+        "type": "object"
+      },
+      "LegacyCashChannelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "UNASSIGNED",
+              "CASH",
+              "PLATFORM"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "LegacyCashChannelInput",
         "type": "object"
       },
       "LoggedOut": {
@@ -63820,6 +64019,23 @@
         "parameters": [
           {
             "in": "query",
+            "name": "bank_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bank Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
@@ -64749,6 +64965,7 @@
     },
     "/api/v1/annotation-projects/bank-balances/activate": {
       "post": {
+        "deprecated": true,
         "operationId": "modules_annotation_bank_api_activate",
         "parameters": [],
         "requestBody": {
@@ -67226,6 +67443,119 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/cash-balance/history": {
+      "get": {
+        "operationId": "modules_annotation_cash_api_legacy_balance",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashBalanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Legacy Balance",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/cash-balance/opening/confirm": {
       "post": {
         "operationId": "modules_annotation_cash_api_opening_confirm",
@@ -67813,6 +68143,53 @@
                 }
               ],
               "title": "Bank Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bank_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bank Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unassigned",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unassigned",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "legacy_funds_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "UNASSIGNED",
+                    "CASH",
+                    "PLATFORM"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Legacy Funds Kind"
             }
           },
           {
@@ -68614,6 +68991,105 @@
         "tags": [
           "annotation-projects",
           "annotation-cash"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/legacy-channel": {
+      "post": {
+        "operationId": "modules_annotation_bank_api_legacy_channel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegacyCashChannelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashEntryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Legacy Channel",
+        "tags": [
+          "annotation-projects",
+          "annotation-banking"
         ]
       }
     },

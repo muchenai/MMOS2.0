@@ -34,7 +34,7 @@ def active_account(actor):
 def test_manual_and_actual_refund_require_account_and_preserve_it(finance):
     account = active_account(finance)
     with pytest.raises(HttpError):
-        services.cash_create_entry(finance, miscellaneous())
+        services.cash_create_entry(finance, miscellaneous(bank_account_id=None))
     row = services.cash_create_entry(finance, miscellaneous(bank_account_id=account["id"]))
     command = dict(
         version=1,
@@ -59,7 +59,7 @@ def test_invoice_receipt_carries_account_without_second_cash(finance, debts):
     account = active_account(finance)
     debt = debts[0]
     invoice = debt.invoice_allocation.invoice
-    command = invoice_payload(debt, "100.00")
+    command = invoice_payload(debt, "100.00", bank_account_id=None)
     with pytest.raises(HttpError):
         services.register_invoice_receipt(finance, invoice.pk, command)
     services.register_invoice_receipt(

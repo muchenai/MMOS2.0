@@ -60,6 +60,9 @@ def entries(
     category: str | None = None,
     inclusion_state: Literal["PENDING_REVIEW", "POSTED", "EXCLUDED"] | None = None,
     bank_account_id: int | None = None,
+    bank_id: int | None = None,
+    unassigned: bool = False,
+    legacy_funds_kind: Literal["UNASSIGNED", "CASH", "PLATFORM"] | None = None,
     effective_only: bool = False,
     offset: Offset = 0,
     limit: Limit = 50,
@@ -73,6 +76,9 @@ def entries(
         category=category,
         inclusion_state=inclusion_state,
         bank_account_id=bank_account_id,
+        bank_id=bank_id,
+        unassigned=unassigned,
+        legacy_funds_kind=legacy_funds_kind,
         effective_only=effective_only,
         offset=offset,
         limit=limit,
@@ -124,6 +130,11 @@ def void(request, entry_id: PositiveId, payload: CashEntryVoid):
 @router.get("cash-balance", response={200: CashBalanceOut, **ERRORS})
 def balance(request, date_from: date | None = None, date_to: date | None = None):
     return services.cash_balance(request.auth, date_from=date_from, date_to=date_to)
+
+
+@router.get("cash-balance/history", response={200: CashBalanceOut, **ERRORS})
+def legacy_balance(request, date_from: date | None = None, date_to: date | None = None):
+    return services.legacy_cash_balance(request.auth, date_from=date_from, date_to=date_to)
 
 
 @router.post("cash-balance/opening/preview", response={200: CashOpeningPreviewOut, **ERRORS})

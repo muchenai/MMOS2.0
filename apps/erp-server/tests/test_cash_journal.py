@@ -128,7 +128,7 @@ def test_granular_cash_write_requires_separate_cash_and_receivable_permissions(s
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="cash-reader")
-    grant_finance(person, "cash", "invoice", "receipt", "receivable")
+    grant_finance(person, "cash", "bank", "invoice", "receipt", "receivable")
     grant_operation(person, "annotation.view_cash_journal", "all")
     assert services.cash_entries(actor)["total"] == 0
     with pytest.raises(PermissionDenied):
@@ -158,7 +158,7 @@ def test_allocation_only_actor_appends_without_creating_new_cash(settings, finan
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="cash-allocate-only")
-    grant_finance(person, "cash", "invoice", "receipt", "receivable")
+    grant_finance(person, "cash", "bank", "invoice", "receipt", "receivable")
     for code in (
         "view_cash_journal",
         "allocate_cash_entry",

@@ -81,7 +81,7 @@ def test_cash_options_keep_legacy_cash_read_without_bank_management(actor):
         Permission.objects.get(content_type__app_label="annotation", codename="view_cash_journal")
     )
     value = services.bank_account_options(reader)
-    assert value["account_mode_active"] is False
+    assert "account_mode_active" not in value
     assert value["items"] == []
 
 

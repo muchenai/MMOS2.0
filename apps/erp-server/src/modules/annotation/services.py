@@ -81,10 +81,10 @@ from .use_cases.banking.accounts import (
     bank_account_update,
     bank_accounts,
     bank_create,
-    bank_mode_active,
     bank_opening_history,
     bank_update,
     banks,
+    classify_legacy_cash,
 )
 from .use_cases.banking.balances import (
     bank_balances,
@@ -155,6 +155,7 @@ from .use_cases.operations.cash_balance import (
     cash_balance,
     cash_opening_history,
     confirm_cash_opening,
+    legacy_cash_balance,
     preview_cash_opening,
 )
 from .use_cases.operations.cash_business_links import cash_targets, finance_approval_cash_totals
@@ -346,6 +347,7 @@ __all__ = [
     "cash_entry",
     "cash_overview",
     "cash_balance",
+    "legacy_cash_balance",
     "cash_opening_history",
     "preview_cash_opening",
     "confirm_cash_opening",
@@ -2154,8 +2156,8 @@ __all__ += [
     "bank_account_opening",
     "bank_opening_history",
     "bank_account_for_cash",
-    "bank_mode_active",
     "assign_cash_bank_account",
+    "classify_legacy_cash",
     "bank_balances",
     "bank_balances_activate",
     "bank_reconcile",

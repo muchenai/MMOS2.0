@@ -64,7 +64,7 @@ def test_account_identity_and_opening_replay(actor):
         )
 
 
-def test_cutover_requires_opening_then_cash_account(actor):
+def test_deprecated_activation_does_not_replace_account_opening(actor):
     row = account(actor)
     command = dict(
         opening_date="2026-01-01",
@@ -73,8 +73,10 @@ def test_cutover_requires_opening_then_cash_account(actor):
         evidence_reference="test",
         idempotency_key="activate",
     )
-    with pytest.raises(HttpError):
-        services.bank_balances_activate(actor, command)
+    services.bank_balances_activate(actor, command)
+    assert not __import__(
+        "modules.annotation.models.banking", fromlist=["BankAccountMode"]
+    ).BankAccountMode.objects.exists()
     services.bank_account_opening(
         actor,
         row["id"],
@@ -177,10 +179,13 @@ def test_opening_unknown_and_close_nonzero_and_identity_immutable(actor):
 
 def test_legacy_attribution_required_before_cutover_and_no_double_opening(actor):
     from tests.test_cash_journal import legacy
-    from tests.test_company_cash_balance import opening
+
+    from modules.annotation.models.cash_balance import CashBook
 
     row = opened(actor)
-    opening(actor, opening_amount="9999.00", version=1)
+    CashBook.objects.update_or_create(
+        pk=1, defaults={"opening_date": date(2026, 1, 1), "opening_amount": Decimal("9999.00")}
+    )
     entry = legacy(
         actor,
         key="bank-legacy",
@@ -197,8 +202,10 @@ def test_legacy_attribution_required_before_cutover_and_no_double_opening(actor)
         evidence_reference="test",
         idempotency_key="activate",
     )
-    with pytest.raises(HttpError):
-        services.bank_balances_activate(actor, command)
+    services.bank_balances_activate(actor, command)
+    assert not __import__(
+        "modules.annotation.models.banking", fromlist=["BankAccountMode"]
+    ).BankAccountMode.objects.exists()
     services.assign_cash_bank_account(
         actor,
         entry.pk,
@@ -280,6 +287,8 @@ def test_transfer_pair_excludes_external_cash_and_cancel_restores_totals(actor):
         ),
     )
     assert services.bank_balances(actor)["total_balance"] == "100.00"
+    assert services.bank_balances(actor)["period_income"] == "0.00"
+    assert services.bank_balances(actor)["period_expense"] == "0.00"
     overview = services.cash_overview(actor)
     assert overview["income"] == "0.00" and overview["expense"] == "0.00"
     services.bank_transfer_cancel(

@@ -77,6 +77,7 @@ BUSINESS_CATALOG = {
             ("view_bank_accounts", "查看银行账户", "view"),
             ("manage_banks", "维护银行机构", "manage"),
             ("manage_bank_accounts", "维护银行账户", "manage"),
+            ("confirm_bank_opening", "确认账户期初", "confirm"),
             ("import_bank_statements", "预览银行流水", "import"),
             ("post_bank_statements", "入账银行流水", "post"),
             ("match_bank_statements", "关联银行流水", "match"),

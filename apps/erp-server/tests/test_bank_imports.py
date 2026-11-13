@@ -114,12 +114,17 @@ def test_preview_retains_source_and_replays_file_without_cash(actor, account):
     response.file_to_stream.close()
 
 
-def test_post_requires_explicit_mode_and_is_atomic_idempotent(actor, account):
+def test_post_requires_account_opening_and_is_atomic_idempotent(actor, account):
+    original_date, original_amount = account.opening_date, account.opening_amount
+    account.opening_date = account.opening_amount = None
+    account.save()
     batch = preview(actor, account)
-    with pytest.raises(HttpError):
+    assert batch["opening_confirmed"] is False
+    with pytest.raises(HttpError, match="期初"):
         confirm(actor, batch)
     assert not CashJournalEntry.objects.exists()
-    activate(actor)
+    account.opening_date, account.opening_amount = original_date, original_amount
+    account.save()
     result = confirm(actor, batch)
     assert result["status"] == "CONFIRMED"
     assert CashJournalEntry.objects.count() == 1

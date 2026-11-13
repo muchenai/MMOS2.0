@@ -7,13 +7,12 @@ from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from ...bank_schemas import BankActivateInput, BankReconciliationInput
-from ...models.banking import BankAccount, BankAccountMode, BankReconciliation
-from ...models.cash_journal import CashJournalEntry
-from ..operations.cash_balance import advance_cash_book, today
+from ...bank_schemas import BankReconciliationInput
+from ...models.banking import Bank, BankAccount, BankReconciliation
+from ..operations.cash_balance import today
 from ..operations.cash_commands import _validate, command_hash
 from ..operations.cash_queries import _filter_dates
-from .access import access, allowed, project, require_bank_action, require_fields
+from .access import access, project, require_bank_action, require_fields
 from .accounts import account_out, audit, lock_banking, page, remember, replay
 
 ZERO = Decimal("0.00")
@@ -52,6 +51,7 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
         for r in rows
         if account.opening_date
         and r["business_date"] >= account.opening_date
+        and r["status"] == "ACTIVE"
         and r["inclusion_state"] == "PENDING_REVIEW"
     ]
     # A skipped/conflicted source is an incompleteness warning, never a fabricated zero.
@@ -84,6 +84,7 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
     def at(day, inclusive=True):
         if (
             not account.opening_date
+            or account.opening_amount is None
             or day < account.opening_date
             or incomplete
             or any(
@@ -119,11 +120,25 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
     selected = [r for r in valid if start <= r["business_date"] <= end]
     uncertain = (
         not account.opening_date
+        or account.opening_amount is None
         or start < account.opening_date
         or incomplete
         or any(start <= r["business_date"] <= end for r in pending)
     )
+    from ...models.banking import BankTransferIntent
+    from .transfers import transfer_ids
+
+    internal = transfer_ids() | set(
+        BankTransferIntent.objects.filter(status="ACTIVE").values_list("entry_id", flat=True)
+    )
+    external = [r for r in selected if r["id"] not in internal]
     return dict(
+        external_income=None
+        if uncertain
+        else format(sum((r["income"] for r in external), ZERO), ".2f"),
+        external_expense=None
+        if uncertain
+        else format(sum((r["expense"] for r in external), ZERO), ".2f"),
         current_balance=at(today()),
         period_opening=at(start, False),
         period_income=None
@@ -134,7 +149,7 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
         else format(sum((r["expense"] for r in selected), ZERO), ".2f"),
         period_closing=at(end),
         readiness="OPENING_UNCONFIRMED"
-        if not account.opening_date
+        if not account.opening_date or account.opening_amount is None
         else "PENDING_REVIEW"
         if pending or incomplete
         else "READY",
@@ -146,11 +161,17 @@ def bank_balances(actor, *, date_from=None, date_to=None):
     require_bank_action(actor, "view")
     lock_banking()
     start, end = _filter_dates(date_from, date_to)
-    mode = BankAccountMode.objects.filter(pk=1).first()
     items = []
     for row in BankAccount.objects.select_related("bank").order_by("id"):
         item = account_out(actor, row)
-        item.update(project(actor, calculate_account(row, start, end)))
+        calculated = calculate_account(row, start, end)
+        item.update(project(actor, calculated))
+        for key in ("income", "expense"):
+            item["external_" + key] = (
+                calculated["external_" + key]
+                if access(actor)["period_" + key]["read"] == "full"
+                else None
+            )
         latest = (
             row.reconciliations.filter(as_of_date__lte=end or today())
             .order_by("-as_of_date", "-created_at")
@@ -182,66 +203,60 @@ def bank_balances(actor, *, date_from=None, date_to=None):
         if items and full and all(i.get("current_balance") is not None for i in items)
         else None
     )
+
+    def aggregate(members, key):
+        return (
+            format(sum((Decimal(i[key]) for i in members), ZERO), ".2f")
+            if members and all(i.get(key) is not None for i in members)
+            else None
+        )
+
+    groups = []
+    fields = access(actor)
+    for bank in Bank.objects.order_by("id"):
+        members = [item for item in items if item.get("bank_id") == bank.pk]
+        group = project(
+            actor,
+            dict(
+                bank_id=bank.pk,
+                bank_name=bank.name,
+                **{
+                    key: aggregate(members, key)
+                    for key in (
+                        "opening_amount",
+                        "current_balance",
+                        "period_opening",
+                        "period_income",
+                        "period_expense",
+                        "period_closing",
+                    )
+                },
+            ),
+        )
+        group["id"] = bank.pk
+        group["account_count"] = len(members) if fields["bank_id"]["read"] == "full" else None
+        group["readiness"] = (
+            "READY"
+            if members and all(i.get("readiness") == "READY" for i in members)
+            else "PENDING_REVIEW"
+        )
+        if fields["readiness"]["read"] != "full":
+            group["readiness"] = None
+        groups.append(group)
     return dict(
         items=items,
+        banks=groups,
         total_balance=total,
-        account_mode_active=bool(mode and mode.opening_date),
-        opening_date=mode.opening_date if mode else None,
-        version=mode.version if mode else 0,
-        field_access=access(actor),
-        can_activate=allowed(actor, "manage")
-        and not bool(mode and mode.opening_date)
-        and all(
-            access(actor)[k]["editable"]
-            for k in ("opening_date", "opening_amount", "reason", "evidence_reference")
-        ),
+        period_income=aggregate(items, "external_income"),
+        period_expense=aggregate(items, "external_expense"),
+        field_access=fields,
     )
 
 
 @transaction.atomic
 def bank_balances_activate(actor, data):
+    """Deprecated compatibility no-op. Existing clients cannot create a global gate."""
     require_bank_action(actor, "manage")
-    book = lock_banking()
-    data = _validate(BankActivateInput, data)
-    require_fields(actor, ("opening_date", "opening_amount", "reason", "evidence_reference"))
-    digest, previous = replay(actor, data, "activate")
-    if previous:
-        return bank_balances(actor)
-    BankAccountMode.objects.get_or_create(pk=1)
-    mode = BankAccountMode.objects.select_for_update().get(pk=1)
-    if mode.opening_date or mode.version != data["version"]:
-        raise HttpError(409, "账户模式已变更")
-    if (
-        data["opening_date"] > today()
-        or not data["reason"].strip()
-        or not data["evidence_reference"].strip()
-    ):
-        raise HttpError(422, "启用日期或依据无效")
-    accounts = list(BankAccount.objects.select_for_update().exclude(status="CLOSED").order_by("id"))
-    if not accounts or any(
-        r.opening_date != data["opening_date"] or r.opening_amount is None for r in accounts
-    ):
-        raise HttpError(409, "请先确认所有账户的统一期初")
-    if (
-        CashJournalEntry.objects.filter(business_date__gte=data["opening_date"], status="ACTIVE")
-        .exclude(inclusion_state="EXCLUDED")
-        .filter(bank_account__isnull=True)
-        .exists()
-    ):
-        raise HttpError(409, "启用日后仍有未归属流水")
-    if CashJournalEntry.objects.filter(
-        business_date__gte=data["opening_date"], inclusion_state="PENDING_REVIEW"
-    ).exists():
-        raise HttpError(409, "启用日后仍有待核对流水")
-    mode.opening_date = data["opening_date"]
-    mode.version += 1
-    mode.actor = actor
-    mode.reason = data["reason"]
-    mode.evidence_reference = data["evidence_reference"]
-    mode.save()
-    advance_cash_book(book)
-    audit(actor, "activated", mode)
-    remember(actor, data, digest, {"version": mode.version})
     return bank_balances(actor)
 
 

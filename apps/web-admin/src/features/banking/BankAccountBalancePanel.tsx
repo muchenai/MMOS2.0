@@ -10,7 +10,6 @@ export function BankAccountBalancePanel({ dateFrom, dateTo, canDrill = false, na
   const state = useCashResource(useCallback(signal => bankingApi.balances({ date_from: dateFrom, date_to: dateTo }, signal), [dateFrom, dateTo]), `${dateFrom ?? ''}:${dateTo ?? ''}`);
   const data = state.data;
   if (!data && !state.error) return null;
-  if (data && !data.account_mode_active) return null;
   const amount = (row: BankAccount, key: 'period_opening' | 'period_income' | 'period_expense' | 'period_closing' | 'actual_balance' | 'difference') => canReadField(row.field_access, key) ? row[key] == null ? row.readiness === 'OPENING_UNCONFIRMED' ? '期初未确认' : '待核对' : formatCashDisplay(row[key]) : '无权限';
   return <section aria-label="银行账户余额" className="erp-table-region banking-account-balances"><Typography.Title level={5}>银行账户余额</Typography.Title>{state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重试</Button>} />}<Table<BankAccount> size="small" rowKey="id" dataSource={data?.items ?? []} loading={state.loading} locale={{ emptyText: '暂无账户' }} pagination={false} scroll={{ x: 1400 }} columns={[
     { title: '银行', dataIndex: 'bank_name' }, { title: '账户名称', dataIndex: 'name', render: (value: string | null, row) => canDrill ? <Button type="link" onClick={() => { const query = new URLSearchParams({ bank_account_id: String(row.id), ...(dateFrom ? { from: dateFrom } : {}), ...(dateTo ? { to: dateTo } : {}) }); navigate(`/workbench/cash?${query}`); }}>{value ?? '无权限'}</Button> : value ?? '无权限' },

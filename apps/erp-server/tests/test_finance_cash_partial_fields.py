@@ -2,6 +2,7 @@
 
 import pytest
 from django.utils import timezone
+from tests.test_finance_1030_cash import default_cash_account
 
 from granular_helpers import grant_operation
 from granular_settlement_helpers import create_settlement_context
@@ -50,7 +51,7 @@ def test_income_only_edit_keeps_manual_and_invoice_receipt_creation(settings):
     ctx = create_settlement_context(settings)
     invoice, due, *_ = facts(ctx)
     grant_cash(ctx)
-    finance_grants(ctx, "cash", "invoice", "receipt", "receivable")
+    finance_grants(ctx, "cash", "bank", "invoice", "receipt", "receivable")
     grant_operation(ctx.person, "iam.fin_cash_expense_edit", effect="deny")
     assert services.operating_capabilities(ctx.actor)["can_create_cash"]
     assert services.capabilities(ctx.actor)["operations"]["annotation.create_cash_entry"]
@@ -59,6 +60,7 @@ def test_income_only_edit_keeps_manual_and_invoice_receipt_creation(settings):
         ctx.actor,
         invoice.pk,
         {
+            "bank_account_id": default_cash_account().pk,
             "version": invoice.version,
             "cumulative_amount": "20.00",
             "received_on": timezone.localdate(),
@@ -83,7 +85,7 @@ def test_cash_http_omits_derived_defaults_and_rejects_explicit_source_fields(set
     ctx = create_settlement_context(settings)
     _, due, *_ = facts(ctx)
     grant_cash(ctx)
-    finance_grants(ctx, "cash", "invoice", "receipt", "receivable")
+    finance_grants(ctx, "cash", "bank", "invoice", "receipt", "receivable")
     grant_operation(ctx.person, "iam.fin_cash_expense_edit", effect="deny")
     client.force_login(ctx.actor)
     session = client.session
@@ -91,6 +93,7 @@ def test_cash_http_omits_derived_defaults_and_rejects_explicit_source_fields(set
     session["iam_auth_version"] = ctx.actor.auth_version
     session.save()
     body = {
+        "bank_account_id": default_cash_account().pk,
         "business_date": str(timezone.localdate()),
         "payer": "合成付款人",
         "summary": "合成收入",

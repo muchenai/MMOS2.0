@@ -82,7 +82,28 @@ def debts(finance):
     return result
 
 
+def default_cash_account():
+    from datetime import date
+
+    from modules.annotation.models.banking import Bank, BankAccount
+
+    bank, _ = Bank.objects.get_or_create(name="现金回归银行")
+    row, _ = BankAccount.objects.get_or_create(
+        bank=bank,
+        account_number="test-cash",
+        defaults=dict(
+            name="回归账户",
+            holder_name="测试公司",
+            opening_date=date(2020, 1, 1),
+            opening_amount="0.00",
+        ),
+    )
+    return row
+
+
 def payload(debt, **changes):
+    if "bank_account_id" not in changes:
+        changes["bank_account_id"] = default_cash_account().pk
     return {
         "business_date": timezone.localdate().isoformat(),
         "payer": "测试付款人",
@@ -96,6 +117,8 @@ def payload(debt, **changes):
 
 
 def invoice_payload(debt, cumulative, **changes):
+    if "bank_account_id" not in changes:
+        changes["bank_account_id"] = default_cash_account().pk
     debt.invoice_allocation.invoice.refresh_from_db()
     return {
         "version": debt.invoice_allocation.invoice.version,
@@ -115,8 +138,8 @@ def test_income_append_and_ledger_no_change_share_one_cash_fact(finance, debts):
     assert created["allocated_amount"] == "6000.00"
     assert created["unallocated_amount"] == "4000.00"
     assert created["allocation_status"] == "partial"
-    assert created["balance"] is None
-    assert created["balance_status"] == "OPENING_UNCONFIRMED"
+    assert created["balance"] == "10000.00"
+    assert created["balance_status"] == "READY"
     assert created["history"][0]["actor_id"] == finance.pk
     assert services.cash_create_entry(finance, payload(first))["id"] == created["id"]
     appended = {
@@ -322,6 +345,7 @@ def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
     assert targets.json()["total"] == 2
     lines = invoice["allocations"]
     request = {
+        "bank_account_id": default_cash_account().pk,
         "version": invoice["version"],
         "cumulative_amount": "100.00",
         "received_on": timezone.localdate().isoformat(),
@@ -347,7 +371,7 @@ def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
     entry_id = CashJournalEntry.objects.get().pk
     detail = client.get(base + f"cash-journal/{entry_id}")
     assert detail.status_code == 200, detail.content
-    assert detail.json()["balance"] is None
+    assert detail.json()["balance"] == "100.00"
     assert detail.json()["allocated_amount"] == "100.00"
     assert (
         client.patch(

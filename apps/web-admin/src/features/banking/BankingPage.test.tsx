@@ -1,3 +1,4 @@
+import { ConfigProvider } from 'antd';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
@@ -9,20 +10,21 @@ const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), pa
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 const access = Object.fromEntries(['account_number', 'opening_amount', 'current_balance', 'period_opening', 'period_income', 'period_expense', 'period_closing', 'total_balance', 'income', 'expense', 'bank_balance', 'counterparty_account', 'source_file', 'account_label', 'bank_name', 'name', 'holder_name', 'branch_name', 'transaction_at', 'counterparty_name', 'summary', 'bank_reference', 'status', 'original_name'].map(key => [key, { read: 'full', editable: true, exportable: true }]));
 const account = { id: 1, bank_id: 1, bank_name: '测试银行', name: '基本户', holder_name: '测试公司', branch_name: '测试支行', account_number: '000123456789', currency: 'CNY', status: 'ACTIVE', version: 1, opening_version: 0, opening_amount: null, opening_date: null, field_access: access, can_manage: true, can_open: true, can_reconcile: true };
-const caps = { ...legacyCapabilities, finance_access: true, operations: Object.fromEntries(['view_bank_accounts', 'manage_banks', 'manage_bank_accounts', 'import_bank_statements', 'post_bank_statements', 'match_bank_statements', 'reconcile_bank_accounts', 'cancel_bank_imports', 'view_bank_sources', 'manage_bank_transfers'].map(code => [`annotation.${code}`, true])) };
+const caps = { ...legacyCapabilities, finance_access: true, operations: Object.fromEntries(['view_cash_journal', 'view_bank_accounts', 'manage_banks', 'manage_bank_accounts', 'import_bank_statements', 'post_bank_statements', 'match_bank_statements', 'reconcile_bank_accounts', 'cancel_bank_imports', 'view_bank_sources', 'manage_bank_transfers'].map(code => [`annotation.${code}`, true])) };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
-const openPage = () => render(<AppProviders><BankingPage capabilities={caps} /></AppProviders>);
+const openPage = () => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={caps} /></ConfigProvider></AppProviders>);
 
 it('shows unknown and authorized zero separately and hides an unavailable total', async () => {
   openPage();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
   expect(await screen.findByText('基本户')).toBeVisible();
   expect((await screen.findAllByText('期初未确认')).length).toBeGreaterThan(0);
   expect(screen.getAllByText('0.00').length).toBeGreaterThan(0);
   expect(screen.queryByText('公司总余额')).not.toBeInTheDocument();
 });
 it('creates a separate bank institution through the bank form', async () => {
-  openPage(); fireEvent.click(await screen.findByRole('tab', { name: '银行机构' })); fireEvent.click(screen.getByRole('button', { name: '新增银行' }));
+  openPage(); fireEvent.click(await screen.findByRole('tab', { name: '银行汇总' })); fireEvent.click(screen.getByRole('button', { name: '新增银行' }));
   fireEvent.change(screen.getByLabelText('银行名称'), { target: { value: '新银行' } }); fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/banks', expect.objectContaining({ body: expect.objectContaining({ name: '新银行' }) })));
 });
@@ -35,14 +37,16 @@ it.each([true, false])('gates legacy attribution by statement matching permissio
   if (allowed) expect(screen.getByRole('button', { name: '归属账户' })).toBeInTheDocument();
   else expect(screen.queryByRole('button', { name: '归属账户' })).not.toBeInTheDocument();
 });
-it('keeps opening confirmation and account-mode activation as separate explicit actions', async () => {
-  openPage(); fireEvent.click(await screen.findByRole('button', { name: '启用账户' }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('启用账户模式')).toBeInTheDocument();
-  expect(within(dialog).getByLabelText('启用日期')).toBeInTheDocument();
-  expect(within(dialog).getByLabelText('启用依据')).toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
+it('uses bank summaries without an account activation gate', async () => {
+  openPage();
+  expect(await screen.findByRole('tab', { name: '银行汇总' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '启用账户' })).not.toBeInTheDocument();
+  expect(screen.queryByText('总账模式')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: '确认期初' }))[0]);
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible());
 });
+
 it('requires explicit import decisions and keeps original bank facts read-only', async () => {
   const batch = { id: 8, version: 1, status: 'PREVIEW', account_id: 1, bank_name: '测试银行', original_name: 'synthetic.xlsx', format: 'ICBC', source_count: 1, income: '5.00', expense: '0.00', warnings: [], field_access: access, capabilities: { can_confirm: true, can_post: true, can_match: true, can_cancel: true, can_download: true }, rows: [{ id: 9, row_number: 2, transaction_at: '2026-11-12T09:00:00', income: '5.00', expense: '0.00', bank_balance: '5.00', counterparty_name: '测试方', counterparty_account: '00009', summary: '原始摘要', bank_reference: 'R-1', status: 'SUSPECT', message: '疑似重复', candidate_entry_ids: [12], entry_id: null }] };
   get.mockImplementation(async (path: string) => ok(path.includes('{batch_id}') ? batch : path.endsWith('/bank-imports') ? { items: [batch], count: 1 } : path.endsWith('/banks') ? { items: [], count: 0 } : path.endsWith('/bank-balances') ? { items: [], total_balance: null, account_mode_active: true, version: 1, field_access: access } : { items: [account], count: 1, account_mode_active: true, field_access: access }));

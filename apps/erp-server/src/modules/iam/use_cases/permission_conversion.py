@@ -199,6 +199,7 @@ MANUAL_ONLY_OPERATIONS = (
     | frozenset(
         {
             "iam.view_system_status",
+            "annotation.confirm_bank_opening",
             "annotation.view_project_incentive_plans",
             "annotation.view_project_incentive_sensitive_attachments",
             "annotation.link_project_incentive_plans",

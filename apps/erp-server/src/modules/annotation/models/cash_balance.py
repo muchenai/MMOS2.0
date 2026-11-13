@@ -7,6 +7,7 @@ from django.db import models
 class CashBook(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     version = models.PositiveBigIntegerField(default=0)
+    archived_through_entry_id = models.PositiveBigIntegerField(default=0)
     opening_version = models.PositiveIntegerField(default=0)
     opening_date = models.DateField(null=True)
     opening_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True)

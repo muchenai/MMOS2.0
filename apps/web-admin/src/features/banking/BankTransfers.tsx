@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Form, Input, Modal, Pagination, Table, Typography } from 'antd';
+import { Alert, Button, Form, Input, Modal, Pagination, Select, Space, Table, Typography } from 'antd';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -68,14 +68,23 @@ function BankTransfersView({ canManage, onChanged }: { canManage: boolean; onCha
   </>;
 }
 export function LegacyBankAttribution({ canManage, onChanged }: { canManage: boolean; onChanged: () => void }) {
+  const [channel, setChannel] = useState<"UNASSIGNED" | "CASH" | "PLATFORM">("UNASSIGNED");
+  const [classifying, setClassifying] = useState<CashEntry>();
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback(signal => cashApi.entries({ offset: (page - 1) * 20, limit: 20, effective_only: true }, signal), [page]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback(signal => cashApi.entries({ offset: (page - 1) * 20, limit: 20, unassigned: true, legacy_funds_kind: channel }, signal), [page, channel]), { refreshOnPermissionsChanged: true });
   const [entry, setEntry] = useState<CashEntry>();
-  return <>{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<CashEntry> rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} locale={{ emptyText: '暂无流水' }} pagination={{ current: page, pageSize: 20, total: state.data?.total, showSizeChanger: false, onChange: setPage }} columns={[{ title: '流水', dataIndex: 'id' }, { title: '日期', dataIndex: 'business_date' }, { title: '摘要', dataIndex: 'summary' }, { title: '收入', dataIndex: 'income', render: formatCashDisplay }, { title: '支出', dataIndex: 'expense', render: formatCashDisplay }, { title: '银行账户', dataIndex: 'account_label', render: value => value ?? '未归属' }, { title: '操作', render: (_, row) => canManage && !row.bank_account_id && !row.is_opening && <Button onClick={() => setEntry(row)}>归属账户</Button> }]} />}{entry && <BankAttributionDialog entry={entry} onClose={() => setEntry(undefined)} onChanged={() => { setEntry(undefined); state.reload(); onChanged(); }} />}</>;
+  return <><Select aria-label="历史渠道" value={channel} onChange={value => { setChannel(value); setPage(1); }} options={[{ value: "UNASSIGNED", label: "待归属" }, { value: "CASH", label: "现金" }, { value: "PLATFORM", label: "支付平台" }]} />{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<CashEntry> rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} locale={{ emptyText: '暂无流水' }} pagination={{ current: page, pageSize: 20, total: state.data?.total, showSizeChanger: false, onChange: setPage }} columns={[{ title: '流水', dataIndex: 'id' }, { title: '日期', dataIndex: 'business_date' }, { title: '摘要', dataIndex: 'summary' }, { title: '收入', dataIndex: 'income', render: formatCashDisplay }, { title: '支出', dataIndex: 'expense', render: formatCashDisplay }, { title: '银行账户', dataIndex: 'account_label', render: value => value ?? '未归属' }, { title: '操作', render: (_, row) => canManage && !row.bank_account_id && !row.is_opening && <Space>{channel === "UNASSIGNED" && <Button onClick={() => setEntry(row)}>归属账户</Button>}<Button onClick={() => setClassifying(row)}>核对渠道</Button></Space> }]} />}{entry && <BankAttributionDialog entry={entry} onClose={() => setEntry(undefined)} onChanged={() => { setEntry(undefined); state.reload(); onChanged(); }} />}{classifying && <LegacyChannelDialog entry={classifying} onClose={() => setClassifying(undefined)} onChanged={() => { setClassifying(undefined); state.reload(); onChanged(); }} />}</>;
 }
 export function BankAttributionDialog({ entry, onClose, onChanged }: { entry: CashEntry; onClose: () => void; onChanged: () => void }) {
   const [form] = Form.useForm<{ account_id: number; reason: string }>();
   const mutation = useMutation();
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   return <Modal open title="归属账户" okText="确认" cancelText="取消" confirmLoading={mutation.pending} onOk={() => form.submit()} onCancel={() => { if (!mutation.pending) onClose(); }}><Form form={form} layout="vertical" disabled={mutation.pending} onFinish={values => void mutation.run(() => { const content = JSON.stringify(values); if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() }; return bankingApi.attribute(entry.id, { ...values, version: entry.version, idempotency_key: attempt.current.key }); }, onChanged)}><Form.Item name="account_id" label="银行账户" rules={[{ required: true }]}><BankAccountSelect disabled={mutation.pending} /></Form.Item><Form.Item name="reason" label="归属原因" rules={[{ required: true, whitespace: true }]}><Input.TextArea maxLength={1000} rows={2} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal>;
+}
+
+function LegacyChannelDialog({ entry, onClose, onChanged }: { entry: CashEntry; onClose: () => void; onChanged: () => void }) {
+  const [form] = Form.useForm<Schema['LegacyCashChannelInput']>();
+  const mutation = useMutation();
+  const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
+  return <Modal open title="核对渠道" okText="确认" cancelText="取消" confirmLoading={mutation.pending} onOk={() => form.submit()} onCancel={() => { if (!mutation.pending) onClose(); }}><Form form={form} layout="vertical" initialValues={{ kind: entry.legacy_funds_kind ?? 'UNASSIGNED' }} disabled={mutation.pending} onFinish={values => void mutation.run(() => { const content = JSON.stringify(values); if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() }; return bankingApi.classifyLegacy(entry.id, { ...values, version: entry.version, idempotency_key: attempt.current.key }); }, onChanged)}><Form.Item name="kind" label="资金渠道" rules={[{ required: true }]}><Select options={[{ value: 'UNASSIGNED', label: '待归属' }, { value: 'CASH', label: '现金' }, { value: 'PLATFORM', label: '支付平台' }]} /></Form.Item><Form.Item name="reason" label="核对依据" rules={[{ required: true, whitespace: true }]}><Input.TextArea maxLength={1000} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal>;
 }

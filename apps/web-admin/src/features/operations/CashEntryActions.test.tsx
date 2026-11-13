@@ -11,7 +11,7 @@ vi.mock("@mmos/ui", async original => ({ ...await original(), DateInput: (props:
 const entry = { id: 8, version: 3, income: "0.00", expense: "100.00", business_date: "2026-11-01", summary: "实际发放借款", payer: "员工甲", purpose: "EMPLOYEE_LOAN", refundable_amount: "100.00", repayable_amount: "100.00", inclusion_state: "POSTED", can_correct: true, can_refund: true, can_repay: true, can_review_history: false, field_access: fullFinanceAccess("cash"), allocations: [] } as unknown as CashEntry;
 const { getBankOptions } = vi.hoisted(() => ({ getBankOptions: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: getBankOptions } }));
-beforeEach(() => { vi.resetAllMocks(); getBankOptions.mockResolvedValue({ data: { items: [], count: 0, account_mode_active: false, field_access: {} }, response: new Response() }); });
+beforeEach(() => { vi.resetAllMocks(); getBankOptions.mockResolvedValue({ data: { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1, field_access: fullFinanceAccess("bank") }, response: new Response() }); });
 
 it("only offers audited void for an original-linked return, preserving its source chain", async () => {
   render(<AppProviders><CashEntryActions entry={{ ...entry, source_kind: "ACTUAL_RETURN", original_entry_id: 4 }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
@@ -35,7 +35,7 @@ it("records loan repayment as a separately dated actual cash action", async () =
   fireEvent.change(screen.getByLabelText("摘要"), { target: { value: "归还借款" } });
   fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "员工实际归还" } });
   fireEvent.change(screen.getByLabelText("收付依据"), { target: { value: "到账回单" } });
-  await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.click(screen.getByRole("button", { name: "确认实际收付" }));
+  await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/)); fireEvent.click(screen.getByRole("button", { name: "确认实际收付" }));
   await waitFor(() => expect(cashAdjustmentsApi.refund).toHaveBeenCalledWith(8, expect.objectContaining({ version: 3, kind: "LOAN_REPAYMENT", amount: "40", business_date: "2026-11-10", evidence_reference: "到账回单" })));
   expect(changed).toHaveBeenCalledTimes(1);
 });
@@ -51,7 +51,7 @@ it("requires an explicit original approval allocation for a payment refund", asy
   fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "供应商退回部分款项" } });
   fireEvent.change(screen.getByLabelText("收付依据"), { target: { value: "退款到账回单" } });
   fireEvent.change(screen.getByLabelText("退款分配金额（元）"), { target: { value: "30" } });
-  await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.click(screen.getByRole("button", { name: "确认实际收付" }));
+  await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/)); fireEvent.click(screen.getByRole("button", { name: "确认实际收付" }));
   await waitFor(() => expect(cashAdjustmentsApi.refund).toHaveBeenCalledWith(8, expect.objectContaining({ return_allocations: [{ original_allocation_id: "00000000-0000-4000-8000-000000000001", amount: "30" }] })));
 });
 

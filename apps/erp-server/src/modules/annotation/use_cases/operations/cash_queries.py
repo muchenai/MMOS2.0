@@ -219,6 +219,7 @@ def entry_snapshot(entry):
         "bank_import_batch_id": bank_row.batch_id if bank_row else None,
         "bank_import_row_id": bank_row.pk if bank_row else None,
         "bank_account_id": entry.bank_account_id,
+        "legacy_funds_kind": entry.legacy_funds_kind,
         "account_label": entry.bank_account.name if entry.bank_account_id else None,
         "account_balance": None,
         "transfer_id": transfer.pk if transfer else None,
@@ -404,6 +405,9 @@ def cash_entries(
     category=None,
     inclusion_state=None,
     bank_account_id=None,
+    bank_id=None,
+    unassigned=False,
+    legacy_funds_kind=None,
     effective_only=False,
     offset=0,
     limit=50,
@@ -434,6 +438,19 @@ def cash_entries(
         require_search(actor, "cash", fields)
     start, end = _filter_dates(date_from, date_to)
     rows = _rows()
+    if legacy_funds_kind is not None:
+        require_search(actor, "cash", ("bank_account_id",))
+        if legacy_funds_kind not in {"UNASSIGNED", "CASH", "PLATFORM"}:
+            raise HttpError(422, "历史渠道无效")
+        rows = rows.filter(
+            bank_account__isnull=True, legacy_funds_kind=legacy_funds_kind, is_opening=False
+        )
+    if unassigned:
+        require_search(actor, "cash", ("bank_account_id",))
+        rows = rows.filter(bank_account__isnull=True, is_opening=False)
+    if bank_id is not None:
+        require_search(actor, "cash", ("bank_account_id",))
+        rows = rows.filter(bank_account__bank_id=bank_id)
     if bank_account_id is not None:
         require_search(actor, "cash", ("bank_account_id",))
         rows = rows.filter(bank_account_id=bank_account_id)

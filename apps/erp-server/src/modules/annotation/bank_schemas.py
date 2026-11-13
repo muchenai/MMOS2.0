@@ -98,7 +98,6 @@ class BankAccountOut(Schema):
 class BankAccountPage(Schema):
     items: list[BankAccountOut]
     count: int
-    account_mode_active: bool
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
 
 
@@ -119,14 +118,28 @@ class BankActivateInput(StrictSchema):
     idempotency_key: str = Field(min_length=1, max_length=128)
 
 
+class BankSummaryOut(Schema):
+    id: int
+    bank_id: int | None = None
+    bank_name: str | None = None
+    account_count: int | None = None
+    opening_amount: str | None = None
+    current_balance: str | None = None
+    period_opening: str | None = None
+    period_income: str | None = None
+    period_expense: str | None = None
+    period_closing: str | None = None
+    readiness: str | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+
+
 class BankBalancesOut(Schema):
     items: list[BankAccountOut]
+    banks: list[BankSummaryOut]
     total_balance: str | None = None
-    account_mode_active: bool
-    opening_date: date | None = None
-    version: int
+    period_income: str | None = None
+    period_expense: str | None = None
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
-    can_activate: bool = False
 
 
 class BankOpeningOut(Schema):
@@ -249,3 +262,10 @@ class BankTransferPage(Schema):
     entries_count: int = 0
     intents_count: int = 0
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+
+
+class LegacyCashChannelInput(StrictSchema):
+    kind: Literal["UNASSIGNED", "CASH", "PLATFORM"]
+    version: int = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=1000)
+    idempotency_key: str = Field(min_length=1, max_length=128)

@@ -60,6 +60,8 @@ class BankImportOut(Schema):
     version: int
     status: str
     account_id: int
+    opening_confirmed: bool
+    can_open: bool = False
     bank_name: str | None
     original_name: str | None
     format: str

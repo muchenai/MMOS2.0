@@ -1114,6 +1114,7 @@ BUSINESS_ACTIONS.update(
             "bank_posted",
             "bank_cancelled",
             "bank_assigned",
+            "legacy_channel",
             "transfer_paired",
             "transfer_unpair",
             "in_transit",

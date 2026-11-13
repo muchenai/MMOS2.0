@@ -14,6 +14,12 @@ class CashJournalEntry(models.Model):
         on_delete=models.PROTECT,
         related_name="cash_entries",
     )
+    # Only used for historical rows without a bank account; never inferred from text.
+    legacy_funds_kind = models.CharField(
+        max_length=12,
+        default="UNASSIGNED",
+        choices=[("UNASSIGNED", "待归属"), ("CASH", "现金"), ("PLATFORM", "支付平台")],
+    )
     purpose = models.CharField(max_length=32, default="BUSINESS")
     evidence_reference = models.CharField(max_length=1000, blank=True)
     transaction_reference = models.CharField(max_length=200, blank=True)

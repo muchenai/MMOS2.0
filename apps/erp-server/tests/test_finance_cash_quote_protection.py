@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Permission
 from django.utils import timezone
+from tests.test_finance_1030_cash import default_cash_account
 from tests.test_quotation_adjustments import amend, financial_project, resolve
 
 from modules.annotation.models import Project
@@ -34,6 +35,7 @@ def test_quote_correction_keeps_new_cash_fact_and_projection_intact(method):
     cash = cash_create_entry(
         actor,
         {
+            "bank_account_id": default_cash_account().pk,
             "business_date": timezone.localdate(),
             "payer": "合成客户",
             "summary": "报价更正保护测试",

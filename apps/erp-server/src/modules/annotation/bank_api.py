@@ -30,6 +30,7 @@ from .bank_schemas import (
     BankTransferIntentOut,
     BankTransferOut,
     BankTransferPage,
+    LegacyCashChannelInput,
 )
 from .cash_schemas import CashEntryOut
 from .schemas import Limit, Offset
@@ -54,10 +55,15 @@ def update_bank(request, bank_id: PositiveId, payload: BankPatch):
 
 @router.get("bank-accounts", response={200: BankAccountPage, **ERRORS})
 def accounts(
-    request, status: str | None = None, search: str = "", offset: Offset = 0, limit: Limit = 50
+    request,
+    bank_id: PositiveId | None = None,
+    status: str | None = None,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 50,
 ):
     return services.bank_accounts(
-        request.auth, status=status, search=search, offset=offset, limit=limit
+        request.auth, bank_id=bank_id, status=status, search=search, offset=offset, limit=limit
     )
 
 
@@ -93,7 +99,7 @@ def balances(request, date_from: date | None = None, date_to: date | None = None
     return services.bank_balances(request.auth, date_from=date_from, date_to=date_to)
 
 
-@router.post("bank-balances/activate", response={200: BankBalancesOut, **ERRORS})
+@router.post("bank-balances/activate", deprecated=True, response={200: BankBalancesOut, **ERRORS})
 def activate(request, payload: BankActivateInput):
     return services.bank_balances_activate(request.auth, payload.model_dump())
 
@@ -149,3 +155,8 @@ def account_options(request, offset: Offset = 0, limit: Limit = 50, include_inac
     return services.bank_account_options(
         request.auth, offset=offset, limit=limit, include_inactive=include_inactive
     )
+
+
+@router.post("cash-journal/{entry_id}/legacy-channel", response={200: CashEntryOut, **ERRORS})
+def legacy_channel(request, entry_id: PositiveId, payload: LegacyCashChannelInput):
+    return services.classify_legacy_cash(request.auth, entry_id, payload.model_dump())

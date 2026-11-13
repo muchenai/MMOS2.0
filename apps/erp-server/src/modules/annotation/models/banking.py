@@ -32,6 +32,7 @@ class BankAccount(models.Model):
             ("view_bank_accounts", "查看银行账户"),
             ("manage_banks", "维护银行机构"),
             ("manage_bank_accounts", "维护银行账户"),
+            ("confirm_bank_opening", "确认账户期初"),
             ("import_bank_statements", "预览银行流水"),
             ("post_bank_statements", "入账银行流水"),
             ("match_bank_statements", "关联银行流水"),

@@ -8,7 +8,6 @@ import hashlib
 import json
 from decimal import Decimal
 
-from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
@@ -16,14 +15,11 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
-from modules.audit.services import record_business_operation
 from modules.iam.services import finance_field_access, require_finance_workspace
-from modules.organization.services import lock_structure_mutation
 
-from ...cash_balance_schemas import CashOpeningConfirmInput, CashOpeningPreviewInput
 from ...models.cash_balance import CashBook, CashOpeningRevision
 from ...models.cash_journal import CashJournalAllocation, CashJournalEntry
-from ..finance_projection import FinanceProjection, require_payload
+from ..finance_projection import FinanceProjection
 from .cash_queries import _filter_dates, money
 
 ZERO = Decimal("0.00")
@@ -187,22 +183,26 @@ def _calculate(book, rows, start, end):
 def cash_balance(actor, *, date_from=None, date_to=None):
     context, caps = _authorize(actor)
     start, end = _filter_dates(date_from, date_to)
-    from ..banking.accounts import bank_mode_active
+    return _account_company_balance(actor, start, end, context)
 
-    if bank_mode_active():
-        return _account_company_balance(actor, start, end, context)
+
+@transaction.atomic
+def legacy_cash_balance(actor, *, date_from=None, date_to=None):
+    context, caps = _authorize(actor)
+    start, end = _filter_dates(date_from, date_to)
     book = CashBook.objects.select_for_update().filter(pk=1).first()
-    rows = _ledger()
+    rows = [r for r in _ledger() if r["id"] <= (book.archived_through_entry_id if book else 0)]
     result = _calculate(book, rows, start, end)
     projection = FinanceProjection(actor, context=context)
     output = projection.row("cash_balance", result)
     from .cash_adjustments import balance_adjustment_capabilities
 
     output.update(balance_adjustment_capabilities(actor))
+    output["can_reconcile_balance"] = False
     output.update(
         opening_version=result["opening_version"],
-        can_confirm_opening=not bool(book and book.opening_date) and caps["can_confirm_opening"],
-        can_correct_opening=bool(book and book.opening_date) and caps["can_correct_opening"],
+        can_confirm_opening=False,
+        can_correct_opening=False,
     )
     access = projection.access("cash_balance")
     output["trend"], output["trend_truncated"] = (
@@ -245,44 +245,9 @@ def _trend(book, rows, start, end):
 def enrich_balances(actor, items):
     if not items:
         return items
-    context = require_finance_workspace(actor)
-    caps = balance_capabilities(actor, context=context)
-    access = finance_field_access(actor, "cash_balance", context=context)
-    allowed = caps["can_view_balance"] and all(
-        access[k]["read"] == "full" for k in ("opening_date", "opening_amount", "current_balance")
-    )
     for item in items:
         item.update(balance=None, balance_before=None, balance_status=None)
-    from ..banking.accounts import bank_mode_active
-
-    if bank_mode_active():
-        return _account_running_balances(actor, items)
-    if not allowed:
-        return items
-    with transaction.atomic():
-        book = CashBook.objects.select_for_update().filter(pk=1).first()
-        if not book or not book.opening_date:
-            for item in items:
-                item["balance_status"] = "OPENING_UNCONFIRMED"
-            return items
-        selected = {item["id"]: item for item in items}
-        amount, pending = book.opening_amount, False
-        for row in _ledger():
-            if row["business_date"] < book.opening_date:
-                if row["id"] in selected:
-                    selected[row["id"]]["balance_status"] = "BEFORE_OPENING"
-                continue
-            before = None if pending else money(amount)
-            pending |= _pending(row)
-            if _effective(row):
-                amount += row["income"] - row["expense"]
-            if row["id"] in selected:
-                selected[row["id"]].update(
-                    balance_before=before,
-                    balance=None if pending else money(amount),
-                    balance_status="PENDING_REVIEW" if pending else "READY",
-                )
-    return items
+    return _account_running_balances(actor, items)
 
 
 def _validate(schema, data):
@@ -318,108 +283,14 @@ def _sources(opening_date):
 
 @transaction.atomic
 def preview_cash_opening(actor, data):
-    lock_structure_mutation()
-    book = lock_cash_book()
-    from ..banking.accounts import bank_mode_active
-
-    if bank_mode_active():
-        raise HttpError(409, "账户模式已启用，请维护账户期初")
-    context, _caps = _authorize(actor, correction=bool(book.opening_date))
-    data = _validate(CashOpeningPreviewInput, data)
-    require_payload(actor, "cash_balance", data, context=context)
-    if data["opening_date"] > today() or data["version"] != book.version:
-        raise HttpError(409, "期初日期或资金版本已变更，请重新预览")
-    if book.opening_date and not data["reason"].strip():
-        raise HttpError(422, "更正期初必须填写原因")
-    digest, summary = _sources(data["opening_date"])
-    proposal = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
-    proposal["opening_amount"] = money(data["opening_amount"])
-    token = signing.dumps(
-        {
-            "actor_id": actor.pk,
-            "proposal": proposal,
-            "source_digest": digest,
-            "opening_version": book.opening_version,
-        },
-        salt=SALT,
-        compress=True,
-    )
-    return {
-        **proposal,
-        **summary,
-        "preview_token": token,
-        "field_access": finance_field_access(actor, "cash_balance", context=context),
-    }
+    _authorize(actor)
+    raise HttpError(409, "旧总账只读，请在银行管理确认账户期初")
 
 
 @transaction.atomic
 def confirm_cash_opening(actor, data):
-    lock_structure_mutation()
-    book = lock_cash_book()
-    from ..banking.accounts import bank_mode_active
-
-    if bank_mode_active():
-        raise HttpError(409, "账户模式已启用，请维护账户期初")
-    data = _validate(CashOpeningConfirmInput, data)
-    try:
-        signed = signing.loads(data["preview_token"], salt=SALT)
-    except signing.BadSignature:
-        raise HttpError(409, "预览已失效，请重新预览") from None
-    if signed["actor_id"] != actor.pk:
-        raise HttpError(409, "预览已失效，请重新预览")
-    proposal = _validate(CashOpeningPreviewInput, signed["proposal"])
-    context, _caps = _authorize(actor, correction=signed["opening_version"] > 0)
-    require_payload(actor, "cash_balance", proposal, context=context)
-    digest = _hash(signed)
-    previous = CashOpeningRevision.objects.filter(
-        actor=actor, idempotency_key=data["idempotency_key"]
-    ).first()
-    if previous:
-        if previous.request_hash != digest:
-            raise HttpError(409, "请求标识已用于另一项操作")
-        return cash_balance(actor)
-    # Expiry limits new execution, not recovery of an authenticated durable receipt.
-    try:
-        signing.loads(data["preview_token"], salt=SALT, max_age=1800)
-    except signing.BadSignature:
-        raise HttpError(409, "预览已失效，请重新预览") from None
-    source_digest, summary = _sources(proposal["opening_date"])
-    if (
-        proposal["version"] != book.version
-        or signed["opening_version"] != book.opening_version
-        or signed["source_digest"] != source_digest
-    ):
-        raise HttpError(409, "资金来源已变更，请重新预览")
-    if proposal["opening_date"] > today() or (book.opening_date and not proposal["reason"].strip()):
-        raise HttpError(422, "期初日期或更正原因无效")
-    book.opening_date = proposal["opening_date"]
-    book.opening_amount = proposal["opening_amount"]
-    book.opening_version += 1
-    book.version += 1
-    book.save()
-    CashOpeningRevision.objects.create(
-        book=book,
-        version=book.opening_version,
-        book_version=book.version,
-        opening_date=book.opening_date,
-        opening_amount=book.opening_amount,
-        reason=proposal["reason"],
-        evidence_reference=proposal["evidence_reference"],
-        source_digest=source_digest,
-        source_summary=summary,
-        actor=actor,
-        idempotency_key=data["idempotency_key"],
-        request_hash=digest,
-    )
-    record_business_operation(
-        actor=actor,
-        action="cash_balance.opening_confirmed",
-        object_type="cash_book",
-        object_id=1,
-        before={"version": proposal["version"]},
-        after={"version": book.version, "opening_version": book.opening_version},
-    )
-    return cash_balance(actor)
+    _authorize(actor)
+    raise HttpError(409, "旧总账只读，请在银行管理确认账户期初")
 
 
 def cash_opening_history(actor, *, offset=0, limit=50):
@@ -475,17 +346,18 @@ def _account_company_balance(actor, start, end, context):
         )
 
     result = dict(
-        version=value["version"],
-        opening_version=value["version"],
-        opening_date=value["opening_date"],
+        version=0,
+        opening_version=0,
+        opening_date=min((r["opening_date"] for r in items if r.get("opening_date")), default=None),
         opening_amount=total("opening_amount"),
         currency="CNY",
-        date_from=start or value["opening_date"],
+        date_from=start
+        or min((r["opening_date"] for r in items if r.get("opening_date")), default=today()),
         date_to=end or today(),
         current_balance=value["total_balance"],
         period_opening=total("period_opening"),
-        period_income=total("period_income"),
-        period_expense=total("period_expense"),
+        period_income=value["period_income"],
+        period_expense=value["period_expense"],
         period_closing=total("period_closing"),
         pending_count=sum(row.get("readiness") != "READY" for row in items),
         readiness="READY"
@@ -494,13 +366,14 @@ def _account_company_balance(actor, start, end, context):
     )
     output = FinanceProjection(actor, context=context).row("cash_balance", result)
     output.update(
-        opening_version=value["version"],
+        opening_version=0,
         can_confirm_opening=False,
         can_correct_opening=False,
         trend=[],
         trend_truncated=False,
     )
     output.update(balance_adjustment_capabilities(actor))
+    output["can_reconcile_balance"] = False
     output["can_reconcile_balance"] = False
     return output
 

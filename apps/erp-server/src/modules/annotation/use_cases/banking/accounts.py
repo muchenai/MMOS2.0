@@ -18,11 +18,11 @@ from ...bank_schemas import (
     BankInput,
     BankOpeningInput,
     BankPatch,
+    LegacyCashChannelInput,
 )
 from ...models.banking import (
     Bank,
     BankAccount,
-    BankAccountMode,
     BankAccountOpeningRevision,
     BankOperation,
 )
@@ -36,10 +36,6 @@ from .access import access, allowed, project, require_bank_action, require_field
 def lock_banking():
     lock_structure_mutation()
     return lock_cash_book()
-
-
-def bank_mode_active():
-    return BankAccountMode.objects.filter(pk=1, opening_date__isnull=False).exists()
 
 
 def replay(actor, data, operation):
@@ -112,7 +108,7 @@ def account_out(actor, row):
     )
     result.update(
         can_manage=allowed(actor, "manage"),
-        can_open=allowed(actor, "manage")
+        can_open=allowed(actor, "confirm_bank_opening")
         and all(
             access(actor)[k]["editable"]
             for k in ("opening_date", "opening_amount", "reason", "evidence_reference")
@@ -175,10 +171,13 @@ def bank_update(actor, bank_id, data):
     return bank_out(actor, row)
 
 
-def bank_accounts(actor, *, status=None, search="", offset=0, limit=50):
+def bank_accounts(actor, *, bank_id=None, status=None, search="", offset=0, limit=50):
     require_bank_action(actor, "view")
     page(offset, limit)
     rows = BankAccount.objects.select_related("bank").order_by("id")
+    if bank_id is not None:
+        require_fields(actor, ("bank_id",), action="view")
+        rows = rows.filter(bank_id=bank_id)
     if status:
         rows = rows.filter(status=status)
     if search:
@@ -191,7 +190,6 @@ def bank_accounts(actor, *, status=None, search="", offset=0, limit=50):
     return dict(
         items=[account_out(actor, r) for r in rows[offset : offset + limit]],
         count=rows.count(),
-        account_mode_active=bank_mode_active(),
         field_access=access(actor),
     )
 
@@ -285,7 +283,7 @@ def bank_account_update(actor, account_id, data):
 
 @transaction.atomic
 def bank_account_opening(actor, account_id, data):
-    require_bank_action(actor, "manage")
+    require_bank_action(actor, "confirm_bank_opening")
     book = lock_banking()
     data = _validate(BankOpeningInput, data)
     require_fields(actor, ("opening_date", "opening_amount", "reason", "evidence_reference"))
@@ -305,11 +303,8 @@ def bank_account_opening(actor, account_id, data):
         raise HttpError(422, "期初日期或依据无效")
     if row.status == "CLOSED":
         raise HttpError(409, "账户已关闭")
-    mode = BankAccountMode.objects.filter(pk=1).first()
-    if mode and mode.opening_date and data["opening_date"] != row.opening_date and row.opening_date:
-        raise HttpError(409, "启用后不能改变账户截止日期")
-    if mode and mode.opening_date and data["opening_date"] < mode.opening_date:
-        raise HttpError(409, "期初日期不能早于启用日")
+    if row.opening_date and data["opening_date"] != row.opening_date and row.cash_entries.exists():
+        raise HttpError(409, "已有流水，不能改变账户期初日期")
     row.opening_date = data["opening_date"]
     row.opening_amount = data["opening_amount"]
     row.opening_version += 1
@@ -362,11 +357,8 @@ def bank_account_for_cash(actor, account_id, business_date, *, inherited_account
 
     if isinstance(business_date, str):
         business_date = date.fromisoformat(business_date)
-    mode = BankAccountMode.objects.filter(pk=1).first()
     if not account_id:
-        if mode and mode.opening_date:
-            raise HttpError(422, "请选择资金账户")
-        return None
+        raise HttpError(422, "请选择银行账户")
     require_fields(actor, ("bank_id", "name"), action="view")
     from modules.iam.services import require_finance_fields
 
@@ -378,12 +370,10 @@ def bank_account_for_cash(actor, account_id, business_date, *, inherited_account
         raise HttpError(409, "资金账户未启用")
     if business_date > today():
         raise HttpError(422, "实际收付日期不能晚于今天")
-    if (
-        mode
-        and mode.opening_date
-        and (not row.opening_date or business_date < max(row.opening_date, mode.opening_date))
-    ):
-        raise HttpError(422, "实际收付日期早于账户期初或启用日")
+    if row.opening_date is None or row.opening_amount is None:
+        raise HttpError(409, "请先确认账户期初")
+    if business_date < row.opening_date:
+        raise HttpError(422, "实际收付日期早于账户期初")
     return row
 
 
@@ -407,8 +397,15 @@ def assign_cash_bank_account(actor, entry_id, data):
     entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
     if previous:
         return serialize_entry(entry, actor=actor)
-    if entry.version != data["version"] or entry.status != "ACTIVE" or entry.bank_account_id:
+    if (
+        entry.version != data["version"]
+        or entry.status != "ACTIVE"
+        or entry.bank_account_id
+        or entry.is_opening
+    ):
         raise HttpError(409, "流水已变更或已归属账户")
+    if entry.legacy_funds_kind != "UNASSIGNED":
+        raise HttpError(409, "非银行历史流水，请先核实渠道")
     account = get_object_or_404(BankAccount.objects.select_for_update(), pk=data["account_id"])
     if account.status == "CLOSED":
         raise HttpError(409, "账户已关闭")
@@ -478,6 +475,36 @@ def bank_account_options(actor, *, offset=0, limit=50, include_inactive=False):
     return dict(
         items=items,
         count=rows.count(),
-        account_mode_active=bank_mode_active(),
         field_access=access(actor),
     )
+
+
+@finance_read("cash", refresh=True)
+@transaction.atomic
+def classify_legacy_cash(actor, entry_id, data):
+    from modules.iam.services import require_finance_fields
+
+    from ..operations.cash_commands import _revision
+    from ..operations.cash_queries import _authorize, serialize_entry
+
+    require_bank_action(actor, "match")
+    _authorize(actor)
+    require_finance_fields(actor, "cash", ("bank_account_id",), action="edit")
+    book = lock_banking()
+    data = _validate(LegacyCashChannelInput, data)
+    digest, previous = replay(actor, data, f"legacy_channel:{entry_id}")
+    entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
+    if previous:
+        return serialize_entry(entry, actor=actor)
+    if entry.bank_account_id or entry.is_opening or entry.version != data["version"]:
+        raise HttpError(409, "流水已归属或已变更")
+    if not data["reason"].strip():
+        raise HttpError(422, "请填写核对依据")
+    before = {"legacy_funds_kind": entry.legacy_funds_kind}
+    entry.legacy_funds_kind = data["kind"]
+    entry.version += 1
+    entry.save(update_fields=["legacy_funds_kind", "version", "updated_at"])
+    _revision(entry, actor, "legacy_channel", before=before, reason=data["reason"])
+    advance_cash_book(book)
+    remember(actor, data, digest, {"entry_id": entry.pk})
+    return serialize_entry(entry, actor=actor)

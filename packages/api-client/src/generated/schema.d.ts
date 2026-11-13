@@ -1316,7 +1316,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Activate */
+        /**
+         * Activate
+         * @deprecated
+         */
         post: operations["modules_annotation_bank_api_activate"];
         delete?: never;
         options?: never;
@@ -1683,6 +1686,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/cash-balance/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Legacy Balance */
+        get: operations["modules_annotation_cash_api_legacy_balance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/cash-balance/opening/confirm": {
         parameters: {
             query?: never;
@@ -1850,6 +1870,23 @@ export interface paths {
         put?: never;
         /** Correct */
         post: operations["modules_annotation_cash_api_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/cash-journal/{entry_id}/legacy-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Legacy Channel */
+        post: operations["modules_annotation_bank_api_legacy_channel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11514,8 +11551,6 @@ export interface components {
         };
         /** BankAccountPage */
         BankAccountPage: {
-            /** Account Mode Active */
-            account_mode_active: boolean;
             /** Count */
             count: number;
             /** Field Access */
@@ -11573,25 +11608,20 @@ export interface components {
         };
         /** BankBalancesOut */
         BankBalancesOut: {
-            /** Account Mode Active */
-            account_mode_active: boolean;
-            /**
-             * Can Activate
-             * @default false
-             */
-            can_activate: boolean;
+            /** Banks */
+            banks: components["schemas"]["BankSummaryOut"][];
             /** Field Access */
             field_access?: {
                 [key: string]: components["schemas"]["FinanceFieldAccess"];
             };
             /** Items */
             items: components["schemas"]["BankAccountOut"][];
-            /** Opening Date */
-            opening_date?: string | null;
+            /** Period Expense */
+            period_expense?: string | null;
+            /** Period Income */
+            period_income?: string | null;
             /** Total Balance */
             total_balance?: string | null;
-            /** Version */
-            version: number;
         };
         /** BankCancelInput */
         BankCancelInput: {
@@ -11656,6 +11686,11 @@ export interface components {
             account_id: number;
             /** Bank Name */
             bank_name: string | null;
+            /**
+             * Can Open
+             * @default false
+             */
+            can_open: boolean;
             /** Cancelled At */
             cancelled_at: string | null;
             capabilities: components["schemas"]["BankImportCapabilities"];
@@ -11680,6 +11715,8 @@ export interface components {
             id: number;
             /** Income */
             income: string | null;
+            /** Opening Confirmed */
+            opening_confirmed: boolean;
             /** Original Name */
             original_name: string | null;
             /** Rows */
@@ -11881,6 +11918,35 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["BankReconciliationOut"][];
+        };
+        /** BankSummaryOut */
+        BankSummaryOut: {
+            /** Account Count */
+            account_count?: number | null;
+            /** Bank Id */
+            bank_id?: number | null;
+            /** Bank Name */
+            bank_name?: string | null;
+            /** Current Balance */
+            current_balance?: string | null;
+            /** Field Access */
+            field_access?: {
+                [key: string]: components["schemas"]["FinanceFieldAccess"];
+            };
+            /** Id */
+            id: number;
+            /** Opening Amount */
+            opening_amount?: string | null;
+            /** Period Closing */
+            period_closing?: string | null;
+            /** Period Expense */
+            period_expense?: string | null;
+            /** Period Income */
+            period_income?: string | null;
+            /** Period Opening */
+            period_opening?: string | null;
+            /** Readiness */
+            readiness?: string | null;
         };
         /** BankTransferCandidate */
         BankTransferCandidate: {
@@ -13314,6 +13380,8 @@ export interface components {
             income?: string | null;
             /** Is Opening */
             is_opening?: boolean | null;
+            /** Legacy Funds Kind */
+            legacy_funds_kind?: string | null;
             /** Original Entry Id */
             original_entry_id?: number | null;
             /** Payer */
@@ -13738,6 +13806,8 @@ export interface components {
             income?: string | null;
             /** Is Opening */
             is_opening?: boolean | null;
+            /** Legacy Funds Kind */
+            legacy_funds_kind?: string | null;
             /** Original Entry Id */
             original_entry_id?: number | null;
             /** Payer */
@@ -17179,6 +17249,20 @@ export interface components {
             position_id?: number | null;
             /** Position Name */
             position_name?: string | null;
+        };
+        /** LegacyCashChannelInput */
+        LegacyCashChannelInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "UNASSIGNED" | "CASH" | "PLATFORM";
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** LoggedOut */
         LoggedOut: {
@@ -32166,6 +32250,7 @@ export interface operations {
     modules_annotation_bank_api_accounts: {
         parameters: {
             query?: {
+                bank_id?: number | null;
                 status?: string | null;
                 search?: string;
                 offset?: number;
@@ -34469,6 +34554,74 @@ export interface operations {
             };
         };
     };
+    modules_annotation_cash_api_legacy_balance: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBalanceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_cash_api_opening_confirm: {
         parameters: {
             query?: never;
@@ -34822,6 +34975,9 @@ export interface operations {
                 category?: string | null;
                 inclusion_state?: ("PENDING_REVIEW" | "POSTED" | "EXCLUDED") | null;
                 bank_account_id?: number | null;
+                bank_id?: number | null;
+                unassigned?: boolean;
+                legacy_funds_kind?: ("UNASSIGNED" | "CASH" | "PLATFORM") | null;
                 effective_only?: boolean;
                 offset?: number;
                 limit?: number;
@@ -35319,6 +35475,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CashCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_bank_api_legacy_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegacyCashChannelInput"];
             };
         };
         responses: {

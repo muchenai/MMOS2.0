@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.test_finance_1030_cash import default_cash_account
 from tests.test_finance_approval_records import (
     APP,
     DEFINITIONS,
@@ -128,6 +129,7 @@ def test_real_expense_command_and_append_update_each_approval_only_once(config, 
     first = record(config)
     second = record(config, "LOAN_REQUEST", approved_amount="200.00")
     payload = {
+        "bank_account_id": default_cash_account().pk,
         "business_date": "2026-10-25",
         "payer": "合成付款对象",
         "summary": "合成多审批实际付款",
@@ -138,6 +140,19 @@ def test_real_expense_command_and_append_update_each_approval_only_once(config, 
             {"finance_approval_id": second.pk, "amount": "100.00"},
         ],
     }
+    with pytest.raises(PermissionDenied):
+        annotation_services.cash_create_entry(actor, payload)
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="iam",
+            codename__in=[
+                "fin_bank_bank_id_view",
+                "fin_bank_name_view",
+                "fin_cash_bank_account_id_edit",
+                "fin_cash_bank_account_id_view",
+            ],
+        )
+    )
     created = annotation_services.cash_create_entry(actor, payload)
     assert created["unallocated_amount"] == "70.00"
     assert annotation_services.cash_create_entry(actor, payload)["id"] == created["id"]

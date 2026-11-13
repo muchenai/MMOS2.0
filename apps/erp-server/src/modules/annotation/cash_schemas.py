@@ -162,6 +162,7 @@ class CashAllocationOut(Schema):
 
 
 class CashSnapshot(Schema):
+    legacy_funds_kind: str | None = None
     bank_import_batch_id: int | None = None
     bank_import_row_id: int | None = None
     bank_account_id: int | None = None

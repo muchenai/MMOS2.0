@@ -5,8 +5,8 @@ from ninja.errors import HttpError
 from tests.test_cash_journal import legacy
 from tests.test_company_cash_balance import opening
 from tests.test_finance_1030_cash import debts as debts
+from tests.test_finance_1030_cash import default_cash_account, payload
 from tests.test_finance_1030_cash import finance as finance
-from tests.test_finance_1030_cash import payload
 from tests.test_finance_approval_records import config as config
 from tests.test_finance_approval_records import configure as configure
 from tests.test_finance_payment_targets import record
@@ -20,7 +20,14 @@ from modules.integration import services as integration_services
 pytestmark = pytest.mark.django_db
 
 
+def reconcile_account(actor, data):
+    account = default_cash_account()
+    return services.bank_reconcile(actor, account.pk, {**data, "version": account.version})
+
+
 def miscellaneous(**changes):
+    if "bank_account_id" not in changes:
+        changes["bank_account_id"] = default_cash_account().pk
     return dict(
         business_date="2026-01-02",
         payer="bank",
@@ -53,6 +60,7 @@ def test_actual_refund_and_overdraw(finance):
     row = services.cash_create_entry(finance, miscellaneous())
     command = dict(
         version=row["version"],
+        bank_account_id=default_cash_account().pk,
         kind="REFUND",
         business_date=date(2026, 1, 3),
         amount="20.00",
@@ -85,7 +93,7 @@ def test_correction_preserves_fact(finance):
 def test_reconcile_does_not_write_cash(finance):
     opening(finance)
     count = CashJournalEntry.objects.count()
-    result = services.cash_reconcile_balance(
+    result = reconcile_account(
         finance,
         dict(
             as_of_date="2026-01-02",
@@ -223,18 +231,24 @@ def test_reconciliation_stale_and_no_pending_confirmation(finance):
         evidence_reference="bank",
         idempotency_key="reconcile",
     )
+    account = default_cash_account()
+    account.opening_date = account.opening_amount = None
+    account.save()
     with pytest.raises(HttpError):
-        services.cash_reconcile_balance(finance, data)
+        reconcile_account(finance, data)
     opening(finance)
-    first = services.cash_reconcile_balance(finance, data)
+    first = reconcile_account(finance, data)
     assert first["difference"] == "0.00"
     services.cash_create_entry(finance, miscellaneous())
-    assert services.cash_reconciliations(finance)["items"][0]["is_stale"] is True
-    assert services.cash_reconcile_balance(finance, data)["id"] == first["id"]
-    legacy(finance, business_date=date(2026, 1, 2))
+    assert (
+        services.bank_reconciliations(finance, default_cash_account().pk)["items"][0]["is_stale"]
+        is True
+    )
+    assert reconcile_account(finance, data)["id"] == first["id"]
+    legacy(finance, business_date=date(2026, 1, 2), bank_account=default_cash_account())
     data["idempotency_key"] = "new"
     with pytest.raises(HttpError):
-        services.cash_reconcile_balance(finance, data)
+        reconcile_account(finance, data)
 
 
 def test_loan_return_preserves_original_cash(finance):
@@ -243,6 +257,7 @@ def test_loan_return_preserves_original_cash(finance):
     original = services.cash_create_entry(finance, data)
     command = dict(
         version=1,
+        bank_account_id=default_cash_account().pk,
         kind="LOAN_REPAYMENT",
         business_date="2026-01-03",
         amount="40.00",
@@ -267,6 +282,7 @@ def test_project_actual_partial_payment_and_refund_split_no_duplicate_cost(confi
         business_date="2026-01-02",
         payer="supplier",
         summary="actual",
+        bank_account_id=default_cash_account().pk,
         expense="80.00",
         idempotency_key="multi",
         allocations=[
@@ -278,6 +294,7 @@ def test_project_actual_partial_payment_and_refund_split_no_duplicate_cost(confi
     assert integration_services.finance_payment_target(finance, first.pk)["paid_amount"] == "50.00"
     command = dict(
         version=1,
+        bank_account_id=default_cash_account().pk,
         kind="REFUND",
         business_date="2026-01-03",
         amount="20.00",
@@ -340,7 +357,7 @@ def test_create_only_permissions_and_sensitive_history_fields(settings, finance)
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="cash-create-only")
-    grant_finance(person, "cash")
+    grant_finance(person, "cash", "bank")
     for code in ("annotation.view_cash_journal", "annotation.create_cash_entry"):
         grant_operation(person, code)
     row = services.cash_create_entry(actor, miscellaneous())
@@ -437,6 +454,7 @@ def test_http_commands_and_reconciliation_outputs(settings):
         f"cash-journal/{row['id']}/refund",
         dict(
             version=1,
+            bank_account_id=default_cash_account().pk,
             kind="REFUND",
             business_date="2026-01-03",
             amount="10.00",
@@ -448,8 +466,9 @@ def test_http_commands_and_reconciliation_outputs(settings):
     )
     assert refund["income"] == "10.00"
     reconciled = post(
-        "cash-balance/reconciliations",
+        f"bank-accounts/{default_cash_account().pk}/reconciliations",
         dict(
+            version=default_cash_account().version,
             as_of_date="2026-01-03",
             actual_balance="960.00",
             reason="counted",
@@ -459,7 +478,9 @@ def test_http_commands_and_reconciliation_outputs(settings):
     )
     assert reconciled["difference"] == "0.00"
     assert (
-        client.get(base + "cash-balance/reconciliations").json()["items"][0]["id"]
+        client.get(base + f"bank-accounts/{default_cash_account().pk}/reconciliations").json()[
+            "items"
+        ][0]["id"]
         == reconciled["id"]
     )
     old = legacy(actor, business_date=date(2026, 1, 2))
@@ -477,17 +498,19 @@ def test_http_commands_and_reconciliation_outputs(settings):
 
 def test_reconciliation_aliases_do_not_leak_hidden_current_balance(finance, settings):
     from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.annotation.models.cash_balance import CashReconciliation
 
-    opening(finance)
-    services.cash_reconcile_balance(
-        finance,
-        dict(
-            as_of_date="2026-01-02",
-            actual_balance="999.00",
-            reason="count",
-            evidence_reference="bank",
-            idempotency_key="hidden",
-        ),
+    CashReconciliation.objects.create(
+        as_of_date=date(2026, 1, 2),
+        actual_balance="999",
+        system_balance="1000",
+        difference="-1",
+        book_version=0,
+        reason="旧证据",
+        evidence_reference="bank",
+        actor=finance,
+        idempotency_key="history",
+        request_hash="history",
     )
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="reconcile-hidden")
@@ -510,6 +533,7 @@ def test_multi_loan_repayment_requires_correct_split(config, finance):
     original = services.cash_create_entry(
         finance,
         dict(
+            bank_account_id=default_cash_account().pk,
             business_date="2026-01-02",
             payer="employees",
             summary="two actual loans",
@@ -523,6 +547,7 @@ def test_multi_loan_repayment_requires_correct_split(config, finance):
     )
     data = dict(
         version=1,
+        bank_account_id=default_cash_account().pk,
         kind="LOAN_REPAYMENT",
         business_date="2026-01-03",
         amount="30",
@@ -566,6 +591,7 @@ def test_concurrent_returns_never_exceed_original(finance):
                     original["id"],
                     dict(
                         version=1,
+                        bank_account_id=default_cash_account().pk,
                         kind="REFUND",
                         business_date="2026-01-03",
                         amount="40",
@@ -718,6 +744,7 @@ def test_unallocated_income_refund_preserves_invoice_projection(finance, debts):
     assert original["can_refund"] and original["refundable_amount"] == "20.00"
     command = dict(
         version=1,
+        bank_account_id=default_cash_account().pk,
         kind="REFUND",
         business_date=original["business_date"],
         amount="20",
@@ -747,6 +774,7 @@ def test_refunded_income_cannot_be_allocated_again(finance, debts):
         original["id"],
         dict(
             version=1,
+            bank_account_id=default_cash_account().pk,
             kind="REFUND",
             business_date=original["business_date"],
             amount="20",
@@ -799,6 +827,7 @@ def test_actual_return_cannot_be_replaced_with_unlinked_fact(finance):
         original["id"],
         dict(
             version=1,
+            bank_account_id=default_cash_account().pk,
             kind="REFUND",
             business_date="2026-01-03",
             amount="20",
@@ -838,6 +867,7 @@ def test_attributed_approval_return_preserves_gross_link_capacity(config, financ
     original = services.cash_create_entry(
         finance,
         dict(
+            bank_account_id=default_cash_account().pk,
             business_date="2026-01-02",
             payer="supplier",
             summary="actual",
@@ -852,6 +882,7 @@ def test_attributed_approval_return_preserves_gross_link_capacity(config, financ
         original["id"],
         dict(
             version=1,
+            bank_account_id=default_cash_account().pk,
             kind="REFUND",
             business_date="2026-01-03",
             amount="20",
@@ -919,6 +950,7 @@ def test_residual_refund_and_append_are_serialized(finance, debts):
                         original["id"],
                         dict(
                             version=1,
+                            bank_account_id=default_cash_account().pk,
                             kind="REFUND",
                             business_date=original["business_date"],
                             amount="20",
@@ -953,6 +985,7 @@ def test_split_return_replacement_rejected_on_retries(config, finance, approval_
     original = services.cash_create_entry(
         finance,
         dict(
+            bank_account_id=default_cash_account().pk,
             business_date="2026-01-02",
             payer="recipient",
             summary="actual",
@@ -967,6 +1000,7 @@ def test_split_return_replacement_rejected_on_retries(config, finance, approval_
         original["id"],
         dict(
             version=1,
+            bank_account_id=default_cash_account().pk,
             kind=return_kind,
             business_date="2026-01-03",
             amount="20",

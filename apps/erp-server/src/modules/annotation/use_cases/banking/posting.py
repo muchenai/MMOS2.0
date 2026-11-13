@@ -10,7 +10,7 @@ from ...models.cash_journal import CashJournalEntry
 from ..operations.cash_balance import advance_cash_book
 from ..operations.cash_commands import _revision, command_hash
 from .access import require_bank_action
-from .accounts import bank_account_for_cash, bank_mode_active, lock_banking
+from .accounts import bank_account_for_cash, lock_banking
 from .transfers import entry_transfer, entry_transfer_intent
 
 
@@ -29,8 +29,6 @@ def post_bank_import_entry(
 ):
     require_bank_action(actor, "post")
     book = lock_banking()
-    if not bank_mode_active():
-        raise HttpError(409, "请先启用账户模式")
     day = transaction_at.date() if isinstance(transaction_at, datetime) else transaction_at
     account = bank_account_for_cash(actor, account.pk, day)
     if (

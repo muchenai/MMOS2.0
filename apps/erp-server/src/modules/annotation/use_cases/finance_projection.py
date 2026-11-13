@@ -464,6 +464,8 @@ class FinanceProjection:
         if resource == "cash":
             access = _cash_alias_access(row, access)
         mapping = MAPS[resource] | (aliases or {})
+        if resource == "cash":
+            mapping = mapping | {"legacy_funds_kind": "bank_account_id"}
         technical = TECHNICAL - {
             "project_id",
             "customer_id",

@@ -18,7 +18,6 @@ from modules.organization.services import lock_structure_mutation
 
 from ...cash_adjustment_schemas import (
     CashCorrectionInput,
-    CashReconciliationInput,
     CashRefundInput,
     CashReviewPreviewInput,
 )
@@ -28,7 +27,7 @@ from ...models.cash_journal import CashJournalEntry, CashJournalOperation, CashJ
 from ...models.settlement import ReceiptAllocation, SettlementInvoice
 from ..finance_projection import FinanceProjection, finance_read, require_payload
 from .cash_balance import _authorize as authorize_balance
-from .cash_balance import _calculate, _ledger, _sources, advance_cash_book, lock_cash_book, today
+from .cash_balance import _sources, advance_cash_book, lock_cash_book, today
 from .cash_business_links import resolve_links
 from .cash_commands import _revision, _validate, cash_create_entry, command_hash, command_replay
 from .cash_queries import _authorize, entry_snapshot, money, serialize_entry
@@ -384,6 +383,10 @@ def preview_cash_history(actor, entry_id, data):
         entry.status != "ACTIVE" or entry.is_opening or bool(entry.income) == bool(entry.expense)
     ):
         raise HttpError(409, "该历史记录不是有效单向实际收付，不能计入")
+    if data["decision"] == "POSTED":
+        from ..banking.accounts import bank_account_for_cash
+
+        bank_account_for_cash(actor, entry.bank_account_id, entry.business_date)
     digest = _review_digest(entry)
     proposal = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
     token = signing.dumps(
@@ -477,51 +480,9 @@ def _reconciliation_out(actor, row, book):
 
 @transaction.atomic
 def cash_reconcile_balance(actor, data):
-    lock_structure_mutation()
-    book = lock_cash_book()
-    from ..banking.accounts import bank_mode_active
-
-    if bank_mode_active():
-        raise HttpError(409, "账户模式已启用，请按账户核对")
     authorize_balance(actor)
     require_action(actor, "reconcile_cash_balance")
-    data = _validate(CashReconciliationInput, data)
-    require_payload(actor, "cash_balance", data)
-    require_finance_fields(
-        actor, "cash_balance", ("current_balance", "system_balance", "difference"), action="view"
-    )
-    digest = command_hash(data)
-    previous = CashReconciliation.objects.filter(
-        actor=actor, idempotency_key=data["idempotency_key"]
-    ).first()
-    if previous:
-        if previous.request_hash != digest:
-            raise HttpError(409, "请求标识已用于另一项核对")
-        return _reconciliation_out(actor, previous, book)
-    if data["as_of_date"] > today():
-        raise HttpError(422, "核对日期不能晚于今天")
-    computed = _calculate(book, _ledger(), data["as_of_date"], data["as_of_date"])["period_closing"]
-    if computed is None:
-        raise HttpError(409, "期初未确认或历史待核对，不能确认余额核对结果")
-    row = CashReconciliation.objects.create(
-        **data,
-        actor=actor,
-        system_balance=Decimal(computed),
-        difference=data["actual_balance"] - Decimal(computed),
-        book_version=book.version,
-        request_hash=digest,
-    )
-    from modules.audit.services import record_business_operation
-
-    record_business_operation(
-        actor=actor,
-        action="cash_balance.reconciled",
-        object_type="cash_book",
-        object_id=1,
-        after={"version": book.version},
-        reason=data["reason"],
-    )
-    return _reconciliation_out(actor, row, book)
+    raise HttpError(409, "旧总账只读，请在银行管理按账户核对")
 
 
 @transaction.atomic
