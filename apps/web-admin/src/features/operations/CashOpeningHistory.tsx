@@ -14,7 +14,7 @@ export function CashOpeningHistory({ onClose }: { onClose: () => void }) {
     {state.error && <Alert type="error" showIcon title={state.error.message} />}
     {!state.data && !state.error && <Spin />}
     {state.data && <><Table<Schema["CashOpeningHistoryItem"]> rowKey="id" pagination={false} dataSource={state.data.items} scroll={{ x: 850 }} columns={[
-      { title: "版本", dataIndex: "version", width: 70 }, { title: "开账日期", dataIndex: "opening_date", width: 120 },
+      { title: "开账日期", dataIndex: "opening_date", width: 120 },
       { title: "期初余额（元）", dataIndex: "opening_amount", width: 160 }, { title: "更正原因", dataIndex: "reason" },
       { title: "核对依据", dataIndex: "evidence_reference" }, { title: "操作人", dataIndex: "actor_name", render: value => value || "未知" },
       { title: "操作时间", dataIndex: "created_at", render: formatDateTime, width: 170 },

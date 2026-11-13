@@ -53,7 +53,7 @@ export function ProjectSigningEditor({ signing, onClose, onSaved, onDenied }: {
         getValueFromEvent={(value: Dayjs | null) => value?.format("YYYY-MM-DDTHH:mm") ?? null}>
         <DatePicker format="YYYY-MM-DD HH:mm" showTime={{ format: "HH:mm" }} placeholder="请选择确认时间" />
       </Form.Item>
-      <Form.Item label="签单凭证" name="signing_file_id" rules={[{ required: true, message: "请上传签单凭证" }]} extra="上传一份真实凭证：图片不超过 2MB，PDF、DOCX、XLSX 不超过 20MB。">
+      <Form.Item label="签单凭证" name="signing_file_id" rules={[{ required: true, message: "请上传签单凭证" }]} extra="图片 ≤2MB；PDF、DOCX、XLSX ≤20MB。">
         <ControlledFileUpload projectId={signing.project_id} purpose="SIGNING" value={null} originalName={signing.signing_file_name} onChange={() => {}} disabled={mutation.pending || uploading} onPendingChange={setUploading} onDenied={onDenied} />
       </Form.Item>
       <Form.Item label="备注" name="remarks"><Input.TextArea rows={3} maxLength={4000} placeholder="选填" /></Form.Item>

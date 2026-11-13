@@ -115,7 +115,6 @@ export function MonthEffectiveTable({
               render: (_: unknown, row: MonthEditableRow) =>
                 displayValue(row.values[field]),
             })),
-            { title: "版本", dataIndex: "version", width: 70 },
             {
               title: "生效时间",
               dataIndex: "effective_at",

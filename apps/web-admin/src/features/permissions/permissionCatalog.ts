@@ -64,7 +64,7 @@ const descriptions: Record<string, { category: Category; description: string }> 
 };
 
 export function permissionInfo(permission: CatalogPermission) {
-  if (permission.finance_resource || permission.code === "iam.access_finance") return { category: "finance" as const, description: "财务模块与逐字段授权。页面、动作、范围及依赖分别校验，配置不自动补授前置权限。" };
+  if (permission.finance_resource || permission.code === "iam.access_finance") return { category: "finance" as const, description: "字段权限独立配置，前置权限需另行授予。" };
   const moduleCategory: Record<string, Category> = { annotation: "projects", hr: "hr", organization: "organization", iam: "iam", audit: "audit" };
   if (permission.module === "annotation" && permission.object === "acceptance") return {
     category: "acceptances" as const,
@@ -78,7 +78,7 @@ export function permissionInfo(permission: CatalogPermission) {
   };
   return descriptions[permission.code] ?? {
     category: objectCategory[permission.object] ?? moduleCategory[permission.module] ?? "other",
-    description: "已由后端注册；可用范围与接入状态以下方目录信息为准。",
+    description: "",
   };
 }
 

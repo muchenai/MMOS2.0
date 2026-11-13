@@ -85,7 +85,6 @@ export function buildNavigation({
   if (capabilities.view_permission_management) {
     systemItems.push({ key: "/permissions", label: "权限管理" });
   }
-  systemItems.push({ key: "/system", label: "系统说明" });
 
   return [
     { key: "/", label: "工作台" },
@@ -134,7 +133,6 @@ const navigationIcons = {
   "/audit": AuditOutlined,
   "/permissions": SafetyOutlined,
   "/account": UserOutlined,
-  "/system": SettingOutlined,
   "/system-status": SyncOutlined,
 };
 

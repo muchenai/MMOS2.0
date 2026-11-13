@@ -13,6 +13,6 @@ export function HistoricalImportEvidence({ metadata }: { metadata: Project["hist
       { key: "batch", label: "导入批次", children: String(metadata?.batch_id ?? "—") },
       { key: "source", label: "源记录", children: safeLink(url) ? <Typography.Link href={url} target="_blank" rel="noreferrer">{value("source_label") || "查看源记录"}</Typography.Link> : value("source_label") || "—" },
     ]} />
-    <Alert type="info" title="历史资料未提供" description="保留源编号导入；立项申请、试标和报价审批资料未提供。当前状态不代表这些历史流程已经完成。" />
+    <Alert type="info" title="历史资料未提供" description="缺少立项、试标及报价审批资料；当前状态不代表历史流程已完成。" />
   </section>;
 }

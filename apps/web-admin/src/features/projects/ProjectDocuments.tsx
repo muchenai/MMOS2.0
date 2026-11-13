@@ -64,7 +64,7 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { d
         {detail.can_submit_management ? <Form form={form} layout="vertical" disabled={pending} initialValues={{ url: management }} onValuesChange={(_, values) => { setManagementDirty(values.url.trim() !== management); setManagementConfirmed(false); }}>
           <Form.Item label="项目管理文档链接" name="url" rules={[{ required: true, whitespace: true, message: "请填写链接" }, { type: "url", message: "请填写有效链接" }, { pattern: /^https?:\/\//i, message: "仅支持 HTTP(S) 链接" }]}><Input maxLength={2000} placeholder="https://" /></Form.Item>
           {needsManagementConfirmation && !managementDirty && <Alert type="info" showIcon title="当前链接尚未提交为本轮启动资料" description={<Checkbox checked={managementConfirmed} disabled={pending} onChange={event => setManagementConfirmed(event.target.checked)}>确认使用此链接作为本轮启动管理文档</Checkbox>} />}
-        </Form> : <><div>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">查看当前管理文档</a> : "尚未填写管理文档"}</div><Typography.Text type="secondary">当前状态或权限不允许修改管理文档，请由项目所属 PM 维护。</Typography.Text></>}
+        </Form> : <><div>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">查看当前管理文档</a> : "尚未填写管理文档"}</div><Typography.Text type="secondary">当前不可修改，请由项目所属 PM 维护。</Typography.Text></>}
       </section>
       {mutation.error && !conflictResolved && <Alert type="error" showIcon title={mutation.error.message} action={mutation.error instanceof ApiError && mutation.error.status === 409 ? <Button loading={repair.pending} disabled={mutation.pending} onClick={refreshVersions}>刷新版本并保留输入</Button> : undefined} />}
     </div>

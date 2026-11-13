@@ -260,7 +260,7 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
     {caps.delete && <Modal title="删除同步配置" open={Boolean(deleting)} onCancel={() => setDeleting(undefined)}
       onOk={remove} okText="删除配置" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} destroyOnHidden>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <p>删除后将停止此配置的同步，已经同步的合同和附件会保留。</p>
+      <p>删除后停止同步，已同步合同和附件保留。</p>
       {deleting && <p>表格：{deleting.base_id} / {deleting.table_id}</p>}
       <Input.TextArea aria-label="删除原因" placeholder="删除原因（选填）" value={deleteReason} onChange={event => setDeleteReason(event.target.value)} maxLength={1000} showCount />
     </Modal>}

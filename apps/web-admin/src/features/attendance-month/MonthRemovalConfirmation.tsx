@@ -29,7 +29,7 @@ export function MonthRemovalConfirmation({
           <h3>源表缺失记录</h3>
           <p className="attendance-month-note">
             以下 {rows.length}{" "}
-            条已生效记录在源表中缺失，默认全部保留。勾选后才会随本次变更移除，逾期时提交人事审核。
+            条有效记录在源表缺失。默认保留，勾选后移除；逾期需人事审核。
           </p>
         </div>
       )}
@@ -63,7 +63,6 @@ export function MonthRemovalConfirmation({
             },
             { title: "姓名", dataIndex: "name" },
             { title: "归集对象", dataIndex: "target_name" },
-            { title: "有效版本", dataIndex: "version" },
           ]}
         />
       )}

@@ -32,7 +32,7 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
   if (!group && !configure && !viewTypes && !incentive) return <PageState state="forbidden" />;
   return <div className="project-group-settings">
     <h1 id="page-title" tabIndex={-1}>项目配置</h1>
-    <p className="group-note settings-intro">集中管理项目审批规则、自动建群、产出人员类型与激励审批同步。</p>
+
     <Tabs className="project-settings-tabs" activeKey={activeKey} onChange={setSelected} destroyOnHidden items={items} />
   </div>;
 }
@@ -90,7 +90,7 @@ function ConfigurationEditor({ config, onSaved, onDenied }: { config: GroupConfi
       </div>
       <Form.Item name="enabled" label="启用自动建群" valuePropName="checked"><Switch /></Form.Item>
       <p className="group-note">部门、人员均可单选、多选或留空。部门仅包含本部门在职且主任职有效的人员，不包含下级部门；与项目角色重复的人员只加入一次。两项留空时仅加入项目角色人员和发起人。成员在立项提交时冻结，后续配置变更不替换已提交的成员。</p>
-      <Space wrap><Button aria-label="保存配置" type="primary" loading={pending} onClick={() => void save()}>保存配置</Button><span className="group-note">配置版本 {config.version}</span></Space>
+      <Space wrap><Button aria-label="保存配置" type="primary" loading={pending} onClick={() => void save()}>保存配置</Button></Space>
     </Form>
   </section>;
 }

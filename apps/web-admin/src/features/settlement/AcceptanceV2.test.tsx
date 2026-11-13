@@ -16,7 +16,7 @@ beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.
 it("explains immediate project closure for revision7 final approval", async () => {
   render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
-  expect(await screen.findByText("最终验收通过后项目立即结束；其他原有申请和财务事项继续独立处理。")).toBeInTheDocument();
+  expect(await screen.findByText("通过后项目立即结束，财务事项继续处理。")).toBeInTheDocument();
 });
 
 it.each([true, false])("V2 review exposes only the individual allowed decision (approve=%s)", async (approve) => {

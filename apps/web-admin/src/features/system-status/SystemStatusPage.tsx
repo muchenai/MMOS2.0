@@ -59,14 +59,13 @@ export function SystemStatusPage({ capabilities }: { capabilities: Capabilities 
   const verdict = data ? versionVerdict(data, __MMOS_BUILD__.revision) : "unknown";
   const verdictLabels = {
     mismatch: "版本不一致，请刷新页面并检查部署",
-    unknown: "版本未核实，存在未知或未发布的版本标识",
-    match: "已知版本与配置一致",
+    unknown: "版本未核实",
+    match: "版本与配置一致",
   };
   return (
     <section className="system-status" aria-label="运行状态">
       <PageHeader
         title="运行状态"
-        description="只读运行观测，每30秒在页面可见时刷新。时间均为北京时间。"
         actions={<Button aria-label="刷新" onClick={refresh} loading={loading}>刷新</Button>}
       />
       <AttendanceTestClockPanel />
@@ -82,10 +81,8 @@ export function SystemStatusPage({ capabilities }: { capabilities: Capabilities 
             showIcon
             type={verdict === "mismatch" ? "warning" : "info"}
             title={verdictLabels[verdict]}
-            description="接口可访问仅代表本次观测成功，各组件状态请分别查看。"
           />
           {data.consistency_reasons.length > 0 && <p>{data.consistency_reasons.map(reasonLabel).join("、")}</p>}
-          <p className="system-status-scroll-hint">表格可左右滑动，查看完整版本与观测时间。</p>
           <section aria-labelledby="runtime-versions">
             <h2 id="runtime-versions">版本观测</h2>
             <div className="system-status-table" role="region" aria-label="版本观测表" tabIndex={0}>
@@ -145,7 +142,7 @@ export function SystemStatusPage({ capabilities }: { capabilities: Capabilities 
           </section>
           <section aria-labelledby="runtime-jobs">
             <h2 id="runtime-jobs">项目任务摘要</h2>
-            <p>排队与运行中为当前任务状态。失败与完成时间仅统计近24小时，包含已恢复或已替换的历史任务。出勤按读取任务计数。</p>
+            <p>近24小时记录含已恢复或替换任务；出勤按读取任务计数。</p>
             <div className="system-status-table" role="region" aria-label="项目任务摘要表" tabIndex={0}>
               <table>
                 <thead>

@@ -71,7 +71,7 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
     styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}
   >
     {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} style={{ marginBottom: 16 }} />}
-    {entry && <Alert type="info" title={`可追加关联 ${entry.unallocated_amount ?? "待核对"} CNY`} description="追加只分配已有金额，实际收入、支出和余额不会再次增加。" style={{ marginBottom: 16 }} />}
+    {entry && <Alert type="info" title={`可追加关联 ${entry.unallocated_amount ?? "待核对"} CNY`} description="仅分配已有金额" style={{ marginBottom: 16 }} />}
     <Form form={form} layout="vertical" onFinish={values => {
       if (!authority.current) return;
       setValidation("");

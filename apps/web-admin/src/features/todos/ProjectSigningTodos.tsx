@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Button, Table, Typography } from "antd";
+import { Button, Table } from "antd";
 import { ValueTag } from "@mmos/ui";
 import { signingApi } from "../projects/signingApi";
 import { useResource } from "../projects/useResource";
@@ -19,7 +19,7 @@ export function ProjectSigningTodos({ navigate }: { navigate: (path: string) => 
   }, [state.reload]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <section aria-label="签单待办">
-    <Typography.Paragraph type="secondary">由具备权限的 PMO 维护。完成签单后待办自动关闭。</Typography.Paragraph>
+
     <Table className="todo-table" rowKey="id" dataSource={state.data.items} scroll={{ x: 760 }} locale={{ emptyText: "暂无签单待办" }}
       pagination={{ ...pagination, total: state.data.count }} columns={[
         { title: "项目", dataIndex: "project_name", render: (value: string, row) => <div><span className="todo-subject-title" title={value}>{value}</span><span className="todo-muted">{row.project_code}</span></div> },

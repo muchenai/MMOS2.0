@@ -19,7 +19,7 @@ it('confirms configuration deletion without deleting contracts and reloads the l
   render(<AppProviders><ContractSyncPanel caps={{ configure: true, delete: true }} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '删除配置' }));
   const dialog = screen.getByRole('dialog', { name: '删除同步配置' });
-  expect(within(dialog).getByText(/合同和附件会保留/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/合同和附件保留/)).toBeInTheDocument();
   expect(api.remove).not.toHaveBeenCalled();
   api.sources.mockResolvedValue({ items: [], count: 0 });
   fireEvent.click(within(dialog).getByRole('button', { name: '删除配置' }));

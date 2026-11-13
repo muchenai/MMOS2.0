@@ -59,7 +59,6 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
   // 搜索只过滤已获授权的列表，不改变服务器的数据访问范围。
   const items = state.data?.items.filter(row => row.name.includes(search.trim()) || row.code.includes(search.trim())) ?? [];
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-    <Alert type="info" showIcon title="地点供入职办理统一选择；停用或到期不改变已有人员记录。" />
     <Space wrap>
       <Input.Search aria-label="搜索工作地点" placeholder="地点名称或编号" onSearch={setSearch} />
       <Button aria-label="刷新列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
@@ -211,7 +210,7 @@ function DeleteLocationDialog({ row, blocked, onClose, onSaved, onDenied }: {
         params: { path: { location_id: row.id } }, body: { expected_version: row.version },
       })), onSaved);
     }}>
-    <p>确认删除“{row.name}”？已有引用的地点不能删除，请改为弃用或永久停用。</p>
+    <p>确认删除“{row.name}”？已引用地点不能删除，可改为弃用或永久停用。</p>
     {deletion.error && <Alert type="error" title={deletion.error.message} description="请取消并刷新列表，核对最新资料后再操作。" />}
   </Modal>;
 }

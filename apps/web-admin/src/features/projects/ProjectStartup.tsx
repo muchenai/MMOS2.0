@@ -77,7 +77,7 @@ export function ProjectStartup({ projectId, projectCode, projectName, onChanged,
           {detail.links.OUTPUT?.url && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看产出表</Typography.Link>}
           {detail.links.OUTPUT?.file_name && <Typography.Text>产出文件：{detail.links.OUTPUT.file_name}</Typography.Text>}
           {detail.links.OUTPUT && !detail.links.OUTPUT.validated && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />}
-          <Typography.Text type="secondary">当前账号没有本项目产出来源维护权限，请联系管理员为本人授权。</Typography.Text>
+          <Typography.Text type="secondary">缺少产出来源维护权限，请联系管理员。</Typography.Text>
         </>)}
     </Space>
   </Card>;

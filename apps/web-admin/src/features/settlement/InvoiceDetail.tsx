@@ -43,15 +43,15 @@ export function InvoiceDetail({ invoice: sourceInvoice, projectRead = false, ini
       { key: "type", label: "发票类型", children: text(invoice.invoice_type) }, { key: "inclusive", label: "是否含税", children: invoice.is_tax_inclusive == null ? "待补充" : invoice.is_tax_inclusive ? "含税" : "不含税" },
       { key: "date", label: "开票日期", children: invoice.issued_on }, { key: "month", label: "开票月份", children: invoice.issued_on?.slice(0, 7) || "—" },
       { key: "amount", label: "整票金额（CNY）", children: invoice.amount }, { key: "quantity", label: "整票数量", children: invoice.quantity ?? "待补充" },
-      { key: "price", label: "单价", children: invoice.unit_price == null ? "待补充" : `${invoice.unit_price}${invoice.unit_price_source === "CALCULATED" ? "（系统推算）" : invoice.unit_price_source === "MANUAL" ? "（手工填写）" : ""}` },
+      { key: "price", label: "整票单价", children: invoice.unit_price == null ? "待补充" : `${invoice.unit_price}${invoice.unit_price_source === "CALCULATED" ? "（系统推算）" : invoice.unit_price_source === "MANUAL" ? "（手工填写）" : ""}` },
       { key: "rate", label: "开票税点", children: invoice.tax_rate == null ? "待补充" : `${invoice.tax_rate}%` },
-      { key: "net", label: "不含税金额", children: invoice.net_amount ?? "—" }, { key: "tax", label: "税额", children: invoice.tax_amount ?? "—" },
+      { key: "net", label: "整票不含税金额", children: invoice.net_amount ?? "—" }, { key: "tax", label: "整票税额", children: invoice.tax_amount ?? "—" },
       { key: "confirmed", label: "确认时间", children: formatDateTime(invoice.confirmed_at) },
       { key: "file", label: "发票文件", children: invoice.invoice_file_id ? <FilePreviewLink fileId={invoice.invoice_file_id} label={invoice.invoice_file_name || "查看发票文件"} /> : "未提供" },
       { key: "legacyEvidence", label: "历史凭证链接", children: invoice.evidence_url ? safeLink(invoice.evidence_url) ? <a href={invoice.evidence_url} target="_blank" rel="noreferrer">查看历史凭证</a> : invoice.evidence_url : "—" },
       { key: "reason", label: "冲销原因", children: invoice.reason || "—" }, { key: "reversal", label: "冲销凭证", children: invoice.reversal_evidence_url || "—" },
     ], projectRead)} />
-    <Typography.Paragraph type="secondary">数量、单价和税额为整票口径。以下金额为各验收分项，合计对应同一张发票。</Typography.Paragraph>
+
     <Table<Line> aria-label="发票分项资料" rowKey="id" size="small" dataSource={invoice.allocations} pagination={false} scroll={{ x: 1100 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "来源批次", dataIndex: "batch_title" }, { title: "分项金额（CNY）", dataIndex: "amount" },
       { title: "购买方名称", dataIndex: "customer_full_name", render: value => text(value) }, { title: "购买方税号", dataIndex: "taxpayer_id", render: value => text(value) },

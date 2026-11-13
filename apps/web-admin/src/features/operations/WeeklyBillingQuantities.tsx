@@ -1,4 +1,3 @@
-import { Tooltip } from 'antd';
 import { billingQuantityContext, hasCheckedQuantity, type BillingReport } from './billingQuantityModel';
 import { WeeklyAmount } from './WeeklyCalculation';
 import { formatWeeklyNumber } from './weeklyCalculationModel';
@@ -22,9 +21,9 @@ export function WeeklyBillingBasis({ report, checkedQuantity = report.checked_qu
   const value = formatWeeklyNumber(checked ? checkedQuantity : systemValue, 'quantity');
   const unit = checked ? checkedUnit : referenceUnit;
   const basis = trial ? '试标产值固定为 0' : costOnly ? '尚未报价，产值为 0' : `${checked ? '人工核定' : '系统统计'} ${value}${unit ? ` ${unit}` : ''}`;
-  return <div className="weekly-billing-basis"><strong>本周产值采用：{basis}</strong>{pending && <span className="weekly-note"> · 待重算</span>}<div className="weekly-note">{trial || costOnly ? '人工核定量不参与当前产值计算，不修改源产出记录和成本计费量。' : '人工核定仅影响产值，不修改源产出记录和成本计费量。'}{!checked && automaticMetric && !automaticMetric.complete && '系统统计为已知小计，仍有来源待核对。'}</div></div>;
+  return <div className="weekly-billing-basis"><strong>本周产值采用：{basis}</strong>{pending && <span className="weekly-note"> · 待重算</span>}<div className="weekly-note">{!checked && automaticMetric && !automaticMetric.complete && '系统统计为已知小计，仍有来源待核对。'}</div></div>;
 }
 
 export function WeeklyBillingHeading({ manual = false }: { manual?: boolean }) {
-  return <Tooltip title={manual ? '人工确认用于产值的计费量；留空采用系统统计，填写0按0计算。成本独立读取出勤工时或产出量。' : '计件汇总有效产量；包时、包天和包月汇总结算工时。试标仅展示出勤工时，产值为0。'}><span>{manual ? '人工核定计费量' : '系统产值计费量'}</span></Tooltip>;
+  return <span>{manual ? '人工核定计费量' : '系统产值计费量'}</span>;
 }

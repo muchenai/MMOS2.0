@@ -167,7 +167,7 @@ export function RoutingEditor<T extends Draft>({
   const modeSetting = !reassignment && "mode" in draft && (
         <Form.Item label="审批模式">
           <Radio.Group aria-label="审批模式" value={draft.mode} onChange={event => update({ mode: event.target.value } as Partial<Draft>)} options={[{ value: "REQUIRED", label: "必须审批" }, { value: "AUTHORIZED_BYPASS", label: "按免审权限处理" }]} />
-          <p className="group-note">必须审批：已有免审权限也需他人审核。按免审权限处理：具备独立写入及免审权限才可直接生效，否则进入审核。</p>
+          <p className="group-note">必须审批：需他人审核。按免审权限处理：具备写入及免审权限可直接生效。</p>
         </Form.Item>
       );
   const enabledControl = !reassignment && "enabled" in draft && <Switch
@@ -175,7 +175,7 @@ export function RoutingEditor<T extends Draft>({
     checked={draft.enabled}
     onChange={enabled => update({ enabled })}
   />;
-  const enabledDescription = "停用已发布配置将阻止此类型需要审批的新提交，旧待办继续处理。未配置时沿用旧规则。";
+  const enabledDescription = "停用将阻止需要审批的新提交，旧待办继续处理；未配置时沿用旧规则。";
   const departments = <div className="routing-departments">
     {(draft.departments ?? []).map(department => (
       <div key={department.id}>
@@ -232,7 +232,7 @@ export function RoutingEditor<T extends Draft>({
           </section>
           <section className="routing-settings-section" aria-label="审批人员">
             <div className="routing-settings-section-heading"><h3>审批人员</h3></div>
-            <p className="group-note">可指定人员、部门，或同时选择；部门范围可单独设置是否包含子部门。</p>
+
             {sources}
           </section>
           <section className="routing-settings-section routing-settings-reason" aria-label="变更说明">

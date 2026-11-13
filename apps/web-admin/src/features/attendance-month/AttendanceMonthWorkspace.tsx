@@ -138,12 +138,7 @@ function SelectedMonth({
           />
         ) : (
           <div className="attendance-month-empty">
-            <strong>开始填写本月出勤</strong>
-            <p>
-              {editable
-                ? "点击“提报出勤”，导入飞书表格或选择人员手工填写。"
-                : "该月份尚无已生效的出勤记录。"}
-            </p>
+            <strong>暂无有效出勤</strong>
           </div>
         ))}
       {activeTab === "history" &&
@@ -301,7 +296,7 @@ export function AttendanceMonthWorkspace({
           type="warning"
           title={
             capabilities.readiness_message ||
-            "请先完成历史数据迁移预检，处理归属、冲突及在途审批。"
+            "请先完成迁移预检，处理归属、冲突及在途审批。"
           }
         />
       )}
@@ -364,7 +359,7 @@ export function AttendanceMonthWorkspace({
         ) : (
           <Alert
             type="info"
-            title="当前月份暂无已授权归属 PM，请确认责任范围及 PA 代提范围。"
+            title="暂无可用归属 PM，请联系管理员。"
             action={
               <Button size="small" onClick={owners.reload}>
                 刷新归属列表

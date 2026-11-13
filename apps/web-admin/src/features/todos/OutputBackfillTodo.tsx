@@ -26,7 +26,7 @@ export function OutputBackfillTodo({ task, navigate, reload, deny }: { task: Sch
     </>}>
     <ReviewFacts title="补采范围" fields={[
       { key: 'project', label: '项目', value: job.project_name, wide: true }, { key: 'dates', label: '补采日期范围', value: `${job.date_from} 至 ${job.date_to}` },
-      { key: 'status', label: '任务状态', value: jobStatuses[job.status] }, { key: 'source', label: '来源版本', value: job.source_version },
+      { key: 'status', label: '任务状态', value: jobStatuses[job.status] },
       { key: 'reason', label: '申请说明', value: String(task.submitted_snapshot.reason || '—'), wide: true },
     ]} />
   </ReviewWorkspace>;

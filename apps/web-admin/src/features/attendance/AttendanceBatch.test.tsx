@@ -197,7 +197,7 @@ it("retries uncertain confirmation with original version and key and keeps exclu
   fireEvent.click(
     await screen.findByRole("button", { name: "确认提交有效行" }),
   );
-  await screen.findByText(/异常行已排除/);
+  await screen.findByText(/异常行未导入/);
   expect(api.confirmBatch.mock.calls[0]).toEqual(
     api.confirmBatch.mock.calls[1],
   );

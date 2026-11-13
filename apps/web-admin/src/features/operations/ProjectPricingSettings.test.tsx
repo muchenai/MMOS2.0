@@ -84,7 +84,7 @@ it("offers independent cost settlement methods and preserves legacy hourly rates
   fireEvent.click(await screen.findByRole("button", { name: "修改费率" }));
   expect(screen.getByLabelText("成本结算方式")).toBeDisabled();
   expect(screen.getByLabelText("成本单价（元/小时）")).toHaveValue("15");
-  await waitFor(() => expect(screen.getByText(/历史费率按小时单价保存/)).toBeVisible());
+  await waitFor(() => expect(screen.getByText(/历史费率仅可改金额/)).toBeVisible());
   fireEvent.change(screen.getByLabelText("成本单价（元/小时）"), { target: { value: "16" } });
   fireEvent.click(screen.getByRole("button", { name: "保存费率" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/rates"), expect.objectContaining({ body: expect.objectContaining({ pricing_method: "包月", unit_rate: "16", effective_from: "2026-10-01", version: 3 }) })));
@@ -136,7 +136,7 @@ it("keeps stored trial rates editable while making their exclusion from current 
   expect(await screen.findByText("不参与当前试标计算")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "修改费率" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByText(/不参与当前试标计算/)).toBeInTheDocument();
+  expect(dialog.getByText(/试标费率（不参与计算）/)).toBeInTheDocument();
   expect(dialog.queryByText(/费率成本 = 单价/)).not.toBeInTheDocument();
   fireEvent.change(dialog.getByLabelText("成本单价（元/件）"), { target: { value: "2.50" } });
   fireEvent.click(dialog.getByRole("button", { name: "保存费率" }));
@@ -147,7 +147,7 @@ it("surfaces conflicting same-stage effective rates and explains how to supersed
   get.mockResolvedValue(ok({ ...data, rates: [...data.rates, { ...data.rates[0], id: 5, pricing_method: "包时" }] }));
   render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} />);
   expect(await screen.findByText(/同一人员类型、工作阶段和生效日期存在多种成本方式/)).toBeInTheDocument();
-  expect(screen.getByText(/新增更晚生效日期的费率/)).toBeInTheDocument();
+  expect(screen.getByText(/请新增后续生效费率/)).toBeInTheDocument();
 });
 
 it("does not present retained trial rate conflicts as a current cost blocker", async () => {

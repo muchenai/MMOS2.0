@@ -36,7 +36,7 @@ function Preview({ personIds, people, capabilities = EMPTY_CAPABILITIES, onClose
     if (personIds.length === 1) return personLinksApi.person(personIds[0], signal).then(row => [row]);
     return Promise.reject(new Error('请从人员主库重新选择人员后预检。'));
   }, [personIds, people]));
-  return <Modal open title={`身份关联预检 · ${personIds.length} 人`} width={960} modalRender={renderDialog} footer={null} onCancel={onClose} destroyOnHidden><Alert type="info" showIcon title="仅关联身份，不开通登录" description="按同租户稳定身份和准确工号核验；不会覆盖人员资料、替换已有绑定或授予权限。预检 10 分钟有效。" />
+  return <Modal open title={`身份关联预检 · ${personIds.length} 人`} width={960} modalRender={renderDialog} footer={null} onCancel={onClose} destroyOnHidden><Alert type="info" showIcon title="仅关联身份，不开通登录" description="核对租户与工号；不替换已有绑定、不授予权限。预检有效期 10 分钟。" />
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <LoadedPreview people={state.data} capabilities={capabilities} onClose={onClose} onApplied={onApplied} />}
   </Modal>;
 }

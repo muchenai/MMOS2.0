@@ -53,7 +53,7 @@ export function OperatingExplanationCard({ row, open }: { row: ExplanationRow; o
           {job.errors.size > 0 && <><p className="operating-review-scope">整个同步任务，非仅本周</p>
             <ul>{[...job.errors].map(([code, count]) => <li key={code}>{outputError(code)}：{count} 条</li>)}</ul></>}
         </section>)}
-        <Collapse ghost size="small" items={[{ key: 'technical', label: '技术信息', children: <ul className="operating-review-technical">{row.reasons.map(reason => <li key={reason.code}><code>{reason.code}</code> · {reason.message}</li>)}</ul> }]} />
+
       </>,
     }]} />}
   </section>;

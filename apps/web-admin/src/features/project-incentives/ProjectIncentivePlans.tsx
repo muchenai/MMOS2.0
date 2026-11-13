@@ -70,7 +70,6 @@ function PlanDetail({ planId, onDenied }: { planId: number; onDenied?: (error: E
       { key: 'date', label: '执行开始日期', children: plan.execution_date || '—' },
       { key: 'applicant', label: '申请人', children: plan.applicant_name || '—' },
       { key: 'approved', label: '审批通过时间', children: incentiveTime(plan.approved_at) },
-      { key: 'version', label: '方案版本', children: plan.version },
     ]} />
     {groups.map(group => <section key={group.key} aria-label={group.name}>
       <Typography.Title level={5}>{group.name}</Typography.Title>
@@ -81,7 +80,7 @@ function PlanDetail({ planId, onDenied }: { planId: number; onDenied?: (error: E
       })}</ul>
       {!plan.attachments.some(file => file.group === group.key) && <Typography.Text type="secondary">{group.key === 'rules' ? '暂无可用附件' : '暂无可查看附件；此组需敏感附件权限'}</Typography.Text>}
     </section>)}
-    <section aria-label="版本历史"><Typography.Title level={5}>版本历史</Typography.Title><Table rowKey="version" size="small" pagination={false} dataSource={plan.history} scroll={{ x: 480 }} columns={[
+    <section aria-label="方案历史"><Typography.Title level={5}>方案历史</Typography.Title><Table rowKey="version" size="small" pagination={false} dataSource={plan.history} scroll={{ x: 480 }} columns={[
       { title: '版本', dataIndex: 'version', width: 70 }, { title: '来源状态', dataIndex: 'source_status', render: (value: string) => statuses[value] ?? '来源状态待核实' }, { title: '来源项目名称', dataIndex: 'source_project_name' }, { title: '记录时间', dataIndex: 'recorded_at', render: incentiveTime },
     ]} /></section>
   </div>;

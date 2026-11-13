@@ -22,7 +22,7 @@ export function ProjectGroupResult({ projectId, onDenied }: { projectId: number;
         ...(row.reason ? [{ key: 'reason', label: '处理说明', children: row.reason }] : []),
       ]} />
       {row.state === 'UNKNOWN' && <Alert type="warning" showIcon title="群可能已创建，结果仍待核实" description="请联系集成管理员核实已有群。刷新仅查询原结果，不能盲目重复建群。" />}
-      <p className="group-note">成员范围已在立项提交时冻结；建群结果不改变项目业务状态。</p>
+
       {row.excluded_member_count > 0 && <p className="group-note">已按飞书状态排除 {row.excluded_member_count} 名已离职或冻结成员；原审批名单仍保留。</p>}
     </>}
   </section>;

@@ -95,7 +95,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
         const withdraw = withdrawMode === "force" ? api.forceWithdrawApplication : api.withdrawApplication;
         void mutation.run(() => withdraw(id, application.version, withdrawReason.trim()), () => { setWithdrawMode(null); setWithdrawReason(""); changed(); });
       }}>
-        <Typography.Paragraph>撤回后申请结束，审核待办取消，历史记录保留。来源需求恢复为可承接；若已过截止时间则自动下架。如需再次立项，请重新承接需求。</Typography.Paragraph>
+        <Typography.Paragraph>撤回将结束申请、取消待办并保留历史。需求恢复可承接，已过截止时间则下架；再次立项需重新承接。</Typography.Paragraph>
         <Form.Item label={withdrawMode === "force" ? "强制撤回原因" : "撤回原因"} required>
           <Input.TextArea aria-label={withdrawMode === "force" ? "强制撤回原因" : "撤回原因"} value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} maxLength={1000} rows={3} showCount placeholder="请填写撤回原因" />
         </Form.Item>
@@ -115,7 +115,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { ap
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Typography.Paragraph type="secondary" className="application-form-hint">
         从需求带入的字段可在申请中调整；调整不会修改原需求。带 * 的字段在提交时必填。
-        {editable && !application.can_submit && !application.can_direct_initiate && " 补齐后点击“保存并继续”，系统将根据资料和权限显示可用的立项操作。"}
+        {editable && !application.can_submit && !application.can_direct_initiate && " 补齐后保存并继续。"}
       </Typography.Paragraph>
       <Form<ApplicationFields>
         className="application-detail-form"

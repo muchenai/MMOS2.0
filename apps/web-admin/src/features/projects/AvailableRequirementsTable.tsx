@@ -71,6 +71,6 @@ export function AvailableRequirementsTable({
   navigate: (path: string) => void;
 }) {
   if (!canClaim)
-    return <Alert type="info" title="当前账号尚未关联有效内部人员，关联后才能发起申请。" />;
+    return <Alert type="info" title="请先关联有效内部人员。" />;
   return <ClaimableRequirements search={search} navigate={navigate} />;
 }

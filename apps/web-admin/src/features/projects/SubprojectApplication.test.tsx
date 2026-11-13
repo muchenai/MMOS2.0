@@ -363,7 +363,7 @@ it("retains an editable saved draft when save removes its submit capability", as
   fireEvent.change(name, { target: { value: "保存后仍可编辑" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发起立项申请" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发起立项申请" }));
-  expect(await screen.findByText("资料已保存，但申请尚未提交。请检查资料完整性及当前提交权限后重试。")).toBeInTheDocument();
+  expect(await screen.findByText("资料已保存，尚未提交；请检查资料和提交权限后重试。")).toBeInTheDocument();
   expect(post.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/subprojects/applications"]);
   expect(name).toHaveValue("保存后仍可编辑");
   expect(name).toBeEnabled();
@@ -462,7 +462,7 @@ it.each([false, true])("reports missing saved operation authority without succes
   await waitFor(() => expect(button).toBeEnabled());
   await fillNewChild();
   fireEvent.click(button);
-  expect(await screen.findByText("资料已保存，但申请尚未提交。请检查资料完整性及当前提交权限后重试。")).toBeInTheDocument();
+  expect(await screen.findByText("资料已保存，尚未提交；请检查资料和提交权限后重试。")).toBeInTheDocument();
   expect(post).toHaveBeenCalledTimes(1);
   expect(navigate).not.toHaveBeenCalled();
   expect(screen.getByRole("textbox", { name: "子项目名称" })).toHaveValue("一次提交子项目");

@@ -241,7 +241,7 @@ it("renders handled configured snapshots without fetching the current applicatio
  get.mockResolvedValue(ok({ ...task, routing_mode: "CONFIGURED", assignment_version: 2, candidates: [], can_reassign: false, application: null, can_review: false, status: "APPROVED" }));
  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
  expect(await screen.findByText("提交时名称")).toBeInTheDocument();
- expect(screen.getByText(/冻结候选/)).toBeInTheDocument();
+ expect(screen.getByText("审批候选")).toBeInTheDocument();
  expect(screen.queryByRole("button", { name: "通过并立项" })).not.toBeInTheDocument();
  expect(get).toHaveBeenCalledTimes(1);
 });

@@ -125,7 +125,7 @@ it("confirms manual unpublish with a required trimmed reason and refreshes the s
   render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "下架需求" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText(/下架后无法再承接/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/下架后不可承接/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "确认下架" }));
   expect(await within(dialog).findByText("请填写下架原因")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -371,7 +371,7 @@ it("shows why an administrator without an internal person link cannot start an a
       }}
     />,
   );
-  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(await screen.findByText("无法发起立项，请核对权限和人员关联。")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -379,7 +379,7 @@ it("shows why an administrator without an internal person link cannot start an a
 it("does not diagnose a missing identity when a linked actor cannot claim", async () => {
   get.mockResolvedValue({ data: { ...requirementFixture, ...rows[1], can_claim: false }, response: new Response() });
   render(<BusinessPages path="/requirements/2" navigate={vi.fn()} userId={7} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", person_id: 5, operations: { "annotation.view_available_requirements": true } }} />);
-  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(await screen.findByText("无法发起立项，请核对权限和人员关联。")).toBeInTheDocument();
   expect(screen.queryByText(/尚未关联有效的内部人员/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
 });

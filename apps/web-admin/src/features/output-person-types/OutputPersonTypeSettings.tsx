@@ -13,8 +13,8 @@ export function OutputPersonTypeSettings({ allowManage }: { allowManage: boolean
   const state = useResource(useCallback((signal: AbortSignal) => outputPersonTypeApi.list(query, signal), [query]), { refreshOnPermissionsChanged: true });
   const [notice, setNotice] = useState(false);
   return <section className="settings-panel output-type-settings" aria-label="产出人员类型设置">
-    <div className="output-type-heading"><div><h2>产出人员类型</h2><p className="group-note">各项目共用，可维护源表中的外部人员类型及别名。修改名称不会影响已有费率和人员关联。</p></div></div>
-    {notice && <Alert type="success" showIcon title="类型已保存" description="保存配置不会重新识别或重算历史记录。需要时请预览并确认重新识别。" />}
+    <div className="output-type-heading"><div><h2>产出人员类型</h2><p className="group-note">各项目共用；改名不影响已有费率和人员关联。</p></div></div>
+    {notice && <Alert type="success" showIcon title="类型已保存" description="历史记录不自动更新，须重新识别并确认。" />}
     <div className="output-type-filters">
       <Input aria-label="搜索类型或别名" placeholder="搜索类型或别名" allowClear value={query.search} onChange={event => setQuery({ ...query, search: event.target.value, offset: 0 })} />
       <Select aria-label="类型状态" value={query.status} onChange={status => setQuery({ ...query, status, offset: 0 })} options={[{ value: '', label: '全部状态' }, { value: 'enabled', label: '启用' }, { value: 'disabled', label: '停用' }]} />
@@ -35,7 +35,7 @@ function SettingsContents({ data, allowManage, query, setQuery, onSaved, onDenie
   }, []);
   const editable = allowManage && data.can_manage;
   return <>
-    <div className="output-type-heading"><span className="group-note">共 {data.total} 个类型 · <span>字典版本 {data.revision}</span> · 人员类别：外部人员</span>{editable && <Space wrap><Button onClick={() => setReclassifying(true)}>重新识别历史产出</Button><Button type="primary" onClick={() => setEditing('new')}>新增类型</Button></Space>}</div>
+    <div className="output-type-heading"><span className="group-note">共 {data.total} 个类型 · 人员类别：外部人员</span>{editable && <Space wrap><Button onClick={() => setReclassifying(true)}>重新识别历史产出</Button><Button type="primary" onClick={() => setEditing('new')}>新增类型</Button></Space>}</div>
     <Table<OutputPersonType> rowKey="id" size="small" scroll={{ x: 1100 }} dataSource={data.items} pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: data.total, showSizeChanger: false, onChange: page => setQuery({ ...query, offset: (page - 1) * query.limit }) }} columns={[
       { title: '类型名称', dataIndex: 'name', width: 140 },
       { title: '别名', dataIndex: 'aliases', width: 180, render: (aliases: string[]) => aliases.length ? aliases.join('、') : '无' },

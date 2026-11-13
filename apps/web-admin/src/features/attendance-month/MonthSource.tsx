@@ -37,10 +37,6 @@ export function MonthSource({
   };
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <p className="attendance-month-note">
-        同一张表可填写多个项目和部门。整表归属当前 PM
-        和月份，读取后可预览变更，再确认提交。
-      </p>
       <label className="attendance-source-field">
         飞书出勤表格链接
         <Input
@@ -57,7 +53,7 @@ export function MonthSource({
           员工编号、成员、员工类型（线上/线下）、工资天数、出勤总天数、提成/绩效（特殊项目，非人事核算）、项目负责人、项目编号、项目名称、其他额外发放金额（如有，请在列备注）、备注。
         </p>
         <p>
-          列名必须完全一致，列顺序可调整。项目编号为空时按标准部门/交付线核验，备注填写工作内容。缺失天数不会按零处理。
+          列名须一致，顺序不限。项目编号为空时核验标准部门/交付线，备注须填工作内容；缺失天数不计为零。
         </p>
       </details>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}

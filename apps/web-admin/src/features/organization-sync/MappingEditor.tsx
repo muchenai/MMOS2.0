@@ -39,7 +39,7 @@ function MappingForm({ config, kind, row, onClose, onSaved, onDenied, approval }
     void mutation.run(() => kind === 'departments' ? syncApi.saveDepartmentMapping(config.id, target.id, { ...common, external_id: values.external }) : syncApi.savePositionMapping(config.id, target.id, { ...common, external_value: values.external, external_value_type: 'JOB_TITLE' }), onSaved);
   };
   return <Modal open title="明确映射到主库对象" footer={null} onCancel={onClose} destroyOnHidden>
-    <Alert type="info" showIcon title={approval ? '填写岗位变动申请中的选项原文，并明确选择对应的 ERP 部门或职位。' : '请核实稳定外部 ID，不按姓名自动匹配；保存后需重新生成目录预览。'} />
+    <Alert type="info" showIcon title={approval ? '按申请选项原文关联部门或职位。' : '请核实外部 ID；保存后重新预览。'} />
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     {targets.error && <ResourceState error={targets.error} reload={targets.reload} />}
     <Form form={form} layout="vertical" onFinish={save} initialValues={{ target_id: row?.target_id, external: row?.external_value, user_id: row?.user_id ?? '', union_id: row?.union_id ?? '' }}>

@@ -40,7 +40,7 @@ export function PmoApplicationPicker({ navigate, onClose, requirement }: { navig
   };
   return <Modal open title="发起立项申请" width={800} onCancel={onClose} onOk={next} okText="创建草稿并填写" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ disabled: !selected || !pmId || state.loading, "aria-label": "创建草稿并填写" }} cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending} mask={{ closable: !mutation.pending }}>
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Typography.Paragraph>选择可用需求并指定项目 PM。创建草稿后补齐资料，再确认直接立项；发起人保留为当前 PMO。</Typography.Paragraph>
+
       <Form layout="vertical"><Form.Item label="项目 PM" htmlFor="pmo-project-pm" required><PmoPmSelect id="pmo-project-pm" value={pmId} onChange={setPmId} disabled={mutation.pending} /></Form.Item></Form>
       {requirement ? <Typography.Paragraph>来源需求：<Typography.Text strong>{requirement.label}</Typography.Text></Typography.Paragraph> : <Input.Search aria-label="搜索 PMO 可用需求" allowClear disabled={mutation.pending} onSearch={value => { setSearch(value.trim()); setPage(1); setSelectedId(undefined); state.reload(); }} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}

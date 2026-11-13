@@ -25,7 +25,7 @@ export function InitialDepartmentsDialog({ onClose, onSaved, onDenied }: {
         body: { company_id: preview.data!.companyId, apply: true, fingerprint: preview.data!.plan.fingerprint },
       })), onSaved);
     }}>
-    <Alert type="info" title="按2.8.0的部门结构建立；已有同名资料先核对，不自动合并，也不覆盖已维护资料。" />
+    <Alert type="info" title="同名部门需核对；已有资料不覆盖。" />
     {!preview.data ? <ResourceState error={preview.error} reload={preview.reload} /> : <Table rowKey={row => `${row.parent_name ?? ''}/${row.name}`} pagination={false} size="small" dataSource={preview.data.plan.items} columns={[
       { title: '部门', dataIndex: 'name' }, { title: '上级', dataIndex: 'parent_name', render: value => value ?? '一级部门' },
       { title: '处理', dataIndex: 'action', render: (value: string) => ({ CREATE: '新建', KEEP: '保留已有初始化记录', REVIEW_REQUIRED: '存在冲突，需核对' }[value]) },

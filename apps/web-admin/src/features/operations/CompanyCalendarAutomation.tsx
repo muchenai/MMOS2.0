@@ -68,14 +68,14 @@ export function CompanyCalendarAutomation({ companyId, year, onApplied, onDenied
         <Typography.Text>本公司自动刷新（默认关闭）</Typography.Text>
       </Space>
       <Typography.Paragraph type="secondary">仅自动更新上海时间下个月起的日期；本月和历史差异保留待人工确认。执行时重新核对授权人的权限。{policy.data.scheduler_enabled ? "服务器已允许自动刷新（仍需调度进程正常运行）。" : "服务器自动刷新开关尚未启用，公司授权不会启动调度。"}</Typography.Paragraph>
-      {Object.entries(policy.data.year_status ?? {}).map(([statusYear, status]) => <Alert key={statusYear} type={["FAILED", "CANCELLED"].includes(status.status) ? "warning" : "info"} title={`${statusYear} 年：${syncStatusLabels[status.status] ?? "状态待核对"} · 待确认 ${status.pending_count ?? 0} 天`} description={<details><summary>同步详情</summary><p>最近检查：{status.checked_at}</p>{status.error_code && <p>错误代码：{status.error_code}</p>}{status.digest && <p style={{ overflowWrap: "anywhere" }}>来源 SHA256：{status.digest}</p>}</details>} />)}
+      {Object.entries(policy.data.year_status ?? {}).map(([statusYear, status]) => <Alert key={statusYear} type={["FAILED", "CANCELLED"].includes(status.status) ? "warning" : "info"} title={`${statusYear} 年：${syncStatusLabels[status.status] ?? "状态待核对"} · 待确认 ${status.pending_count ?? 0} 天`} description={<details><summary>同步详情</summary><p>最近检查：{status.checked_at}</p>{status.error_code && <p>错误代码：{status.error_code}</p>}</details>} />)}
     </>}
     {preview && <>
       <Alert type="warning" showIcon title="第三方辅助来源：holiday-cn" description="不是官方接口；政府通知链接仅用于溯源，并不证明第三方内容完全准确。请核对预览后应用。" />
-      <Space wrap><a href={preview.source_url} target="_blank" rel="noreferrer">年度 JSON 来源</a>{preview.papers.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer">政府通知 {index + 1}</a>)}</Space>
-      <details><summary>来源版本与有效期</summary><Typography.Paragraph style={{ overflowWrap: "anywhere" }}>来源版本 SHA256：{preview.digest}<br />首次抓取：{preview.fetched_at}；本次检查：{preview.checked_at}；预览有效至：{preview.expires_at}</Typography.Paragraph></details>
+      <Space wrap><a href={preview.source_url} target="_blank" rel="noreferrer">数据来源</a>{preview.papers.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer">政府通知 {index + 1}</a>)}</Space>
+      <details><summary>来源与有效期</summary><Typography.Paragraph style={{ overflowWrap: "anywhere" }}>首次抓取：{preview.fetched_at}；本次检查：{preview.checked_at}；预览有效至：{preview.expires_at}</Typography.Paragraph></details>
       <Typography.Paragraph>将变更 {preview.changed_count} 天，保留 {preview.manual_count} 个人工日期；{preview.protected_count} 天涉及历史日期或本月计算。受影响计算月份：{preview.affected_months.join("、") || "无"}。</Typography.Paragraph>
-      {preview.historical_effects && <Checkbox checked={acknowledged} disabled={mutation.pending} onChange={(event) => setAcknowledged(event.target.checked)}>我确认历史日期及当前月份的变更可能影响此前周报，并同意重新计算</Checkbox>}
+      {preview.historical_effects && <Checkbox checked={acknowledged} disabled={mutation.pending} onChange={(event) => setAcknowledged(event.target.checked)}>确认影响历史周报并重新计算</Checkbox>}
       <Button type="primary" disabled={mutation.pending || preview.changed_count === 0 || (preview.historical_effects && !acknowledged)} loading={mutation.pending} onClick={() => {
         void mutation.run(() => sourceApi.applyCalendar({ company_id: companyId, token: preview.token, confirm_history: acknowledged }), (saved) => {
           setPreview(undefined);

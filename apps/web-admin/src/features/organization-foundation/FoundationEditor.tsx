@@ -83,7 +83,7 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
         {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: `${item.name}（${item.employee_no}）` }))} /></Form.Item> : <Alert type="info" title="部门建立后，可在编辑中配置部门经理账号。" />}
       </> : <>
         <Form.Item label="所属部门" name="department_id" rules={[{ required: true }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
-        {!position?.department_id && position && <Alert type="warning" title="这是旧岗位，部门与有效期需要核对后再配置；已有人员引用时不能直接改归属。" />}
+        {!position?.department_id && position && <Alert type="warning" title="请核对岗位部门与有效期；已被人员引用时不可改归属。" />}
         <Form.Item label="岗位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: `${item.name}（${item.employee_no}）` }))} /></Form.Item>
         <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true }]}><Select aria-label="有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
         {mode === 'DATE_RANGE' && <>

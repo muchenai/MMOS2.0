@@ -91,7 +91,7 @@ export function MonthDuplicates({
     <>
       <Alert
         type="info"
-        title="同月同项目同人员跨 PM 提报需核对，出勤仍累计。核对结论绑定有效版本，明细变化后重新核对；此处不修改出勤值。"
+        title="跨 PM 重复出勤仍累计，请核对；明细变化后需重新核对。"
       />
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />

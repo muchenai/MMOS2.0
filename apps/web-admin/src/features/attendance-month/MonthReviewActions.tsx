@@ -18,10 +18,6 @@ export function MonthReviewActions({
   };
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Alert
-        type="info"
-        title="本次新增、修改和已确认移除统一审核；审核前保持原有效数据。人事只核对和决定，不修改业务字段。"
-      />
       <label>
         人事核对意见
         <Input.TextArea

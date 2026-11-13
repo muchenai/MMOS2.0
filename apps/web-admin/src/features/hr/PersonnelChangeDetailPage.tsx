@@ -54,7 +54,6 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
               { key: 'effective', label: '生效时间', children: formatDateTime(row.effective_at) },
               { key: 'applied', label: '实际执行时间', children: formatDateTime(row.applied_at) },
               { key: 'created', label: '创建时间', children: formatDateTime(row.created_at) },
-              { key: 'version', label: '结果版本', children: row.result_version ?? '—' },
             ]}
           />
           {row.source_instance_code && canReadApprovals(capabilities) && (
