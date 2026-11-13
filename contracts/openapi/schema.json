@@ -12612,7 +12612,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 2,
+            "maxItems": 9,
             "title": "Scopes",
             "type": "array"
           }
@@ -16312,7 +16312,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 2,
+            "maxItems": 9,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -76863,6 +76863,127 @@
           }
         ],
         "summary": "Command Schema",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/files/{file_id}/download": {
+      "get": {
+        "operationId": "modules_assistant_api_download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "CliBearerAuth": []
+          }
+        ],
+        "summary": "Download",
         "tags": [
           "assistant"
         ]

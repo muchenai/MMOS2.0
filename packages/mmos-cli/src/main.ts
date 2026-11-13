@@ -5,9 +5,10 @@ import { CliError, result, failure, render, type Envelope } from './runtime/outp
 import { ProfileStore } from './runtime/profile.js';
 import { HttpClient } from './runtime/http.js';
 import { CredentialStore } from './auth/credentials.js';
+import { shortcut } from './shortcuts.js';
 import { Session } from './auth/session.js';
 
-const skills = ['mmos-shared', 'mmos-project', 'mmos-quotation'];
+const skills = ['mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval'];
 const help = `mmos-cli — employee-delegated read-only MMOS client
 
 profile add NAME --url URL | profile list | profile use NAME
@@ -15,6 +16,9 @@ auth login [--no-wait] | auth wait [--request-id ID] | auth status | auth logout
 whoami | doctor | capabilities | schema [ID] | skills list | skills read NAME
 project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-pages 1..100]
 project get --id ID | quotation context --project-id ID
+project +brief --id ID | work +today
+file download --id ID --output PATH [--overwrite]
+Read operations and their flags are listed by schema. Boolean filters accept true/false.
 call ID --data @file.json|- [--dry-run]
 
 Global options --profile NAME, --json (default), --format table, --help, --version.
@@ -92,6 +96,7 @@ async function run(command: Parsed): Promise<Envelope> {
     const params = await payload(command);
     validateParams(command.id, params);
     if (command.flags['dry-run']) return result({ command_id: command.id, params, operation_revision: commandSpec(command.id).operation_revision, dry_run: true });
+    if (command.id === 'file.download' && typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
     command.params = params;
   }
   const profiles = new ProfileStore();
@@ -125,6 +130,19 @@ async function run(command: Parsed): Promise<Envelope> {
     return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: 'Windows CurrentUser DPAPI', session: status.data } };
   }
   if (command.path[0] === 'capabilities') return session.request('/api/v1/assistant/commands');
+  if (command.path[1] === '+brief' || command.path[1] === '+today') {
+    const data = await shortcut(command.path[0], command.params, async (id, params) => {
+      const spec = commandSpec(id);
+      const response = await session.request(`/api/v1/assistant/commands/${id}/invoke`, {params, operation_revision:spec.operation_revision});
+      return response.data;
+    });
+    if (data.partial) process.exitCode = 12;
+    return result(data);
+  }
+  if (command.id === 'file.download') {
+    if (typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
+    return result(await session.download(Number(command.params.id), command.flags.output, command.flags.overwrite === true));
+  }
   if (command.id) return invoke(command, command.params, session);
   throw new CliError('UNKNOWN_COMMAND');
 }

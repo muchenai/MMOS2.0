@@ -1,6 +1,6 @@
 from ninja import Router, Schema
 
-from erp_server.business import StrictSchema
+from erp_server.business import PositiveId, StrictSchema
 from erp_server.cli import CLI_ERRORS, CliEnvelope, envelope
 from modules.iam.types import cli_bearer
 
@@ -53,3 +53,8 @@ def command_schema(request, command_id: str):
 def invoke(request, command_id: str, payload: InvokeInput):
     data = services.invoke(request, command_id, **payload.model_dump())
     return envelope(request, data, command=command_id)
+
+
+@router.get("/files/{file_id}/download", auth=cli_bearer, response={200: None, **CLI_ERRORS})
+def download(request, file_id: PositiveId):
+    return services.download(request, file_id)

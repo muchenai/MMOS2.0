@@ -1,0 +1,68 @@
+import { CliError } from './runtime/output.js';
+
+interface Part {
+  status: 'ok' | 'forbidden' | 'not_applicable' | 'unavailable' | 'error';
+  read_at: string;
+  version?: unknown;
+  data?: unknown;
+  error_code?: string;
+}
+type Query = (id: string, params: Record<string, unknown>) => Promise<unknown>;
+
+export async function shortcut(
+  kind: string,
+  params: Record<string, unknown>,
+  query: Query,
+): Promise<{ partial: boolean; parts: Record<string, Part> }> {
+  const parts: Record<string, Part> = {};
+  let partial = false;
+  const read = async (
+    name: string,
+    command: string,
+    values: Record<string, unknown>,
+    required = false,
+  ) => {
+    try {
+      const data = await query(command, values);
+      const object = data as { version?: unknown; truncated?: boolean; has_more?: boolean };
+      parts[name] = {
+        status: 'ok',
+        read_at: new Date().toISOString(),
+        data,
+        ...(object?.version === undefined ? {} : { version: object.version }),
+      };
+      if (object?.truncated || object?.has_more) partial = true;
+      return data;
+    } catch (error) {
+      if (required) throw error;
+      const known = error as CliError;
+      let status: Part['status'] = 'error';
+      if (known.exitCode === 4) status = 'forbidden';
+      else if (['UNKNOWN_COMMAND', 'CLI_UNAVAILABLE', 'NOT_ENABLED'].includes(known.code)) status = 'unavailable';
+      parts[name] = {
+        status,
+        read_at: new Date().toISOString(),
+        error_code: known.code ?? 'READ_FAILED',
+      };
+      partial = true;
+    }
+  };
+  if (kind === 'project') {
+    const project = await read('project', 'project.get', { id: params.id }, true) as {
+      project_type: string;
+      non_applicable_stages: string[];
+    };
+    if (project.project_type === 'SUBPROJECT' || project.non_applicable_stages?.some(stage => stage.toLowerCase() === 'trial')) {
+      parts.trial = { status: 'not_applicable', read_at: new Date().toISOString() };
+    } else {
+      await read('trial', 'trial.get', { project_id: params.id });
+    }
+    await read('quotation', 'quotation.context', { project_id: params.id });
+    await read('acceptance', 'acceptance.list', { project_id: params.id, limit: 20 });
+    await read('settlement', 'settlement.summary', { project_id: params.id });
+  } else {
+    await read('approval', 'approval.list', { tab: 'PENDING', limit: 20 });
+    await read('summary', 'project.summary', {});
+  }
+  return { partial, parts };
+}

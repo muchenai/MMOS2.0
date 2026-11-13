@@ -1,3 +1,5 @@
+import { manifest } from '../commands.js';
+import { downloadFile } from '../runtime/download.js';
 import { HttpClient } from '../runtime/http.js';
 import { CliError, result, type Envelope } from '../runtime/output.js';
 import { CredentialStore, withLock, type Credentials, type Device, type Tokens } from './credentials.js';
@@ -87,7 +89,7 @@ export class Session {
         if (recovery?.previous_grant_id && recovery.previous_grant_id !== previous.tokens.grant_id) throw new CliError('RECOVERY_REVIEW_REQUIRED', 3, `Review previous grants at ${this.http.origin}/cli/devices before replacing local recovery state at ${this.store.path}`);
         recovery = { ...recovery, previous_grant_id: previous.tokens.grant_id };
       }
-      const response = await this.http.request<Device>(`${base}/device-requests`, { device_name: `mmos-cli ${process.platform}`, scopes: ['project:read', 'quotation:read'] });
+      const response = await this.http.request<Device>(`${base}/device-requests`, { device_name: `mmos-cli ${process.platform}`, scopes: [...new Set(manifest.commands.map(command => command.scope))] });
       const device = response.data;
       if (!device || ['id', 'device_secret', 'instance_id', 'verification_code', 'verification_uri', 'expires_at'].some(key => typeof device[key as keyof Device] !== 'string' || !device[key as keyof Device]) || !Number.isFinite(Date.parse(device.expires_at)) || !Number.isFinite(device.interval) || device.interval < 1 || device.interval > 60) throw new CliError('PROTOCOL_MISMATCH', 6);
       const verification = new URL(device.verification_uri, this.http.origin);
@@ -127,8 +129,14 @@ export class Session {
     });
   }
   async request<T>(path: string, body?: unknown): Promise<Envelope<T>> {
+    return this.authenticated(token => this.http.request<T>(path, body, token));
+  }
+  async download(id: number, output: string, overwrite = false) {
+    return this.authenticated(token => downloadFile(this.http.origin, `/api/v1/assistant/files/${id}/download`, token, output, overwrite));
+  }
+  private async authenticated<T>(action: (token:string) => Promise<T>): Promise<T> {
     const token = await this.token();
-    try { return await this.http.request<T>(path, body, token); }
+    try { return await action(token); }
     catch (error) {
       if (invalidAuthentication(error)) await this.store.lock(async () => {
         const state = await this.store.load();

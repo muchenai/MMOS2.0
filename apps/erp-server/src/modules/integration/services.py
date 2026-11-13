@@ -1,6 +1,9 @@
 """外部集成公开入口；既有 OAuth 适配契约显式导出。"""
 
 from .adapters import trial_resource_capabilities
+from .cli import cli_download as cli_download
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient

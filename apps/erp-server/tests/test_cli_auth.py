@@ -37,18 +37,19 @@ def post(client, path, data, **headers):
     return client.post(path, data, content_type="application/json", **headers)
 
 
-def pair(client, browser):
+def pair(client, browser, scopes=None):
+    scopes = scopes if scopes is not None else ["project:read", "quotation:read"]
     created = post(
         client,
         BASE + "/device-requests",
-        {"device_name": "test PC", "scopes": ["project:read", "quotation:read"]},
+        {"device_name": "test PC", "scopes": scopes},
     )
     assert created.status_code == 200, created.content
     device = created.json()["data"]
     approved = post(
         browser,
         f"{BASE}/device-requests/{device['id']}/consent",
-        {"approved": True, "scopes": ["project:read", "quotation:read"]},
+        {"approved": True, "scopes": scopes},
     )
     assert approved.status_code == 200, approved.content
     claimed = post(

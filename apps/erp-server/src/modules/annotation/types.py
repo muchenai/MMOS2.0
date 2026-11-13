@@ -3,6 +3,7 @@
 from .acceptance_schemas import AcceptanceOut
 from .attendance_month_write_schemas import AttendanceMonthChangeOut
 from .attendance_schemas import AttendanceDetail, AttendanceSubmissionOut
+from .cli_schemas import CliAcceptanceOut, CliApplicationOut, CliQuotationOut
 from .output_schemas import OutputJobOut
 from .quotation_amendment_schemas import QuotationAmendmentOut
 from .quotation_schemas import QuotationOut, QuotationSigningInput
@@ -17,3 +18,6 @@ __all__ = [
     "QuotationSigningInput",
     "QuotationAmendmentOut",
 ]
+
+
+__all__ += ["CliAcceptanceOut", "CliApplicationOut", "CliQuotationOut"]

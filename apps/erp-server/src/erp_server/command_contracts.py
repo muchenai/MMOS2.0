@@ -13,6 +13,7 @@ class OperationSpec:
     output_schema: Any
     http_reference: str
     operation_revision: str = "1"
+    pagination_mode: str = "none"
 
     def manifest(self):
         return {
@@ -29,5 +30,5 @@ class OperationSpec:
             "idempotency_mode": "none",
             "confirmation_mode": "none",
             "audit_action": "cli_command",
-            "pagination_mode": "offset" if self.command_id == "project.list" else "none",
+            "pagination_mode": self.pagination_mode,
         }

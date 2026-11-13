@@ -1,8 +1,10 @@
 ---
 name: mmos-quotation
-description: Read MMOS quotation context.
+description: Read MMOS quotations and their current context.
 ---
 
-Use `mmos-cli schema quotation.context` then `mmos-cli quotation context --project-id ID`.
-Preserve source type, signing requirements, workflow versions, null amounts and effective_actions.
-The server owns current employee permissions and object visibility. This release exposes read-only queries.
+Use quotation list/get/context. Context takes --project-id. Preserve project_type, source_type, source_application_id, versions, currency and monetary strings. Domain can_* capabilities describe a current snapshot. effective_actions is intersected with delegated scopes. M1b grants only reads. Do not infer permission to create, submit or review from displayed capabilities.
+
+Start with `mmos-cli schema` and `mmos-cli schema ID`, then query before deciding. Use exact IDs from responses. Do not guess business fields, enum values, required versions or missing records. Stop on version/state conflict and re-read. If enabled write commands are added later, reuse the same idempotency key for the same request and inspect its execution result after uncertainty. Follow server-required ERP Session confirmation for sensitive actions. M1b provides read operations only.
+
+Delegation covers every object currently visible to the employee for each granted operation. Permissions and object scope are rechecked on every call. Handle 403 without widening scopes automatically. Inspect pagination has_more, truncated, pages_read and next_offset. `--page-all --max-pages 10` remains bounded. Exit 12 carries usable partial or truncated results.

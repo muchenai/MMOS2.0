@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { CliError } from './runtime/output.js';
 
-interface Field { type: string; minimum?: number; maximum?: number; exclusiveMinimum?: number; maxLength?: number }
+interface Field { $ref?: string; const?: unknown; type?: string; anyOf?: Field[]; enum?: unknown[]; minimum?: number; maximum?: number; exclusiveMinimum?: number; maxLength?: number }
 interface CommandSpec {
-  command_id: string; cli_path: string[]; operation_revision: string; pagination_mode: string;
-  input_schema: { properties: Record<string, Field>; required?: string[] };
+  command_id: string; scope: string; cli_path: string[]; operation_revision: string; pagination_mode: string;
+  input_schema: { properties: Record<string, Field>; required?: string[]; $defs?: Record<string, Field> };
 }
 // The build copies the server-owned contract. Source execution is used by Vitest only.
 const manifestUrl = new URL(import.meta.url.includes('/dist/') ? './manifest.json' : '../../../contracts/cli/manifest.json', import.meta.url);
@@ -14,6 +14,33 @@ export function commandSpec(id: string): CommandSpec {
   const spec = manifest.commands.find(command => command.command_id === id);
   if (!spec) throw new CliError('UNKNOWN_COMMAND', 2, 'Use schema to list available operation IDs');
   return spec;
+}
+function resolvedField(field: Field, schema: CommandSpec['input_schema']): Field {
+  if (!field.$ref) return field;
+  const name = field.$ref.replace('#/$defs/', '');
+  const resolved = schema.$defs?.[name];
+  if (!resolved) throw new CliError('UNSUPPORTED_SCHEMA', 6);
+  return resolved;
+}
+function parameterType(field: Field, schema: CommandSpec['input_schema']): string | undefined {
+  const resolved = resolvedField(field, schema);
+  return resolved.anyOf ? parameterType(resolved.anyOf.find(option => option.type !== 'null')!, schema) : resolved.type;
+}
+function matchesField(field: Field, value: unknown, schema: CommandSpec['input_schema']): boolean {
+  const resolved = resolvedField(field, schema);
+  if (resolved.anyOf) return resolved.anyOf.some(option => matchesField(option, value, schema));
+  if (resolved.enum && !resolved.enum.includes(value)) return false;
+  if (Object.hasOwn(resolved, 'const') && value !== resolved.const) return false;
+  switch (resolved.type) {
+    case 'null': return value === null;
+    case 'boolean': return typeof value === 'boolean';
+    case 'integer': return Number.isSafeInteger(value) &&
+      (resolved.minimum === undefined || (value as number) >= resolved.minimum) &&
+      (resolved.maximum === undefined || (value as number) <= resolved.maximum) &&
+      (resolved.exclusiveMinimum === undefined || (value as number) > resolved.exclusiveMinimum);
+    case 'string': return typeof value === 'string' && (resolved.maxLength === undefined || value.length <= resolved.maxLength);
+    default: throw new CliError('UNSUPPORTED_SCHEMA', 6);
+  }
 }
 export function validateParams(id: string, params: unknown): asserts params is Record<string, unknown> {
   const schema = commandSpec(id).input_schema;
@@ -25,13 +52,7 @@ export function validateParams(id: string, params: unknown): asserts params is R
   for (const [key, value] of Object.entries(object)) {
     const field = schema.properties[key];
     if (!field) throw new CliError('UNKNOWN_PARAMETER', 2, `Unknown parameter ${key}`);
-    if (field.type === 'integer') {
-      if (!Number.isSafeInteger(value) || (field.minimum !== undefined && (value as number) < field.minimum) ||
-          (field.maximum !== undefined && (value as number) > field.maximum) ||
-          (field.exclusiveMinimum !== undefined && (value as number) <= field.exclusiveMinimum)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
-    } else if (field.type === 'string') {
-      if (typeof value !== 'string' || (field.maxLength !== undefined && value.length > field.maxLength)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
-    } else throw new CliError('UNSUPPORTED_SCHEMA', 6);
+    if (!matchesField(field, value, schema)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
   }
 }
 
@@ -39,11 +60,12 @@ export interface Parsed {
   path: string[]; id?: string; params: Record<string, unknown>;
   flags: Record<string, string | boolean>; format: string;
 }
-const booleanFlags = new Set(['json', 'dry-run', 'page-all', 'no-wait', 'help', 'version']);
-const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id']);
+const booleanFlags = new Set(['json', 'dry-run', 'page-all', 'no-wait', 'help', 'version', 'overwrite']);
+const valueFlags = new Set(['profile', 'format', 'data', 'limit', 'max-pages', 'id', 'project-id', 'offset', 'search', 'url', 'request-id', 'output']);
 const globalFlags = ['profile', 'json', 'format', 'help', 'version'];
 export function parseCommand(argv: string[]): Parsed {
   const flags: Parsed['flags'] = {};
+  const fieldFlags = new Map(manifest.commands.flatMap(command => Object.entries(command.input_schema.properties).map(([key, field]) => [key.replaceAll('_', '-'), parameterType(field, command.input_schema)] as const)));
   const path: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const argument = argv[i];
@@ -51,7 +73,11 @@ export function parseCommand(argv: string[]): Parsed {
     const name = argument.slice(2);
     if (Object.hasOwn(flags, name)) throw new CliError('DUPLICATE_FLAG');
     if (booleanFlags.has(name)) flags[name] = true;
-    else if (valueFlags.has(name) && argv[i + 1] && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
+    else if (fieldFlags.get(name) === 'boolean') {
+      const value = argv[i + 1];
+      flags[name] = value === 'true' || value === 'false' ? argv[++i] === 'true' : true;
+    }
+    else if ((valueFlags.has(name) || fieldFlags.has(name)) && argv[i + 1] && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
     else throw new CliError('INVALID_FLAG', 2, `Invalid flag ${name}`);
   }
   const format = String(flags.format ?? 'json');
@@ -68,12 +94,19 @@ export function parseCommand(argv: string[]): Parsed {
     if (commandSpec(id).pagination_mode === 'offset') allowed.push('page-all', 'max-pages');
     for (const [name, field] of Object.entries(properties)) {
       const value = flags[name.replaceAll('_', '-')];
-      if (value !== undefined) params[name] = field.type === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
+      const actualType = parameterType(field, commandSpec(id).input_schema);
+      if (value !== undefined) params[name] = actualType === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
     }
+    if (id === 'file.download') allowed.push('output', 'overwrite');
     if (!flags.data) validateParams(id, params);
   } else {
     const key = path.slice(0, 2).join(' ');
-    if (path[0] === 'schema' && path.length <= 2) { if (path[1]) commandSpec(path[1]); }
+    if (key === 'project +brief' && path.length === 2) {
+      allowed = ['id'];
+      if (!/^\d+$/.test(String(flags.id)) || !Number.isSafeInteger(Number(flags.id)) || Number(flags.id) < 1) throw new CliError('INVALID_PARAMETER');
+      params.id = Number(flags.id);
+    } else if (key === 'work +today' && path.length === 2) { /* no arguments */ }
+    else if (path[0] === 'schema' && path.length <= 2) { if (path[1]) commandSpec(path[1]); }
     else if (['whoami', 'doctor', 'capabilities'].includes(path[0]) && path.length === 1) { /* no command flags */ }
     else if (key === 'profile add' && path.length === 3) allowed = ['url'];
     else if (key === 'profile use' && path.length === 3) { /* positional name */ }

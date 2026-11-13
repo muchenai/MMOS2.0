@@ -16,13 +16,28 @@ const user = { display_name: '张经理', employee_no: 'EMP001' };
 beforeEach(() => { vi.resetAllMocks(); api.GET.mockResolvedValue(result(device)); });
 
 describe('CLI authorization', () => {
+  it('allows all reviewed M1b read scopes after explicit acknowledgement', async () => {
+    const scopes = ['project:read', 'quotation:read', 'requirement:read', 'application:read',
+      'trial:read', 'acceptance:read', 'settlement:read', 'approval:read', 'file:read'];
+    api.GET.mockResolvedValue(result({ ...device, scopes }));
+    api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    await screen.findByText('A1B2C3');
+    fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+    expect(screen.getByRole('button', { name: '允许授权' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+      '/api/v1/iam/cli/device-requests/{device_id}/consent',
+      expect.objectContaining({ body: { approved: true, scopes } }),
+    ));
+  });
   it('requires explicit code acknowledgement and submits only selected scopes', async () => {
     api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
     render(<CliAuthorizePage user={user} requestId={device.id} />);
     expect(await screen.findByText('A1B2C3')).toBeInTheDocument();
     expect(screen.getByText('mmos-test')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '允许授权' })).toBeDisabled();
-    fireEvent.click(screen.getByLabelText('读取报价上下文'));
+    fireEvent.click(screen.getByLabelText('读取报价'));
     fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
     fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith(

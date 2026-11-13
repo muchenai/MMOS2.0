@@ -3,6 +3,8 @@ from django.db import transaction
 from modules.approval.models import ApprovalAction, ApprovalInstance, ApprovalTask
 from modules.approval.types import NormalizedApproval
 
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .dispatcher import process_approval
 from .use_cases.business_tasks import (
     current_business_task,

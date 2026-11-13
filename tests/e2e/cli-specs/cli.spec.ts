@@ -49,6 +49,7 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   expect(projects.items.some((item: {project_id: number}) => item.project_id === fixture.project_id)).toBe(true);
   expect(cli(['project', 'get', '--id', String(fixture.project_id)]).project_id).toBe(fixture.project_id);
   expect(cli(['quotation', 'context', '--project-id', String(fixture.project_id)]).project_id).toBe(fixture.project_id);
+  expect(cli(['trial', 'get', '--project-id', String(fixture.project_id)]).project_id).toBe(fixture.project_id);
   await page.goto('/cli/devices');
   await expect(page.getByRole('heading', { name: '我的 CLI 委托' })).toBeVisible();
   await page.getByRole('button', { name: /^撤销 / }).first().click();
@@ -61,9 +62,17 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await page.screenshot({ path: '../../scratch/cli/devices-390.png', fullPage: true });
   const repaired = cli(['auth', 'login', '--no-wait']);
   await page.goto(repaired.verification_uri);
+  await expect(page.getByText(repaired.verification_code, { exact: true })).toBeVisible();
+  await page.getByText('读取审批待办', { exact: true }).click();
+  await expect(page.getByLabel('读取审批待办', { exact: true })).not.toBeChecked();
   await page.getByLabel('我已核对终端中的确认码一致').check();
   await page.getByRole('button', { name: '允许授权' }).click();
   await expect(page.getByText('已授权，请返回终端继续。')).toBeVisible();
   expect(cli(['auth', 'wait', '--request-id', repaired.request_id]).authenticated).toBe(true);
+  const scopeDenied = spawnSync(process.execPath, [executable, 'approval', 'count'], {
+    env: process.env, encoding: 'utf8', timeout: 35_000,
+  });
+  expect(scopeDenied.status).toBe(4);
+  expect(JSON.parse(scopeDenied.stdout).error.code).toBe('SCOPE_DENIED');
   expect(cli(['auth', 'logout']).revoked).toBe(true);
 });

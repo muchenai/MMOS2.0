@@ -41,3 +41,17 @@ it('strictly merges flag and JSON parameters preserving required fields', () => 
   expect(mergePayload(command, {})).toEqual({ id: 7 });
   expect(() => mergePayload(command, { id: 8 })).toThrow();
 });
+it('lists and reads every bundled M1b skill in real processes', async () => {
+  const listed = JSON.parse((await child(['skills', 'list'])).stdout).data.items;
+  expect(listed).toHaveLength(6);
+  for (const name of listed) {
+    const response = await child(['skills', 'read', name]);
+    expect(response.code).toBe(0);
+    expect(JSON.parse(response.stdout).data.content).toContain('schema');
+  }
+});
+it.each([['file', 'download'], ['call', 'file.download']])('requires output before authentication for %j', async (...command) => {
+  const response = await child([...command, '--id', '7']);
+  expect(response.code).toBe(2);
+  expect(JSON.parse(response.stdout).error.code).toBe('OUTPUT_REQUIRED');
+});

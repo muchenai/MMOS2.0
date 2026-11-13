@@ -17,7 +17,19 @@ from modules.audit.services import record_security_event
 
 from ..models import CliCredential, CliDeviceRequest, CliGrant
 
-SCOPES = frozenset({"project:read", "quotation:read"})
+SCOPES = frozenset(
+    {
+        "project:read",
+        "quotation:read",
+        "requirement:read",
+        "application:read",
+        "trial:read",
+        "acceptance:read",
+        "settlement:read",
+        "approval:read",
+        "file:read",
+    }
+)
 
 
 def digest(value):

@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
@@ -278,4 +278,22 @@ it('stdin JSON input is validated in a child process', async () => {
   });
   expect(response.code).toBe(0);
   expect(JSON.parse(response.output).data.params).toEqual({ id: 8 });
+});
+it('call file.download reads its payload and streams to the explicit output', async () => {
+  const paths: string[] = [];
+  const context = await setup((request, response) => {
+    paths.push(request.url!);
+    expect(request.headers.authorization).toBe('Bearer secret-access');
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    response.end('downloaded bytes');
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const payload = join(context.directory, 'payload.json');
+  const output = join(context.directory, 'output.txt');
+  await writeFile(payload, JSON.stringify({ id: 23 }));
+  const response = await invoke(context.directory, ['call', 'file.download', '--data', '@' + payload, '--output', output]);
+  expect(response.code).toBe(0);
+  expect(paths).toEqual(['/api/v1/assistant/files/23/download']);
+  expect(await readFile(output, 'utf8')).toBe('downloaded bytes');
+  expect(JSON.parse(response.stdout).data.bytes).toBe(16);
 });

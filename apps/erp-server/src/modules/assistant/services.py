@@ -4,11 +4,17 @@ from pydantic import ValidationError
 
 from erp_server.cli import CliError
 from modules.annotation import services as annotation
+from modules.approval import services as approval
 from modules.audit.services import record_security_event
+from modules.integration import services as integration
 
 
 def command_specs():
-    return {spec.command_id: spec for spec in annotation.cli_operations()}
+    return {
+        spec.command_id: spec
+        for domain in (annotation, approval, integration)
+        for spec in domain.cli_operations()
+    }
 
 
 def command_manifest():
@@ -40,6 +46,16 @@ def invoke(request, command_id, params, operation_revision):
     record_security_event(
         "cli_command", command_id, actor=request.auth.actor, request_id=request.request_id
     )
-    output = annotation.cli_read(request.auth.actor, command_id, arguments)
+    domain = {"approval": approval, "file": integration}.get(command_id.split(".")[0], annotation)
+    output = domain.cli_read(request.auth.actor, command_id, arguments)
     # Existing explicit domain DTOs project permitted fields and preserve nulls/decimals.
     return spec.output_schema.model_validate(output).model_dump(mode="json")
+
+
+def download(request, file_id):
+    if "file:read" not in request.auth.scopes:
+        raise CliError("SCOPE_DENIED", 403)
+    record_security_event(
+        "cli_command", "file.download", actor=request.auth.actor, request_id=request.request_id
+    )
+    return integration.cli_download(request.auth.actor, file_id)

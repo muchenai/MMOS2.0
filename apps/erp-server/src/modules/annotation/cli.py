@@ -10,6 +10,12 @@ from pydantic import Field
 from erp_server.business import PositiveId, StrictSchema
 from erp_server.command_contracts import OperationSpec
 
+from . import cli_schemas as dto
+from .models.acceptance import AcceptanceStatus
+from .models.trials import TrialStatus
+from .project_status import ProjectStatus
+from .quotation_schemas import QuotationStageFilter
+
 
 class ProjectListInput(StrictSchema):
     search: Annotated[str, Field(max_length=200)] = ""
@@ -35,7 +41,7 @@ class CliProjectOut(Schema):
     project_id: int
     project_code: str
     project_name: str
-    project_type: Literal["ORDINARY", "SUBPROJECT"]
+    project_type: str
     parent: CliParent | None
     requirement_id: int | None
     status: str
@@ -60,7 +66,7 @@ class CliProjectPage(Schema):
 
 
 class CliQuotationSource(Schema):
-    project_type: Literal["ORDINARY", "SUBPROJECT"]
+    project_type: str
     project_id: int
     project_code: str
     project_name: str
@@ -71,8 +77,8 @@ class CliQuotationSource(Schema):
 
 class CliQuote(Schema):
     quote_id: int
-    project_type: Literal["ORDINARY", "SUBPROJECT"]
-    source_type: Literal["ORDINARY", "SUBPROJECT"]
+    project_type: str
+    source_type: str
     source_application_id: int | None
     status: str
     round: int
@@ -107,7 +113,7 @@ class CliQuotationContext(Schema):
     effective_actions: list[str] = Field(default_factory=list)
 
 
-def cli_operations():
+def _base_operations():
     return (
         OperationSpec(
             "project.list",
@@ -116,6 +122,7 @@ def cli_operations():
             ProjectListInput,
             CliProjectPage,
             "GET /api/v1/annotation-projects/projects",
+            pagination_mode="offset",
         ),
         OperationSpec(
             "project.get",
@@ -136,7 +143,7 @@ def cli_operations():
     )
 
 
-def cli_read(actor, command_id, params):
+def _base_read(actor, command_id, params):
     from . import services
 
     if command_id == "project.list":
@@ -152,3 +159,281 @@ def cli_read(actor, command_id, params):
     if command_id == "quotation.context":
         return services.quotation_context(actor, params["project_id"])
     raise ValueError("Unknown CLI domain operation")
+
+
+# Each command has a fixed public service and a reviewed DTO projection.
+
+
+class EmptyInput(StrictSchema):
+    pass
+
+
+class RequirementListInput(ProjectListInput):
+    status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMING", "CLAIMED", "OFFLINE"] | None = (
+        None
+    )
+
+
+class ApplicationListInput(ProjectListInput):
+    stage: Literal["ACTIONABLE", "PENDING", "APPROVED"] | None = None
+    pm_id: PositiveId | None = None
+
+
+class TrialListInput(StrictSchema):
+    offset: Annotated[int, Field(ge=0, le=100000)] = 0
+    limit: Annotated[int, Field(ge=1, le=100)] = 50
+    status: TrialStatus | None = None
+
+
+class QuotationListInput(ProjectListInput):
+    stage: QuotationStageFilter | None = None
+
+
+class SettlementListInput(ProjectListInput):
+    project_id: PositiveId | None = None
+
+
+class ReceivableListInput(SettlementListInput):
+    outstanding_only: bool = False
+
+
+class AcceptanceListInput(SettlementListInput):
+    status: AcceptanceStatus | None = None
+    stage: Literal["ALL", "REVIEW", "CHANGES", "ACCEPTED"] = "ALL"
+
+
+class BillingListInput(SettlementListInput):
+    billing_request_id: PositiveId | None = None
+    status: Literal["PENDING", "COMPLETED"] | None = None
+
+
+class ProjectSummaryInput(StrictSchema):
+    mine: bool = False
+    search: Annotated[str, Field(max_length=200)] = ""
+    status: ProjectStatus | Literal["SUBMITTED"] | None = None
+
+
+class PageMetadata(Schema):
+    count: int
+    has_more: bool
+    truncated: bool = False
+    pages_read: int = 1
+    next_offset: int | None
+
+
+class RequirementPage(PageMetadata):
+    items: list[dto.CliRequirementListItem]
+
+
+class ApplicationPage(PageMetadata):
+    items: list[dto.CliInitiationApplicationOut]
+
+
+class TrialPage(PageMetadata):
+    items: list[dto.CliTrialListItem]
+
+
+class QuotationPage(PageMetadata):
+    summary: dict[str, int]
+    items: list[dto.CliQuotationListItem]
+
+
+class AcceptancePage(PageMetadata):
+    summary: dict[str, int]
+    items: list[dto.CliAcceptanceOut]
+
+
+class InvoicePage(PageMetadata):
+    items: list[dto.CliSettlementInvoiceOut]
+
+
+class ReceiptPage(PageMetadata):
+    items: list[dto.CliSettlementReceiptOut]
+
+
+class ReceivablePage(PageMetadata):
+    items: list[dto.CliSettlementReceivableOut]
+
+
+class BillingPage(PageMetadata):
+    summary: dict[str, int]
+    items: list[dto.CliBillingRequestOut]
+
+
+_READS = (
+    (
+        "requirement.list",
+        RequirementListInput,
+        RequirementPage,
+        "requirements",
+        "requirements",
+        None,
+    ),
+    (
+        "requirement.available",
+        ProjectListInput,
+        RequirementPage,
+        "available_requirements",
+        "requirements/available",
+        None,
+    ),
+    (
+        "requirement.get",
+        ProjectGetInput,
+        dto.CliRequirementOut,
+        "requirement_detail",
+        "requirements/{id}",
+        "id",
+    ),
+    (
+        "application.list",
+        ApplicationListInput,
+        ApplicationPage,
+        "applications",
+        "applications",
+        None,
+    ),
+    (
+        "application.get",
+        ProjectGetInput,
+        dto.CliInitiationApplicationOut,
+        "application_detail",
+        "applications/{id}",
+        "id",
+    ),
+    (
+        "application.summary",
+        EmptyInput,
+        dto.CliApplicationSummary,
+        "application_summary",
+        "applications/summary",
+        None,
+    ),
+    (
+        "project.history",
+        ProjectGetInput,
+        dto.CliProjectHistory,
+        "project_history",
+        "projects/{id}/history",
+        "id",
+    ),
+    (
+        "project.summary",
+        ProjectSummaryInput,
+        dto.CliProjectOverviewSummary,
+        "project_overview_summary",
+        "projects/overview-summary",
+        None,
+    ),
+    ("trial.list", TrialListInput, TrialPage, "trials", "trials", None),
+    (
+        "trial.get",
+        QuotationContextInput,
+        dto.CliTrialOut,
+        "trial_detail",
+        "projects/{project_id}/trial",
+        "project_id",
+    ),
+    ("trial.summary", EmptyInput, dto.CliTrialSummary, "trial_summary", "trials/summary", None),
+    ("quotation.list", QuotationListInput, QuotationPage, "quotations", "quotations", None),
+    (
+        "quotation.get",
+        ProjectGetInput,
+        dto.CliQuotationOut,
+        "quotation_detail",
+        "quotations/{id}",
+        "id",
+    ),
+    (
+        "acceptance.list",
+        AcceptanceListInput,
+        AcceptancePage,
+        "acceptance_list",
+        "acceptances",
+        None,
+    ),
+    (
+        "acceptance.get",
+        ProjectGetInput,
+        dto.CliAcceptanceOut,
+        "acceptance_detail",
+        "acceptances/{id}",
+        "id",
+    ),
+    (
+        "settlement.invoices",
+        SettlementListInput,
+        InvoicePage,
+        "settlement_invoices",
+        "settlement/invoices",
+        None,
+    ),
+    (
+        "settlement.receipts",
+        SettlementListInput,
+        ReceiptPage,
+        "settlement_receipts",
+        "settlement/receipts",
+        None,
+    ),
+    (
+        "settlement.receivables",
+        ReceivableListInput,
+        ReceivablePage,
+        "settlement_receivables",
+        "settlement/receivables",
+        None,
+    ),
+    (
+        "settlement.summary",
+        QuotationContextInput,
+        dto.CliProjectSettlementSummary,
+        "project_settlement_summary",
+        "projects/{project_id}/settlement-summary",
+        "project_id",
+    ),
+    (
+        "settlement.billing-requests",
+        BillingListInput,
+        BillingPage,
+        "billing_requests",
+        "billing-requests",
+        None,
+    ),
+)
+
+
+def cli_operations():
+    return _base_operations() + tuple(
+        OperationSpec(
+            command,
+            tuple(command.split(".")),
+            command.split(".")[0] + ":read",
+            input_schema,
+            output_schema,
+            "GET /api/v1/annotation-projects/" + path,
+            pagination_mode="offset" if "offset" in input_schema.model_fields else "none",
+        )
+        for command, input_schema, output_schema, service, path, key in _READS
+    )
+
+
+def cli_read(actor, command_id, params):
+    from . import services
+
+    for command, _input_schema, _output_schema, service, _path, key in _READS:
+        if command != command_id:
+            continue
+        query = getattr(services, service)
+        result = query(actor, params[key]) if key else query(actor, **params)
+        if "offset" in params:
+            next_offset = params["offset"] + len(result["items"])
+            return {
+                **result,
+                "has_more": next_offset < result["count"],
+                "next_offset": next_offset if next_offset < result["count"] else None,
+                "pages_read": 1,
+                "truncated": False,
+            }
+        return result
+    return _base_read(actor, command_id, params)

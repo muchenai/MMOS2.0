@@ -51,6 +51,10 @@ def envelope(request, data=None, *, command=None, error=None):
 
 
 def is_cli_request(request):
-    return request.path.startswith("/api/v1/iam/cli/") or request.path.startswith(
-        "/api/v1/assistant/commands"
+    return request.path.startswith(
+        (
+            "/api/v1/iam/cli/",
+            "/api/v1/assistant/commands",
+            "/api/v1/assistant/files/",
+        )
     )
