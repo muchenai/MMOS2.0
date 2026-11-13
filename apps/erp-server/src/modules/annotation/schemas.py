@@ -785,7 +785,7 @@ class StatusEntry(Schema):
 class OperationEntry(Schema):
     actor_name: str = "姓名未维护"
     id: int
-    actor_id: int
+    actor_id: int | None
     action: str
     before: dict
     after: dict

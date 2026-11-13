@@ -31996,8 +31996,15 @@
             "type": "string"
           },
           "actor_id": {
-            "title": "Actor Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
           },
           "actor_name": {
             "default": "姓名未维护",

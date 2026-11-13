@@ -21,6 +21,8 @@ from modules.organization.services import lock_structure_mutation
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
 from .permission_catalog import business_permission_dependencies  # noqa: F401
+from .read_scope import authorization_read_scope as authorization_read_scope
+from .read_scope import memoized_read as memoized_authorization_read  # noqa: F401
 from .use_cases.assignment_authorization import (  # noqa: F401
     advance_authorization_revision,
     assignment_authorization_impact,

@@ -308,9 +308,9 @@ def reconcile_reminders(*, limit=200):
     return {"jobs_checked": len(jobs), "reports_checked": len(reports)}
 
 
-def _visible(actor):
+def _visible(actor, *, output_auth=None):
     actor = fresh_actor(actor)
-    auth = output_authorization(actor)
+    auth = output_auth if output_auth is not None else output_authorization(actor)
     scope, person = output_scope(actor, authorization=auth)
     projects = Project.objects.all()
     if scope == "none":

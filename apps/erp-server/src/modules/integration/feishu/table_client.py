@@ -1,9 +1,13 @@
 """Read-only table adapter, including the narrow record batch_get POST."""
 
 import json
+import logging
+from contextlib import suppress
+from time import monotonic, perf_counter
 from urllib.parse import quote
 
 import httpx
+from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from ..dto.project_tables import ProjectTableSourceError
@@ -14,6 +18,9 @@ from .oauth_client import TENANT_TOKEN_URL, identifier, object_field
 class FeishuTableClient:
     def __init__(self, transport=None):
         self.transport = transport
+        self._tenant_token = None
+        self._token_until = 0
+        self._token_app = None
 
     @sensitive_variables()
     def get(self, path, params=None):
@@ -68,7 +75,21 @@ class FeishuTableClient:
 
         token_request = url == TENANT_TOKEN_URL
         try:
-            response = client.request(method, url, **kwargs)
+            started = perf_counter()
+            try:
+                response = client.request(method, url, **kwargs)
+            finally:
+                if getattr(settings, "QUERY_OBSERVATION_ENABLED", False):
+                    with suppress(Exception):
+                        logging.getLogger("erp_server.query_observation").info(
+                            json.dumps(
+                                {
+                                    "event": "feishu_table_timing",
+                                    "phase": "tenant_token" if token_request else "table_read",
+                                    "duration_ms": round((perf_counter() - started) * 1000, 3),
+                                }
+                            )
+                        )
         except httpx.HTTPError:
             raise FeishuError("feishu_unavailable") from None
         if response.status_code == 429:
@@ -107,16 +128,20 @@ class FeishuTableClient:
             with httpx.Client(
                 timeout=15, follow_redirects=False, transport=self.transport
             ) as client:
-                body = self._json(
-                    client,
-                    "POST",
-                    TENANT_TOKEN_URL,
-                    json={
-                        "app_id": app.app_id,
-                        "app_secret": app.app_secret,
-                    },
-                )
-                token = identifier(body, "tenant_access_token", 4096)
+                # One reader reuses credentials across pages; no cross-user/global cache.
+                if self._token_app != app or monotonic() >= self._token_until:
+                    body = self._json(
+                        client,
+                        "POST",
+                        TENANT_TOKEN_URL,
+                        json={"app_id": app.app_id, "app_secret": app.app_secret},
+                    )
+                    self._tenant_token = identifier(body, "tenant_access_token", 4096)
+                    expires = body.get("expire", 0)
+                    ttl = min(max(expires - 60, 0), 3600) if type(expires) is int else 0
+                    self._token_until = monotonic() + ttl
+                    self._token_app = app
+                token = self._tenant_token
                 body = self._json(
                     client,
                     method,
@@ -126,6 +151,8 @@ class FeishuTableClient:
                 )
                 return object_field(body, "data")
         except FeishuError as exc:
+            self._tenant_token = None
+            self._token_until = 0
             code = str(exc)
             if code not in {
                 "feishu_unavailable",
