@@ -4,6 +4,8 @@ from contextlib import suppress
 
 from django.core.exceptions import PermissionDenied
 
+from modules.iam.services import user_display_names
+
 from ...models.settlement import SettlementReceivable
 from ..finance_projection import FinanceProjection
 from ..group_invoices import group_invoice_rows
@@ -66,6 +68,17 @@ def _receivable_facts(actor, identities):
 
 def enrich_cash_links(actor, entries):
     """Resolve all current/history targets once, after the cash read is authorized."""
+    # Resolve names in one batch, including copied historical snapshots. Never
+    # persist these labels or infer a Person from matching numeric IDs/usernames.
+    snapshots = [
+        snapshot
+        for entry in entries
+        for snapshot in [entry, *(revision["snapshot"] for revision in entry.get("history", []))]
+    ]
+    names = user_display_names(_positive_id(row.get("recorded_actor")) for row in snapshots)
+    for row in snapshots:
+        identity = _positive_id(row.get("recorded_actor"))
+        row["recorded_actor_name"] = names.get(identity, "姓名未维护")
     allocations = [line for entry in entries for line in _allocations(entry)]
     receivables, approvals = set(), set()
     for line in allocations:

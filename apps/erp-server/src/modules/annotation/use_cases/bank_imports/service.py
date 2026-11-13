@@ -352,7 +352,7 @@ def _classify(batch, row, context, *, seen=None, repeated=False):
     return "READY", ""
 
 
-def bank_import_preview(actor, account_id, uploaded, *, idempotency_key, confirm_account=False):
+def bank_import_preview(actor, account_id, uploaded, *, idempotency_key):
     services.require_bank_action(actor, "import")
     key = _key(idempotency_key)
     if not str(uploaded.name).lower().endswith(".xlsx"):
@@ -365,9 +365,7 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key, confirm
     if account.status != "ACTIVE" or not account.bank.is_active:
         raise HttpError(409, "资金账户未启用")
     try:
-        statement = parse_statement(
-            source, account_number=account.account_number, confirm_account=confirm_account
-        )
+        statement = parse_statement(source, account_number=account.account_number)
     except StatementError as exc:
         raise HttpError(422, str(exc)) from None
     file_hash = hashlib.sha256(source).hexdigest()
@@ -376,7 +374,8 @@ def bank_import_preview(actor, account_id, uploaded, *, idempotency_key, confirm
             operation="preview",
             account_id=account_id,
             file_hash=file_hash,
-            confirm_account=confirm_account,
+            # Preserve the digest shape used by the former default upload command.
+            confirm_account=False,
         )
     )
     path = None

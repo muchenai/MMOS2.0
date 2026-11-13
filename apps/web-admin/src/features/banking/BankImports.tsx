@@ -1,6 +1,6 @@
 import { BalanceAction } from './BankBalanceAction';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag } from 'antd';
+import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag } from 'antd';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
@@ -20,7 +20,6 @@ export function BankImportWizard({ onClose, onChanged }: { onClose: () => void; 
   const [step, setStep] = useState(0);
   const [accountId, setAccountId] = useState<number>();
   const [file, setFile] = useState<File>();
-  const [confirmAccount, setConfirmAccount] = useState(false);
   const [batch, setBatch] = useState<BankBatch>();
   const mutation = useMutation();
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
@@ -28,11 +27,11 @@ export function BankImportWizard({ onClose, onChanged }: { onClose: () => void; 
   return <Modal open title="导入流水" width={1200} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}>
     <Steps className="banking-import-steps" current={step} items={['选择账户', '上传文件', '预览流水', '完成入账'].map(title => ({ title }))} />
     {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={setAccountId} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setStep(1)}>下一步</Button></>}
-    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => { setFile(event.target.files?.[0]); setConfirmAccount(false); }} /></Form.Item><Form.Item><Checkbox checked={confirmAccount} disabled={mutation.pending} onChange={event => setConfirmAccount(event.target.checked)}>确认本方账户</Checkbox></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}<Space><Button disabled={mutation.pending} onClick={() => setStep(0)}>上一步</Button><Button type="primary" disabled={!file || !accountId} loading={mutation.pending} onClick={() => void mutation.run(async () => {
+    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => { setFile(event.target.files?.[0]); }} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}<Space><Button disabled={mutation.pending} onClick={() => setStep(0)}>上一步</Button><Button type="primary" disabled={!file || !accountId} loading={mutation.pending} onClick={() => void mutation.run(async () => {
       if (!file || !accountId) throw new Error('请选择账户和文件');
-      const content = `${accountId}:${file.name}:${file.size}:${file.lastModified}:${confirmAccount}`;
+      const content = `${accountId}:${file.name}:${file.size}:${file.lastModified}`;
       if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };
-      return bankingApi.preview({ file, account_id: accountId, confirm_account: confirmAccount, idempotency_key: attempt.current.key });
+      return bankingApi.preview({ file, account_id: accountId, idempotency_key: attempt.current.key });
     }, result => { setBatch(result); setStep(previewState(result) ? 2 : 3); })}>预览</Button></Space></>}
     {step === 2 && batch && <BankBatchReview key={`${batch.id}:${batch.version}`} batch={batch} onChanged={result => { setBatch(result); setStep(3); onChanged(); }} />}
     {step === 3 && batch && <><Alert type={batch.status === 'CONFIRMED' ? 'success' : 'info'} title={states[batch.status] ?? batch.status} /><BatchFacts batch={batch} /><Space><Button type="primary" onClick={onClose}>完成</Button></Space></>}

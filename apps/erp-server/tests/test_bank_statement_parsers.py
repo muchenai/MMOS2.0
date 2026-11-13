@@ -133,7 +133,7 @@ def test_icbc_repeat_voucher_is_not_unique_and_exact_decimal():
         ],
         header_row=2,
     )
-    result = parse_statement(source, account_number="000999", confirm_account=True)
+    result = parse_statement(source, account_number="000999")
     assert result.format == "ICBC"
     assert len(result.rows) == 2
     assert str(result.rows[0].income) == "1234.50"
@@ -141,12 +141,21 @@ def test_icbc_repeat_voucher_is_not_unique_and_exact_decimal():
     assert result.rows[0].reliable_reference == ""
 
 
-def test_icbc_account_must_be_explicitly_confirmed():
-    with pytest.raises(StatementError, match="确认"):
-        parse_statement(
-            workbook(ICBC, [["p", "", "2026-11-01", 1, "", 1, "", "", "", ""]]),
-            account_number="000999",
-        )
+def test_icbc_without_own_account_uses_selected_account():
+    result = parse_statement(
+        workbook(ICBC, [["p", "00123", "2026-11-01", 1, "", 1, "客户", "", "", ""]]),
+        account_number="000999",
+    )
+    assert result.rows[0].valid
+    assert result.rows[0].counterparty_account == "00123"
+
+
+def test_icbc_own_account_column_must_match_selected_account():
+    source = workbook(
+        [*ICBC, "本方账号"], [["p", "00123", "2026-11-01", 1, "", 1, "客户", "", "", "", "000888"]]
+    )
+    with pytest.raises(StatementError, match="不一致"):
+        parse_statement(source, account_number="000999")
 
 
 def test_rural_text_accounts_currency_and_error_rows():
@@ -396,7 +405,6 @@ def test_icbc_actual_amount_headers():
         parse_statement(
             workbook(headers, [["p", "00123", "2026-11-01", 1, "", 1, "甲", "", "测试", ""]]),
             account_number="000999",
-            confirm_account=True,
         )
         .rows[0]
         .valid
@@ -470,3 +478,25 @@ def test_separate_cmb_count_metadata_warns():
         account_number="000999",
     )
     assert result.warnings
+
+
+def test_icbc_metadata_matches_selected_account_without_manual_confirmation():
+    source = workbook(
+        ICBC,
+        [["凭证", "00123", "2026-11-01 09:00:00", "10", "", "110", "客户", "", "收入", ""]],
+        header_row=3,
+        metadata={"A1": "本方账号", "B1": "000999"},
+    )
+    result = parse_statement(source, account_number="000999")
+    assert result.rows[0].valid
+
+
+def test_icbc_metadata_mismatch_is_rejected_without_manual_confirmation():
+    source = workbook(
+        ICBC,
+        [["凭证", "00123", "2026-11-01 09:00:00", "10", "", "110", "客户", "", "收入", ""]],
+        header_row=3,
+        metadata={"A1": "本方账号：000888"},
+    )
+    with pytest.raises(StatementError, match="不一致"):
+        parse_statement(source, account_number="000999")

@@ -159,7 +159,6 @@ def test_weak_duplicate_requires_explicit_post_reason(actor, account):
         account.pk,
         SimpleUploadedFile("one.xlsx", content),
         idempotency_key="one",
-        confirm_account=True,
     )
     confirm(actor, first)
     content2 = workbook(
@@ -170,7 +169,6 @@ def test_weak_duplicate_requires_explicit_post_reason(actor, account):
         account.pk,
         SimpleUploadedFile("two.xlsx", content2),
         idempotency_key="two",
-        confirm_account=True,
     )
     assert second["rows"][0]["status"] == "SUSPECT"
     with pytest.raises(HttpError):
@@ -533,3 +531,39 @@ def test_concurrent_confirmation_replays_without_duplicate_cash(actor, account):
         results = list(pool.map(lambda _: execute(), range(2)))
     assert results[0]["id"] == results[1]["id"]
     assert CashJournalEntry.objects.count() == 1
+
+
+def test_missing_own_account_posts_to_selected_account_without_extra_confirmation(actor, account):
+    source = workbook(
+        ICBC, [["凭证", "00123", "2026-11-01 09:00:00", "10", "", "110", "客户", "", "收入", ""]]
+    )
+    batch = services.bank_import_preview(
+        actor,
+        account.pk,
+        SimpleUploadedFile("no-own-account.xlsx", source),
+        idempotency_key="selected-account",
+    )
+    assert batch["account_id"] == account.pk
+    assert batch["rows"][0]["status"] == "READY"
+    confirm(actor, batch)
+    assert CashJournalEntry.objects.get().bank_account_id == account.pk
+
+
+def test_own_account_mismatch_creates_no_batch_or_cash(actor, account):
+    from modules.annotation.models.bank_imports import BankImportBatch
+
+    source = workbook(
+        ICBC,
+        [["凭证", "00123", "2026-11-01 09:00:00", "10", "", "110", "客户", "", "收入", ""]],
+        header_row=3,
+        metadata={"A1": "本方账号", "B1": "000888"},
+    )
+    with pytest.raises(HttpError, match="不一致"):
+        services.bank_import_preview(
+            actor,
+            account.pk,
+            SimpleUploadedFile("wrong.xlsx", source),
+            idempotency_key="wrong-account",
+        )
+    assert not BankImportBatch.objects.exists()
+    assert not CashJournalEntry.objects.exists()

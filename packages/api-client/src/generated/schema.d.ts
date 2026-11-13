@@ -33026,11 +33026,6 @@ export interface operations {
                     /** Account Id */
                     account_id: number;
                     /**
-                     * Confirm Account
-                     * @default false
-                     */
-                    confirm_account?: boolean;
-                    /**
                      * File
                      * Format: binary
                      */

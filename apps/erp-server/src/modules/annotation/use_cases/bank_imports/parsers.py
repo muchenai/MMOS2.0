@@ -187,6 +187,13 @@ def _parse_row(kind, headers, values, number, account_number):
 
     try:
         if kind == "ICBC":
+            # Some exports omit our account entirely: the selected account is
+            # authoritative then. Explicit own-account columns must still match.
+            own = _account(
+                get("本方账号", "本方账户", "查询账号", "查询账户", "账号", required=False)
+            )
+            if own and own != account_number:
+                raise StatementError("文件本方账户与所选账户不一致")
             row.transaction_at = _date_time(get("交易时间"))
             row.income, row.expense = (
                 _money(get("转入", "转入金额")),
@@ -301,7 +308,7 @@ def _parse_row(kind, headers, values, number, account_number):
     return row
 
 
-def parse_statement(source: bytes, *, account_number: str, confirm_account=False) -> Statement:
+def parse_statement(source: bytes, *, account_number: str) -> Statement:
     if not source or len(source) > MAX_UPLOAD:
         raise StatementError("xlsx 文件超过大小限制")
     try:
@@ -332,8 +339,6 @@ def parse_statement(source: bytes, *, account_number: str, confirm_account=False
         if len(found) != 1:
             raise StatementError("无法唯一识别银行模板")
         sheet, header_row, headers, kind = found[0]
-        if kind == "ICBC" and not confirm_account:
-            raise StatementError("文件无本方账号，请确认所选账户")
         warnings = []
         for values in (
             sheet.iter_rows(max_row=header_row - 1, values_only=True) if header_row > 1 else []
@@ -347,7 +352,8 @@ def parse_statement(source: bytes, *, account_number: str, confirm_account=False
                 if (
                     label in {"查询账号", "查询账户", "本方账号", "本方账户"}
                     and following is not None
-                ) and _account(following) != account_number:
+                    and _account(following) != account_number
+                ):
                     raise StatementError("文件本方账户与所选账户不一致")
                 if (
                     label in {"交易笔数", "总笔数", "记录总数", "记录条数"}
@@ -356,7 +362,7 @@ def parse_statement(source: bytes, *, account_number: str, confirm_account=False
                     warnings.append(f"声明笔数:{int(following)}")
                 if re.match(r"^(查询账号|查询账户|本方账号|本方账户)\s*[:：]", text):
                     own = re.split(r"[:：]", text, maxsplit=1)[1].strip()
-                    if own != account_number:
+                    if _account(own) != account_number:
                         raise StatementError("文件本方账户与所选账户不一致")
                 match = re.search(r"(?:交易笔数|总笔数|记录总数|共)\s*[:：]?\s*(\d+)", text)
                 if match:

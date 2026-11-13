@@ -17,14 +17,12 @@ def preview(
     account_id: Form[PositiveId],
     idempotency_key: Form[str],
     file: File[UploadedFile],
-    confirm_account: Form[bool] = False,
 ):
     return services.bank_import_preview(
         request.auth,
         account_id,
         file,
         idempotency_key=idempotency_key,
-        confirm_account=confirm_account,
     )
 
 

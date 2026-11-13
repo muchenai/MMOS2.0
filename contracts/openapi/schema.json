@@ -65192,11 +65192,6 @@
                     "title": "Account Id",
                     "type": "integer"
                   },
-                  "confirm_account": {
-                    "default": false,
-                    "title": "Confirm Account",
-                    "type": "boolean"
-                  },
                   "file": {
                     "format": "binary",
                     "title": "File",

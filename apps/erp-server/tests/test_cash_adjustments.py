@@ -662,11 +662,13 @@ def test_shared_cash_correction_requires_all_source_projects(finance, debts, set
 
 
 def test_pending_filter_and_actor_name(finance):
+    finance.first_name = "财务姓名"
+    finance.save(update_fields=["first_name"])
     old = legacy(finance, business_date=date(2026, 1, 2))
     services.cash_create_entry(finance, miscellaneous())
     rows = services.cash_entries(finance, inclusion_state="PENDING_REVIEW")
     assert [row["id"] for row in rows["items"]] == [old.pk]
-    assert rows["items"][0]["recorded_actor_name"] == finance.username
+    assert rows["items"][0]["recorded_actor_name"] == "财务姓名"
 
 
 def test_correction_reuses_external_identity_but_not_existing_cash(finance):
