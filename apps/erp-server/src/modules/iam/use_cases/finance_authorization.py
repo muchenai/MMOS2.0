@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from ..finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
 from ..models import User
+from ..read_scope import memoized_immutable_read
 from .business_authorization import business_authorization_summary, business_permissions_enabled
 from .lifecycle_access import access_ended_user_ids
 
@@ -24,6 +25,7 @@ class FinanceAuthorization:
     scopes: Mapping[str, str]
 
 
+@memoized_immutable_read
 def finance_authorization(actor) -> FinanceAuthorization:
     granular = business_permissions_enabled()
     # Do not accept caller-supplied flags, duck-typed IDs, or integration users.

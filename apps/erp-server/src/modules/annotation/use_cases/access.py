@@ -6,6 +6,7 @@ from ninja.errors import HttpError
 
 from modules.iam.services import (
     active_person_id,
+    authorization_read_scope,
     business_has_permission,
     business_permission_catalog,
     business_permission_dependencies,
@@ -431,6 +432,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
     return operations
 
 
+@authorization_read_scope
 def capabilities(actor):
     from modules.integration.services import contract_capabilities
     from modules.payroll.services import can_manage_position_costs, position_cost_capabilities

@@ -7,6 +7,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.iam.services import authorization_read_scope
+
 from ..models import ProjectNotification, ProjectNotificationRead, ProjectOutputNotice, ReminderRead
 from .output_access import output_project_allowed
 from .output_diagnostics import job_error_message
@@ -18,8 +20,8 @@ CATEGORIES = {"output_sync": "output", "runtime": "system"}
 
 
 def _sources(actor):
-    actor, incidents, costs = _visible(actor)
     actor, outputs, output_auth = output_notice_rows(actor)
+    actor, incidents, costs = _visible(actor, output_auth=output_auth)
     try:
         projects = _notifications(actor)
     except PermissionDenied:
@@ -70,6 +72,7 @@ def _unread(sources):
     )
 
 
+@authorization_read_scope
 def notification_center_unread_count(actor):
     _, sources, _, _, _ = _sources(actor)
     return {"unread_count": _unread(sources)}

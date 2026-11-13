@@ -18601,7 +18601,7 @@ export interface components {
             /** Action */
             action: string;
             /** Actor Id */
-            actor_id: number;
+            actor_id: number | null;
             /**
              * Actor Name
              * @default 姓名未维护

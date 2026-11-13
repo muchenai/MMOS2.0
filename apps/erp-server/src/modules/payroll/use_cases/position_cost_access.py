@@ -8,12 +8,14 @@ from modules.iam.services import (
     active_person_id,
     business_permission_scope,
     business_permissions_enabled,
+    memoized_authorization_read,
     person_access_ended,
     require_finance_workspace,
 )
 from modules.organization.models import Position
 
 
+@memoized_authorization_read
 def cost_actor(actor, *, lock=False):
     query = User.objects.select_for_update(of=("self",)) if lock else User.objects
     user = query.filter(
@@ -27,6 +29,7 @@ def cost_actor(actor, *, lock=False):
     return user
 
 
+@memoized_authorization_read
 def company_scope(actor):
     if actor.is_superuser:
         return None

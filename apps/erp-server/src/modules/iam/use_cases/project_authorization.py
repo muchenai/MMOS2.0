@@ -19,6 +19,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
+from ..read_scope import memoized_read
 from .authorization import (
     active,
     current_assignment,
@@ -77,6 +78,7 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 )
 
 
+@memoized_read
 def runtime_context(actor, *, now=None):
     from .lifecycle_access import access_ended_user_ids
 
