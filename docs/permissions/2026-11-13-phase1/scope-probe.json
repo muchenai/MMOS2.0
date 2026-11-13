@@ -1,5 +1,6 @@
 {
-  "kind": "source-extracted branch probe; no Django, ORM, database or HTTP execution",
+  "baseline_commit": "aef895e04e0f0f347fbe833f69ba9ffc1cd1d8cf",
+  "kind": "baseline source-extracted branch probe; no Django, ORM, database or HTTP execution",
   "allow": [
     "all"
   ],

@@ -10,7 +10,7 @@
 
 | 当前权限 | 实际用途 | 附加边界 |
 |---|---|---|
-| hr.view_recruitment_requests | 列表、详情、流程事件、历史提交、回写状态一并读取 | 本人提报；全部查看还要求招聘经理资格；本人禁止分支有待修复风险 |
+| hr.view_recruitment_requests | 列表、详情、流程事件、历史提交、回写状态一并读取 | 本人提报；全部查看还要求招聘经理资格；基线本人禁止分支存在错误，现已隔离修复待集成 |
 | hr.submit_recruitment_request | 首次提交、被驳回后修改重提 | 当前身份、主任职、需求归属、表单校验；重提限原提报人及REJECTED |
 | hr.review_recruitment_request | 通过与驳回 | 招聘经理资格、PENDING_REVIEW、对象可见及版本 |
 | hr.assign_recruitment_request | 首次分配与更换HR | 招聘经理资格；首次PENDING_ASSIGNMENT，更换ACTIVE；HR候选资格 |
@@ -116,4 +116,4 @@
 - [前端详情](../../../apps/web-admin/src/features/recruitment/RecruitmentRequestDetail.tsx)
 - [范围分支探针](scope-probe.json)
 
-已存在但尚未执行的 `tests/test_recruitment_scope_denies.py` 是此前工作区保留的候选回归测试，不属于已验证结论。本批不将其写成通过，不修改运行库授权。
+原有 `tests/test_recruitment_scope_denies.py` 已修复夹具并运行：14项范围测试连同35项现有招聘测试全部通过。该结果仅验证现有权限的范围修复，不代表REC-01至REC-24全部目标能力已实现；无运行库授权变更。

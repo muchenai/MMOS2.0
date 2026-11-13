@@ -4,7 +4,7 @@
 
 ## 交付边界
 
-本批完成可审阅的权限盘点、招聘目标模型和验收场景，不修改业务代码、数据库、角色授权、服务或飞书配置，不提交、合并、推送或部署。用户已要求完成第一批；下文新增能力是下一批实施建议，不是已批准的数据授权决定。
+初次交付完成权限盘点、招聘目标模型和验收场景。本次经用户要求检查补齐并修复，已修正现有招聘范围判断；未修改运行数据库、角色授权、服务或飞书配置，修复尚未提交、合并、推送或部署。用户已要求完成第一批；下文新增能力是下一批实施建议，不是已批准的数据授权决定。
 
 “可配置”区分为现有系统已经支持、需要代码改动后支持。仅修改角色勾选无法实现进度与内容分离，也无法实现对接 HR 范围。
 
@@ -75,7 +75,7 @@ pending 项为 hr.manage_people、hr.manage_assignment、organization.manage_str
 
 | ID | 优先级 | 性质 | 发现与处理方向 | 证据 |
 |---|---|---|---|---|
-| GAP-01 | P1 | 源码分支问题 | 招聘 all 减 self 落入本人读取；先用真实授权/隔离 ORM 复现，再修复，不能通过取消禁止配置掩盖 | scope-probe.json；recruitment_requests._visible |
+| GAP-01 | P1 | 隔离接口已复现并修复，未部署 | 招聘 all 减 self 落入本人读取；先用真实授权/隔离 ORM 复现，再修复，不能通过取消禁止配置掩盖 | scope-probe.json；recruitment_requests._visible |
 | GAP-02 | P1 | 新授权能力 | 只看招聘进度无法通过现有权限配置实现，需要安全投影及独立读取动作 | recruitment_requests._result；RecruitmentRequestDetail |
 | GAP-03 | P1 | 新数据范围 | 对接 HR 不是现有读者，需经新业务决定才增加；不能认定原规格漏做 | 原批准招聘规格 1.1、2.1–2.2 |
 | GAP-04 | P2 | 运维能力扩展 | 诊断不覆盖招聘，应解释权限、范围、资格、状态及输入阻断 | iam/diagnosis_schemas.py |
@@ -90,7 +90,7 @@ pending 项为 hr.manage_people、hr.manage_assignment、organization.manage_str
 
 后端需 Ruff、Pytest、Django check、迁移漂移检查；契约变化需重新生成 OpenAPI/API Client。前端需 ESLint、TypeScript、Vitest。实际页面验收统一使用内置浏览器；不可用时报告阻塞，不以外部浏览器结果代替。提交前按仓库规则执行静态检查。
 
-本批只执行文档链接、目录完整性、基线、引用、探针和文件变更范围校验，没有执行上述业务测试，也没有进行内置浏览器验收。
+初次交付只执行文档校验。本次补齐后另执行49项招聘回归测试，含真实持久化IAM授权的ORM/HTTP测试；24个目标权限场景仍是待实施方案。未进行内置浏览器验收，本次无前端业务修改。
 
 ## 不在本批决定的事项
 
@@ -115,8 +115,8 @@ pending 项为 hr.manage_people、hr.manage_assignment、organization.manage_str
 
 已补齐招聘试点、24个验收场景、可复跑分支探针和交付校验。修正资源分类总数为59；完整607项权限保留，没有将建议权限混入现有目录。
 
-运行 `python docs/permissions/2026-11-13-phase1/verify.py` 可复核：607项权限、59个分类、3661个候选源码/测试引用和455个本地文档链接。结构校验通过不等于业务鉴权测试通过。
+运行 `python docs/permissions/2026-11-13-phase1/verify.py` 可复核：607项权限、59个分类、3661个候选源码/测试引用及全部本地文档链接。结构校验通过不等于业务鉴权测试通过。
 
 已与续接时main比对权限目录和招聘关键实现，未发现这些文件相对于文档基线的变化。其他模块的全量矩阵仍是基线目录快照，不代表每个接口已逐项审计。
 
-工作区原有未跟踪 `apps/erp-server/tests/test_recruitment_scope_denies.py` 保留，本批未运行、未修改；其断言属于后续修复验收，不作为现有系统已通过的证据。运行数据库、已有角色、服务、飞书配置均未修改；未提交或合并。
+工作区原有 `apps/erp-server/tests/test_recruitment_scope_denies.py` 已修复测试夹具的同名部门冲突及格式问题，并运行验证现有范围修复；详见[补齐与修复记录](completion-repairs.md)和[修复验证](repair-verification.json)。运行数据库、已有角色、服务、飞书配置均未修改。
