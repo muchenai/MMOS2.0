@@ -103,6 +103,15 @@ def unpublish_requirement(actor, requirement_id, data):
         pk=requirement_id,
         is_legacy=False,
     )
+    validate_unpublish(row, payload)
+    unpublish_locked(row, actor=actor, reason=payload["reason"], source="MANUAL")
+    from .catalog import requirement_result
+
+    return requirement_result(actor, row)
+
+
+def validate_unpublish(row, payload):
+    """Pure shared eligibility. Writers own structure and requirement locks."""
     payload["reason"] = payload["reason"].strip()
     if row.flow_revision < 7 and not payload["reason"]:
         raise HttpError(422, "请填写下架原因")
@@ -110,10 +119,13 @@ def unpublish_requirement(actor, requirement_id, data):
         raise HttpError(409, "需求已更新，请刷新后重试")
     if row.status != "AVAILABLE" or deadline_reached(row):
         raise HttpError(409, "仅可下架尚未承接且未到期的可承接需求")
-    unpublish_locked(row, actor=actor, reason=payload["reason"], source="MANUAL")
-    from .catalog import requirement_result
-
-    return requirement_result(actor, row)
+    if (
+        row.projects.exists()
+        or ProjectInitiationRequest.objects.filter(
+            requirement=row, status__in=("EDITING", "RETURNED", "SUBMITTED", "APPROVED")
+        ).exists()
+    ):
+        raise HttpError(409, "需求已承接")
 
 
 @transaction.atomic

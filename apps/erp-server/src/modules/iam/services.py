@@ -456,3 +456,16 @@ from .use_cases.quotation_bypass_conversion import (  # noqa: E402, F401
     apply_quotation_bypass_conversion,
     preview_quotation_bypass_conversion,
 )
+
+
+def cli_validate_grant(grant_id):
+    """Revalidate the original plan grant through the public IAM boundary."""
+    from .models import CliGrant
+    from .use_cases.cli_credentials import valid_grant
+
+    grant = CliGrant.objects.select_related("actor").filter(pk=grant_id).first()
+    if grant is None:
+        from erp_server.cli import CliError
+
+        raise CliError("AUTHENTICATION_REQUIRED")
+    return valid_grant(grant)

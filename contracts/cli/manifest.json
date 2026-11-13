@@ -566,6 +566,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "requirement:write"
     },
@@ -1154,6 +1156,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "requirement:write"
     },
@@ -1520,6 +1524,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "requirement:submit"
     },
@@ -3916,6 +3922,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "requirement:write"
     },
@@ -6489,6 +6497,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "application:write"
     },
@@ -8874,6 +8884,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "application:submit"
     },
@@ -11266,6 +11278,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "application:write"
     },
@@ -12796,6 +12810,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "quotation:write"
     },
@@ -14337,6 +14353,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "quotation:write"
     },
@@ -15802,6 +15820,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "quotation:submit"
     },
@@ -17211,6 +17231,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "acceptance:write"
     },
@@ -18615,6 +18637,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "acceptance:write"
     },
@@ -19894,6 +19918,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "acceptance:submit"
     },
@@ -21173,6 +21199,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "acceptance:write"
     },
@@ -21501,6 +21529,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "project:write"
     },
@@ -21615,8 +21645,384 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "requirement:read"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "requirement",
+        "unpublish"
+      ],
+      "command_id": "requirement.unpublish",
+      "confirmation_mode": "session",
+      "domain_idempotency_key": null,
+      "http_reference": "POST /api/v1/annotation-projects/requirements/{requirement_id}/unpublish",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id"
+        ],
+        "title": "RequirementUnpublishInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CliRequirementClaimSummary": {
+            "properties": {
+              "application_id": {
+                "title": "Application Id",
+                "type": "integer"
+              },
+              "application_status": {
+                "title": "Application Status",
+                "type": "string"
+              },
+              "claimant_name": {
+                "title": "Claimant Name",
+                "type": "string"
+              },
+              "claimed_at": {
+                "format": "date-time",
+                "title": "Claimed At",
+                "type": "string"
+              },
+              "effective_actions": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Effective Actions",
+                "type": "array"
+              }
+            },
+            "required": [
+              "application_id",
+              "claimant_name",
+              "claimed_at",
+              "application_status"
+            ],
+            "title": "CliRequirementClaimSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "accepts_part_time": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Accepts Part Time"
+          },
+          "business_tags": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Business Tags",
+            "type": "string"
+          },
+          "business_type": {
+            "maxLength": 100,
+            "title": "Business Type",
+            "type": "string"
+          },
+          "can_claim": {
+            "default": false,
+            "title": "Can Claim",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_relist": {
+            "default": false,
+            "title": "Can Relist",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
+          },
+          "can_unpublish": {
+            "default": false,
+            "title": "Can Unpublish",
+            "type": "boolean"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliRequirementClaimSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "claim_deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Claim Deadline"
+          },
+          "confidentiality_level": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Confidentiality Level",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "daily_hours": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Daily Hours",
+            "type": "string"
+          },
+          "domain_knowledge": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Domain Knowledge",
+            "type": "string"
+          },
+          "effective_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Actions",
+            "type": "array"
+          },
+          "expected_city": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Expected City",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At"
+          },
+          "flow_revision": {
+            "default": 1,
+            "title": "Flow Revision",
+            "type": "integer"
+          },
+          "headcount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Headcount"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "languages": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Languages",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "personnel_level": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Personnel Level",
+            "type": "string"
+          },
+          "personnel_profile": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Personnel Profile",
+            "type": "string"
+          },
+          "pricing_method": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Pricing Method",
+            "type": "string"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
+          "resource_end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resource End Date"
+          },
+          "resource_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resource Start Date"
+          },
+          "rule_document_url": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Rule Document Url",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Source Text",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_accuracy": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Target Accuracy",
+            "type": "string"
+          },
+          "target_efficiency": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Target Efficiency",
+            "type": "string"
+          },
+          "tool_capabilities": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Tool Capabilities",
+            "type": "string"
+          },
+          "unpublish_reason": {
+            "default": "",
+            "title": "Unpublish Reason",
+            "type": "string"
+          },
+          "unpublish_source": {
+            "default": "",
+            "title": "Unpublish Source",
+            "type": "string"
+          },
+          "unpublished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unpublished At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "customer_id",
+          "business_type",
+          "id",
+          "requirement_code",
+          "version",
+          "status"
+        ],
+        "title": "CliRequirementOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "requirement:unpublish"
     },
     {
       "audit_action": "cli_command",
@@ -21842,6 +22248,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "project:read"
     },
@@ -22009,6 +22417,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "project:read"
     },
@@ -22312,6 +22722,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "quotation:read"
     },
@@ -22549,6 +22961,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "requirement:read"
     },
@@ -22766,6 +23180,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "requirement:read"
     },
@@ -23121,6 +23537,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "requirement:read"
     },
@@ -25585,6 +26003,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "application:read"
     },
@@ -27959,6 +28379,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "application:read"
     },
@@ -28019,6 +28441,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "application:read"
     },
@@ -30869,6 +31293,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "project:read"
     },
@@ -30996,6 +31422,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "project:read"
     },
@@ -31238,6 +31666,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "trial:read"
     },
@@ -31547,6 +31977,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "trial:read"
     },
@@ -31607,6 +32039,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "trial:read"
     },
@@ -31973,6 +32407,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "quotation:read"
     },
@@ -33347,6 +33783,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "quotation:read"
     },
@@ -34734,6 +35172,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "acceptance:read"
     },
@@ -36002,6 +36442,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "acceptance:read"
     },
@@ -36661,6 +37103,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "settlement:read"
     },
@@ -36963,6 +37407,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "settlement:read"
     },
@@ -37170,6 +37616,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "settlement:read"
     },
@@ -38687,6 +39135,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "settlement:read"
     },
@@ -39213,6 +39663,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "settlement:read"
     },
@@ -39507,6 +39959,8 @@
         "type": "object"
       },
       "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "approval:read"
     },
@@ -39546,6 +40000,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "approval:read"
     },
@@ -45305,6 +45761,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "approval:read"
     },
@@ -45399,6 +45857,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "write",
       "scope": "file:write",
       "transport": "multipart"
@@ -45448,6 +45908,8 @@
         "type": "object"
       },
       "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
       "risk": "read",
       "scope": "file:read"
     }

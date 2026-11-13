@@ -37,6 +37,10 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         raise CliError("UNKNOWN_COMMAND", 404)
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
+    if spec.availability != "available":
+        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+    if spec.confirmation_mode == "session":
+        raise CliError("CONFIRMATION_REQUIRED", 409)
     if operation_revision is None and spec.risk == "read":
         operation_revision = spec.operation_revision
     if operation_revision != spec.operation_revision:
@@ -118,6 +122,7 @@ def scope_effective_actions(output, scopes):
                         for command in item
                         if command in specs
                         and specs[command].risk == "write"
+                        and specs[command].availability == "available"
                         and specs[command].scope in scopes
                     ]
                 else:
@@ -159,3 +164,16 @@ def upload_file(request, **data):
 def lookup_upload(request, key):
     _upload_spec(request)
     return integration.cli_upload_result(request.auth.actor, key)
+
+
+from .plans import confirm_plan as confirm_plan  # noqa: E402, F401
+from .plans import create_plan as create_plan  # noqa: E402, F401
+from .plans import execute_plan as execute_plan  # noqa: E402, F401
+from .plans import get_plan as get_plan  # noqa: E402, F401
+from .plans import get_plan_confirmation as get_plan_confirmation  # noqa: E402, F401
+
+
+def plan_command(request, plan_id):
+    from .plans import load
+
+    return load(plan_id, request.auth.actor).command_id

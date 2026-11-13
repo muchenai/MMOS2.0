@@ -1,5 +1,7 @@
 """Public DTOs shared with fixed business approval routes."""
 
+from erp_server.command_contracts import SensitivePreview as SensitivePreview
+
 from .acceptance_schemas import AcceptanceOut
 from .attendance_month_write_schemas import AttendanceMonthChangeOut
 from .attendance_schemas import AttendanceDetail, AttendanceSubmissionOut

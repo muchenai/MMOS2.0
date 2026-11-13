@@ -1834,3 +1834,9 @@ def cli_write_result(actor, command_id, reference):
     from .cli import with_effective_actions
 
     return with_effective_actions(kind, readers[kind](actor, reference["id"]))
+
+
+from .cli_sensitive import execute as cli_sensitive_execute  # noqa: E402, F401
+from .cli_sensitive import prepare as cli_sensitive_prepare  # noqa: E402, F401
+from .cli_sensitive import preview as cli_sensitive_preview  # noqa: E402, F401
+from .cli_sensitive import result as cli_sensitive_result  # noqa: E402, F401

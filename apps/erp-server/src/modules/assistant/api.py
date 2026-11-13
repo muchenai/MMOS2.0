@@ -109,3 +109,51 @@ def lookup_upload(request, payload: UploadLookupInput):
     return envelope(
         request, services.lookup_upload(request, payload.idempotency_key), command="file.upload"
     )
+
+
+class PlanInput(StrictSchema):
+    command_id: str
+    operation_revision: str
+    params: dict
+
+
+class PlanExecuteInput(StrictSchema):
+    idempotency_key: str
+
+
+class PlanConfirmInput(StrictSchema):
+    pass
+
+
+@router.post("/plans", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
+def create_plan(request, payload: PlanInput):
+    return envelope(
+        request, services.create_plan(request, **payload.model_dump()), command=payload.command_id
+    )
+
+
+@router.get("/plans/{plan_id}", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
+def get_plan(request, plan_id: str):
+    return envelope(request, services.get_plan(request, plan_id))
+
+
+@router.get("/plans/{plan_id}/confirmation", response={200: CliEnvelope[dict], **CLI_ERRORS})
+def get_plan_confirmation(request, plan_id: str):
+    return envelope(request, services.get_plan_confirmation(request, plan_id))
+
+
+@router.post("/plans/{plan_id}/confirmation", response={200: CliEnvelope[dict], **CLI_ERRORS})
+def confirm_plan(request, plan_id: str, payload: PlanConfirmInput):
+    return envelope(request, services.confirm_plan(request, plan_id))
+
+
+@router.post(
+    "/plans/{plan_id}/execute", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS}
+)
+def execute_plan(request, plan_id: str, payload: PlanExecuteInput):
+    data = services.execute_plan(request, plan_id, payload.idempotency_key)
+    # Command is loaded from the persisted plan, never from caller payload.
+    command = services.plan_command(request, plan_id)
+    return envelope(
+        request, services.scope_effective_actions(data, request.auth.scopes), command=command
+    )

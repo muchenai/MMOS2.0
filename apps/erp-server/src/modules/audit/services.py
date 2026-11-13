@@ -27,6 +27,8 @@ SECURITY_ACTIONS = {
     "cli_refreshed",
     "cli_revoked",
     "cli_command",
+    "cli_plan_created",
+    "cli_plan_confirmed",
     "login_started",
     "login_succeeded",
     "login_failed",

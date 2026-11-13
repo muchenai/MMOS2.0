@@ -1,0 +1,302 @@
+"""Session-confirmed technical plans. Domain rules remain behind public services."""
+
+import hashlib
+import json
+from datetime import timedelta
+from uuid import UUID
+
+from django.db import IntegrityError, OperationalError, connection, transaction
+from django.utils import timezone
+from ninja.errors import HttpError
+from pydantic import ValidationError
+
+from erp_server.cli import CliError
+from modules.annotation import services as annotation
+from modules.audit.services import cli_audit_context, record_security_event
+from modules.iam.services import cli_validate_grant
+
+from .executions import current_result, validate_key
+from .models import CommandExecution, CommandPlan
+
+
+def digest(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def domain_adapter(command_id):
+    # Fixed domain registry. Approval is deliberately registered in its own task.
+    if command_id == "requirement.unpublish":
+        return annotation
+    raise CliError("COMMAND_NOT_ENABLED", 409)
+
+
+def operation(request, command_id):
+    from .services import command_specs
+
+    spec = command_specs().get(command_id)
+    if spec is None:
+        raise CliError("UNKNOWN_COMMAND", 404)
+    if spec.scope not in request.auth.scopes:
+        raise CliError("SCOPE_DENIED", 403)
+    return spec
+
+
+def available(spec):
+    if spec.availability != "available":
+        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+    if spec.confirmation_mode != "session":
+        raise CliError("INVALID_PARAMS", 422)
+
+
+def load(plan_id, actor, *, lock=False):
+    try:
+        UUID(str(plan_id))
+    except ValueError:
+        raise CliError("UNKNOWN_PLAN", 404) from None
+    query = CommandPlan.objects
+    if lock:
+        query = query.select_for_update()
+    plan = query.filter(pk=plan_id, actor=actor).first()
+    if plan is None:
+        raise CliError("UNKNOWN_PLAN", 404)
+    return plan
+
+
+def unexpired(plan):
+    if plan.expires_at <= timezone.now():
+        raise CliError("PLAN_EXPIRED", 410)
+
+
+def projection(plan):
+    status = "PENDING"
+    if plan.consumed_at:
+        status = "CONSUMED"
+    elif plan.expires_at <= timezone.now():
+        status = "EXPIRED"
+    elif plan.confirmed_at:
+        status = "CONFIRMED"
+    return {
+        "id": str(plan.pk),
+        "command_id": plan.command_id,
+        "operation_revision": plan.operation_revision,
+        "params": plan.canonical_params,
+        "params_digest": plan.params_digest,
+        "bindings": plan.bindings,
+        "bindings_digest": plan.bindings_digest,
+        "impact": plan.impact,
+        "expires_at": plan.expires_at.isoformat(),
+        "confirmed_at": plan.confirmed_at.isoformat() if plan.confirmed_at else None,
+        "consumed_at": plan.consumed_at.isoformat() if plan.consumed_at else None,
+        "status": status,
+        "confirmation_url": f"/cli/plans/{plan.pk}",
+    }
+
+
+@transaction.atomic
+def create_plan(request, command_id, params, operation_revision):
+    spec = operation(request, command_id)
+    available(spec)
+    if operation_revision != spec.operation_revision:
+        raise CliError("CONTRACT_MISMATCH", 409)
+    try:
+        params = spec.input_schema.model_validate(params).model_dump(mode="json")
+    except ValidationError:
+        raise CliError("INVALID_PARAMS", 422) from None
+    preview = domain_adapter(command_id).cli_sensitive_preview(
+        request.auth.actor, command_id, params
+    )
+    plan = CommandPlan.objects.create(
+        actor=request.auth.actor,
+        grant_id=request.auth.pk,
+        command_id=command_id,
+        operation_revision=operation_revision,
+        canonical_params=preview.canonical_params,
+        params_digest=digest(
+            {
+                "command": command_id,
+                "revision": operation_revision,
+                "params": preview.canonical_params,
+            }
+        ),
+        bindings=preview.bindings,
+        bindings_digest=digest(preview.bindings),
+        impact=preview.impact,
+        expires_at=timezone.now() + timedelta(minutes=5),
+    )
+    record_security_event(
+        "cli_plan_created",
+        str(plan.pk),
+        actor=request.auth.actor,
+        request_id=request.request_id,
+        command_id=command_id,
+        grant_id=request.auth.pk,
+        client_source="cli",
+    )
+    return projection(plan)
+
+
+def get_plan(request, plan_id):
+    plan = load(plan_id, request.auth.actor)
+    operation(request, plan.command_id)
+    if plan.grant_id != request.auth.pk:
+        raise CliError("UNKNOWN_PLAN", 404)
+    domain_adapter(plan.command_id).cli_sensitive_result(
+        request.auth.actor, plan.command_id, plan.bindings["result_reference"]
+    )
+    return projection(plan)
+
+
+def confirmation_plan(request, plan_id, *, lock=False):
+    if request.headers.get("Authorization"):
+        raise CliError("MIXED_AUTH", 400)
+    plan = load(plan_id, request.user, lock=lock)
+    grant = cli_validate_grant(plan.grant_id)
+    if grant.actor_id != plan.actor_id:
+        raise CliError("AUTHENTICATION_REQUIRED")
+    from .services import command_specs
+
+    spec = command_specs().get(plan.command_id)
+    if spec is None or spec.scope not in grant.scopes:
+        raise CliError("SCOPE_DENIED", 403)
+    available(spec)
+    if spec.operation_revision != plan.operation_revision:
+        raise CliError("PLAN_STALE", 409)
+    unexpired(plan)
+    if plan.consumed_at:
+        raise CliError("PLAN_CONSUMED", 409)
+    revalidate(request.user, plan, lock=False)
+    return plan
+
+
+def get_plan_confirmation(request, plan_id):
+    return projection(confirmation_plan(request, plan_id))
+
+
+@transaction.atomic
+def confirm_plan(request, plan_id):
+    plan = confirmation_plan(request, plan_id, lock=True)
+    if plan.confirmed_at is None:
+        plan.confirmed_by = request.user
+        plan.confirmed_at = timezone.now()
+        unexpired(plan)
+        plan.save(update_fields=["confirmed_by", "confirmed_at"])
+        record_security_event(
+            "cli_plan_confirmed",
+            str(plan.pk),
+            actor=request.user,
+            request_id=request.request_id,
+            command_id=plan.command_id,
+            grant_id=plan.grant_id,
+            client_source="web",
+        )
+    return projection(plan)
+
+
+def revalidate(actor, plan, *, lock):
+    try:
+        preview = domain_adapter(plan.command_id).cli_sensitive_preview(
+            actor, plan.command_id, plan.canonical_params, lock=lock
+        )
+    except HttpError as error:
+        if error.status_code == 409:
+            raise CliError("PLAN_STALE", 409) from None
+        raise
+    if digest(preview.bindings) != plan.bindings_digest:
+        raise CliError("PLAN_STALE", 409)
+    return preview
+
+
+def first_execution(request, plan, spec):
+    available(spec)
+    if spec.operation_revision != plan.operation_revision:
+        raise CliError("PLAN_STALE", 409)
+    if plan.grant_id != request.auth.pk:
+        raise CliError("SCOPE_DENIED", 403)
+    cli_validate_grant(plan.grant_id)
+    unexpired(plan)
+    if plan.consumed_at:
+        raise CliError("PLAN_CONSUMED", 409)
+    if plan.confirmed_by_id != request.auth.actor_id or plan.confirmed_at is None:
+        raise CliError("PLAN_NOT_CONFIRMED", 409)
+
+
+def execute_plan(request, plan_id, idempotency_key):
+    key = validate_key(idempotency_key)
+    plan = load(plan_id, request.auth.actor)
+    spec = operation(request, plan.command_id)
+    identity = {"actor": request.auth.actor, "command_id": plan.command_id, "idempotency_key": key}
+    # Successful receipt is checked before plan lifetime, revision or preparation.
+    previous = CommandExecution.objects.filter(**identity).first()
+    if previous is not None:
+        if previous.digest != plan.params_digest:
+            raise CliError("IDEMPOTENCY_CONFLICT", 409)
+        return current_result(request.auth.actor, spec, previous)
+    adapter = domain_adapter(plan.command_id)
+    prepared = None
+    preparation_error = None
+    try:
+        first_execution(request, plan, spec)
+        prepared = adapter.cli_sensitive_prepare(
+            request.auth.actor, plan.command_id, plan.canonical_params
+        )
+    except Exception as error:
+        # A concurrent successful receipt takes precedence even if its commit
+        # invalidated this request's preliminary checks or short-lived proof.
+        preparation_error = error
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '5s'")
+            try:
+                with transaction.atomic():
+                    execution = CommandExecution.objects.create(
+                        **identity,
+                        grant_id=request.auth.pk,
+                        operation_revision=plan.operation_revision,
+                        digest=plan.params_digest,
+                    )
+                created = True
+            except IntegrityError as error:
+                if (
+                    getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
+                    != "command_execution_key_uq"
+                ):
+                    raise
+                execution = CommandExecution.objects.select_for_update().get(**identity)
+                created = False
+            if execution.digest != plan.params_digest:
+                raise CliError("IDEMPOTENCY_CONFLICT", 409)
+            if not created:
+                return current_result(request.auth.actor, spec, execution)
+            if preparation_error is not None:
+                raise preparation_error
+            plan = load(plan.pk, request.auth.actor, lock=True)
+            first_execution(request, plan, spec)
+            revalidate(request.auth.actor, plan, lock=True)
+            unexpired(plan)
+            with cli_audit_context(
+                request_id=request.request_id,
+                command_id=plan.command_id,
+                execution_id=execution.pk,
+                grant_id=request.auth.pk,
+            ):
+                reference, result = adapter.cli_sensitive_execute(
+                    request.auth.actor,
+                    plan.command_id,
+                    plan.canonical_params,
+                    key=key,
+                    prepared=prepared,
+                )
+                output = spec.output_schema.model_validate(result).model_dump(mode="json")
+                execution.result_reference = reference
+                execution.save(update_fields=["result_reference"])
+                plan.consumed_by_execution = execution
+                plan.consumed_at = timezone.now()
+                plan.save(update_fields=["consumed_by_execution", "consumed_at"])
+                return output
+    except OperationalError as error:
+        if getattr(error.__cause__, "sqlstate", None) in {"55P03", "57014", "40P01"}:
+            raise CliError("EXECUTION_OUTCOME_UNKNOWN", 503) from None
+        raise

@@ -20,7 +20,14 @@ def validate_key(key):
 
 
 def current_result(actor, spec, execution):
-    result = annotation.cli_write_result(actor, spec.command_id, execution.result_reference)
+    if spec.confirmation_mode == "session":
+        from .plans import domain_adapter
+
+        result = domain_adapter(spec.command_id).cli_sensitive_result(
+            actor, spec.command_id, execution.result_reference
+        )
+    else:
+        result = annotation.cli_write_result(actor, spec.command_id, execution.result_reference)
     return spec.output_schema.model_validate(result).model_dump(mode="json")
 
 

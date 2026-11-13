@@ -413,6 +413,7 @@ _READS = (
 
 
 def cli_operations():
+    from .cli_sensitive import operations as sensitive_operations
     from .cli_writes import WRITE_INPUTS
 
     references = {
@@ -473,6 +474,7 @@ def cli_operations():
                 pagination_mode="offset",
             ),
         )
+        + sensitive_operations()
         + _base_operations()
         + tuple(
             OperationSpec(
@@ -552,6 +554,7 @@ def with_effective_actions(kind, result):
             ("can_submit", "submit"),
             ("can_claim", "claim"),
             ("can_withdraw", "withdraw"),
+            ("can_unpublish", "unpublish"),
             ("can_create", "create"),
         ):
             if get(flag, capabilities.get(flag, False)):
@@ -564,9 +567,13 @@ def with_effective_actions(kind, result):
             candidates = [
                 candidate for candidate in candidates if candidate != "application.submit"
             ]
+    from .cli_sensitive import operations as sensitive_operations
     from .cli_writes import WRITE_INPUTS
 
-    candidates = [candidate for candidate in candidates if candidate in WRITE_INPUTS]
+    enabled = set(WRITE_INPUTS) | {
+        spec.command_id for spec in sensitive_operations() if spec.availability == "available"
+    }
+    candidates = [candidate for candidate in candidates if candidate in enabled]
     if isinstance(result, dict):
         return {**result, "effective_actions": candidates}
     result.effective_actions = candidates

@@ -22,6 +22,7 @@ SCOPES = frozenset(
         "project:read",
         "project:write",
         "requirement:submit",
+        "requirement:unpublish",
         "application:write",
         "application:submit",
         "quotation:write",
