@@ -1,13 +1,14 @@
 """Scope filtering precedes aggregation, search, totals and pagination."""
 
+import json
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import EmptyResultSet, PermissionDenied
 from django.db import connection, transaction
-from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import Http404
 
@@ -16,6 +17,7 @@ from modules.hr.models import Person
 from ..feishu.approval_field_mapping import MAPPINGS
 from ..models import ApprovalDisplayMetadata, ApprovalEvidence, ApprovalExecutionJob
 from .approval_display_access import bound_metadata, display_events, display_metadata, full_scope
+from .approval_display_latest import latest_display_ids
 from .approval_display_metadata import SAFE_ERRORS
 
 EXECUTION_ERRORS = {
@@ -71,7 +73,10 @@ def _visible(actor, *, scope=None, latest_rows=False):
     people, full = _scope(actor) if scope is None else scope
     latest = (
         display_events()
-        .filter(config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code"))
+        .filter(
+            config_id=OuterRef("config_id"),
+            instance_code=OuterRef("instance_code"),
+        )
         .order_by("-event_version", "-pk")
     )
     metadata = display_metadata().filter(
@@ -108,10 +113,10 @@ def _visible(actor, *, scope=None, latest_rows=False):
             )
         )
     )
-    visible = Q(person_id__in=people)
-    if full:
-        visible |= Q(person_id__isnull=True)
-    return rows.filter(visible)
+    # Full people scope includes every bound person and unbound receipt.
+    # Keep the app/config boundary and subject annotations, but avoid expanding
+    # correlated subject proofs just to establish this tautological predicate.
+    return rows if full else rows.filter(person_id__in=people)
 
 
 def _changes(actor, visible):
@@ -258,10 +263,9 @@ def _with_erp_status(rows, changes):
     return rows.annotate(erp_status=Coalesce(F("job_erp_status"), F("status")))
 
 
-def _summaries(rows):
+def _summaries(groups):
     summary = Counter()
     approvals = Counter()
-    groups = rows.order_by().values("erp_status", "approval_status").annotate(n=Count("pk"))
     for group in groups:
         summary[group["erp_status"]] += group["n"]
         approvals[group["approval_status"]] += group["n"]
@@ -275,6 +279,35 @@ def _summaries(rows):
         ),
         "observed": summary["OBSERVED"],
     }
+
+
+def _summary_page(rows, offset, limit):
+    """Evaluate current eligibility once, sharing its snapshot across totals and page."""
+    try:
+        sql, params = rows.defer("details").order_by().query.sql_with_params()
+    except EmptyResultSet:
+        summary, statistics = _summaries([])
+        return summary, statistics, []
+    # The only interpolated SQL is compiled by Django; user values stay parameters.
+    # LEFT JOIN keeps the aggregate available even when the requested page is empty.
+    query = f"""
+        WITH eligible AS MATERIALIZED ({sql}),
+        grouped AS (
+            SELECT erp_status, approval_status, COUNT(*) AS n
+            FROM eligible GROUP BY erp_status, approval_status
+        ), totals AS (
+            SELECT COALESCE(json_agg(grouped), '[]'::json)::text AS summary_json
+            FROM grouped
+        )
+        SELECT page.*, totals.summary_json FROM totals
+        LEFT JOIN LATERAL (
+            SELECT * FROM eligible ORDER BY created_at DESC, id DESC
+            LIMIT %s OFFSET %s
+        ) page ON true
+    """
+    result = list(rows.model.objects.raw(query, (*params, limit, offset)))
+    summary, statistics = _summaries(json.loads(result[0].summary_json))
+    return summary, statistics, [row for row in result if row.pk is not None]
 
 
 @_without_jit()
@@ -297,12 +330,7 @@ def approval_display_page(
     # Materialize only one ID per instance, not the historical event payloads.
     # The full display boundary and latest selection precede every user filter;
     # otherwise an old matching event can reappear after a newer status/app cutover.
-    latest_ids = list(
-        display_events()
-        .order_by("tenant_id", "instance_code", "-event_version", "-pk")
-        .distinct("tenant_id", "instance_code")
-        .values_list("pk", flat=True)
-    )
+    latest_ids = latest_display_ids()
     newer = display_events().filter(
         Q(event_version__gt=OuterRef("event_version"))
         | Q(event_version=OuterRef("event_version"), pk__gt=OuterRef("pk")),
@@ -340,12 +368,12 @@ def approval_display_page(
     rows = _with_erp_status(rows, read["changes"])
     if erp_status:
         rows = rows.filter(erp_status=erp_status)
-    summary, statistics = _summaries(rows)
+    summary, statistics, page = _summary_page(rows, offset, limit)
     return {
         "count": sum(summary.values()),
         "summary": summary,
         "statistics": statistics,
-        "items": _entries(actor, rows[offset : offset + limit], read=read),
+        "items": _entries(actor, page, read=read),
     }
 
 
