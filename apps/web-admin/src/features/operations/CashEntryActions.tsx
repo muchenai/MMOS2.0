@@ -21,10 +21,10 @@ export function CashEntryActions({ entry, onChanged, onDenied }: CashActionProps
   const props = { entry: selection?.snapshot ?? entry, onSaved: saved, onClose: close, onDenied };
   return <>
     <Space wrap style={{ marginBottom: 16 }}>
-      {entry.can_refund && <Button onClick={() => setAction("REFUND")}>登记实际退款</Button>}
-      {entry.can_repay && <Button onClick={() => setAction("LOAN_REPAYMENT")}>登记借款归还</Button>}
+      {entry.can_refund && <Button onClick={() => setAction("REFUND")}>登记退款</Button>}
+      {entry.can_repay && <Button onClick={() => setAction("LOAN_REPAYMENT")}>登记还款</Button>}
       {entry.can_correct && <Button onClick={() => setAction("CORRECT")}>更正流水</Button>}
-      {entry.can_review_history && <Button onClick={() => setAction("REVIEW")}>核对历史流水</Button>}
+      {entry.can_review_history && <Button onClick={() => setAction("REVIEW")}>核对流水</Button>}
     </Space>
     {action === "REFUND" && entry.can_refund && <CashRefundDialog {...props} kind="REFUND" />}
     {action === "LOAN_REPAYMENT" && entry.can_repay && <CashRefundDialog {...props} kind="LOAN_REPAYMENT" />}

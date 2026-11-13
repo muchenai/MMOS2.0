@@ -3,7 +3,7 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("cash");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography } from "antd";
 import { clickableRow } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { cashApi, type CashEntry, type CashEntriesQuery } from "./cashApi";
@@ -69,7 +69,7 @@ export function CashDetail({ entryId, canManage, onClose, onChanged, open = true
   const entry = state.data;
   const changed = () => { state.reload(); onChanged(); };
   return <Modal
-    title={`日记账 #${entryId}`}
+    title="收支详情"
     open={open}
     afterClose={afterClose}
     centered
@@ -81,20 +81,36 @@ export function CashDetail({ entryId, canManage, onClose, onChanged, open = true
     {state.error && <Alert type="error" title={state.error.message} />}
     {!entry && !state.error && <Spin />}
     {entry && <>
-      <Space style={{ marginBottom: 16 }}>{canManage && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>追加业务关联</Button>}<Tag>版本 {entry.version}</Tag><Tag>{canReadField(entry.field_access, "status") ? entry.status === "VOIDED" ? "已作废" : "有效" : "无权限"}</Tag></Space>
-      <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} />
-      {canReadField(entry.field_access, 'source_kind') && entry.bank_import_batch_id != null && <Space style={{ marginBottom: 16 }}><a href={`/finance/banking?batch=${entry.bank_import_batch_id}`}>导入批次 #{entry.bank_import_batch_id}</a>{entry.bank_import_row_id != null && <Typography.Text>原始行 #{entry.bank_import_row_id}</Typography.Text>}</Space>}
-      {entry.source_kind === "LEGACY" && (!entry.inclusion_state || entry.inclusion_state === "PENDING_REVIEW") && <Alert type="info" title="历史来源待核对" style={{ marginBottom: 16 }} />}
-      <Descriptions column={1} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", transfer: "transfer_status", date: "business_date", purpose: "purpose", evidence: "evidence_reference", reference: "transaction_reference", referenceScope: "reference_scope", original: "original_entry_id", summary: "summary", payer: "payer", income: "income", expense: "expense", opening: "is_opening", remarks: "remarks", balance: "balance", before: "balance_before", actor: "recorded_actor", inclusion: "inclusion_state", allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
-        { key: "account", label: "银行账户", children: entry.account_label ?? "未归属" }, { key: "accountBalance", label: "账户余额", children: entry.account_balance ?? "待核对" }, { key: "transfer", label: "转账状态", children: entry.transfer_status ?? "—" },
-        { key: "date", label: "实际收付日期", children: entry.business_date }, { key: "created", label: "登记时间", children: formatDateTime(entry.created_at) }, { key: "updated", label: "最近操作时间", children: formatDateTime(entry.updated_at) }, { key: "summary", label: "摘要", children: entry.summary }, { key: "payer", label: "收付款人", children: entry.payer || "未填写" },
-        { key: "purpose", label: "资金用途", children: cashPurposeLabel(entry.purpose) }, { key: "evidence", label: "收付依据", children: entry.evidence_reference || "—" }, { key: "reference", label: "交易凭证号", children: entry.transaction_reference || "—" }, { key: "referenceScope", label: "凭证来源", children: entry.reference_scope || "—" }, { key: "original", label: "原流水", children: entry.original_entry_id ? `#${entry.original_entry_id}` : "—" }, { key: "income", label: "收入（元）", children: entry.income }, { key: "expense", label: "支出（元）", children: entry.expense }, { key: "opening", label: "期初记录", children: entry.is_opening ? "是，排除实际收支" : "否" }, { key: "remarks", label: "备注", children: entry.remarks || "—" },
-        { key: "before", label: "变动前余额（元）", children: entry.balance_before ?? balanceFallback(entry) }, { key: "balance", label: "变动后余额（元）", children: entry.balance ?? balanceFallback(entry) }, { key: "actor", label: "操作人", children: entry.recorded_actor_name || "未知" }, { key: "inclusion", label: "记账状态", children: inclusionLabels[entry.inclusion_state ?? ""] ?? "待核对" }, { key: "allocated", label: "已关联（元）", children: entry.allocated_amount ?? "待核对" }, { key: "unallocated", label: "未关联（元）", children: entry.unallocated_amount ?? "待核对" },
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Typography.Title level={3} style={{ margin: 0 }}>{canReadField(entry.field_access, "income") && canReadField(entry.field_access, "expense") ? (cashCents(entry.expense) ?? 0n) > 0n ? `支出 ¥${entry.expense}` : `收入 ¥${entry.income ?? "—"}` : "金额不可查看"}</Typography.Title>
+        {canReadField(entry.field_access, "business_date") && <Typography.Text type="secondary">{entry.business_date}</Typography.Text>}
+        {canReadField(entry.field_access, "status") && entry.status === "VOIDED" && <Tag>已作废</Tag>}
+        {canReadField(entry.field_access, "inclusion_state") && entry.inclusion_state && entry.inclusion_state !== "POSTED" && <Tag>{inclusionLabels[entry.inclusion_state] ?? "待核对"}</Tag>}
+        {canReadField(entry.field_access, "is_opening") && entry.is_opening && <Tag>期初余额</Tag>}
+        {canReadField(entry.field_access, "transfer_status") && entry.transfer_status && <Tag>{entry.transfer_status === "IN_TRANSIT" ? "转账在途" : ["PAIRED", "ACTIVE"].includes(entry.transfer_status) ? "内部转账" : "转账待核对"}</Tag>}
+      </Space>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><Space wrap style={{ marginBottom: 16 }}>{canManage && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>关联业务</Button>}</Space>
+      <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} /></div>
+      {entry.source_kind === "LEGACY" && !entry.inclusion_state && <Tag>待核对</Tag>}
+      <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", purpose: "purpose", payer: "payer", summary: "summary" }, [
+        { key: "payer", label: "收付款方", children: entry.payer || "未填写" },
+        { key: "purpose", label: "资金用途", children: cashPurposeLabel(entry.purpose) },
+        { key: "summary", label: "摘要", span: 2, children: entry.summary },
+        { key: "account", label: "银行账户", children: entry.account_label ?? "未归属" },
+        { key: "accountBalance", label: "交易后余额（元）", children: entry.account_balance ?? balanceFallback(entry) },
       ])} />
-      <Typography.Title level={5}>业务分配 · {statusLabels[entry.allocation_status ?? ""]}</Typography.Title>
-      <CashAllocationTable rows={entry.allocations} />
-      <Typography.Title level={5}>操作历史</Typography.Title>
-      <Collapse items={(entry.history ?? []).map((revision) => ({ key: revision.version, label: `版本 ${revision.version} · ${{ created: "登记", updated: "历史更正", voided: "历史作废", allocated: "追加关联", appended: "追加关联", returned: "登记实际退回或归还", corrected: "更正流水", history_review: "核对历史流水" }[revision.action] ?? revision.action} · ${canReadField(revision.field_access, "history_actor") ? `操作者 #${revision.actor_id}` : "操作人无权限"} · ${formatDateTime(revision.created_at)}`, children: <><Typography.Paragraph>{revision.reason || "—"}</Typography.Paragraph><Descriptions column={1} items={financeItems(revision.snapshot.field_access, { summary: "summary", date: "business_date", payer: "payer", income: "income", expense: "expense", remarks: "remarks" }, [{ key: "summary", label: "摘要", children: revision.snapshot.summary }, { key: "date", label: "实际收付日期", children: revision.snapshot.business_date }, { key: "payer", label: "收付款人", children: revision.snapshot.payer || "未填写" }, { key: "income", label: "收入", children: revision.snapshot.income }, { key: "expense", label: "支出", children: revision.snapshot.expense }, { key: "remarks", label: "备注", children: revision.snapshot.remarks || "—" }])} /><CashAllocationTable rows={revision.snapshot.allocations} label={`版本 ${revision.version} 的业务分配`} /></> }))} />
+      <Typography.Title level={5}>关联业务</Typography.Title>
+      {entry.allocations.length ? <CashAllocationTable rows={entry.allocations} label="关联业务" /> : <Typography.Text type="secondary">暂无关联</Typography.Text>}
+      {entry.allocations.length > 0 && <Descriptions column={{ xs: 1, sm: 2 }} items={financeItems(entry.field_access, { allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
+        { key: "allocated", label: "已关联（元）", children: entry.allocated_amount ?? "待核对" },
+        { key: "unallocated", label: "未关联（元）", children: entry.unallocated_amount ?? "待核对" },
+      ])} />}
+      <Descriptions column={{ xs: 1, sm: 2 }} style={{ marginTop: 16 }} items={[
+        ...(entry.evidence_reference && canReadField(entry.field_access, "evidence_reference") ? [{ key: "evidence", label: "收付凭证", children: entry.evidence_reference }] : []),
+        ...(entry.transaction_reference && canReadField(entry.field_access, "transaction_reference") ? [{ key: "reference", label: "交易凭证号", children: entry.transaction_reference }] : []),
+        ...(entry.remarks && canReadField(entry.field_access, "remarks") ? [{ key: "remarks", label: "备注", span: 2, children: entry.remarks }] : []),
+      ]} />
+      {canReadField(entry.field_access, "source_kind") && entry.bank_import_batch_id != null && <a href={`/finance/banking?batch=${entry.bank_import_batch_id}`}>查看来源</a>}
       {append && <CashJournalEditor key={`${entry.id}:${entry.version}`} open entry={entry} canManage={canManage} onClose={() => setAppend(false)} onSaved={changed} onDenied={state.deny} />}
     </>}
   </Modal>;

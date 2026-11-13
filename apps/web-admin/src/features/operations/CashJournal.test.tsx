@@ -15,7 +15,7 @@ vi.mock("@mmos/ui", async importOriginal => ({ ...await importOriginal<typeof im
 const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash"), response: new Response() });
 const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", project_name: "甲项目", invoice_id: 10, invoice_no: "INV-A", currency: "CNY", available_amount: "10000.00", approval_type: "" };
 const entry: CashEntry = { can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
-beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); });
+beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); });
 
 it.each([true, false])('shows bank provenance only with source field access %s', async allowed => {
   const fields = fullFinanceAccess('cash');
@@ -24,10 +24,10 @@ it.each([true, false])('shows bank provenance only with source field access %s',
   render(<AppProviders><CashDetail entryId={1} canManage={false} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('未分类')).toBeInTheDocument();
   if (allowed) {
-    expect(screen.getByRole('link', { name: '导入批次 #71' })).toHaveAttribute('href', '/finance/banking?batch=71');
-    expect(screen.getByText('原始行 #81')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '查看来源' })).toHaveAttribute('href', '/finance/banking?batch=71');
+    expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
   } else {
-    expect(screen.queryByRole('link', { name: '导入批次 #71' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '查看来源' })).not.toBeInTheDocument();
     expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
   }
 });
@@ -51,10 +51,10 @@ it("distinguishes hidden cash fields from authorized zero and false", async () =
   fields.is_opening = { read: "hidden", editable: false, exportable: false };
   get.mockResolvedValue(ok({ ...entry, field_access: fields }));
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><CashDetail entryId={1} canManage={false} onClose={vi.fn()} onChanged={vi.fn()} /></ConfigProvider></AppProviders>);
-  await waitFor(() => expect(screen.getByText("0.00")).toBeVisible());
+  await waitFor(() => expect(screen.getByText("金额不可查看")).toBeVisible());
   expect(screen.queryByText("10000.00")).not.toBeInTheDocument();
   expect(screen.queryByText("否", { exact: true })).not.toBeInTheDocument();
-  expect(screen.getAllByText("无权限", { exact: true }).length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText(/收入 ¥|支出 ¥/)).not.toBeInTheDocument();
 });
 
 async function selectTarget() {
@@ -69,6 +69,8 @@ it("creates one actual income with a controlled allocation and retains the unall
   input("实际收付日期", "2026-10-25"); input("摘要", "客户回款"); input("付款人", "客户甲"); input("本次实际收入（CNY）", "10000");
   await selectTarget(); input("本次关联金额（CNY）", "6000");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4000.00 CNY"));
+  await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled());
+  fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/));
   fireEvent.click(screen.getByRole("button", { name: "保存日记账" }));
   await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
   expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/cash-journal", expect.objectContaining({ body: expect.objectContaining({ business_date: "2026-10-25", income: "10000", payer: "客户甲", allocations: [{ receivable_id: 21, amount: "6000" }] }) }));
@@ -102,17 +104,17 @@ it("preserves a failed append and its idempotency key while guarding duplicate c
 
 it("shows dates, balances and append in a centered detail while preserving cash facts", async () => {
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
-  expect(await screen.findAllByText("期初未确认")).toHaveLength(2);
-  expect(screen.getByRole("dialog", { name: "日记账 #1" }).closest(".ant-modal-wrap")).toHaveClass("ant-modal-centered");
+  expect(await screen.findAllByText("期初未确认")).toHaveLength(1);
+  expect(screen.getByRole("dialog", { name: "收支详情" }).closest(".ant-modal-wrap")).toHaveClass("ant-modal-centered");
   expect(screen.getByText("2026-10-25")).toBeInTheDocument();
-  expect(screen.getByText("登记时间")).toBeInTheDocument();
-  expect(screen.getByText("最近操作时间")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "追加业务关联" })).toBeInTheDocument();
+  expect(screen.queryByText("登记时间")).not.toBeInTheDocument();
+  expect(screen.queryByText("最近操作时间")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "关联业务" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "更正流水" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "作废" })).not.toBeInTheDocument();
 });
 
-it("uses the same readable business display for current and historical allocations without changing their amounts", async () => {
+it("shows current business links without exposing historical snapshots", async () => {
   const business = { kind: "INVOICE" as const, label: "INV-A", detail_path: "/invoices/10", project_name: "甲项目", project_code: "PRJ-A", acceptance_no: "ACC-A", approval_type: "" };
   const allocation = { id: "line-1", category: "INVOICE", object_key: "receivable/21", receivable_id: 21, amount: "6000.00", business };
   get.mockResolvedValue(ok({ ...entry, allocations: [allocation], history: [{
@@ -120,14 +122,11 @@ it("uses the same readable business display for current and historical allocatio
     snapshot: { ...entry, version: 1, allocations: [{ ...allocation, amount: "4000.00" }] },
   }] }));
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
-  const current = await screen.findByRole("region", { name: "业务分配" });
+  const current = await screen.findByRole("region", { name: "关联业务" });
   expect(within(current).getByRole("link", { name: "INV-A（新页打开）" })).toHaveAttribute("href", "/invoices/10");
   expect(within(current).getByText("6000.00")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /版本 1 · 登记/ }));
-  const historical = await screen.findByRole("region", { name: "版本 1 的业务分配" });
-  expect(within(historical).getByRole("link", { name: "INV-A（新页打开）" })).toHaveAttribute("href", "/invoices/10");
-  expect(within(historical).getByText("4000.00")).toBeInTheDocument();
-  expect(within(historical).queryByText("6000.00")).not.toBeInTheDocument();
+  expect(screen.queryByText("操作历史")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "版本 1 的业务分配" })).not.toBeInTheDocument();
   expect(screen.queryByText("receivable/21")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -137,7 +136,7 @@ it.each(["返回列表", "关闭"])("closes the detail through %s without writin
   const changed = vi.fn();
   render(<AppProviders><CashDetail entryId={1} canManage onClose={close} onChanged={changed} /></AppProviders>);
   await screen.findAllByText("期初未确认");
-  const detail = screen.getByRole("dialog", { name: "日记账 #1" });
+  const detail = screen.getByRole("dialog", { name: "收支详情" });
   fireEvent.click(within(detail).getByRole("button", { name: action }));
   expect(close).toHaveBeenCalledTimes(1);
   expect(changed).not.toHaveBeenCalled();
@@ -147,9 +146,9 @@ it.each(["返回列表", "关闭"])("closes the detail through %s without writin
 it("keeps legacy cash read only while its historical source is unverified", async () => {
   get.mockResolvedValue(ok({ ...entry, source_kind: "LEGACY" }));
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
-  expect(await screen.findByText("历史来源待核对")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "追加业务关联" })).not.toBeInTheDocument();
-  expect(screen.getByText("10000.00")).toBeInTheDocument();
+  expect(await screen.findByText("待核对")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "关联业务" })).not.toBeInTheDocument();
+  expect(screen.getByText("收入 ¥10000.00")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 

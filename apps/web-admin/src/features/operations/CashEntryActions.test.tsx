@@ -29,7 +29,7 @@ it("records loan repayment as a separately dated actual cash action", async () =
   vi.mocked(cashAdjustmentsApi.refund).mockResolvedValue(entry);
   const changed = vi.fn();
   render(<AppProviders><CashEntryActions entry={entry} onChanged={changed} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.click(screen.getByRole("button", { name: "登记借款归还" }));
+  fireEvent.click(screen.getByRole("button", { name: "登记还款" }));
   fireEvent.change(screen.getByLabelText("实际收付日期"), { target: { value: "2026-11-10" } });
   fireEvent.change(screen.getByLabelText("实际金额（元）"), { target: { value: "40" } });
   fireEvent.change(screen.getByLabelText("摘要"), { target: { value: "归还借款" } });
@@ -44,7 +44,7 @@ it("requires an explicit original approval allocation for a payment refund", asy
   vi.mocked(cashAdjustmentsApi.refund).mockResolvedValue(entry);
   const original = { ...entry, allocations: [{ id: "00000000-0000-4000-8000-000000000001", amount: "100.00", finance_approval_id: 11, business: { label: "对公付款申请" } }] } as unknown as CashEntry;
   render(<AppProviders><CashEntryActions entry={original} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.click(screen.getByRole("button", { name: "登记实际退款" }));
+  fireEvent.click(screen.getByRole("button", { name: "登记退款" }));
   fireEvent.change(screen.getByLabelText("实际收付日期"), { target: { value: "2026-11-10" } });
   fireEvent.change(screen.getByLabelText("实际金额（元）"), { target: { value: "30" } });
   fireEvent.change(screen.getByLabelText("摘要"), { target: { value: "收回退款" } });
@@ -58,7 +58,7 @@ it("requires an explicit original approval allocation for a payment refund", asy
 it("requires historical review preview and invalidates it on decision edits", async () => {
   vi.mocked(cashAdjustmentsApi.previewReview).mockResolvedValue({ version: 3, decision: "POSTED", reason: "已核对", evidence_reference: "依据", preview_token: "signed", impact: "-100.00", detected_source_effects: [], field_access: fullFinanceAccess("cash") } as never);
   render(<AppProviders><CashEntryActions entry={{ ...entry, can_correct: false, can_refund: false, can_repay: false, can_review_history: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.click(screen.getByRole("button", { name: "核对历史流水" }));
+  fireEvent.click(screen.getByRole("button", { name: "核对流水" }));
   fireEvent.change(screen.getByLabelText("核对说明"), { target: { value: "已核对实际支出" } });
   fireEvent.change(screen.getByLabelText("核对依据"), { target: { value: "历史回单" } });
   fireEvent.click(screen.getByRole("button", { name: "预览核对结果" }));
