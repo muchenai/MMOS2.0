@@ -475,3 +475,30 @@ def test_legacy_attribution_checks_cash_permissions_and_projects_response(actor,
     assert result["payer"] is None and result["summary"] is None
     assert services.assign_cash_bank_account(reader, entry.pk, command)["payer"] is None
     assert entry.revisions.get(action="bank_assigned").reason == "归属"
+
+
+@pytest.mark.parametrize("query", [services.bank_accounts, services.bank_balances])
+def test_bank_reads_bound_repeated_identity_queries(actor, query, record_property):
+    from django.core.exceptions import PermissionDenied
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import Bank, BankAccount
+
+    bank = Bank.objects.create(name="性能测试")
+    BankAccount.objects.bulk_create(
+        [
+            BankAccount(bank=bank, name=f"账户{i}", holder_name="测试公司", account_number=str(i))
+            for i in range(5)
+        ]
+    )
+    with CaptureQueriesContext(connection) as captured:
+        result = query(actor)
+    assert len(result["items"]) == 5
+    identity_queries = [q for q in captured if 'FROM "iam_user"' in q["sql"]]
+    record_property("identity_queries", len(identity_queries))
+    record_property("total_queries", len(captured))
+    assert len(identity_queries) <= 30
+    User.objects.filter(pk=actor.pk).update(is_active=False)
+    with pytest.raises(PermissionDenied):
+        query(actor)

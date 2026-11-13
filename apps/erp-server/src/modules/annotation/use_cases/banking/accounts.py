@@ -30,7 +30,7 @@ from ...models.cash_journal import CashJournalEntry
 from ..finance_projection import finance_read
 from ..operations.cash_balance import advance_cash_book, lock_cash_book, today
 from ..operations.cash_commands import _validate, command_hash
-from .access import access, allowed, project, require_bank_action, require_fields
+from .access import access, allowed, bank_read_scope, project, require_bank_action, require_fields
 
 
 def lock_banking():
@@ -122,6 +122,7 @@ def account_out(actor, row):
     return result
 
 
+@bank_read_scope
 def banks(actor, *, offset=0, limit=50):
     require_bank_action(actor, "view")
     page(offset, limit)
@@ -171,6 +172,7 @@ def bank_update(actor, bank_id, data):
     return bank_out(actor, row)
 
 
+@bank_read_scope
 def bank_accounts(actor, *, bank_id=None, status=None, search="", offset=0, limit=50):
     require_bank_action(actor, "view")
     page(offset, limit)
@@ -194,6 +196,7 @@ def bank_accounts(actor, *, bank_id=None, status=None, search="", offset=0, limi
     )
 
 
+@bank_read_scope
 def bank_account(actor, account_id):
     require_bank_action(actor, "view")
     return account_out(
@@ -326,6 +329,7 @@ def bank_account_opening(actor, account_id, data):
     return result
 
 
+@bank_read_scope
 def bank_opening_history(actor, account_id, *, offset=0, limit=50):
     require_bank_action(actor, "view")
     get_object_or_404(BankAccount, pk=account_id)
@@ -422,6 +426,7 @@ def assign_cash_bank_account(actor, entry_id, data):
     return serialize_entry(entry, actor=actor)
 
 
+@bank_read_scope
 def bank_account_options(actor, *, offset=0, limit=50, include_inactive=False):
     """Cash selectors can inspect mode without inheriting bank management rights."""
     from django.core.exceptions import PermissionDenied

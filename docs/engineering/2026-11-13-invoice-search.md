@@ -17,3 +17,9 @@
 工作区：C:/Users/Administrator/.codex/worktrees/journal-bank-transfers/Intelligent Business Analysis Platform；起点ef25b23785c966971135e1372985ada748a74a9c。用户随后授权本地提交并合入 codex/develop 与 main；提交关系以 Git 记录为准，未授权远端推送或部署。此处为本地专项验证，不代表完整远端CI。
 
 最终后端16项通过（开票项目搜索7项、收款项目搜索9项），Django check及迁移漂移通过，隔离PostgreSQL18/Redis测试服务已清理。真实granular测试先复现self字段权限借本项目ID绕过跨成员搜索的失败，再通过取消锚点字段授权修复；self拒绝、all授权后放行。独立审查复核通过。最终静态检查再次通过，日志D:/work/invoice-search-final.log。
+
+## 提交与集成
+
+功能提交 f112068878a766bfd0dc65caf5a6a9f20ba2b90a。集成前在隔离工作区合入 main 的 7643cf949cb78935c89ac950ba313d7613292f8a，保留银行权限读取优化，无冲突。集成结果静态检查与类型检查通过；前端内容与51项通过版本相同。
+
+集成后端专项 test_invoice_project_search.py、test_bank_accounts.py 共21项通过，Django check与迁移漂移通过，测试容器已清理；日志D:/work/invoice-search-merge.log。
