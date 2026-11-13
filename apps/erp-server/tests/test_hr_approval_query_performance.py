@@ -39,7 +39,10 @@ def test_current_config_receipt_lookup_does_not_sort_its_entire_history(roster):
         latest = event(roster, version=version)
     query = (
         display_events()
-        .filter(config_id=roster.config.pk, instance_code=latest.instance_code)
+        .filter(
+            config_id=roster.config.pk,
+            instance_code=latest.instance_code,
+        )
         .order_by("-event_version", "-pk")[:1]
     )
     assert list(query.values_list("pk", flat=True)) == [latest.pk]
@@ -79,7 +82,7 @@ def test_page_resolves_latest_history_once_and_keeps_query_cost_bounded(roster, 
     assert result["summary"] == {"WAITING": size}
     assert {item["latest_event_id"] for item in result["items"]} == set(expected)
     assert all(len(item["personnel_change_ids"]) == 1 for item in result["items"])
-    latest_scans = sum(query["sql"].count("DISTINCT ON") for query in queries)
+    latest_scans = sum(query["sql"].count("WITH RECURSIVE latest_receipts") for query in queries)
     assert latest_scans == 1
     assert len(queries) <= 36
 
@@ -105,7 +108,7 @@ def test_new_receipt_during_page_read_cannot_reuse_old_person_proof(roster, sett
     def insert_after_latest_scan(execute, sql, params, many, context):
         nonlocal inserted
         result = execute(sql, params, many, context)
-        if sql.startswith("SELECT DISTINCT ON") and not inserted:
+        if "WITH RECURSIVE latest_receipts" in sql and not inserted:
             inserted = True
             # The new receipt has not been enriched yet: the old metadata remains
             # readable only if the query incorrectly assumes its event is latest.
@@ -367,3 +370,27 @@ def test_autocommit_connection_remains_usable_for_the_next_read(roster, monkeypa
     assert connection.connection is raw_connection
     assert connection.get_autocommit()
     assert jit_setting() == original
+
+
+def test_full_scope_count_avoids_repeated_subject_proof_subqueries(roster):
+    roster.actor.is_superuser = True
+    roster.actor.save(update_fields=["is_superuser"])
+    event(roster)
+    with CaptureQueriesContext(connection) as queries:
+        count = approval_display._visible(roster.actor).count()
+    assert count == 1
+    count_query = next(q["sql"] for q in queries if "COUNT(*)" in q["sql"])
+    assert "feishu_approval_evidence" not in count_query
+    assert "feishu_person_mapping" not in count_query
+
+
+@pytest.mark.parametrize("offset", [0, 99])
+def test_page_materializes_eligible_rows_once(roster, offset):
+    allow(roster)
+    event(roster)
+    with CaptureQueriesContext(connection) as queries:
+        result = services.approval_display_page(roster.actor, offset=offset, limit=1)
+    assert result["count"] == 1
+    assert len(result["items"]) == (1 if offset == 0 else 0)
+    materialized = [q["sql"] for q in queries if "AS MATERIALIZED" in q["sql"]]
+    assert len(materialized) == 1
