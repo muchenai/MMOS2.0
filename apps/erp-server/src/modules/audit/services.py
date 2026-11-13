@@ -1,5 +1,6 @@
 from django.core.exceptions import PermissionDenied
 
+from .context import cli_audit_context as cli_audit_context
 from .models import AuditEvent, BusinessOperation
 
 
@@ -600,7 +601,10 @@ def record_business_operation(
     allowed = BUSINESS_FIELDS.get(object_type, set())
     if action not in BUSINESS_ACTIONS or not (set(before) | set(after)) <= allowed:
         raise ValueError("Unapproved business audit fields or action")
+    from .context import cli_audit_fields
+
     return BusinessOperation.objects.create(
+        **cli_audit_fields(),
         actor=actor,
         action=action,
         object_type=object_type,

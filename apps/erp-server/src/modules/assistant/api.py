@@ -29,6 +29,7 @@ def health(request):
 class InvokeInput(StrictSchema):
     params: dict
     operation_revision: str = "1"
+    idempotency_key: str | None = None
 
 
 @router.get("/commands", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
@@ -58,3 +59,13 @@ def invoke(request, command_id: str, payload: InvokeInput):
 @router.get("/files/{file_id}/download", auth=cli_bearer, response={200: None, **CLI_ERRORS})
 def download(request, file_id: PositiveId):
     return services.download(request, file_id)
+
+
+class ExecutionLookupInput(StrictSchema):
+    command_id: str
+    idempotency_key: str
+
+
+@router.post("/executions/lookup", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
+def lookup_execution(request, payload: ExecutionLookupInput):
+    return envelope(request, services.lookup_execution(request, **payload.model_dump()))

@@ -56,5 +56,6 @@ def is_cli_request(request):
             "/api/v1/iam/cli/",
             "/api/v1/assistant/commands",
             "/api/v1/assistant/files/",
+            "/api/v1/assistant/executions/",
         )
     )

@@ -31,7 +31,7 @@ def command_schema(command_id):
     return spec.manifest()
 
 
-def invoke(request, command_id, params, operation_revision):
+def invoke(request, command_id, params, operation_revision, idempotency_key=None):
     spec = command_specs().get(command_id)
     if not spec:
         raise CliError("UNKNOWN_COMMAND", 404)
@@ -40,9 +40,21 @@ def invoke(request, command_id, params, operation_revision):
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
     try:
-        arguments = spec.input_schema.model_validate(params).model_dump()
+        validated = spec.input_schema.model_validate(params)
+        arguments = validated.model_dump(exclude_unset=True)
     except ValidationError:
         raise CliError("INVALID_PARAMS", 422) from None
+    if spec.risk == "write":
+        from .executions import execute
+
+        return execute(
+            request,
+            spec,
+            arguments,
+            validated.model_dump(mode="json", exclude_unset=True),
+            idempotency_key,
+        )
+    arguments = validated.model_dump()
     record_security_event(
         "cli_command", command_id, actor=request.auth.actor, request_id=request.request_id
     )
@@ -59,3 +71,14 @@ def download(request, file_id):
         "cli_command", "file.download", actor=request.auth.actor, request_id=request.request_id
     )
     return integration.cli_download(request.auth.actor, file_id)
+
+
+def lookup_execution(request, command_id, idempotency_key):
+    from .executions import lookup
+
+    spec = command_specs().get(command_id)
+    if not spec or spec.risk != "write":
+        raise CliError("UNKNOWN_COMMAND", 404)
+    if spec.scope not in request.auth.scopes:
+        raise CliError("SCOPE_DENIED", 403)
+    return lookup(request, spec, idempotency_key)

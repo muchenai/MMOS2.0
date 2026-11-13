@@ -1814,3 +1814,16 @@ def authorize_contract_attachment(*args, **kwargs):
     from .use_cases.contracts import authorize_contract_attachment as execute
 
     return execute(*args, **kwargs)
+
+
+def cli_write(actor, command_id, params):
+    if command_id == "requirement.create":
+        result = save_requirement(actor, params)
+        return {"id": result.pk}, result
+    raise ValueError("Unknown CLI write")
+
+
+def cli_write_result(actor, command_id, reference):
+    if command_id == "requirement.create":
+        return requirement_detail(actor, reference["id"])
+    raise ValueError("Unknown CLI write")

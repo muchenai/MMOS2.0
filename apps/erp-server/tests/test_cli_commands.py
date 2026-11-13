@@ -16,6 +16,7 @@ def test_registry_is_explicit_and_parameters_bounded(client, employee):
         "project.list",
         "project.get",
         "quotation.context",
+        "requirement.create",
         "requirement.list",
         "requirement.get",
         "requirement.available",

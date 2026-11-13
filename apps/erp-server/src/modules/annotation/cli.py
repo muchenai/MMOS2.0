@@ -404,17 +404,34 @@ _READS = (
 
 
 def cli_operations():
-    return _base_operations() + tuple(
-        OperationSpec(
-            command,
-            tuple(command.split(".")),
-            command.split(".")[0] + ":read",
-            input_schema,
-            output_schema,
-            "GET /api/v1/annotation-projects/" + path,
-            pagination_mode="offset" if "offset" in input_schema.model_fields else "none",
+    from .cli_writes import RequirementCreateInput
+
+    return (
+        (
+            OperationSpec(
+                "requirement.create",
+                ("requirement", "create"),
+                "requirement:write",
+                RequirementCreateInput,
+                dto.CliRequirementOut,
+                "POST /api/v1/annotation-projects/requirements",
+                risk="write",
+                idempotency_mode="required",
+            ),
         )
-        for command, input_schema, output_schema, service, path, key in _READS
+        + _base_operations()
+        + tuple(
+            OperationSpec(
+                command,
+                tuple(command.split(".")),
+                command.split(".")[0] + ":read",
+                input_schema,
+                output_schema,
+                "GET /api/v1/annotation-projects/" + path,
+                pagination_mode="offset" if "offset" in input_schema.model_fields else "none",
+            )
+            for command, input_schema, output_schema, service, path, key in _READS
+        )
     )
 
 
