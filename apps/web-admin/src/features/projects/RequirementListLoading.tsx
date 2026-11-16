@@ -29,8 +29,9 @@ export function RequirementsListLoading({ readOnly = true, fixedStatus }: { read
     <CommercialWorkbench title="需求列表" description="查看可申请需求、承接申请进度与下架记录。" stats={[]}
       actions={!readOnly && <Button type="primary" disabled>创建需求</Button>}
       toolbar={<>
+        <Select disabled aria-label="客户" placeholder="全部客户" style={{ width: 240, maxWidth: "100%" }} />
         {!readOnly && !fixedStatus && <Select disabled value="ALL" style={{ minWidth: 160 }} options={[{ value: "ALL", label: "全部状态" }]} />}
-        <Input.Search disabled placeholder="搜索需求名称或需求 ID" />
+        <Input.Search disabled placeholder="需求名称或需求 ID" />
 
       </>}
       tabs={{ activeKey: requirementSections.find(section => section.status === fixedStatus)?.path ?? "/requirements",

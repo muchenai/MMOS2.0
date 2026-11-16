@@ -755,3 +755,39 @@ def test_except_self_read_does_not_expose_own_latest_state_through_submit_metada
     item = page["items"][0]
     assert item["latest_change_id"] is None and item["latest_status"] == ""
     assert item["totals"] is None and item["effective_count"] is None
+
+
+def test_exact_target_filter_and_read_visible_options(domain_fixture, effective_factory):
+    from ninja.testing import TestClient
+
+    from modules.annotation.attendance_scope_api import router
+    from modules.iam.models import PermissionScope
+
+    f = domain_fixture
+    first = effective_factory()
+    second = effective_factory(project=f.second)
+    PermissionScope.objects.filter(
+        person=f.pm, permission__codename="submit_monthly_attendance"
+    ).delete()
+    client = TestClient(router)
+    url = f"/attendance/months/{f.month.pk}/effective"
+    result = client.get(f"{url}?target_type=PROJECT&target_id={f.second.pk}&limit=1", auth=f.actor)
+    assert result.status_code == 200
+    assert result.json()["total"] == 1
+    assert [row["id"] for row in result.json()["items"]] == [second.pk]
+    assert (
+        client.get(f"{url}?target_type=PROJECT&target_id={f.second.pk}", auth=f.pa_actor).json()[
+            "total"
+        ]
+        == 0
+    )
+    assert client.get(f"{url}?target_id={f.second.pk}", auth=f.actor).status_code == 422
+    assert client.get(f"{url}?target_type=PROJECT&target_id=0", auth=f.actor).status_code == 422
+    choices = client.get(f"{url}-targets", auth=f.actor)
+    assert choices.status_code == 200
+    assert {row["target_id"] for row in choices.json()["items"]} == {f.project.pk, f.second.pk}
+    pa_choices = client.get(f"{url}-targets", auth=f.pa_actor).json()
+    assert [row["target_id"] for row in pa_choices["items"]] == [f.project.pk]
+    first.is_removed = True
+    first.save(update_fields=["is_removed"])
+    assert client.get(f"{url}-targets", auth=f.pa_actor).json()["items"] == []

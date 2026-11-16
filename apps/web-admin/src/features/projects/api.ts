@@ -25,6 +25,7 @@ export type ProjectQuery = Query & {
 };
 export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
+  customer_id?: number;
   status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMING" | "CLAIMED" | "OFFLINE";
 };
 export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
@@ -173,6 +174,8 @@ export const api = {
         body,
       }),
     ),
+  requirementCustomers: (query: Query & { customer_id?: number }, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/requirements/customer-options", { params: { query }, signal })),
   requirements: (query: RequirementQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/requirements", {

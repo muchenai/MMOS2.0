@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { monthQueryId, setMonthQuery } from "./navigation";
 import { monthApi } from "./api";
 import { monthStatus } from "./presentation";
 export function MonthHistory({
@@ -12,15 +13,25 @@ export function MonthHistory({
   monthId: number;
   navigate: (path: string) => void;
 }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => Math.min(monthQueryId("history_page") || 1, 1000000));
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
         monthApi.history(monthId, (page - 1) * 20, signal),
       [monthId, page],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  const reload = state.reload;
+  useEffect(() => {
+    if (state.loading || state.error || !state.data?.items.some((item) => ["QUEUED", "RUNNING"].includes(item.status))) return;
+    const timer = window.setTimeout(state.reload, 2000);
+    return () => window.clearTimeout(timer);
+  }, [state.data, state.loading, state.error, state.reload]);
+  useEffect(() => {
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [reload]);
   return !state.data ? (
     <ResourceState error={state.error} reload={state.reload} />
   ) : (
@@ -34,7 +45,7 @@ export function MonthHistory({
         pageSize: 20,
         total: state.data.total,
         showSizeChanger: false,
-        onChange: setPage,
+        onChange: (value) => { setPage(value); setMonthQuery({ history_page: value }); },
       }}
       columns={[
         { title: "提交编号", dataIndex: "id" },
@@ -54,7 +65,7 @@ export function MonthHistory({
                 ? "单条修改"
                 : "手工填报",
         },
-        { title: "状态", dataIndex: "status", render: monthStatus },
+        { title: "状态", render: (_, row) => row.is_replaced ? "已替代" : monthStatus(row.status) },
         {
           title: "有效/异常",
           render: (_, row) => `${row.valid_count}/${row.error_count}`,
@@ -69,7 +80,7 @@ export function MonthHistory({
           render: (_, row) => (
             <Button
               size="small"
-              onClick={() => navigate(`/attendance/month-changes/${row.id}`)}
+              onClick={() => navigate(`/attendance/month-changes/${row.id}${window.location.search}`)}
             >
               查看变更
             </Button>

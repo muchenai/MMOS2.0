@@ -2,7 +2,7 @@ from typing import Literal
 
 from ninja import Router
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, PositiveId
 
 from . import services
 from .attendance_month_schemas import (
@@ -104,11 +104,14 @@ def attendance_month_effective(
     limit: int = 20,
     search: str = "",
     target_type: Literal["", "PROJECT", "DEPARTMENT"] = "",
+    target_id: PositiveId | None = None,
 ):
     return services.attendance_month_effective(
         request.auth,
         month_id,
-        dict(offset=offset, limit=limit, search=search, target_type=target_type),
+        dict(
+            offset=offset, limit=limit, search=search, target_type=target_type, target_id=target_id
+        ),
     )
 
 
@@ -136,3 +139,11 @@ def create_attendance_scope(request, payload: AttendanceScopeInput):
 @router.put("/attendance/scopes/{scope_id}", response={200: AttendanceScopeOut, **ERRORS})
 def update_attendance_scope(request, scope_id: int, payload: AttendanceScopeInput):
     return services.save_attendance_scope(request.auth, payload.model_dump(), scope_id)
+
+
+@router.get(
+    "/attendance/months/{month_id}/effective-targets",
+    response={200: AttendanceMonthTargetPage, **ERRORS},
+)
+def attendance_month_effective_targets(request, month_id: int):
+    return services.attendance_month_effective_targets(request.auth, month_id)

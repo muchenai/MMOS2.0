@@ -158,7 +158,7 @@ def test_late_change_preserves_old_values_until_unified_hr_approval(month_case, 
     assert models.AttendanceMonthEffective.objects.get().values["attendance_days"] == "8"
 
 
-def test_missing_rows_preserved_unless_explicitly_removed(month_case):
+def test_missing_rows_automatically_removed(month_case):
     f = month_case
     other = Person.objects.create(employee_no="ATT231-E2", name="员工二")
     models.ProjectMember.objects.create(
@@ -176,10 +176,7 @@ def test_missing_rows_preserved_unless_explicitly_removed(month_case):
     preview = f.submit()
     assert len(preview["missing_records"]) == 1
     f.confirm(preview)
-    assert models.AttendanceMonthEffective.objects.filter(is_removed=False).count() == 2
-    preview = f.submit()
-    missing = preview["missing_records"][0]
-    f.confirm(preview, remove_effective_rows=[{"id": missing["id"], "version": missing["version"]}])
+    assert models.AttendanceMonthEffective.objects.filter(is_removed=False).count() == 1
     assert models.AttendanceMonthEffective.objects.get(person=other).is_removed
 
 
@@ -404,12 +401,14 @@ def test_scoped_hr_does_not_read_invalid_rows_from_another_project(month_case, s
         }
     )
     f.clock[0] = datetime(2026, 11, 4, tzinfo=f.clock[0].tzinfo)
-    pending = f.confirm(f.submit(), exclude_errors=True)
+    pending = f.submit()
+    with pytest.raises(HttpError):
+        f.confirm(pending, exclude_errors=True)
     reviewer, person = create_ready_actor(settings, suffix="scoped-month-reviewer")
     f.project.role_assignments.create(role="PA", person=person)
     grant_operation(person, "annotation.review_monthly_attendance", "self")
     detail = changes.attendance_month_change_detail(reviewer, pending["id"])
-    assert detail["can_review"]
+    assert not detail["can_review"]
     assert len(detail["rows"]) == 1
     assert "SHOULD_NOT_BE_DISCLOSED" not in str(detail)
     assert "9999" not in str(detail)
@@ -649,3 +648,100 @@ def test_worker_read_errors_have_finite_attempts(month_case, monkeypatch):
     change = models.AttendanceMonthChange.objects.get(pk=result["id"])
     assert change.status == "FAILED" and change.attempt == 3
     assert not models.AttendanceMonthEffective.objects.exists()
+
+
+def test_invalid_row_cannot_be_excluded_from_full_replacement(month_case):
+    f = month_case
+    f.confirm(f.submit())
+    f.raw.append({**f.raw[0], "employee_no": "UNKNOWN"})
+    preview = f.submit()
+    with pytest.raises(HttpError):
+        f.confirm(preview, exclude_errors=True)
+    assert models.AttendanceMonthEffective.objects.get().values["attendance_days"] == "5"
+
+
+def test_full_replacement_requires_all_owner_targets(month_case, monkeypatch):
+    from django.core.exceptions import PermissionDenied
+
+    f = month_case
+    models.Project.objects.create(
+        project_code="ATT-OTHER", project_name="Other", pm=f.owner, customer=f.project.customer
+    )
+    original = changes.require_month_access
+
+    def partial(actor, month, **kwargs):
+        fresh, owner, targets = original(actor, month, **kwargs)
+        return (
+            fresh,
+            owner,
+            {key: value for key, value in targets.items() if key == ("PROJECT", f.project.pk)},
+        )
+
+    monkeypatch.setattr(changes, "require_month_access", partial)
+    with pytest.raises(PermissionDenied):
+        f.submit()
+
+
+def test_new_full_table_overwrites_manual_edit_and_marks_history(month_case):
+    f = month_case
+    first = f.confirm(f.submit())
+    effective = models.AttendanceMonthEffective.objects.get()
+    edited = changes.edit_attendance_month_effective(
+        f.actor,
+        effective.pk,
+        {
+            "version": effective.version,
+            "values": {"attendance_days": "9"},
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    f.confirm(f.submit())
+    effective.refresh_from_db()
+    assert effective.values["attendance_days"] == "5"
+    assert changes.attendance_month_change_detail(f.actor, first["id"])["is_replaced"]
+    assert changes.attendance_month_change_detail(f.actor, edited["id"])["is_replaced"]
+
+
+def test_late_full_replacement_removes_only_after_frozen_approval(month_case, settings):
+    f = month_case
+    people = []
+    for number in (2, 3):
+        person = Person.objects.create(employee_no=f"ATT-FULL-{number}", name=f"Employee {number}")
+        models.ProjectMember.objects.create(
+            project=f.project,
+            person=person,
+            member_type="INTERNAL",
+            project_role="ANNOTATOR",
+            work_type="ANNOTATION",
+            status="ACTIVE",
+            joined_at=datetime(2026, 9, 1, tzinfo=f.clock[0].tzinfo),
+        )
+        people.append(person)
+    f.raw.append({**f.raw[0], "employee_no": people[0].employee_no, "name": people[0].name})
+    f.confirm(f.submit())
+    f.clock[0] = datetime(2026, 11, 4, tzinfo=f.clock[0].tzinfo)
+    f.raw[1] = {**f.raw[0], "employee_no": people[1].employee_no, "name": people[1].name}
+    pending = f.confirm(f.submit())
+    assert set(
+        models.AttendanceMonthEffective.objects.filter(is_removed=False).values_list(
+            "person_id", flat=True
+        )
+    ) == {f.person.pk, people[0].pk}
+    f.raw.clear()
+    reviewer, _ = create_ready_actor(settings, suffix="full-frozen-review")
+    reviewer.is_superuser = True
+    reviewer.save()
+    changes.review_attendance_month_change(
+        reviewer,
+        pending["id"],
+        {
+            "version": pending["version"],
+            "decision": "APPROVE",
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    assert set(
+        models.AttendanceMonthEffective.objects.filter(is_removed=False).values_list(
+            "person_id", flat=True
+        )
+    ) == {f.person.pk, people[1].pk}

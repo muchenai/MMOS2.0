@@ -47,6 +47,7 @@ const rows = [
 ];
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/requirements");
   vi.resetAllMocks();
   get.mockResolvedValue({
     data: { count: rows.length, items: rows },
@@ -57,7 +58,7 @@ beforeEach(() => {
 it.each(["/requirements/available", "/requirements/2"])("routes PMO initiation through the assigned-PM flow from %s", async path => {
   const navigate = vi.fn();
   const available = { ...requirementFixture, ...rows[1], can_claim: false };
-  get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/pm-options")
+  get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/customer-options") ? { count: 0, items: [] } : url.endsWith("/pm-options")
     ? { count: 1, items: [{ id: 42, label: "负责PM · E42" }] }
     : url.endsWith("/requirements") ? { count: 1, items: [available] } : available, response: new Response() }));
   post.mockResolvedValue({ data: { id: 91 }, response: new Response() });

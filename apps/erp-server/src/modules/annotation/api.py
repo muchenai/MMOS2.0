@@ -196,17 +196,36 @@ def requirements(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
+    customer_id: PositiveId | None = None,
     status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMING", "CLAIMED", "OFFLINE"]
     | None = None,
 ):
     return services.requirements(
-        request.auth, search=search, offset=offset, limit=limit, status=status
+        request.auth,
+        search=search,
+        offset=offset,
+        limit=limit,
+        status=status,
+        customer_id=customer_id,
     )
 
 
 @router.get("requirements/available", response={200: RequirementPage, **ERRORS})
 def available_requirements(request, search: str = "", offset: Offset = 0, limit: Limit = 50):
     return services.available_requirements(request.auth, search=search, offset=offset, limit=limit)
+
+
+@router.get("requirements/customer-options", response={200: Options, **ERRORS})
+def requirement_customer_options(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 20,
+    customer_id: PositiveId | None = None,
+):
+    return services.requirement_customer_options(
+        request.auth, search=search, offset=offset, limit=limit, customer_id=customer_id
+    )
 
 
 @router.get("requirements/{requirement_id}", response={200: RequirementOut, **ERRORS})

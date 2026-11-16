@@ -6,6 +6,7 @@ import {
   Button,
   Checkbox,
   Descriptions,
+  Popconfirm,
   Space,
   Steps,
   Table,
@@ -169,6 +170,8 @@ function ChangeContent({
     errors,
     removed,
   };
+  const fullReplacement = change.kind === "ONLINE";
+  const replacementBlocked = change.error_count > 0 || errors.length > 0 || additions.length + updates.length === 0;
   const previewing = change.status === "PREVIEW";
   const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
@@ -255,7 +258,7 @@ function ChangeContent({
         items={[
           { key: "all", label: `全部 ${change.rows.length}` },
           { key: "additions", label: `新增 ${additions.length}` },
-          { key: "updates", label: `修改 ${updates.length}` },
+          { key: "updates", label: `更新 ${updates.length}` },
           { key: "errors", label: `异常 ${change.error_count}` },
           ...(removed.length
             ? [{ key: "removed", label: `移除 ${removed.length}` }]
@@ -272,6 +275,19 @@ function ChangeContent({
         scroll={{ x: 1650, y: 420 }}
         pagination={{ pageSize: 20, showSizeChanger: false }}
       />
+      {fullReplacement && change.missing_records.length > 0 && (
+        <Table
+          size="small"
+          rowKey="id"
+          dataSource={change.missing_records}
+          pagination={{ pageSize: 20 }}
+          columns={[
+            { title: `移除 ${change.missing_records.length}`, render: () => "移除" },
+            { title: "姓名", dataIndex: "name" },
+            { title: "归集对象", dataIndex: "target_name" },
+          ]}
+        />
+      )}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Space wrap className="attendance-preview-actions">
         {writable && change.can_cancel && (
@@ -309,10 +325,11 @@ function ChangeContent({
           </Button>
         )}
       </Space>
+      {fullReplacement && previewing && replacementBlocked && <Alert type="error" title={change.error_count > 0 || errors.length > 0 ? "请修正异常后重试" : "空表不可覆盖"} />}
       {validation && <Alert type="error" title={validation} />}
       {writable && change.can_confirm && (
         <>
-          {change.error_count > 0 && (
+          {!fullReplacement && change.error_count > 0 && (
             <Checkbox
               checked={exclude}
               disabled={mutation.pending}
@@ -324,7 +341,29 @@ function ChangeContent({
               保留异常行记录，仅提交有效变更
             </Checkbox>
           )}
-          <MonthRemovalConfirmation
+          {fullReplacement ? (
+            <>
+
+              <Popconfirm
+                title="覆盖本月完整出勤表？"
+                okText="确认覆盖"
+                cancelText="取消"
+                disabled={replacementBlocked || mutation.pending}
+                onConfirm={() => {
+                  if (replacementBlocked) return;
+                  const body = {
+                    version: change.version,
+                    preview_token: change.preview_token,
+                    remove_effective_rows: change.missing_records.map(({ id, version }) => ({ id, version })),
+                    exclude_errors: false,
+                  };
+                  run(JSON.stringify(body), (key) => monthApi.confirm(change.id, { ...body, idempotency_key: key }));
+                }}
+              >
+                <Button type="primary" disabled={replacementBlocked || mutation.pending} loading={mutation.pending}>确认覆盖</Button>
+              </Popconfirm>
+            </>
+          ) : <MonthRemovalConfirmation
             token={change.preview_token}
             rows={change.missing_records}
             pending={mutation.pending}
@@ -343,7 +382,7 @@ function ChangeContent({
                 monthApi.confirm(change.id, { ...body, idempotency_key: key }),
               );
             }}
-          />
+          />}
         </>
       )}
       {writable && change.can_retry && (
@@ -427,7 +466,7 @@ export function MonthChangeDetail({
       {showWorkspaceLink ? (
         <DetailPageHeader
           title={state.data?.status === "PREVIEW" ? "校验与变更预览" : "出勤提报详情"}
-          back={{ label: "返回 PM 月度表", onClick: () => navigate("/attendance") }}
+          back={{ label: "返回 PM 月度表", onClick: () => navigate(`/attendance${window.location.search}`) }}
           status={state.data && <MonthChangeStatus status={state.data.status} />}
           actions={<Button onClick={state.reload}>刷新变更</Button>}
         />
@@ -446,7 +485,7 @@ export function MonthChangeDetail({
             onChanged?.();
           }}
           denied={state.deny}
-          onCancelled={() => navigate("/attendance")}
+          onCancelled={() => navigate(`/attendance${window.location.search}`)}
           showHeading={!showWorkspaceLink}
         />
       )}

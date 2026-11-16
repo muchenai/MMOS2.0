@@ -910,6 +910,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/attendance/months/{month_id}/effective-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attendance Month Effective Targets */
+        get: operations["modules_annotation_attendance_scope_api_attendance_month_effective_targets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/attendance/months/{month_id}/fill": {
         parameters: {
             query?: never;
@@ -4784,6 +4801,23 @@ export interface paths {
         };
         /** Available Requirements */
         get: operations["modules_annotation_api_available_requirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/requirements/customer-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Requirement Customer Options */
+        get: operations["modules_annotation_api_requirement_customer_options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10005,6 +10039,11 @@ export interface components {
             error_count: number;
             /** Id */
             id: number;
+            /**
+             * Is Replaced
+             * @default false
+             */
+            is_replaced: boolean;
             /** Kind */
             kind: string;
             /** Late */
@@ -10175,6 +10214,11 @@ export interface components {
             error_count: number;
             /** Id */
             id: number;
+            /**
+             * Is Replaced
+             * @default false
+             */
+            is_replaced: boolean;
             /** Kind */
             kind: string;
             /** Late */
@@ -30788,6 +30832,7 @@ export interface operations {
                 limit?: number;
                 search?: string;
                 target_type?: "" | "PROJECT" | "DEPARTMENT";
+                target_id?: number | null;
             };
             header?: never;
             path: {
@@ -30804,6 +30849,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceMonthEffectivePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_scope_api_attendance_month_effective_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthTargetPage"];
                 };
             };
             /** @description Unauthorized */
@@ -48775,6 +48887,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                customer_id?: number | null;
                 status?: ("DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMING" | "CLAIMED" | "OFFLINE") | null;
             };
             header?: never;
@@ -48928,6 +49041,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequirementPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_requirement_customer_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+                customer_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
                 };
             };
             /** @description Unauthorized */
