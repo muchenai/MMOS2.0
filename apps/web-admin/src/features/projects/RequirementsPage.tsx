@@ -1,3 +1,4 @@
+import { requirementReturnTo } from "./requirementFilters";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -317,7 +318,7 @@ export function RequirementDetail({
     <div className="requirement-detail-page">
     <ObjectDetailPage
       title={row.name}
-      back={{ label: "返回需求列表", onClick: () => navigate("/requirements") }}
+      back={{ label: "返回需求列表", onClick: () => navigate(requirementReturnTo()) }}
       status={<EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} />}
       description={`需求 ID ${row.requirement_code ?? row.id}`}
       actions={

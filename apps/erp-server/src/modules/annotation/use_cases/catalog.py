@@ -531,11 +531,13 @@ def _visible_requirements(actor, *, authorization):
     return rows
 
 
-def requirements(actor, *, search="", offset=0, limit=50, status=None):
+def requirements(actor, *, search="", offset=0, limit=50, status=None, customer_id=None):
     authorization = ProjectReadAuthorization(actor)
     rows = _visible_requirements(actor, authorization=authorization).filter(
         Q(name__icontains=search) | Q(requirement_code__icontains=search)
     )
+    if customer_id is not None:
+        rows = rows.filter(customer_id=customer_id)
     if status == "DRAFT":
         rows = rows.filter(status__in=("ACTIVE", "DRAFT"))
     elif status == "OFFLINE":
@@ -549,6 +551,26 @@ def requirements(actor, *, search="", offset=0, limit=50, status=None):
         "items": [
             requirement_result(actor, row, authorization=authorization)
             for row in rows.order_by("-id")[offset : offset + limit]
+        ],
+    }
+
+
+def requirement_customer_options(actor, *, search="", offset=0, limit=20, customer_id=None):
+    authorization = ProjectReadAuthorization(actor)
+    visible = _visible_requirements(actor, authorization=authorization)
+    # Choices follow requirement visibility, including inactive linked customers.
+    rows = Customer.objects.filter(pk__in=visible.values("customer_id")).filter(
+        Q(customer_name__icontains=search) | Q(customer_code__icontains=search)
+    )
+    if customer_id is not None:
+        rows = rows.filter(pk=customer_id)
+    return {
+        "count": rows.count(),
+        "items": [
+            {"id": row.pk, "label": f"{row.customer_name} · {row.customer_code}"}
+            for row in rows.only("customer_name", "customer_code").order_by("customer_name", "pk")[
+                offset : offset + limit
+            ]
         ],
     }
 

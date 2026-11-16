@@ -33,6 +33,7 @@ const caps = {
   selectable_months: ["2026-11", "2026-10"],
 };
 beforeEach(() => {
+  window.history.replaceState({}, "", "/attendance");
   vi.clearAllMocks();
   api.owners.mockResolvedValue({
     items: [
@@ -120,7 +121,7 @@ it("allows submit-only users to create a month change without fetching effective
   ).not.toBeInTheDocument();
   expect(screen.getByRole("radio", { name: "手工填报" })).toBeDisabled();
   await act(async () => complete({ id: 21 }));
-  expect(navigate).toHaveBeenCalledWith("/attendance/month-changes/21");
+  expect(navigate).toHaveBeenCalledWith("/attendance/month-changes/21?owner=3&month=2026-11");
   expect(api.effective).not.toHaveBeenCalled();
   expect(api.summary).not.toHaveBeenCalled();
   expect(
@@ -222,4 +223,17 @@ it("hides stale PM responses after permission loss", async () => {
     expect.anything(),
     expect.anything(),
   );
+});
+
+it("keeps another selected PM across months and never substitutes an unavailable PM", async () => {
+ render(<AppProviders><AttendanceMonthWorkspace capabilities={caps} navigate={() => {}} /></AppProviders>);
+ fireEvent.mouseDown(await screen.findByLabelText("归属 PM"));
+ fireEvent.click(await screen.findByText("赵PM", {selector: ".ant-select-item-option-content"}));
+ fireEvent.change(screen.getByLabelText("出勤月份"), {target: {value: "2026-10"}});
+ await waitFor(() => expect(api.months).toHaveBeenCalledWith(4, "2026-10", 0, expect.any(AbortSignal)));
+ api.owners.mockResolvedValue({items: [{id: 3, name: "王PM", employee_no: "PM3"}], total: 1});
+ api.months.mockClear();
+ fireEvent.change(screen.getByLabelText("出勤月份"), {target: {value: "2026-09"}});
+ expect(await screen.findByText("请选择归属 PM")).toBeVisible();
+ expect(api.months).not.toHaveBeenCalled();
 });

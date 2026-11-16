@@ -107,6 +107,7 @@ from .use_cases.catalog import (
     customers,
     delete_customer,
     options,
+    requirement_customer_options,
     requirement_detail,
     requirements,
     save_customer,
@@ -434,6 +435,7 @@ __all__ = [
     "options",
     "requirement_detail",
     "requirements",
+    "requirement_customer_options",
     "save_customer",
     "save_requirement",
     "submit_requirement",
@@ -2172,3 +2174,9 @@ __all__ += [
 ]
 
 __all__ += ["bank_account_options"]
+
+
+def attendance_month_effective_targets(*args, **kwargs):
+    from .attendance_month_queries import month_effective_targets
+
+    return month_effective_targets(*args, **kwargs)

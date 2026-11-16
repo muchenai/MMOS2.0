@@ -302,7 +302,7 @@ export function HistoryList({
             })),
           ]}
         />
-        <Button onClick={state.reload}>刷新记录</Button>
+
       </div>
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />

@@ -365,6 +365,42 @@ def month_detail(actor, month_id):
     return month_result(month, rows, status)
 
 
+def month_effective_targets(actor, month_id):
+    month = get_object_or_404(AttendanceMonth, pk=month_id)
+    require_month_access(actor, month)
+    # Choices use the exact read projection, not submission authority or the current page.
+    rows = visible_effectives(actor).filter(month=month)
+    targets = {}
+    for row in rows.values(
+        "project_id",
+        "project__project_code",
+        "project__project_name",
+        "department_id",
+        "department__organization_code",
+        "department__organization_name",
+    ).distinct():
+        kind = "PROJECT" if row["project_id"] else "DEPARTMENT"
+        key = "project" if kind == "PROJECT" else "department"
+        pk = row[key + "_id"]
+        targets[(kind, pk)] = dict(
+            target_type=kind,
+            target_id=pk,
+            code=row["project__project_code"]
+            if kind == "PROJECT"
+            else row["department__organization_code"],
+            name=row["project__project_name"]
+            if kind == "PROJECT"
+            else row["department__organization_name"],
+        )
+    return dict(
+        items=sorted(
+            targets.values(),
+            key=lambda item: (item["target_type"], item["name"], item["target_id"]),
+        ),
+        total=len(targets),
+    )
+
+
 def month_effective(actor, month_id, params):
     month = get_object_or_404(AttendanceMonth, pk=month_id)
     require_month_access(actor, month)
@@ -387,6 +423,18 @@ def month_effective(actor, month_id, params):
         query = query.filter(project__isnull=False)
     elif params.get("target_type") == "DEPARTMENT":
         query = query.filter(department__isnull=False)
+    target_id = params.get("target_id")
+    if target_id is not None:
+        from ninja.errors import HttpError
+
+        if (
+            type(target_id) is not int
+            or target_id <= 0
+            or params.get("target_type") not in {"PROJECT", "DEPARTMENT"}
+        ):
+            raise HttpError(422, "请选择有效的归集类型和对象")
+        field = "project_id" if params["target_type"] == "PROJECT" else "department_id"
+        query = query.filter(**{field: target_id})
     try:
         editable = authorized_targets(actor, month.owner_pm_id, month.month, submit=True)[2]
     except PermissionDenied:
