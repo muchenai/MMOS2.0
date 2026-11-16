@@ -157,6 +157,7 @@ describe("buildNavigation", () => {
         can_view_projects: false,
         manage_customers: true,
         manage_people: true,
+        operations: { "hr.view_onboarding_candidates": true, "hr.view_onboarding_cases": true },
         manage_directory_sync: true,
         manage_person_links: true,
         manage_organization: true,
@@ -169,6 +170,9 @@ describe("buildNavigation", () => {
     expect(findNavigationLabel(items, "/finance/customers/7")).toBe("客户管理");
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
+      "/hr/candidates",
+      "/hr/onboarding",
+      "/hr/contracts",
       "/people",
     ]);
     expect(items.find((item) => item.key === "organization-management")?.label).toBe("组织管理");

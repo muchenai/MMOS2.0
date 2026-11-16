@@ -1,0 +1,105 @@
+import { useCallback, useState } from "react";
+import { Alert, Button, Input, Pagination, Select, Space, Table, Tabs, Typography } from "antd";
+import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ResourceState } from "../projects/ResourceState";
+import { useMutation, useResource } from "../projects/useResource";
+import { hrApi } from "./api";
+import { materialMatchIssues } from "./materialMatchIssues";
+import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
+
+export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
+  return <EntityListPage title="入职资料表">
+    <Tabs defaultActiveKey={canReview ? "review" : "offers"} items={[
+      ...(canReview ? [{ key: "review", label: "已提交资料", children: <MaterialReview /> }] : []),
+      ...(canIssue ? [{ key: "offers", label: "发放填写链接", children: <OfferSources /> }] : []),
+    ]} destroyOnHidden />
+  </EntityListPage>;
+}
+
+function OfferSources() {
+  const [search, setSearch] = useState("");
+  const [generated, setGenerated] = useState<{ source: string; url: string; expires: string }>();
+  const load = useCallback((signal: AbortSignal) => hrApi.materialOfferSources(search, signal), [search]);
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const issue = useMutation(state.deny);
+
+  return <>
+    <FilterPanel>
+      <Input.Search aria-label="搜索 Offer 来源编号" placeholder="搜索 Offer 来源编号" allowClear
+        onSearch={value => { setGenerated(undefined); setSearch(value.trim()); }} />
+    </FilterPanel>
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      {issue.error && <Alert type="error" title={issue.error.message} />}
+      {state.data && generated && <Alert type="success" title={`资料链接 · ${generated.source}`}
+        description={<>
+          <Typography.Paragraph copyable={{ text: generated.url }} ellipsis>{generated.url}</Typography.Paragraph>
+          <Typography.Text>有效至 {formatDateTime(generated.expires)}。重新生成会使未提交的旧链接失效。</Typography.Text>
+        </>}
+      />}
+      <Table rowKey="id" loading={state.loading} dataSource={state.data ?? []} pagination={false}
+        locale={{ emptyText: "暂无分配给你的 Offer 来源" }} columns={[
+          { title: "Offer 来源编号", dataIndex: "source_key" },
+          { title: "资料状态", render: (_, row) => row.submitted_at ? `已提交 · ${formatDateTime(row.submitted_at)}` : "待提交" },
+          { title: "操作", render: (_, row) => !row.submitted_at && <Button disabled={issue.pending}
+            onClick={() => {
+              setGenerated(undefined);
+              void issue.run(() => hrApi.issueOfferMaterialLink(row.id), link => setGenerated({
+                source: row.source_key, url: new URL(link.path, window.location.origin).href, expires: link.expires_at,
+              }));
+            }}>生成资料链接</Button> },
+        ]} />
+    </>}
+  </>;
+}
+
+const statuses = { REVIEW: "关联异常", PENDING: "待关联", MATCHED: "已关联" } as const;
+const pageSize = 25;
+
+function MaterialReview() {
+  const [status, setStatus] = useState<keyof typeof statuses | "all">("REVIEW");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<number>();
+  const [confirmed, setConfirmed] = useState(false);
+  const load = useCallback((signal: AbortSignal) =>
+    hrApi.materialSubmissions(status, search, (page - 1) * pageSize, signal), [status, search, page]);
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const retry = useMutation(state.deny);
+
+  return <>
+    <FilterPanel>
+      <Input.Search aria-label="搜索招聘编号或 Offer 来源" placeholder="招聘编号或 Offer 来源" allowClear
+        onSearch={value => { setPage(1); setSearch(value.trim()); }} />
+      <Select aria-label="关联状态" value={status} onChange={value => { setPage(1); setStatus(value); }}
+        options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
+      <Button onClick={state.reload}>刷新</Button>
+    </FilterPanel>
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      {retry.error && <Alert type="error" title={retry.error.message} />}
+      {confirmed && <Alert type="success" title="已重新核对，请查看最新关联状态" closable onClose={() => setConfirmed(false)} />}
+      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} pagination={false}
+        locale={{ emptyText: "暂无此状态的已提交资料" }} columns={[
+          { title: "资料编号", dataIndex: "id" },
+          { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
+          { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
+          { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
+          { title: "关联状态", render: (_, row) => statuses[row.match_status] },
+          { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
+            <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
+            {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
+          </Space> },
+          { title: "操作", render: (_, row) => <Space wrap>
+            <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
+            {row.match_status !== "MATCHED" && <Button type="link" disabled={retry.pending}
+              onClick={() => {
+                setConfirmed(false);
+                void retry.run(() => hrApi.retryMaterialMatch(row.id), () => { setConfirmed(true); state.reload(); });
+              }}>重新核对关联</Button>}
+          </Space> },
+        ]} />
+      <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={setPage} />
+      {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} close={() => setSelected(undefined)} />}
+    </>}
+  </>;
+}

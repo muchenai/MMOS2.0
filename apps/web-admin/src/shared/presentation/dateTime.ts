@@ -1,3 +1,5 @@
+import dayjs from "dayjs";
+
 const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
   year: "numeric",
@@ -14,4 +16,9 @@ export function formatDateTime(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) return "—";
   const parts = Object.fromEntries(dateTimeFormatter.formatToParts(date).map(({ type, value: part }) => [type, part]));
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+// Assignment periods store the first day outside the period.
+export function formatAssignmentEndDate(value: string | null | undefined): string {
+  return value ? dayjs(value).subtract(1, "day").format("YYYY-MM-DD") : "当前";
 }

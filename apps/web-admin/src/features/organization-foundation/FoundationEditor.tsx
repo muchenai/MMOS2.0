@@ -3,7 +3,7 @@ import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Spa
 import dayjs, { type Dayjs } from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
-import { api, result, type Schema } from '../projects/api';
+import { api, ApiError, result, type Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 
@@ -54,7 +54,9 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
   };
   const title = `${row ? '编辑' : '新建'}${kind === 'department' ? '部门' : '职位'}`;
   return <Modal open title={title} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }}>
-    {options.loading || options.error ? <ResourceState error={options.error} reload={options.reload} /> : !companyId ? <Alert type="warning" title="公司归属尚未确认，请先完成公司配置。" /> : <Form form={form} layout="vertical" initialValues={initial} onFinish={(values: Values) => {
+    {options.error instanceof ApiError && options.error.status === 409 && options.error.message.includes("公司归属")
+      ? <Alert type="warning" title="公司归属尚未确认" description="请先核对公司配置，确认后再新建部门。" />
+      : options.loading || options.error ? <ResourceState error={options.error} reload={options.reload} /> : !companyId ? <Alert type="warning" title="公司归属尚未确认，请先完成公司配置。" /> : <Form form={form} layout="vertical" initialValues={initial} onFinish={(values: Values) => {
       if (managers.loading || managers.error) return;
       void mutation.run(async () => {
         const common = { name: values.name, company_id: companyId, status: row?.status ?? (canSetStatus ? values.status : 'ACTIVE'), expected_version: row?.version ?? null, idempotency_key: row ? null : requestKey };
@@ -100,8 +102,9 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
   </Modal>;
 }
 
-export function StructureDeleteDialog({ kind, id, name, version, onClose, onSaved, onDenied }: {
+export function StructureDeleteDialog({ kind, id, name, version, canSetStatus, onClose, onSaved, onDenied }: {
   kind: 'department' | 'position'; id: number; name: string; version: number;
+  canSetStatus?: boolean;
   onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void;
 }) {
   const mutation = useMutation(onDenied);
@@ -112,6 +115,9 @@ export function StructureDeleteDialog({ kind, id, name, version, onClose, onSave
       void mutation.run(() => kind === 'department' ? result(erpApi.DELETE('/api/v1/organization/structure/departments/{object_id}', params)) : result(erpApi.DELETE('/api/v1/organization/structure/positions/{object_id}', params)), onSaved);
     }}>
     <p>确认删除“{name}”？有下级、人员、任职、权限或来源引用时不能删除。</p>
-    {mutation.error && <Alert type="error" title={mutation.error.message} description="请取消并核对引用；版本变化时先刷新列表。" />}
+    {mutation.error && <Alert type="error" title={mutation.error.message}
+      description={canSetStatus && mutation.error.message.includes("请先处理引用")
+        ? `如果只是停止使用，关闭弹窗后可从该行进入「启停${kind === 'department' ? '部门' : '职位'}」。`
+        : "请取消并核对引用；版本变化时先刷新列表。"} />}
   </Modal>;
 }

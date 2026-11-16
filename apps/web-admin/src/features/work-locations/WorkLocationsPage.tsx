@@ -141,7 +141,7 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
         const body: LocationInput = {
           name: values.name, address: values.address ?? '', status: values.status,
           validity_mode: values.validity_mode,
-          // 2.8.0：永久模式不使用日期；保留表单中临时切换前的输入，不提交隐藏日期。
+          // 切换到永久模式时保留日期草稿，提交时只发送当前模式所需字段。
           valid_from: values.validity_mode === 'DATE_RANGE' ? values.valid_from?.format('YYYY-MM-DD') ?? null : null,
           valid_until: values.validity_mode === 'DATE_RANGE' ? values.valid_until?.format('YYYY-MM-DD') ?? null : null,
         };

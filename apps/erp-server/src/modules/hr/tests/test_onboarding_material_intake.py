@@ -1,0 +1,286 @@
+from io import BytesIO
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from django.urls import reverse
+from pypdf import PdfWriter
+
+from modules.hr import services
+from modules.hr.models import Candidate, OnboardingMaterialIntake, PendingOnboarding, Person
+from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
+from modules.iam.models import FeishuIdentity, LoginGrant
+
+
+@pytest.mark.django_db
+def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboarding(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    hr = django_user_model.objects.create_superuser(username="material-intake-hr")
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}material-intake",
+        details={"recruitment_number": "MATERIAL-INTAKE", "recruitment_link": "ready"},
+    )
+    old = services.issue_material_link(hr, candidate.pk)
+    link = services.issue_material_link(hr, candidate.pk)
+    path, token = link["path"].split("#")
+    assert (
+        token
+        not in OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"]).token_digest
+    )
+
+    browser = Client(enforce_csrf_checks=True)
+    assert browser.get(path).status_code == 200
+    assert browser.post(path, {"intent": "exchange", "token": token}).status_code == 403
+    csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
+    assert (
+        browser.post(
+            path,
+            {"intent": "exchange", "token": old["path"].split("#")[1]},
+            HTTP_X_CSRFTOKEN=csrf,
+        ).status_code
+        == 403
+    )
+    assert (
+        browser.post(path, {"intent": "exchange", "token": token}, HTTP_X_CSRFTOKEN=csrf)[
+            "Location"
+        ]
+        == path
+    )
+    intake = OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"])
+    assert (
+        browser.post(path, {"intake_id": str(intake.pk + 1)}, HTTP_X_CSRFTOKEN=csrf).status_code
+        == 409
+    )
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    buffer = BytesIO()
+    writer.write(buffer)
+    data = {
+        "intake_id": str(intake.pk),
+        "name": "Synthetic applicant",
+        "phone": "100",
+        "identity_type": "中国大陆居民",
+        "gender": "女",
+        "has_previous_name": "0",
+        "identity_number": "SYNTHETIC",
+        "address": "Synthetic address",
+        "emergency_name": "Contact",
+        "emergency_relationship": "Friend",
+        "emergency_phone": "101",
+        "education": "本科",
+        "school": "School",
+        "major": "Major",
+        "graduation": "2026年6月",
+        "english": "无",
+        "bank": "其他银行",
+        "bank_account": "0012",
+        "bank_branch": "Synthetic bank",
+        **{
+            key: SimpleUploadedFile(f"{key}.pdf", buffer.getvalue(), content_type="application/pdf")
+            for key in ("identity_file", "education_file", "bank_file")
+        },
+        "recruitment_number": "CLIENT-OVERRIDE",
+    }
+    response = browser.post(path, data, HTTP_X_CSRFTOKEN=csrf)
+    assert response.status_code == 302
+    assert response["Location"] == path
+    intake.refresh_from_db()
+    assert intake.receipt.recruitment_number == "MATERIAL-INTAKE"
+    assert intake.receipt.onboarding_id is None
+    assert intake.materials["bank_account"] == "0012"
+    assert browser.post(path, {}, HTTP_X_CSRFTOKEN=csrf).status_code == 200
+    assert not PendingOnboarding.objects.exists()
+    services.record_local_training_pass(hr, candidate.pk, day=1)
+    services.record_local_training_pass(hr, candidate.pk, day=2)
+    intake.receipt.refresh_from_db()
+    assert intake.receipt.match_status == "MATCHED"
+    staff_path = f"/api/v1/hr/onboarding-materials/{intake.pk}/"
+    assert browser.get(staff_path).status_code == 401
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "material-app"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["materials-tenant"]
+    LoginGrant.objects.create(
+        user=hr,
+        tenant_key="materials-tenant",
+        employee_no="MATERIAL-HR",
+        display_name="HR",
+    )
+    identity = FeishuIdentity.objects.create(
+        user=hr,
+        app_id="material-app",
+        tenant_key="materials-tenant",
+        open_id="ou_materials_hr",
+        employee_no="MATERIAL-HR",
+    )
+    browser.force_login(hr)
+    session = browser.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = hr.auth_version
+    session.save()
+    assert b"Synthetic applicant" in browser.get(staff_path).content
+    attachment = browser.get(
+        reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+    )
+    assert attachment.status_code == 200
+    assert b"".join(attachment.streaming_content) == buffer.getvalue()
+
+
+@pytest.mark.django_db
+def test_public_submission_is_retained_when_original_number_moves(settings, django_user_model):
+    from modules.hr.use_cases.onboarding_material_intake import submit_material_intake
+
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="material-conflict")
+    ready = {"recruitment_number": "TRANSFERRED", "recruitment_link": "ready"}
+    original = Candidate.objects.create(source_key=f"{COPY_SOURCE_PREFIX}original", details=ready)
+    services.issue_material_link(hr, original.pk)
+    original.details = {**ready, "recruitment_number": "CORRECTED"}
+    original.save(update_fields=["details"])
+    other = Candidate.objects.create(source_key=f"{COPY_SOURCE_PREFIX}other", details=ready)
+    services.record_local_training_pass(hr, other.pk, day=1)
+    services.record_local_training_pass(hr, other.pk, day=2)
+
+    intake = OnboardingMaterialIntake.objects.get(candidate=original)
+    submit_material_intake(intake.pk, {"name": "Retained submission"}, {})
+    intake.refresh_from_db()
+    assert intake.submitted_at is not None
+    assert intake.materials == {"name": "Retained submission"}
+    assert intake.receipt.match_status == "REVIEW"
+    assert intake.receipt.match_issue == "candidate_conflict"
+    assert intake.receipt.onboarding_id is None
+
+
+@pytest.mark.django_db
+def test_verified_offer_accepts_material_before_candidate_and_retries_match(settings, client):
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    activate_granular_permissions()
+    issuer, issuer_person = create_ready_actor(settings, suffix="offer-issuer")
+    other, other_person = create_ready_actor(settings, suffix="offer-other")
+    source_id = services.record_verified_material_offer_source(
+        source_key="provider:offer-123",
+        recruitment_number=None,
+        issuer=issuer,
+    )
+    with pytest.raises(PermissionDenied):
+        services.issue_offer_material_link(issuer, source_id)
+    grant_operation(issuer_person, "hr.issue_onboarding_material_links")
+    grant_operation(other_person, "hr.issue_onboarding_material_links")
+    assert services.material_offer_sources(other, search="") == []
+    with pytest.raises(HttpError) as denied:
+        services.issue_offer_material_link(other, source_id)
+    assert denied.value.status_code == 404
+    link = services.issue_offer_material_link(issuer, source_id)
+    intake_id = services.exchange_material_link(link["path"].split("#")[1])
+    assert not Candidate.objects.exists()
+    assert not PendingOnboarding.objects.exists()
+    services.submit_material_intake(intake_id, {"name": "Applicant from verified Offer"}, {})
+    intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
+    assert intake.candidate_id is None
+    assert intake.receipt.match_issue == "missing_number"
+    assert services.material_offer_sources(issuer, search="offer-123")[0]["submitted_at"]
+
+    client.force_login(other)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=other).pk
+    session["iam_auth_version"] = other.auth_version
+    session.save()
+    submissions = "/api/v1/hr/onboarding-materials/submissions"
+    details = f"/api/v1/hr/onboarding-materials/{intake.pk}/"
+    retry = f"/api/v1/hr/onboarding-materials/{intake.pk}/retry-match"
+    assert client.get(submissions).status_code == 403
+    assert client.get(details).status_code == 403
+    assert client.post(retry).status_code == 403
+    grant_operation(other_person, "hr.review_onboarding_materials")
+    rows = client.get(submissions, {"status": "REVIEW", "search": "offer-123"}).json()
+    assert rows["count"] == 1
+    assert rows["items"][0]["match_issue"] == "missing_number"
+    assert client.get(details).json()["match_issue"] == "missing_number"
+    assert client.post(retry).json() is True
+
+    number = "OFFER-NUM-123"
+    assert (
+        services.record_verified_material_offer_source(
+            source_key="provider:offer-123",
+            recruitment_number=number,
+            issuer=issuer,
+        )
+        == source_id
+    )
+    intake.refresh_from_db()
+    assert intake.receipt.match_status == "PENDING"
+    assert intake.receipt.recruitment_number == number
+    assert client.get(submissions, {"status": "REVIEW"}).json()["count"] == 0
+    assert client.get(submissions, {"status": "PENDING"}).json()["count"] == 1
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}offer-applicant",
+        details={"recruitment_number": number, "recruitment_link": "ready"},
+    )
+    for permission in (
+        "hr.assess_onboarding_candidates",
+        "hr.manage_onboarding_candidate_scope",
+        "hr.manage_onboarding_cases",
+    ):
+        grant_operation(issuer_person, permission)
+    services.record_local_training_pass(issuer, candidate.pk, day=1)
+    result = services.record_local_training_pass(issuer, candidate.pk, day=2)
+    intake.receipt.refresh_from_db()
+    assert intake.receipt.match_status == "MATCHED"
+    assert intake.receipt.onboarding_id == result["onboarding_id"]
+
+
+@pytest.mark.django_db
+def test_registered_material_cannot_be_rebound_after_duplicate_receipt(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="registered-material")
+    number = "REGISTERED-FORM"
+    source_id = services.record_verified_material_offer_source(
+        source_key="approved:registered-case",
+        recruitment_number=number,
+        issuer=hr,
+    )
+    token = services.issue_offer_material_link(hr, source_id)["path"].split("#")[1]
+    intake_id = services.exchange_material_link(token)
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}registered-original",
+        details={"recruitment_number": number, "recruitment_link": "ready"},
+    )
+    services.record_local_training_pass(hr, candidate.pk, day=1)
+    case_id = services.record_local_training_pass(hr, candidate.pk, day=2)["onboarding_id"]
+    services.submit_material_intake(intake_id, {"name": "Registered employee"}, {})
+    person = Person.objects.create(name="Registered employee")
+    PendingOnboarding.objects.filter(pk=case_id).update(person=person)
+
+    services.receive_verified_onboarding_material(
+        source_submission_key="external:another-submission", recruitment_number=number
+    )
+    intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
+    assert intake.receipt.match_issue == "multiple_submissions"
+    assert intake.receipt.bound_person_id == person.pk
+    assert intake.receipt.candidate_id == candidate.pk
+    assert intake.receipt.onboarding_id == case_id
+
+    with pytest.raises(ValueError, match="registered person"):
+        services.record_verified_material_offer_source(
+            source_key="approved:registered-case",
+            recruitment_number="DIFFERENT",
+            issuer=hr,
+        )
+    intake.refresh_from_db()
+    assert intake.recruitment_number == number
+    assert intake.receipt.bound_person_id == person.pk
+    assert intake.receipt.onboarding_id == case_id

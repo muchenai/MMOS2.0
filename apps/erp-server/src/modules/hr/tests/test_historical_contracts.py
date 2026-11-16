@@ -1,0 +1,203 @@
+from io import BytesIO
+from uuid import uuid4
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from pypdf import PdfWriter
+from tests.granular_helpers import (
+    activate_granular_permissions,
+    create_ready_actor,
+    grant_operation,
+)
+
+from modules.hr.models import EmploymentContract, Person
+from modules.iam.models import FeishuIdentity, LoginGrant
+
+
+@pytest.mark.django_db
+def test_historical_contract_multipart_replays_and_lists_original(
+    client, settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "historical-app"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["historical-tenant"]
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    hr = django_user_model.objects.create_superuser(username="historical-hr")
+    LoginGrant.objects.create(
+        user=hr, tenant_key="historical-tenant", employee_no="HR-100", display_name="HR"
+    )
+    identity = FeishuIdentity.objects.create(
+        user=hr,
+        app_id="historical-app",
+        tenant_key="historical-tenant",
+        open_id="ou_historical",
+        employee_no="HR-100",
+    )
+    client.force_login(hr)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = hr.auth_version
+    session.save()
+    person = Person.objects.create(name="Historical sample", employee_no="MCE100")
+    base = "/api/v1/hr/historical-contracts"
+    data = {
+        "person_id": person.pk,
+        "request_key": str(uuid4()),
+        "contract_number": "ORIGINAL-1",
+        "term_type": "fixed",
+        "starts_on": "2025-01-01",
+        "ends_on": "2025-12-31",
+        "signed_at": "2025-01-01T08:30:00+08:00",
+        "reason": "Original checked",
+    }
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    buffer = BytesIO()
+    writer.write(buffer)
+
+    def submit(values):
+        file = SimpleUploadedFile("original.pdf", buffer.getvalue(), content_type="application/pdf")
+        return client.post(base, {**values, "file": file})
+
+    assert client.get(base + "/people", {"search": "MCE100"}).json()[0]["id"] == person.pk
+    created = submit(data)
+    assert created.status_code == 200, created.content
+    contract_id = created.json()["id"]
+    assert submit(data).json()["id"] == contract_id
+    assert submit({**data, "request_key": str(uuid4())}).status_code == 409
+    assert EmploymentContract.objects.count() == 1
+    listing = client.get(base, {"search": "MCE100"}).json()
+    assert listing["count"] == 1
+    item = listing["items"][0]
+    assert item["execution"]["state"] == "expired"
+    assert item["can_view_original"]
+    unchanged = {
+        "expected_revision": 0,
+        "contract_type": "已补齐",
+        "contract_number": "CORRECTED-1",
+        "contract_form": "",
+        "affiliation": "",
+        "term_type": "fixed",
+        "starts_on": "2025-01-01",
+        "ends_on": "2026-01-31",
+        "signed_at": "2025-01-01T08:30:00+08:00",
+        "reason": "Checked missing contract type",
+    }
+    updated = client.post(f"{base}/{contract_id}/update", unchanged)
+    assert updated.status_code == 200, updated.content
+    assert updated.json()["id"] == contract_id
+    assert client.post(f"{base}/{contract_id}/update", unchanged).status_code == 409
+    updated_row = client.get(base, {"search": "MCE100"}).json()["items"][0]
+    assert updated_row["revision"] == 1
+    assert updated_row["contract_type"] == "已补齐"
+    writer.add_blank_page(width=110, height=110)
+    replacement = BytesIO()
+    writer.write(replacement)
+    old_path = EmploymentContract.objects.get(pk=contract_id).details["pdf_path"]
+    file = SimpleUploadedFile(
+        "replacement.pdf", replacement.getvalue(), content_type="application/pdf"
+    )
+    assert (
+        client.post(
+            f"{base}/{contract_id}/update",
+            {
+                **unchanged,
+                "expected_revision": 1,
+                "file": file,
+            },
+        ).status_code
+        == 200
+    )
+    facts = EmploymentContract.objects.get(pk=contract_id).details
+    assert facts["historical_original_versions"] == [old_path]
+    assert facts["historical_revision"] == 2
+    assert EmploymentContract.objects.count() == 1
+    from modules.audit.models import BusinessOperation
+
+    assert (
+        BusinessOperation.objects.filter(
+            action="employment_contract.historical_updated", object_id=contract_id
+        ).count()
+        == 2
+    )
+    history_response = client.get(f"{base}/{contract_id}/changes")
+    assert history_response.status_code == 200
+    history = history_response.json()
+    assert history["count"] == 2
+    assert history["items"][1]["actor_id"] == hr.pk
+    assert history["items"][1]["revision"] == 1
+    assert history["items"][1]["changes"] == [
+        {"field": "contract_number", "before": "ORIGINAL-1", "after": "CORRECTED-1"},
+        {"field": "contract_type", "before": "", "after": "已补齐"},
+        {"field": "ends_on", "before": "2025-12-31", "after": "2026-01-31"},
+    ]
+    assert history["items"][0]["changes"][0]["field"] == "original_digest"
+    assert history["items"][0]["changes"][0]["before"] != history["items"][0]["changes"][0]["after"]
+    assert "pdf_path" not in history_response.content.decode()
+    original = client.get(f"{base}/{contract_id}/pdf")
+    assert b"".join(original.streaming_content) == replacement.getvalue()
+
+
+@pytest.mark.django_db
+def test_historical_permissions_separate_list_preview_and_download(client, settings):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="historical-permissions")
+    grant_operation(person, "hr.view_people")
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    contract = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_type": "Labor",
+        }
+    )
+    filename = default_storage.save(
+        f"hr/direct-contracts/{contract.pk}/{'a' * 64}.pdf", ContentFile(b"fixture")
+    )
+    contract.details = {**contract.details, "pdf_path": filename}
+    contract.save(update_fields=["details"])
+    base = "/api/v1/hr/historical-contracts"
+    original = f"{base}/{contract.pk}/pdf"
+    caps = "/api/v1/annotation-projects/capabilities"
+
+    assert client.get(base).status_code == 403
+    assert not client.get(caps).json()["operations"]["hr.view_employmentcontract"]
+    grant_operation(person, "hr.view_employmentcontract")
+    assert client.get(caps).json()["operations"]["hr.view_employmentcontract"]
+    listing = client.get(base).json()
+    assert not listing["can_add"]
+    assert client.get(f"{base}/{contract.pk}/changes").status_code == 403
+    assert not listing["items"][0]["can_view_original"]
+    assert client.get(original, {"download": "false"}).status_code == 403
+
+    grant_operation(person, "hr.view_employmentcontract_original")
+    listing = client.get(base).json()
+    assert listing["items"][0]["can_view_original"]
+    assert not listing["items"][0]["can_download_original"]
+    preview = client.get(original, {"download": "false"})
+    assert preview.status_code == 200
+    assert preview["Content-Disposition"].startswith("inline")
+    assert client.get(original).status_code == 403
+
+    grant_operation(person, "hr.export_employmentcontracts")
+    assert client.get(base).json()["items"][0]["can_download_original"]
+    attachment = client.get(original)
+    assert attachment.status_code == 200
+    assert attachment["Content-Disposition"].startswith("attachment")
+    assert b"".join(attachment.streaming_content) == b"fixture"

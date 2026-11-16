@@ -4,6 +4,7 @@ from datetime import date
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
 
 from modules.annotation import models, services
 from modules.hr.models import Person
@@ -31,6 +32,7 @@ def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
     assert output["name"] == person.name
     assert output["roles"] == []
     assert output["sources"] == ["产出同步"]
+    assert output["current_member"] is False
     assert output["work_types"] == ["标注"]
     assert output["first_work_date"] == date(2026, 10, 10)
     assert output["last_work_date"] == date(2026, 10, 10)
@@ -213,7 +215,13 @@ def test_external_publication_failure_rolls_back_identity(sync_fixture, monkeypa
     assert not models.ProjectOutputParticipation.objects.exists()
 
 
-def test_shared_classifier_external_categories_are_accepted(sync_fixture):
+def test_shared_classifier_external_categories_are_accepted(sync_fixture, django_user_model):
+    from modules.annotation.use_cases.output_person_type_registry import registry_snapshot
+
+    admin = django_user_model.objects.create_superuser(username="supplier-category-admin")
+    services.create_output_person_type(
+        admin, name="供应商", aliases=[], registry_version=registry_snapshot()["version"]
+    )
     f = sync_fixture
     result = f.sync(
         [
@@ -336,8 +344,6 @@ def test_merged_external_subject_is_not_a_duplicate_roster_entry(sync_fixture):
 
 
 def test_preexisting_merged_configured_member_keeps_configured_role(sync_fixture):
-    from django.utils import timezone
-
     f = sync_fixture
     f.sync([f.row(工号="", 人员类型="外部", 姓名="历史配置人员")])
     subject = models.ExternalWorkSubject.objects.get()
@@ -358,6 +364,7 @@ def test_preexisting_merged_configured_member_keeps_configured_role(sync_fixture
     assert configured is not None
     assert configured["roles"] == ["QA"]
     assert configured["sources"] == ["项目成员"]
+    assert configured["current_member"] is False
 
 
 @pytest.mark.django_db(transaction=True)
@@ -764,3 +771,32 @@ def test_date_and_work_type_merge_across_sources_keeps_single_roster_row(sync_fi
     assert rows[0]["first_work_date"] == date(2026, 10, 1)
     assert rows[0]["last_work_date"] == date(2026, 10, 14)
     assert models.ProjectOutputParticipation.objects.count() == 2
+
+
+def test_ended_project_member_remains_available_as_output_history(sync_fixture):
+    f = sync_fixture
+    person = Person.objects.create(employee_no="ROSTER-ENDED", name="退项员工")
+    f.sync([f.row(工号=person.employee_no, 姓名=person.name)])
+    member = models.ProjectMember.objects.create(
+        project=f.project,
+        person=person,
+        member_type="INTERNAL",
+        project_role="ANNOTATOR",
+        work_type="标注",
+        status="ACTIVE",
+        joined_at=timezone.now(),
+        name_snapshot=person.name,
+    )
+
+    def roster_entry():
+        return next(
+            row
+            for row in services.project_personnel(f.actor, f.project.pk)
+            if row["employee_no"] == person.employee_no
+        )
+
+    assert roster_entry()["current_member"] is True
+    member.status, member.exited_at = "INACTIVE", timezone.now()
+    member.save(update_fields=["status", "exited_at"])
+    assert roster_entry()["current_member"] is False
+    assert roster_entry()["sources"] == ["产出同步"]

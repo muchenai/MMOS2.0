@@ -1050,3 +1050,42 @@ __all__ += [
     "read_recruitment_delivery",
     "send_recruitment_failure_notification",
 ]
+
+
+def get_direct_contract_provider():
+    from django.conf import settings
+    from django.utils.module_loading import import_string
+
+    factory = getattr(settings, "FADADA_ONBOARDING_PROVIDER_FACTORY", "")
+    return import_string(factory)() if factory else None
+
+
+def validate_direct_contract_pdf(data: bytes) -> bool:
+    from django.core.files.base import ContentFile
+    from ninja.errors import HttpError
+
+    from .use_cases.file_validation import validate_upload
+
+    try:
+        validate_upload(ContentFile(data, name="contract.pdf"))
+    except HttpError:
+        return False
+    return True
+
+
+def onboarding_directory_app_id(tenant_key):
+    from .use_cases.onboarding_activation import onboarding_directory_app
+
+    return onboarding_directory_app(tenant_key).app_id
+
+
+def read_onboarding_account_activation(**identity):
+    from .use_cases.onboarding_activation import read_onboarding_account_activation as execute
+
+    return execute(**identity)
+
+
+def sync_onboarding_offer_sources(*, check_only=False):
+    from .use_cases.onboarding_offer_sync import sync_onboarding_offer_sources as execute
+
+    return execute(check_only=check_only)

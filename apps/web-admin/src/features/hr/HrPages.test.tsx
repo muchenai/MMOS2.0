@@ -26,9 +26,15 @@ function rememberedPage(path: string, account = 'a') {
 function page(path: string, caps: Capabilities = capabilities) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} /></AppProviders>); }
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/approvals') ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
 
-it('provides four scoped HR destinations and removes identity linking even when its old flag is true', () => {
-  const items = buildNavigation({ capabilities: { ...capabilities, manage_person_links: true }, canReadAudit: false });
-  expect(items.find(item => item.key === 'hr-management')?.children?.map(item => item.key)).toEqual(['/people', '/hr-approvals', '/personnel-changes', '/directory-sync']);
+it('provides scoped HR destinations and removes identity linking even when its old flag is true', () => {
+  const items = buildNavigation({ capabilities: {
+    ...capabilities, manage_person_links: true,
+    operations: { ...capabilities.operations, 'hr.view_onboarding_candidates': true, 'hr.view_onboarding_cases': true },
+  }, canReadAudit: false });
+  expect(items.find(item => item.key === 'hr-management')?.children?.map(item => item.key)).toEqual([
+    '/hr/candidates', '/hr/onboarding', '/hr/contracts',
+    '/people', '/hr-approvals', '/personnel-changes', '/directory-sync',
+  ]);
   expect(items.find(item => item.key === 'hr-management')?.children?.find(item => item.key === '/hr-approvals')?.children?.map(item => [item.key, item.label])).toEqual([
     ['/hr-approvals/onboarding', '入职'], ['/hr-approvals/probation', '转正'], ['/hr-approvals/transfer', '调岗'], ['/hr-approvals/resignation', '离职'],
   ]);
@@ -234,7 +240,7 @@ it('keeps raw receipt handling distinct from actual HR application', async () =>
 
 it('preserves assignment warnings and paginates assignment records', async () => {
   const items = Array.from({ length: 11 }, (_, index) => ({
-    assignment_id: index + 1, effective_from: '2026-01-01', effective_to: null,
+    assignment_id: index + 1, effective_from: '2026-01-01', effective_to: index === 0 ? '2026-11-20' : null,
     company_name_snapshot: '测试公司', department_name_snapshot: '测试部门',
     position_name_snapshot: '岗位' + (index + 1), manager_name_snapshot: null,
   }));
@@ -243,6 +249,7 @@ it('preserves assignment warnings and paginates assignment records', async () =>
   expect(await screen.findByText('部门信息需核实')).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: '任职记录' }));
   await screen.findByRole('cell', { name: '岗位1' });
+  expect(screen.getByRole('cell', { name: '2026-11-19' })).toBeVisible();
   expect(screen.queryByRole('cell', { name: '岗位11' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle('2'));
   expect(await screen.findByRole('cell', { name: '岗位11' })).toBeVisible();

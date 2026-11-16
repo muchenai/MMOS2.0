@@ -336,6 +336,11 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        "modules.hr.onboarding": {
+            "handlers": ["safe_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "django.server": {"handlers": ["safe_console"], "level": "INFO", "propagate": False},
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
@@ -477,4 +482,36 @@ if RECRUITMENT_REQUESTS_ENABLED:
     CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
         "task": "modules.hr.tasks.maintain_recruitment_requests_task",
         "schedule": 60.0,
+    }
+
+
+# An approved company provider maps verified onboarding evidence and FASC results.
+FADADA_ONBOARDING_PROVIDER_FACTORY = os.getenv("FADADA_ONBOARDING_PROVIDER_FACTORY", "")
+if FADADA_ONBOARDING_PROVIDER_FACTORY:
+    CELERY_BEAT_SCHEDULE["follow-up-onboarding-contracts"] = {
+        "task": "modules.hr.tasks.queue_direct_contract_followups_task",
+        "schedule": 300.0,
+    }
+
+
+FEISHU_ONBOARDING_ACTIVATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACTIVATION_ENABLED")
+if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+    CELERY_BEAT_SCHEDULE["verify-onboarding-feishu-activation"] = {
+        "task": "modules.hr.tasks.poll_onboarding_feishu_activation_task",
+        "schedule": 300.0,
+    }
+
+
+FEISHU_ONBOARDING_OFFER_SOURCE = (
+    env_object("FEISHU_ONBOARDING_OFFER_SOURCE")
+    if os.getenv("FEISHU_ONBOARDING_OFFER_SOURCE")
+    else {}
+)
+ONBOARDING_MATERIALS_ENABLED = env_bool("ONBOARDING_MATERIALS_ENABLED") or bool(
+    FEISHU_ONBOARDING_OFFER_SOURCE
+)
+if FEISHU_ONBOARDING_OFFER_SOURCE:
+    CELERY_BEAT_SCHEDULE["sync-onboarding-offer-sources"] = {
+        "task": "modules.integration.tasks.sync_onboarding_offer_sources_task",
+        "schedule": 1800.0,
     }

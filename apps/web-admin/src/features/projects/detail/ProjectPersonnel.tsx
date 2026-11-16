@@ -51,14 +51,17 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
   }, [state.error, onDenied]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const configured = state.data.filter(person => !person.sources?.length || person.sources.some(source => source !== "产出同步"));
-  const output = state.data.filter(person => person.sources?.includes("产出同步") && (memberType === "ALL" || person.member_type === memberType)
-    && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const configured = state.data.filter(person => person.sources?.includes("职责配置"));
+  const matches = (person: Person) => (memberType === "ALL" || person.member_type === memberType)
+    && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+  const current = state.data.filter(person => person.current_member && matches(person));
+  const past = state.data.filter(person => !person.current_member && person.sources?.includes("产出同步") && matches(person));
   return <Flex vertical gap={28}>
     <PersonnelSection title="配置人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={840} />
-    <PersonnelSection title="项目成员" rows={output} columns={outputColumns} width={1480} actions={navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />} filters={<Flex wrap gap={12}>
+    <PersonnelSection title="在项人员" rows={current} columns={outputColumns} width={1480} actions={navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />} filters={<Flex wrap gap={12}>
       <Input aria-label="搜索项目成员" placeholder="搜索人员编号或姓名" allowClear value={search} onChange={event => setSearch(event.target.value)} style={{ maxWidth: 300 }} />
       <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
     </Flex>} />
+    <PersonnelSection title="历史参与人员" rows={past} columns={outputColumns} width={1480} />
   </Flex>;
 }
