@@ -14,6 +14,7 @@ const fields: { key: keyof Schema['PersonnelChangeSummary']; label: string }[] =
   { key: 'company_name', label: '公司' },
   { key: 'department_name', label: '部门' },
   { key: 'position_name', label: '职位' },
+  { key: 'work_location_name', label: '工作地点' },
   { key: 'manager_name', label: '主管' },
   { key: 'employment_status', label: '在职状态' },
   { key: 'conversion_date', label: '转正日期' },
@@ -53,7 +54,6 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
               { key: 'effective', label: '生效时间', children: formatDateTime(row.effective_at) },
               { key: 'applied', label: '实际执行时间', children: formatDateTime(row.applied_at) },
               { key: 'created', label: '创建时间', children: formatDateTime(row.created_at) },
-              { key: 'version', label: '结果版本', children: row.result_version ?? '—' },
             ]}
           />
           {row.source_instance_code && canReadApprovals(capabilities) && (
@@ -72,8 +72,8 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
             pagination={false}
             dataSource={fields.map(field => ({
               ...field,
-              before: display(field.key, row.before[field.key]),
-              after: display(field.key, row.after[field.key]),
+              before: display(field.key, row.before[field.key] ?? null),
+              after: display(field.key, row.after[field.key] ?? null),
             }))}
             columns={[
               { title: '项目', dataIndex: 'label' },

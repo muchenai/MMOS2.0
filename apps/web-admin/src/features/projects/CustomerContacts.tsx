@@ -5,12 +5,15 @@ import { customerContactsApi } from "./customerContactsApi";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
 import { RemoteSelect } from "./RemoteSelect";
+import { CompanySelect } from "./CompanySelect";
 import { CustomerVisits } from "./CustomerVisits";
 import { ProjectCustomerInformation } from "./ProjectCustomerInformation";
+import { ProjectCompanyEditor } from "./ProjectCompanyEditor";
 import {
   contactNames,
   customerContactRoles,
   customerTypeLabel,
+  companyLabel,
 } from "./customerContactDefinitions";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 
@@ -18,9 +21,11 @@ type Contact = Schema["CustomerContactOut"];
 export function CustomerContacts({
   customerId,
   customerName,
+  companyId,
 }: {
   customerId: number;
   customerName: string;
+  companyId?: number;
 }) {
   const authority = useResource(customerContactsApi.capabilities, {
     refreshOnPermissionsChanged: true,
@@ -32,6 +37,7 @@ export function CustomerContacts({
       key={JSON.stringify(authority.data)}
       customerId={customerId}
       customerName={customerName}
+      companyId={companyId}
       capabilities={authority.data}
     />
   );
@@ -39,25 +45,28 @@ export function CustomerContacts({
 function ContactList({
   customerId,
   customerName,
+  companyId,
   capabilities,
 }: {
   customerId: number;
   customerName: string;
+  companyId?: number;
   capabilities: Schema["CustomerContactCapabilities"];
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Contact | "new">();
   const [selected, setSelected] = useState<Contact>();
+  const [companyFilter, setCompanyFilter] = useState<number>();
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
         customerContactsApi.list(
           customerId,
-          { search, offset: (page - 1) * 20, limit: 20 },
+          { search, company_id: companyId ?? companyFilter, offset: (page - 1) * 20, limit: 20 },
           signal,
         ),
-      [customerId, search, page],
+      [customerId, companyId, companyFilter, search, page],
     ),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
@@ -65,7 +74,8 @@ function ContactList({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Space>
+      <Space wrap style={{ width: "100%" }}>
+        {!companyId && <div style={{ width: 300, maxWidth: "100%" }}><CompanySelect customerId={customerId} value={companyFilter} onChange={value => { setCompanyFilter(value); setPage(1); }} /></div>}
         <Input.Search
           aria-label="搜索客户联系人"
           placeholder="按姓名搜索联系人"
@@ -108,6 +118,7 @@ function ContactList({
             dataIndex: "project_count",
             render: (value?: number) => value ?? 0,
           },
+          { title: "公司主体", render: (_: unknown, row: Contact) => companyLabel(row.company_snapshot) },
           {
             title: "承担的项目角色",
             dataIndex: "project_roles",
@@ -154,6 +165,7 @@ function ContactList({
           <ContactEditor
             contact={editing === "new" ? undefined : editing}
             customerId={customerId}
+            companyId={companyId}
             customerName={customerName}
             onDenied={state.deny}
             onSaved={() => {
@@ -211,26 +223,31 @@ function ContactList({
 function ContactEditor({
   contact,
   customerId,
+  companyId,
   customerName,
   onDenied,
   onSaved,
 }: {
   contact?: Contact;
   customerId: number;
+  companyId?: number;
   customerName: string;
   onDenied: (error: Error) => void;
   onSaved: () => void;
 }) {
   const mutation = useMutation(onDenied);
   const attempt = useRef<{ content: string; key: string } | null>(null);
+  const [form] = Form.useForm();
+  const selectedCustomer: unknown = Form.useWatch("customer_id", form);
   return (
     <Form
+      form={form}
       layout="vertical"
-      initialValues={contact ?? { customer_id: customerId }}
+      initialValues={contact ?? { customer_id: customerId, company_id: companyId }}
       disabled={mutation.pending}
-      onFinish={(values: { customer_id: number; name: string }) => {
+      onFinish={(values: { company_id: number; name: string }) => {
         const fields = {
-          customer_id: values.customer_id,
+          company_id: values.company_id,
           name: values.name.trim(),
         };
         const content = JSON.stringify(fields);
@@ -249,12 +266,17 @@ function ContactEditor({
         );
       }}
     >
-      <Form.Item name="customer_id" label="客户" rules={[{ required: true }]}>
+      <Form.Item name="customer_id" label="筛选客户" rules={[{ required: true }]}>
         <RemoteSelect
           kind="customers"
+          disabled={companyId != null}
           loadOptions={customerContactsApi.customerOptions}
           initialLabel={contact?.customer_name ?? customerName}
+          onChange={() => form.setFieldValue("company_id", null)}
         />
+      </Form.Item>
+      <Form.Item name="company_id" label="所属公司主体" rules={[{ required: true, message: "请选择所属公司主体" }]}>
+        <CompanySelect disabled={companyId != null} key={typeof selectedCustomer === "number" ? selectedCustomer : customerId} customerId={typeof selectedCustomer === "number" ? selectedCustomer : customerId} initialLabel={companyLabel(contact?.company_snapshot)} />
       </Form.Item>
       <Form.Item
         name="name"
@@ -352,19 +374,20 @@ function ContactProjects({
     </>
   );
 }
-export function CustomerProjects({ customerId }: { customerId: number }) {
+export function CustomerProjects({ customerId, companyId }: { customerId: number; companyId?: number }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number>();
+  const [companyProjectId, setCompanyProjectId] = useState<number>();
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
         customerContactsApi.customerProjects(
           customerId,
-          { search, offset: (page - 1) * 20, limit: 20 },
+          { search, company_id: companyId, offset: (page - 1) * 20, limit: 20 },
           signal,
         ),
-      [customerId, search, page],
+      [customerId, companyId, search, page],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -394,6 +417,7 @@ export function CustomerProjects({ customerId }: { customerId: number }) {
         columns={[
           { title: "项目编号", dataIndex: "project_code" },
           { title: "项目名称", dataIndex: "project_name" },
+          { title: "公司主体", dataIndex: "company_snapshot", render: companyLabel },
           {
             title: "客户类型",
             dataIndex: "customer_type",
@@ -406,14 +430,16 @@ export function CustomerProjects({ customerId }: { customerId: number }) {
           })),
           {
             title: "操作",
-            render: (_, row) => (
-              <Button onClick={() => setSelected(row.project_id)}>
-                查看项目客户信息
-              </Button>
-            ),
+            render: (_, row) => <Space>
+              {row.can_view_information !== false && <Button onClick={() => setSelected(row.project_id)}>查看项目客户信息</Button>}
+              {row.can_change_company && <Button onClick={() => setCompanyProjectId(row.project_id)}>补填或更正公司主体</Button>}
+            </Space>,
           },
         ]}
       />
+      <Modal title="补填或更正公司主体" open={!!companyProjectId} onCancel={() => setCompanyProjectId(undefined)} footer={null} destroyOnHidden width={640}>
+        {companyProjectId && <ProjectCompanyEditor projectId={companyProjectId} customerId={customerId} onDenied={state.deny} onSaved={() => { setCompanyProjectId(undefined); state.reload(); }} />}
+      </Modal>
       <Modal
         title="项目客户信息"
         open={Boolean(selected)}

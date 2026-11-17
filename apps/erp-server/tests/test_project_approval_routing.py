@@ -313,6 +313,36 @@ def test_reassignment_admin_has_minimal_pending_list(routing_case):
     assert "application" not in page["items"][0]
 
 
+def test_management_queue_search_type_metadata_and_permission(routing_case):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.approval import services
+
+    c = routing_case
+    c.owner.name = "发起人甲"
+    c.owner.save(update_fields=["name"])
+    publish(c)
+    task = services.open_project_task(
+        application_id=c.application.pk,
+        initiator_id=c.initiator.pk,
+        round=1,
+        snapshot={"project_name": "审批管理项目", "initiator_name": "发起人甲"},
+    )
+    page = services.reassignable_project_tasks(
+        c.admin, search="发起人甲", task_type="project_initiation_request"
+    )
+    assert page["count"] == 1
+    assert page["items"][0]["initiator_name"] == "发起人甲"
+    assert page["items"][0]["created_at"] == task.created_at
+    assert services.reassignable_project_tasks(c.admin, search="不存在")["count"] == 0
+    assert services.reassignable_project_tasks(c.admin, task_type="project_quote")["count"] == 0
+    with pytest.raises(PermissionDenied):
+        services.reassignable_project_tasks(c.initiator, search="审批管理项目")
+    task.status = "APPROVED"
+    task.save(update_fields=["status"])
+    assert services.reassignable_project_tasks(c.admin)["count"] == 0
+
+
 def test_subproject_routed_return_uses_same_double_gate_and_handler_history(routing_case):
     from uuid import uuid4
 

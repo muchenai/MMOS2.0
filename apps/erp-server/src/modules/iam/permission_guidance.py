@@ -24,6 +24,8 @@ def permission_guidance(code, definition, catalog, dependencies):
         required = ["organization.view_departments"]
     elif code in {"organization.edit_position", "organization.set_position_status"}:
         required = ["organization.view_positions"]
+    if obj == "work_location" and definition.action != "view":
+        required = ["organization.view_work_locations"]
     scope = "全部表示该业务权限的全量范围；授权对象所在部门不自动限制可访问数据。"
     conditions = []
     if "self" in definition.supported_scopes:
@@ -91,6 +93,19 @@ def permission_guidance(code, definition, catalog, dependencies):
     if code == "iam.view_permission_management":
         conditions.append(
             "只读权限配置与授权解释；发布仍仅限有效超级管理员，普通禁止不能约束超级管理员。"
+        )
+    if code == "iam.access_finance":
+        scope = "财务入口门槛；项目内已有金额与客户薄摘要权限保持独立。"
+        conditions.append("仍需原页面及记录权限和具体字段授权；此权限不自行授予业务读取。")
+    if definition.finance_resource:
+        scope = "每个字段独立计算范围并与原业务记录范围相交；无可信归属仅支持全部。"
+        if "self" in definition.supported_scopes:
+            scope = "本人按领域提供的可信项目归属判断；归属未知时拒绝本人及排除本人范围。"
+        conditions.extend(
+            [
+                "普通禁止查看需同时禁止完整查看与脱敏查看；仅禁止完整查看可保留明确脱敏授权。",
+                "修改还需完整查看和原业务操作资格；原件访问需所有可能包含的字段完整可见。",
+            ]
         )
     if definition.integration_status != "integrated":
         conditions.append("待接入项禁止新增授权，已有配置只读；目录中存在不代表当前可以执行。")

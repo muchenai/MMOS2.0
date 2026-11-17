@@ -1,3 +1,4 @@
+import { reasonTextAreaProps } from "@mmos/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, InputNumber, Select, Space, Table, Typography } from "antd";
 import { CommercialDetail } from "@mmos/ui";
@@ -78,11 +79,11 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
       catch (e) { if (e instanceof ApiError && e.status === 409) { invalidate(); refreshBase(); } throw e; }
     }, row => { refreshTodos(); navigate(`/quotations/${quote.project_id}/amendments/${row.id}`, { replace: true }); });
   }
-  return <><Typography.Title level={3}>{quote.project_name}</Typography.Title><p className="quotation-entry-project">{quote.project_code} · 当前有效版本 {quote.version} · 单价 {quote.unit_price} CNY</p>
+  return <><Typography.Title level={3}>{quote.project_name}</Typography.Title><p className="quotation-entry-project">{quote.project_code} · 单价 {quote.unit_price} CNY</p>
     <QuotationPolicyNotice policy={caps.submission_policy} />
     {context.pending_amendment_id && <Alert type="info" showIcon title="已有待审核修改，当前有效报价保持不变。" action={<Button onClick={() => navigate(`/quotations/${quote.project_id}/amendments/${context.pending_amendment_id}`)}>查看待审修改</Button>} />}
     {!writable ? <Alert type="info" showIcon title="当前报价不可修改，仅展示有效报价。" /> : <>
-      <Alert type="info" showIcon title={caps.can_apply ? "保存并生效将立即更新当前报价；原签单及票款事实保留。" : "提交修改审核后，当前报价保持不变，通过审核后生效。"} />
+      <Alert type="info" showIcon title={caps.can_apply ? "保存后立即生效，原签单及票款保留。" : "审核通过后生效。"} />
       <Form form={form} layout="vertical" disabled={mutation.pending || uploading || refreshing} onValuesChange={invalidate} initialValues={{ pricing_method: quote.pricing_method, unit_price: quote.unit_price, project_plan: quote.project_plan, theoretical_output: quote.theoretical_output, profit_url: quote.profit_url, reason: "" }}>
         <section className="stage-detail-section"><h2>拟修改报价</h2><div className="quotation-form-grid">
           <Form.Item name="pricing_method" label="拟修改计价方式" rules={[{ required: true, message: "请选择计价方式" }]}><Select options={pricingMethods.map(value => ({ value, label: value }))} /></Form.Item>
@@ -91,7 +92,7 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
           <Form.Item name="theoretical_output" label="理论产值"><Input.TextArea autoSize={{ minRows: 2, maxRows: 8 }} maxLength={20000} /></Form.Item>
           <Form.Item name="profit_url" label="利润测算链接" rules={[{ validator: (_, v: string) => !v?.trim() || safeLink(v.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} onChange={e => { if (e.target.value.trim()) setFile(null); }} /></Form.Item>
           <Form.Item label="利润测算附件" extra="附件与链接二选一"><ControlledFileUpload projectId={quote.project_id} purpose="PROFIT" value={file} onPendingChange={setUploading} onDenied={onDenied} disabled={mutation.pending} onChange={id => { setFile(id); if (id != null) form.setFieldValue("profit_url", ""); invalidate(); }} /></Form.Item>
-          <Form.Item name="reason" label="修改原因" className="quotation-form-wide" rules={[{ required: true, whitespace: true, message: "请填写修改原因" }]}><Input.TextArea showCount rows={3} maxLength={1000} /></Form.Item>
+          <Form.Item name="reason" label="修改原因" className="quotation-form-wide" rules={[{ required: true, whitespace: true, message: "请填写修改原因" }]}><Input.TextArea rows={3} {...reasonTextAreaProps} /></Form.Item>
         </div></section>
       </Form>
       {caps.can_adjust_history && <HistoricalTargets projectId={quote.project_id} selected={selected} disabled={mutation.pending || refreshing} onChange={rows => { setSelected(rows); invalidate(); }} onDenied={onDenied} />}

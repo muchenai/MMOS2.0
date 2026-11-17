@@ -122,21 +122,21 @@ def test_legacy_invoice_validation_is_pure(finance, debts):
         validate(project, data, lock=False)
 
 
-def test_zero_group_validation_rejects_positive_target_without_work_writes():
+@pytest.mark.parametrize("target", ["0", "1"])
+def test_retired_zero_group_rejects_any_target_without_work_writes(target):
+    from modules.annotation import services
     from modules.annotation.models.project_flow import ProjectWorkItem
-    from modules.annotation.use_cases import acceptance_group_handoff
 
-    validate = getattr(acceptance_group_handoff, "validate_zero_group", None)
-    assert callable(validate), "shared zero group validation missing"
-    _, _, _, _, group, batches, _ = approved_group(second_amount="0")
-    requests = list(AcceptanceBillingRequest.objects.filter(batch__in=batches))
-    before = list(ProjectWorkItem.objects.values())
-    with pytest.raises(HttpError):
-        validate(group.handoff, requests)
-    assert list(ProjectWorkItem.objects.values()) == before
-    for request in requests:
-        request.current_target_amount = Decimal("0")
-    validate(group.handoff, requests)
+    browser, _, _, _, group, batches, _ = approved_group(second_amount="0")
+    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
+    AcceptanceBillingRequest.objects.filter(batch__in=batches).update(current_target_amount=target)
+    requests_before = list(AcceptanceBillingRequest.objects.values())
+    work_before = list(ProjectWorkItem.objects.values())
+    with pytest.raises(HttpError, match="PMO") as caught:
+        services.complete_zero_acceptance_group(actor, group.pk, {"reason": "无需开票"})
+    assert caught.value.status_code == 409
+    assert list(AcceptanceBillingRequest.objects.values()) == requests_before
+    assert list(ProjectWorkItem.objects.values()) == work_before
 
 
 def test_cash_append_validation_rejects_stale_version_without_write(finance, debts):
@@ -178,15 +178,13 @@ def test_reverse_validation_rejects_paid_invoice_without_changing_status(finance
     assert invoice.status == "ISSUED"
 
 
-def test_prepared_invoice_public_entry_uses_existing_proof_inside_atomic(monkeypatch):
+def test_retired_prepared_invoice_public_entry_rejects_existing_proof_inside_atomic(monkeypatch):
     from django.db import transaction
 
     from modules.annotation import services
     from modules.integration.services import prepare_file_reference
     from modules.integration.use_cases import controlled_files
 
-    execute = getattr(services, "create_group_invoice_prepared", None)
-    assert callable(execute), "public prepared domain entry missing"
     client, _, project, _, _, _, body = approved_group()
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
     proof = prepare_file_reference(
@@ -195,7 +193,7 @@ def test_prepared_invoice_public_entry_uses_existing_proof_inside_atomic(monkeyp
     monkeypatch.setattr(
         controlled_files, "get_file_storage", lambda *_: pytest.fail("locked storage IO")
     )
-    with transaction.atomic():
-        result = execute(actor, body, prepared=proof)
-    assert result["status"] == "ISSUED"
-    assert SettlementInvoice.objects.count() == 1
+    with transaction.atomic(), pytest.raises(HttpError) as caught:
+        services.create_group_invoice_prepared(actor, body, prepared=proof)
+    assert caught.value.status_code == 409
+    assert not SettlementInvoice.objects.exists()

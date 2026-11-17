@@ -8,6 +8,9 @@ from modules.iam.services import active_person_id, business_permission_scope, pe
 
 
 def authorize_contract(actor, code):
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(actor)
     user = User.objects.filter(
         pk=getattr(actor, "pk", None),
         is_active=True,
@@ -33,20 +36,59 @@ def authorize_contract(actor, code):
 
 
 def contract_capabilities(actor):
-    result = {}
-    for name, code in {
+    codes = {
         "view": "annotation.view_contracts",
         "configure": "integration.configure_contract_sources",
+        "delete": "integration.delete_contract_sources",
         "sync": "integration.sync_contracts",
         "retry": "integration.retry_contract_sync",
         "history": "integration.view_contract_sync",
-    }.items():
-        try:
-            authorize_contract(actor, code)
-            result[name] = True
-        except PermissionDenied:
-            result[name] = False
+    }
+    decisions = _contract_decisions(actor, codes.values())
+    return {name: decisions[code] is not None for name, code in codes.items()}
+
+
+def _contract_decisions(actor, codes):
+    """Fresh call-local decisions only; mutations still call authorize_contract after locks."""
+    from modules.iam.services import require_finance_workspace
+
+    result = dict.fromkeys(codes)
+    try:
+        context = require_finance_workspace(actor)
+    except PermissionDenied:
+        return result
+    user = User.objects.filter(
+        pk=context.actor_id,
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+    ).first()
+    if user is None or person_access_ended(user.pk):
+        return result
+    if user.is_superuser:
+        return dict.fromkeys(result, (user, None))
+    if not context.granular:
+        return result
+    person = Person.objects.filter(
+        pk=context.person_id,
+        status="ACTIVE",
+        person_type="INTERNAL",
+        company__organization_type="COMPANY",
+        company__status="ACTIVE",
+    ).first()
+    if person is not None:
+        for code in result:
+            if context.scopes.get(code) == "all":
+                result[code] = (user, person.company_id)
     return result
+
+
+def authorize_contract_configuration_read(actor):
+    """Deletion requires identifying the exact configuration and its version."""
+    try:
+        return authorize_contract(actor, "integration.configure_contract_sources")
+    except PermissionDenied:
+        return authorize_contract(actor, "integration.delete_contract_sources")
 
 
 def contract_source_page(actor, mode, *, offset=0, limit=50):
@@ -68,9 +110,13 @@ def contract_source_page(actor, mode, *, offset=0, limit=50):
         or not 1 <= limit <= 100
     ):
         raise ValueError("contract_query_invalid")
-    _, company_id = authorize_contract(actor, codes[mode])
+    _, company_id = (
+        authorize_contract_configuration_read(actor)
+        if mode == "configure"
+        else authorize_contract(actor, codes[mode])
+    )
     rows = ContractSource.objects.filter(
-        company__organization_type="COMPANY", company__status="ACTIVE"
+        company__organization_type="COMPANY", company__status="ACTIVE", deleted_at__isnull=True
     ).order_by("pk")
     if company_id is not None:
         rows = rows.filter(company_id=company_id)

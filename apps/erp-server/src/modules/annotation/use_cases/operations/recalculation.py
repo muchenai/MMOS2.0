@@ -6,7 +6,9 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import InterfaceError, OperationalError, transaction
-from django.db.models import F, Q
+from django.db.models import CharField, DateField, ExpressionWrapper, F, Q, Value
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Cast, Least
 from django.utils import timezone
 
 from ...models import OperatingReportCalculationSnapshot, OperatingWeeklyReport, Project
@@ -190,6 +192,37 @@ def invalidate_legacy_calculations(*, limit=100):
     return len(ids)
 
 
+def invalidate_stale_cutoff_calculations(today, *, limit=100):
+    """Catch up current and historical weeks without invalidating complete snapshots."""
+    from .work_items import sync_operating_work_item
+
+    required_cutoff = Least(
+        ExpressionWrapper(F("week_start") + Value(6), output_field=DateField()),
+        Value(today),
+    )
+    with transaction.atomic():
+        ids = list(
+            OperatingWeeklyReport.objects.select_for_update(skip_locked=True)
+            .filter(calculation_status="SUCCEEDED", week_start__lte=today)
+            .alias(
+                snapshot_cutoff=KeyTextTransform.from_lookup("result__source_snapshot__cutoff"),
+                required_cutoff=Cast(required_cutoff, CharField()),
+            )
+            .filter(snapshot_cutoff__lt=F("required_cutoff"))
+            .exclude(snapshot_cutoff="")
+            .order_by("pk")
+            .values_list("pk", flat=True)[:limit]
+        )
+        OperatingWeeklyReport.objects.filter(pk__in=ids).update(
+            desired_version=F("desired_version") + 1,
+            calculation_status="PENDING",
+            error_code="",
+        )
+        for report in OperatingWeeklyReport.objects.filter(pk__in=ids).select_related("project"):
+            sync_operating_work_item(report)
+    return len(ids)
+
+
 def recover_operating_calculations():
     from zoneinfo import ZoneInfo
 
@@ -206,12 +239,7 @@ def recover_operating_calculations():
     recover_operating_weekly_reminders()
     invalidate_legacy_calculations()
     today = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
-    for report in OperatingWeeklyReport.objects.filter(
-        calculation_status="SUCCEEDED", week_start__range=(today - timedelta(days=6), today)
-    ):
-        cutoff = report.result.get("source_snapshot", {}).get("cutoff")
-        if cutoff and cutoff < str(today):
-            invalidate_operating_sources(report.project_id, date_from=today, date_to=today)
+    invalidate_stale_cutoff_calculations(today)
     seconds = getattr(settings, "OPERATING_CALCULATION_LEASE_SECONDS", 300)
     stale = timezone.now() - timedelta(seconds=seconds)
     OperatingWeeklyReport.objects.filter(

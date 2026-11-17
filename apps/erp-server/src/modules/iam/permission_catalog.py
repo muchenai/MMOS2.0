@@ -2,6 +2,13 @@
 
 from dataclasses import dataclass, replace
 
+from .finance_field_catalog import (
+    FINANCE_MODEL_PERMISSIONS,
+    FINANCE_PERMISSION_CODES,
+    FINANCE_PERMISSION_FIELDS,
+    FINANCE_WORKSPACE,
+    finance_permission_dependencies,
+)
 from .permission_guidance import permission_guidance
 from .permission_refinements import REFINED_DEFINITIONS, REFINED_DEPENDENCIES
 
@@ -14,9 +21,14 @@ class PermissionDefinition:
     supported_scopes: tuple[str, ...]
     integration_status: str = "pending"
     deprecated: bool = False
+    finance_resource: str | None = None
+    finance_field: str | None = None
+    finance_action: str | None = None
 
 
 LEGACY_CATALOG = {
+    "annotation.reconcile_customer_companies": ("人工核对历史客户公司主体归属", ["all"]),
+    "annotation.change_project_company": ("补填及更正项目公司主体", ["all"]),
     "annotation.view_customer_contacts": ("查看全部客户联系人", ["all"]),
     "annotation.manage_customer_contacts": ("维护客户联系人", ["all"]),
     "annotation.view_customer_visits": ("查看客户拜访", ["all"]),
@@ -57,6 +69,48 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    **{
+        f"annotation.{code}": PermissionDefinition(
+            name, "bank_accounts", action, ("all",), "integrated"
+        )
+        for code, name, action in (
+            ("view_bank_accounts", "查看银行账户", "view"),
+            ("manage_banks", "维护银行机构", "manage"),
+            ("manage_bank_accounts", "维护银行账户", "manage"),
+            ("confirm_bank_opening", "确认账户期初", "confirm"),
+            ("import_bank_statements", "预览银行流水", "import"),
+            ("post_bank_statements", "入账银行流水", "post"),
+            ("match_bank_statements", "关联银行流水", "match"),
+            ("reconcile_bank_accounts", "核对银行余额", "reconcile"),
+            ("cancel_bank_imports", "撤销银行导入", "cancel"),
+            ("view_bank_sources", "查看银行原件", "export"),
+            ("manage_bank_transfers", "管理内部转账", "manage"),
+        )
+    },
+    "hr.view_recruitment_requests": PermissionDefinition(
+        "查看招聘提报", "recruitment_request", "view", ("self", "all"), "integrated"
+    ),
+    "hr.submit_recruitment_request": PermissionDefinition(
+        "提交招聘提报", "recruitment_request", "submit", ("self", "all"), "integrated"
+    ),
+    "hr.review_recruitment_request": PermissionDefinition(
+        "审批招聘提报", "recruitment_request", "review", ("all",), "integrated"
+    ),
+    "hr.assign_recruitment_request": PermissionDefinition(
+        "分配招聘HR", "recruitment_request", "assign", ("all",), "integrated"
+    ),
+    "hr.retry_recruitment_request": PermissionDefinition(
+        "重试招聘回写", "recruitment_request", "retry", ("self", "all"), "integrated"
+    ),
+    "annotation.reconcile_customer_companies": PermissionDefinition(
+        "人工核对历史客户公司主体归属", "company_history", "reconcile", ("all",), "integrated"
+    ),
+    "annotation.change_project_company": PermissionDefinition(
+        "补填及更正项目公司主体", "project_company", "change", ("all",), "integrated"
+    ),
+    "iam.view_system_status": PermissionDefinition(
+        "查看系统运行状态", "system_status", "view", ("all",), "integrated"
+    ),
     "annotation.view_project_incentive_plans": PermissionDefinition(
         "查看项目专项激励方案", "project_incentive", "view", ("self", "all"), "integrated"
     ),
@@ -243,6 +297,12 @@ BUSINESS_CATALOG = {
         "edit",
         ("department", "department_tree", "departments", "all"),
     ),
+    "organization.delete_department": PermissionDefinition(
+        "删除部门", "department", "delete", ("department", "department_tree", "departments", "all")
+    ),
+    "organization.delete_position": PermissionDefinition(
+        "删除岗位", "position", "delete", ("all",)
+    ),
     "organization.reparent_department": PermissionDefinition(
         "调整部门层级",
         "department",
@@ -254,6 +314,18 @@ BUSINESS_CATALOG = {
         "department",
         "set_status",
         ("department", "department_tree", "departments", "all"),
+    ),
+    "organization.view_work_locations": PermissionDefinition(
+        "查看工作地点", "work_location", "view", ("all",)
+    ),
+    "organization.create_work_location": PermissionDefinition(
+        "新增工作地点", "work_location", "create", ("all",)
+    ),
+    "organization.delete_work_location": PermissionDefinition(
+        "删除工作地点", "work_location", "delete", ("all",)
+    ),
+    "organization.edit_work_location": PermissionDefinition(
+        "编辑工作地点", "work_location", "edit", ("all",)
     ),
     "organization.view_positions": PermissionDefinition("查看职位", "position", "view", ("all",)),
     "organization.create_position": PermissionDefinition(
@@ -272,6 +344,7 @@ SETTLEMENT_DEFINITIONS = (
     ("create_acceptance", "新建验收", "acceptance", "create"),
     ("edit_acceptance", "编辑验收", "acceptance", "edit"),
     ("submit_acceptance", "提交验收", "acceptance", "submit"),
+    ("manage_billing_applications", "安排和提交开票申请", "acceptance", "manage_billing"),
     ("approve_acceptance", "内部审核通过", "acceptance", "approve"),
     ("return_acceptance", "内部审核退回", "acceptance", "return"),
     ("confirm_acceptance", "登记客户通过", "acceptance", "confirm"),
@@ -474,6 +547,15 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
+    if permission_code in FINANCE_PERMISSION_CODES:
+        return finance_permission_dependencies(permission_code)
+    if permission_code.startswith("hr.") and permission_code in {
+        "hr.submit_recruitment_request",
+        "hr.review_recruitment_request",
+        "hr.assign_recruitment_request",
+        "hr.retry_recruitment_request",
+    }:
+        return ("hr.view_recruitment_requests",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -525,6 +607,7 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.create_acceptance",
         "annotation.edit_acceptance",
         "annotation.submit_acceptance",
+        "annotation.manage_billing_applications",
         "annotation.approve_acceptance",
         "annotation.return_acceptance",
         "annotation.confirm_acceptance",
@@ -564,12 +647,18 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "organization.view_departments",
         "organization.create_department",
         "organization.edit_department",
+        "organization.delete_department",
+        "organization.delete_position",
         "organization.reparent_department",
         "organization.set_department_status",
         "organization.view_positions",
         "organization.create_position",
         "organization.edit_position",
         "organization.set_position_status",
+        "organization.view_work_locations",
+        "organization.create_work_location",
+        "organization.edit_work_location",
+        "organization.delete_work_location",
     }
 )
 BUSINESS_CATALOG = {
@@ -691,6 +780,13 @@ for _code, _name, _object, _action, _status in (
         "integrated",
     ),
     ("integration.sync_contracts", "同步合同", "contract_sync", "sync", "integrated"),
+    (
+        "integration.delete_contract_sources",
+        "删除合同同步配置",
+        "contract_source",
+        "delete",
+        "integrated",
+    ),
     ("integration.retry_contract_sync", "重试合同同步", "contract_sync", "retry", "integrated"),
     ("integration.view_contract_sync", "查看合同同步", "contract_sync", "view", "integrated"),
 ):
@@ -713,6 +809,22 @@ BUSINESS_CATALOG.update(
         for code, name, obj, action, scopes in REFINED_DEFINITIONS
     }
 )
+
+BUSINESS_CATALOG[FINANCE_WORKSPACE] = PermissionDefinition(
+    "访问财务模块", "finance_workspace", "access", ("all",), "integrated"
+)
+_finance_names = dict(FINANCE_MODEL_PERMISSIONS)
+for _code, (_field, _action) in FINANCE_PERMISSION_FIELDS.items():
+    BUSINESS_CATALOG[_code] = PermissionDefinition(
+        _finance_names[_code.removeprefix("iam.")],
+        "finance_field",
+        _action,
+        ("self", "all") if _field.resource in {"invoice", "receipt", "receivable"} else ("all",),
+        "integrated",
+        finance_resource=_field.resource,
+        finance_field=_field.key,
+        finance_action=_action,
+    )
 
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
@@ -798,6 +910,9 @@ def catalog_items():
             deprecated=item.deprecated,
             supported_scopes=list(item.supported_scopes),
             integration_status=item.integration_status,
+            finance_resource=item.finance_resource,
+            finance_field=item.finance_field,
+            finance_action=item.finance_action,
             **permission_guidance(
                 key, item, PERMISSION_CATALOG, business_permission_dependencies(key)
             ),

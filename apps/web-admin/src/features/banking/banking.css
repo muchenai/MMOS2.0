@@ -1,0 +1,7 @@
+.banking-page { min-width: 0; }
+.banking-toolbar, .banking-status { margin-bottom: 16px; }
+.banking-toolbar .ant-input-search { width: 260px; }
+.banking-import-steps { margin-bottom: 24px; }
+.banking-import-rows .ant-select { min-width: 130px; }
+.banking-import-facts { margin: 16px 0; }
+@media (max-width: 640px) { .banking-toolbar, .banking-toolbar .ant-input-search { width: 100%; } }

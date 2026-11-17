@@ -1,0 +1,24 @@
+.system-status { min-width: 0; max-width: 100%; }
+.system-status > section { margin-top: 24px; }
+.system-status h2 { font-size: 18px; margin: 0 0 12px; color: var(--mmos-text); }
+.system-status p { color: var(--mmos-muted); line-height: 1.6; }
+.system-status-observed { margin: 12px 0; }
+.system-status-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--mmos-divider); border-radius: 8px; background: var(--mmos-surface); }
+.system-status-table table { border-collapse: collapse; width: 100%; text-align: left; font-size: 14px; }
+.system-status-table th, .system-status-table td { padding: 12px; border-bottom: 1px solid var(--mmos-divider); vertical-align: top; min-width: 100px; }
+.system-status-table td { overflow-wrap: anywhere; }
+.system-status-table thead { background: var(--mmos-bg); }
+.system-status-table tbody tr:last-child > * { border-bottom: 0; }
+.system-status-table th { font-weight: 600; }
+.system-status-table:focus-visible { outline: 2px solid #2268e8; outline-offset: 2px; }
+.system-status-links { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+.system-status-links a { min-height: 44px; display: inline-flex; align-items: center; }
+@media (max-width: 600px) { .system-status .erp-page-header { flex-wrap: wrap; gap: 12px; } }
+
+.system-status-scroll-hint { display: none; }
+.system-status-table .system-status-revision { white-space: nowrap; }
+@media (max-width: 600px) {
+  .system-status-scroll-hint { display: block; font-size: 13px; margin: 12px 0; }
+  .system-status-table table { min-width: 760px; }
+  .system-status-table td { white-space: nowrap; }
+}

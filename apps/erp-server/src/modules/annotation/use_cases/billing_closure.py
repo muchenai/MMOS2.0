@@ -6,13 +6,25 @@ from django.db.models import Q
 from ..models import AcceptanceBatch, Project
 
 
+def _v2_final_projects():
+    return AcceptanceBatch.objects.filter(
+        workflow_version=2, is_final=True, status="ACCEPTED", effective_at__isnull=False
+    ).values("project_id")
+
+
 def financial_status_allowed(project):
     from .settlements import FINANCIAL_PROJECT_STATUSES
 
     return (
         project.status in FINANCIAL_PROJECT_STATUSES
         or (project.flow_revision >= 7 and project.status in {"STAGE_DELIVERED", "FINAL_DELIVERED"})
-        or (project.status == "CLOSED" and project.commercial_workflow_version == 2)
+        or (
+            project.status == "CLOSED"
+            and (
+                project.commercial_workflow_version == 2
+                or _v2_final_projects().filter(project_id=project.pk).exists()
+            )
+        )
     )
 
 
@@ -28,6 +40,7 @@ def financial_status_filter(prefix=""):
             }
         )
         | Q(**{prefix + "status": "CLOSED", prefix + "commercial_workflow_version": 2})
+        | Q(**{prefix + "status": "CLOSED", prefix + "pk__in": _v2_final_projects()})
     )
 
 

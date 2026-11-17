@@ -6,6 +6,41 @@ from pydantic import Field, StrictInt
 from erp_server.business import NonEmpty, StrictSchema
 
 
+class HistoricalPersonCheck(StrictSchema):
+    already_recorded: bool
+    source_ready: bool
+
+
+class HistoricalPersonInput(StrictSchema):
+    employee_no: NonEmpty = Field(pattern=r"^MCE[0-9]+$", max_length=64)
+    name: NonEmpty = Field(max_length=128)
+    employment_type: NonEmpty = Field(max_length=32)
+    company_id: StrictInt = Field(gt=0)
+    department_id: StrictInt = Field(gt=0)
+    position_id: StrictInt = Field(gt=0)
+    hire_date: date
+    assignment_date: date
+    source_reference: NonEmpty = Field(max_length=128)
+    account_evidence_reference: NonEmpty = Field(max_length=128)
+    confirmed_prelaunch_employment: Literal[True]
+
+
+class HistoricalPersonPreview(StrictSchema):
+    company: str
+    department: str
+    position: str
+    preview_token: str
+
+
+class HistoricalPersonSubmit(HistoricalPersonInput):
+    preview_token: NonEmpty = Field(max_length=2048)
+
+
+class HistoricalPersonResult(StrictSchema):
+    person_id: int
+    assignment_id: int
+
+
 class PersonInput(StrictSchema):
     employee_no: NonEmpty = Field(max_length=64)
     name: NonEmpty = Field(max_length=128)
@@ -42,9 +77,15 @@ class CurrentAssignmentResource(MinimalOption):
 
 class PersonnelDirectoryEntry(PersonOut):
     conversion_date: date | None
+    personnel_stage: Literal["INTERNSHIP", "PROBATION", "REGULAR", "REEMPLOYED"] | None = None
+    onboarding_contract_status: Literal["UNSIGNED", "SIGNED"] | None = None
     current_company: CurrentAssignmentResource | None
     current_department: CurrentAssignmentResource | None
     current_position: CurrentAssignmentResource | None
+    current_work_location: CurrentAssignmentResource | None = None
+    current_manager: MinimalOption | None = None
+    hire_date: date | None = None
+    employment_type: str | None = None
     assignment_version: int
     assignment_status: Literal[
         "VALID",
@@ -59,9 +100,17 @@ class PersonnelDirectoryEntry(PersonOut):
     assignment_issue: str | None
 
 
+class PeopleFilterOptions(StrictSchema):
+    departments: list[CurrentAssignmentResource]
+    positions: list[CurrentAssignmentResource]
+    work_locations: list[CurrentAssignmentResource]
+    employment_types: list[str]
+
+
 class PeoplePage(StrictSchema):
     items: list[PersonnelDirectoryEntry]
     count: int
+    filter_options: PeopleFilterOptions | None = None
 
 
 class PersonDetail(PersonnelDirectoryEntry):
@@ -77,7 +126,14 @@ class PersonnelChangeQuery(StrictSchema):
     limit: int = Field(default=50, ge=1, le=100)
     person_id: int | None = Field(default=None, gt=0)
     change_type: (
-        Literal["RESIGNATION", "PROBATION_CONVERSION", "POSITION_TRANSFER", "ASSIGNMENT"] | None
+        Literal[
+            "RESIGNATION",
+            "PROBATION_CONVERSION",
+            "POSITION_TRANSFER",
+            "WORK_LOCATION_CHANGE",
+            "ASSIGNMENT",
+        ]
+        | None
     ) = None
     status: (
         Literal[
@@ -121,6 +177,8 @@ class PersonnelChangeSummary(StrictSchema):
     position_name: str | None
     manager_id: int | None
     manager_name: str | None
+    work_location_id: int | None = None
+    work_location_name: str | None = None
     employment_status: str | None
     probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None
     conversion_date: date | None
@@ -225,6 +283,8 @@ class CompanyAssignmentHistoryEntry(StrictSchema):
     department_name_snapshot: str | None
     position_name_snapshot: str | None
     manager_name_snapshot: str | None
+    work_location_id: int | None = None
+    work_location_name_snapshot: str | None = None
 
 
 class CompanyAssignmentHistoryPage(StrictSchema):

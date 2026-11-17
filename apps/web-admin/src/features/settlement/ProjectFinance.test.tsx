@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectFinance } from "./ProjectFinance";
 import { FinanceEditor } from "./FinanceEditor";
@@ -79,7 +78,7 @@ it("loads summary only initially and fixes every ledger query to the current pro
   expect(get).toHaveBeenCalledWith(expect.stringContaining("settlement-summary"), expect.objectContaining({ params: { path: { project_id: 7 } } }));
   for (const [label, endpoint] of [["开票台账", "invoices"], ["应收明细", "receivables"], ["收款台账", "receipts"]]) {
     fireEvent.click(screen.getByRole("tab", { name: label }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining(`/settlement/${endpoint}`), expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 7 }) } })));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining(`/settlement/${endpoint}`), expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
   }
   expect(get.mock.calls.some(([path]) => path.endsWith("/projects"))).toBe(false);
 });
@@ -100,27 +99,11 @@ it("clears summary and propagates a denied ledger request", async () => {
   expect(screen.queryByText("345.67")).not.toBeInTheDocument();
 });
 
-it("locks invoice project for both allocation candidates and the submitted invoice", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 20, sequence: 1, title: "首批", available_amount: "10.00" }] }));
-  post.mockImplementation(async (path: string) => path.endsWith("/integrations/files") ? ok({ file_id: 42, original_name: "invoice.pdf" }) : ok({}));
+it("retires free invoice allocation even when an old caller supplies a project", () => {
   render(<FinanceEditor kind="invoice" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  fireEvent.click(screen.getByText("登记发票"));
-  expect(screen.getByLabelText("项目")).toHaveAttribute("readonly");
-  fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "INV7" } });
-  fillDateInput(screen.getByLabelText("开票日期"), "2026-09-30");
-  fireEvent.change(screen.getByLabelText("发票金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.click(screen.getByText("添加分配"));
-  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "验收批次" }));
-  fireEvent.click(await screen.findByText("第 1 批 · 首批 · CNY 10.00"));
-  fireEvent.change(screen.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
-  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
-  expect(await screen.findByText("请上传当前项目的真实发票文件后确认开票")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("上传受控文件"), { target: { files: [new File(["invoice"], "invoice.pdf", { type: "application/pdf" })] } });
-  await screen.findByText("invoice.pdf");
-  fireEvent.click(screen.getByRole("button", { name: "保 存" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/invoices"), expect.objectContaining({ body: expect.objectContaining({ project_id: 7, invoice_file_id: 42, allocations: [{ batch_id: 20, amount: "10.00" }] }) })));
-  expect(get).toHaveBeenCalledWith(expect.stringContaining("/invoice-options"), expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 7 }) } }));
 });
 
 it("keeps the selected ledger while loading another project", async () => {
@@ -143,4 +126,10 @@ it("keeps a summary-only difference notice informative without an unauthorized a
   render(<ProjectFinance projectId={7} permissions={{ ...permissions, can_view_settlement_invoice: false, can_view_settlement_receipt: false, can_view_settlement_receivable: false }} />);
   expect(await screen.findByText("报价调整有未处理财务差额，请核对并处理相关票款。")).toBeVisible();
   expect(screen.queryByRole("button", { name: "查看财务差额" })).not.toBeInTheDocument();
+});
+
+it("loads complete project invoice matters through the scoped endpoint without finance workspace access", async () => {
+  render(<AppProviders><ProjectFinance projectId={7} permissions={permissions} capabilities={{ ...legacyCapabilities, finance_access: false }} initialTab="requests" /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/invoice-matters", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
+  expect(screen.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
 });

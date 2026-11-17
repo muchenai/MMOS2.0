@@ -25,7 +25,7 @@ def create_ready_actor(settings, *, suffix="one"):
     settings.FEISHU_CLIENT_ID = "granular-tests"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["test-tenant"]
     department = Organization.objects.create(
-        organization_code=f"dep-{suffix}", organization_name="测试部门"
+        organization_code=f"dep-{suffix}", organization_name=f"测试部门-{suffix}"
     )
     position = Position.objects.create(
         position_code=f"pos-{suffix}", position_name="测试职位", organization=department

@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.test_finance_1030_cash import default_cash_account
 from tests.test_finance_approval_records import (
     APP,
     DEFINITIONS,
@@ -24,6 +25,7 @@ from tests.test_finance_approval_records import (
     configure as configure,
 )
 
+from finance_test_helpers import grant_finance
 from modules.annotation.models.cash_journal import CashJournalAllocation, CashJournalEntry
 from modules.integration import services
 from modules.integration.models import FinanceApprovalRecord
@@ -53,6 +55,7 @@ def record(config, kind="EXPENSE_CLAIM", **changes):
 
 def cash(actor, row, *, amount="30.00", status="ACTIVE", opening=False):
     entry = CashJournalEntry.objects.create(
+        inclusion_state="POSTED",
         business_date="2026-10-25",
         payer="合成付款对象",
         summary="合成付款记录",
@@ -74,20 +77,20 @@ def cash(actor, row, *, amount="30.00", status="ACTIVE", opening=False):
     return entry
 
 
-def test_candidates_include_only_controlled_three_cny_successful_sources(config, actor):
+def test_candidates_include_controlled_cny_successful_sources(config, actor):
     expense = record(config)
     record(config, "CORPORATE_PAYMENT", currency="USD")
-    record(config, "PROJECT_PAYMENT")
+    project = record(config, "PROJECT_PAYMENT")
     record(config, "LOAN_REQUEST", last_success_at=None)
     page = services.list_finance_payment_targets(actor)
-    assert [item["id"] for item in page["items"]] == [expense.pk]
-    assert page["total"] == 1 and page["items"][0]["paid_amount"] == "0.00"
+    assert [item["id"] for item in page["items"]] == [project.pk, expense.pk]
+    assert page["total"] == 2 and page["items"][0]["paid_amount"] == "0.00"
 
 
 @pytest.mark.parametrize(
     "kind,changes,message",
     [
-        ("PROJECT_PAYMENT", {}, "兼职结算"),
+        ("PROJECT_PAYMENT", {"conclusion": "PENDING"}, "通过结论"),
         ("CORPORATE_PAYMENT", {"currency": "USD"}, "外币"),
         ("EXPENSE_CLAIM", {"last_success_at": None}, "成功读取"),
         ("LOAN_REQUEST", {"source_approval_code": "untrusted"}, "来源配置"),
@@ -126,6 +129,7 @@ def test_real_expense_command_and_append_update_each_approval_only_once(config, 
     first = record(config)
     second = record(config, "LOAN_REQUEST", approved_amount="200.00")
     payload = {
+        "bank_account_id": default_cash_account().pk,
         "business_date": "2026-10-25",
         "payer": "合成付款对象",
         "summary": "合成多审批实际付款",
@@ -136,6 +140,19 @@ def test_real_expense_command_and_append_update_each_approval_only_once(config, 
             {"finance_approval_id": second.pk, "amount": "100.00"},
         ],
     }
+    with pytest.raises(PermissionDenied):
+        annotation_services.cash_create_entry(actor, payload)
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="iam",
+            codename__in=[
+                "fin_bank_bank_id_view",
+                "fin_bank_name_view",
+                "fin_cash_bank_account_id_edit",
+                "fin_cash_bank_account_id_view",
+            ],
+        )
+    )
     created = annotation_services.cash_create_entry(actor, payload)
     assert created["unallocated_amount"] == "70.00"
     assert annotation_services.cash_create_entry(actor, payload)["id"] == created["id"]
@@ -211,6 +228,7 @@ def test_granular_company_isolation_prevents_cross_company_payment_target(config
     from modules.organization.models import Position
 
     actor, person = granular_actor(settings)
+    grant_finance(person, "finance_approval")
     grant_operation(person, "integration.view_finance_approval", "all")
     local = record(config)
     other_company = Organization.objects.create(

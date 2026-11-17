@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table } from "antd";
-import { api, type Schema } from "./api";
+import { api, ApiError, type Schema } from "./api";
 import { AssignmentImpact } from "./AssignmentImpact";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
@@ -44,7 +44,9 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
   };
   return <Modal title={`${person.name} · 任职管理`} open footer={null} width={760} onCancel={onClose} destroyOnHidden
     closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }}>
-    {canChange && (options.error ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}
+    {canChange && (options.error instanceof ApiError && options.error.status === 403
+      ? <Alert type="info" showIcon title="当前账号无法调整该人员的任职。" />
+      : options.error ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}
       initialValues={{ position_id: null, manager_id: null, reason: "" }} onValuesChange={clearPreview} onFinish={preview}>
       <Form.Item label="公司"><span>{options.data?.company_name ?? "正在读取公司归属"}</span></Form.Item>
       <Form.Item label="搜索部门、职位或主管" extra="每类最多显示 100 个候选，可按名称或编号搜索。">

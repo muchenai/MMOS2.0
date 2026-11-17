@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "preview": "vite preview",
-    "lint": "eslint . --max-warnings 0",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --pretty false",
+    "dev": "vite",
+    "lint": "eslint . --max-warnings 0",
+    "preview": "vite preview",
     "test": "vitest run",
     "test:changed": "vitest run --changed",
-    "test:profile": "vitest run --reporter=default --reporter=json --outputFile.json=../../scratch/test-results/frontend.json"
+    "test:profile": "vitest run --reporter=default --reporter=json --outputFile.json=../../scratch/test-results/frontend.json",
+    "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
     "@ant-design/icons": "^6.0.0",

@@ -61,7 +61,6 @@ function SigningContent({ signing, canManage, navigate, onDenied, onSaved }: {
       <Table<Schema["ProjectSigningHistoryOut"]> rowKey="id" size="small" dataSource={signing.history} pagination={false} scroll={{ x: 620 }} locale={{ emptyText: "暂无签单修改记录" }}
         expandable={{ expandedRowRender: row => <div>{row.before && <><Typography.Title level={5}>修改前</Typography.Title><SigningFields signing={row.before} /></>}<Typography.Title level={5}>修改后</Typography.Title><SigningFields signing={row.after} /></div> }}
         columns={[
-          { title: "版本", dataIndex: "version", width: 70 },
           { title: "操作时间", dataIndex: "recorded_at", render: formatDateTime, width: 160 },
           { title: "动作", dataIndex: "action", render: (value: string) => ({ CONFIRMED: "确认签单", UPDATED: "修改签单", MIGRATED: "历史迁入" })[value] || value, width: 100 },
           { title: "操作人", dataIndex: "actor_name", width: 100 },

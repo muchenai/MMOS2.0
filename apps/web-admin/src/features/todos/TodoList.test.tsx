@@ -11,6 +11,16 @@ const row = { id: 8, title: "长名称多语种语音项目", type: "PROJECT_QUO
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/todos"); get.mockResolvedValue(ok({ count: 21, items: [row] })); });
 
+it("returns retired management bookmarks and preferences to personal approvals", async () => {
+  sessionStorage.setItem("mmos.todo-view.category", "MANAGEMENT");
+  window.history.replaceState(null, "", "/todos?todo_category=MANAGEMENT");
+  render(<TodoList navigate={vi.fn()} />);
+  await screen.findByText(row.title);
+  expect(screen.queryByRole("tab", { name: "审批管理" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "待我处理" })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("project-routing-tasks"))).toBe(false);
+});
+
 it("opens an invoice return link ahead of saved categories without stacking other queues", async () => {
   sessionStorage.setItem("mmos.todo-view.category", "NOTIFICATIONS");
   sessionStorage.setItem("mmos.todo-view.scope", "managers");

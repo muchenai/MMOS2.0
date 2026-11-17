@@ -63,6 +63,7 @@ class AttendanceMonthChange(models.Model):
     month = models.ForeignKey(AttendanceMonth, on_delete=models.PROTECT, related_name="changes")
     actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
     submitted_at = models.DateTimeField()
+    business_submitted_at = models.DateTimeField(null=True, blank=True)
     late = models.BooleanField(default=False)
     kind = models.CharField(max_length=16, default="ONLINE")
     status = models.CharField(max_length=24, default="QUEUED")

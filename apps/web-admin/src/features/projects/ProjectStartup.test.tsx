@@ -81,7 +81,7 @@ it("does not let supervisors submit another PM's startup links", async () => {
 
 it("explains missing output-management permission without exposing a raw output bypass", async () => {
   mount();
-  expect(await screen.findByText("当前账号没有本项目产出来源维护权限，请联系管理员为本人授权。" )).toBeVisible();
+  expect(await screen.findByText("缺少产出来源维护权限，请联系管理员。" )).toBeVisible();
   expect(screen.queryByLabelText("产出表链接")).not.toBeInTheDocument();
 });
 

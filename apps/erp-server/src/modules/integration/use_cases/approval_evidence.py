@@ -17,7 +17,7 @@ from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_contact_client import FeishuApprovalContactClient
 from ..feishu.approval_field_mapping import MAPPINGS
 from ..feishu.approval_subject import ApprovalSubjectError, resolve_approval_subject
-from ..models import ApprovalEvidence, FeishuPersonMapping
+from ..models import ApprovalEvidence, ApprovalTargetMapping, FeishuPersonMapping
 
 
 def authority_for(event):
@@ -115,6 +115,32 @@ def effective_time(detail):
     }.get(mapping.approval_type)
     if name is None:
         raise ApprovalSubjectError("approval_mapping_required")
+    is_location_change = False
+    if mapping.approval_type == "POSITION_TRANSFER":
+        kinds = [
+            item for item in detail.controls if item.get("id") == mapping.fields["application_type"]
+        ]
+        kind = (
+            kinds[0].get("value") if len(kinds) == 1 and kinds[0].get("type") == "radioV2" else None
+        )
+        is_location_change = kind in ("实习生工作地点变更", "更换职场地点")
+        if is_location_change:
+            # 实习生分支填写普通变更生效日，职场地点分支另有专用日期。
+            if kind == "更换职场地点":
+                name = "work_location_effective_date"
+            targets = [
+                item
+                for item in detail.controls
+                if item.get("id") == mapping.fields["work_location"]
+            ]
+            if (
+                len(targets) != 1
+                or targets[0].get("type") != "radioV2"
+                or not isinstance(targets[0].get("value"), str)
+                or not targets[0]["value"].strip()
+                or len(targets[0]["value"]) > 256
+            ):
+                raise ApprovalSubjectError("approval_work_location_target_invalid")
     controls = [c for c in detail.controls if c.get("id") == mapping.fields[name]]
     if len(controls) != 1 or controls[0].get("type") != "date":
         raise ApprovalSubjectError("approval_date_invalid")
@@ -132,7 +158,48 @@ def effective_time(detail):
         )
     except (ValueError, OverflowError, HttpError):
         raise ApprovalSubjectError("approval_date_invalid") from None
-    return mapping.approval_type, result
+    return "WORK_LOCATION_CHANGE" if is_location_change else mapping.approval_type, result
+
+
+def _location_authority(event, grant):
+    from modules.iam.services import require_integration_operation
+
+    location_grant = IntegrationAuthorityGrant.objects.filter(
+        principal_id=grant.principal_id,
+        app_id=event.app_id,
+        tenant_key=event.config.tenant.tenant_key,
+        company_id=event.config.company_id,
+        operation="WORK_LOCATION_CHANGE",
+        is_active=True,
+        valid_until__gt=timezone.now(),
+    ).first()
+    if location_grant is None:
+        raise ApprovalSubjectError("approval_work_location_authority_required")
+    require_integration_operation(
+        principal_user_id=grant.principal_id,
+        app_id=event.app_id,
+        tenant_key=event.config.tenant.tenant_key,
+        company_id=event.config.company_id,
+        operation="WORK_LOCATION_CHANGE",
+        expected_version=location_grant.version,
+    )
+    return location_grant
+
+
+def _location_target(event, detail):
+    widget_id = MAPPINGS["POSITION_TRANSFER"].fields["work_location"]
+    value = next(c["value"] for c in detail.controls if c["id"] == widget_id)
+    target = ApprovalTargetMapping.objects.filter(
+        config_id=event.config_id,
+        approval_code=event.approval_code,
+        widget_id=widget_id,
+        kind="WORK_LOCATION",
+        external_value=value,
+        is_active=True,
+    ).first()
+    if target is None:
+        raise ApprovalSubjectError("approval_work_location_mapping_required")
+    return target
 
 
 def record_evidence(event, grant, detail, subject, contact):
@@ -171,6 +238,10 @@ def record_evidence(event, grant, detail, subject, contact):
         from .approval_transfer import transfer_targets
 
         targets = transfer_targets(event, grant, mapping.person, detail)
+    elif kind == "WORK_LOCATION_CHANGE":
+        target = _location_target(event, detail)
+        grant = _location_authority(event, grant)
+        targets = dict(work_location_mapping=target, work_location_mapping_version=target.version)
     digest = hashlib.sha256(
         json.dumps(
             dict(
@@ -184,8 +255,18 @@ def record_evidence(event, grant, detail, subject, contact):
                 source=subject.source,
                 kind=kind,
                 effective_at=effective_at.isoformat(),
-                department_id=targets["department_mapping"].department_id if targets else None,
-                position_id=targets["position_mapping"].position_id if targets else None,
+                department_id=targets["department_mapping"].department_id
+                if kind == "POSITION_TRANSFER"
+                else None,
+                position_id=targets["position_mapping"].position_id
+                if kind == "POSITION_TRANSFER"
+                else None,
+                # Keep historical digests unchanged for the existing approval types.
+                **(
+                    {"work_location_id": target.work_location_id}
+                    if kind == "WORK_LOCATION_CHANGE"
+                    else {}
+                ),
             ),
             sort_keys=True,
         ).encode()
@@ -220,6 +301,8 @@ def record_revocation_evidence(event, grant, detail):
     )
     if previous is None:
         return None
+    if previous.change_type == "WORK_LOCATION_CHANGE":
+        grant = _location_authority(event, grant)
     return ApprovalEvidence.objects.create(
         event=event,
         person_mapping=previous.person_mapping,
@@ -240,4 +323,6 @@ def record_revocation_evidence(event, grant, detail):
         position_mapping_version=previous.position_mapping_version,
         department_authority=previous.department_authority,
         department_authority_version=previous.department_authority_version,
+        work_location_mapping=previous.work_location_mapping,
+        work_location_mapping_version=previous.work_location_mapping_version,
     )

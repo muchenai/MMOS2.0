@@ -4,7 +4,7 @@
 
 ## 固定技术栈
 
-- 管理端：React 19 + TypeScript + Vite + Ant Design。
+- 管理端：React 19 + TypeScript + Vite；页面统一使用 Ant Design，不再引入 HiUI。
 - ERP：Python 3.13 + Django 5.2 LTS + Django Ninja + Django ORM。
 - 数据与异步：PostgreSQL 18 + Redis + Celery；所有环境统一主版本。
 - 登录：Django Session + 飞书 OAuth/SSO；长期令牌不得存入 localStorage。
@@ -53,3 +53,10 @@
 - Python 静态检查统一由 `scripts/static_checks.py` 定义范围，使用锁定依赖版本；workflow 与本地复用，不维护两套名单。
 - 新增 Python 工具目录时同时扩展共享检查入口和范围测试；不得通过关闭规则或放宽历史迁移豁免绕过失败。
 - 报告需区分局部验证、本地验证与指定提交的完整远端 CI 结果；未完成的 CI 不得声明通过。
+
+## 浏览器验收约定（2026-11-12）
+
+- 需要浏览器进行页面展示、交互或响应式验收时，统一使用 ChatGPT 内置浏览器。
+- 不以外部 Chrome、Edge 或独立 Playwright 浏览器替代内置浏览器验收；内置浏览器不可用时明确报告阻塞，不擅自切换。
+- 单元测试、接口测试、类型检查和静态检查继续通过命令执行。
+- 验证报告区分自动化测试与内置浏览器实际验收，不将其他方式的结果描述为内置浏览器验收。本约定优先于上文通用 Playwright 要求。

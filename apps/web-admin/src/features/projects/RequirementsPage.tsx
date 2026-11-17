@@ -1,3 +1,4 @@
+import { requirementReturnTo } from "./requirementFilters";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -156,14 +157,14 @@ function RequirementForm({
           ...(!current
             ? { requirement_code: String(values.requirement_code ?? "").trim() || null }
             : {}),
-        } as Schema["RequirementInput"];
+        } as Schema["RequirementCreateInput"];
         void mutation.run(() => api.saveRequirement(body, current), onSaved);
       }}
     >
       {!current && (
         <aside className="requirement-source-panel" aria-label="原文识别">
           <h2>原文识别</h2>
-          <p>已有客户需求文字？粘贴后识别，自动补充表单中的空白字段。</p>
+
           <Form.Item
             name="source_text"
             label="原始需求文字"
@@ -172,7 +173,7 @@ function RequirementForm({
             <Input.TextArea
               autoSize={{ minRows: 8, maxRows: 26 }}
               maxLength={20000}
-              placeholder="例如：项目名称：语音标注；客户：某客户；业务类型：标注"
+              placeholder="粘贴需求原文"
             />
           </Form.Item>
           <Button block onClick={() => void recognize()} loading={recognizing}>
@@ -186,13 +187,13 @@ function RequirementForm({
             title="以下内容需要核对"
             description={<ul style={{ paddingLeft: 18, margin: 0 }}>{recognitionWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
           />}
-          <p className="requirement-source-note">也可直接填写表单。识别不会覆盖已填内容，请核对后创建；原文创建后只读保留。</p>
+
         </aside>
       )}
       <div className="requirement-fields-panel">
         <Alert
           type="info"
-          title="客户与需求 ID 在创建后不可修改。密级仅作为资料标记；效率、准确率与工时按业务描述填写。"
+          title="客户与需求 ID 创建后不可修改；密级仅为资料标记。"
         />
         {current?.pricing_method && !pricingMethods.some((value) => value === current.pricing_method) && (
           <Alert
@@ -218,7 +219,7 @@ function RequirementForm({
               { max: 64, message: "需求 ID 最多 64 个字符" },
               {
                 pattern: /^[A-Za-z0-9][A-Za-z0-9-]*$/,
-                message: "需求 ID 只能包含字母、数字和连字符，且须以字母或数字开头",
+                message: "仅限字母、数字、连字符，以字母或数字开头",
               },
             ]}
           >
@@ -273,30 +274,7 @@ function RequirementForm({
     </Form>
   );
 }
-export function RequirementCreate({
-  navigate,
-  canViewList,
-  canViewCreatedRecord,
-}: {
-  navigate: (path: string) => void;
-  canViewList: boolean;
-  canViewCreatedRecord: boolean;
-}) {
-  const [created, setCreated] = useState<Schema["RequirementOut"]>();
-  return (
-    <div className="requirement-create-page">
-    <ObjectDetailPage
-      title="创建需求"
-      description="录入客户需求，明确人员安排与交付目标。带 * 的字段为必填项。"
-      back={canViewList
-        ? { label: "返回需求列表", onClick: () => navigate("/requirements") }
-        : { label: "返回工作台", onClick: () => navigate("/") }}
-    >
-      {created ? <Space orientation="vertical"><Alert type="success" title={`需求已创建：${created.name}（${created.requirement_code ?? `#${created.id}`}）`} /><Button onClick={() => setCreated(undefined)}>继续创建需求</Button></Space> : <RequirementForm onSaved={(row) => canViewCreatedRecord ? navigate(`/requirements/${row.id}`) : setCreated(row)} />}
-    </ObjectDetailPage>
-    </div>
-  );
-}
+
 function claimIdempotencyKey(id: number) {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -324,7 +302,6 @@ export function RequirementDetail({
   const claim = useMutation(state.deny);
   const [editing, setEditing] = useState(false);
   const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
-  const submit = useMutation(state.deny);
   const unpublish = useMutation(state.deny);
   const relist = useMutation(state.deny);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
@@ -341,21 +318,12 @@ export function RequirementDetail({
     <div className="requirement-detail-page">
     <ObjectDetailPage
       title={row.name}
-      back={{ label: "返回需求列表", onClick: () => navigate("/requirements") }}
+      back={{ label: "返回需求列表", onClick: () => navigate(requirementReturnTo()) }}
       status={<EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} />}
       description={`需求 ID ${row.requirement_code ?? row.id}`}
       actions={
         <Space wrap>
           {currentClaim && <Button type="primary" onClick={() => navigate(`/applications/${currentClaim.application_id}`)}>查看承接详情</Button>}
-          {row.can_submit && (
-            <Button
-              type="primary"
-              loading={submit.pending}
-              onClick={() => void submit.run(() => api.submitRequirement(row.id, row.version), refresh)}
-            >
-              提交校验
-            </Button>
-          )}
           {row.can_edit && (
             <Button onClick={() => setEditing(!editing)}>
               {editing ? "取消编辑" : "编辑需求"}
@@ -386,11 +354,10 @@ export function RequirementDetail({
       }
     >
       {row.status === "AVAILABLE" && !canClaim && !canPmoInitiate && (
-        <Alert type="info" title="当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。" />
+        <Alert type="info" title="无法发起立项，请核对权限和人员关联。" />
       )}
       {claim.error && <Alert type="error" title={claim.error.message} />}
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
-      {submit.error && <Alert type="error" title={submit.error.message} />}
       {relist.error && <Alert type="error" title={relist.error.message} />}
       {row.status === "OFFLINE" && <Alert type="warning" title="需求已下架，无法再承接"
         description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}：{row.unpublish_reason}
@@ -400,7 +367,7 @@ export function RequirementDetail({
         okButtonProps={{ danger: true }} cancelButtonProps={{ disabled: unpublish.pending }}
         closable={!unpublish.pending} keyboard={!unpublish.pending} mask={{ closable: !unpublish.pending }}
         onCancel={() => setUnpublishOpen(false)} onOk={() => unpublishForm.submit()}>
-        <Alert type="warning" title="下架后无法再承接，需求记录将保留。此操作仅针对未承接需求。" />
+        <Alert type="warning" title="下架后不可承接，记录保留；仅限未承接需求。" />
         <Form form={unpublishForm} layout="vertical" onFinish={({ reason }) => {
           void unpublish.run(() => api.unpublishRequirement(row.id, row.version, (reason ?? "").trim()), () => {
             setUnpublishOpen(false); refresh();

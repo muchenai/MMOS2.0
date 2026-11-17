@@ -35,14 +35,15 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
   const row = state.data;
-  return <div className="hr-detail-page"><ObjectDetailPage title="人事审批详情" back={{ label: '返回审批列表', onClick: () => navigate(row ? approvalSectionForType(row.approval_type)?.path ?? '/hr-approvals' : '/hr-approvals') }}>
+  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title="人事审批详情" back={{ label: '返回审批列表', onClick: () => navigate(row ? approvalSectionForType(row.approval_type)?.path ?? '/hr-approvals' : '/hr-approvals') }}
+    actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">仅观察，未变更人事资料。</p>}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
       {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'serial', label: '审批编号', children: row.serial_number ?? '待读取' }, { key: 'type', label: '审批类型', children: <EnumTag domain="hrApprovalType" value={row.approval_type} /> },
-        { key: 'employee', label: '工号', children: row.employee_no ?? '未匹配' }, { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : '未匹配' },
+        { key: 'employee', label: '工号', children: row.employee_no ?? '未匹配' }, { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : row.person_name ?? '未匹配' },
         { key: 'feishu', label: '飞书审批状态', children: <EnumTag domain="feishuApproval" value={row.feishu_status} /> }, { key: 'erp', label: 'ERP同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> },
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },
         { key: 'received', label: '接收时间', children: formatDateTime(row.received_at) }, { key: 'effective', label: '生效时间', children: formatDateTime(row.effective_at) },
@@ -51,12 +52,11 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       ]} />
       {row.unprocessed_reason && <Alert type="warning" showIcon title="未处理原因" description={row.unprocessed_reason} />}
       {row.execution_error && row.execution_error !== row.unprocessed_reason && <Alert type="warning" showIcon title="执行说明" description={row.execution_error} />}
-      {row.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') && <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} />}
       <ExecutionDifference row={row} />
       {canReadChanges(capabilities) && <><Typography.Title level={2}>关联人事异动</Typography.Title><Space wrap>{row.personnel_change_ids.length ? row.personnel_change_ids.map(id => <Button key={id} type="link" onClick={() => navigate(`/personnel-changes/${id}`)}>异动 #{id}</Button>) : '暂无可见人事异动'}</Space></>}
       <Typography.Title level={2}>事件时间线</Typography.Title>
       <Table bordered rowKey="id" dataSource={row.timeline} pagination={false} scroll={{ x: 760 }} columns={[
-        { title: '事件版本', dataIndex: 'event_version' }, { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
+         { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
         { title: 'ERP接收处理状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
         { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport' },
       ]} />

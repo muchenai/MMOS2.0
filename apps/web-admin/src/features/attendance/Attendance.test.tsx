@@ -500,7 +500,7 @@ it("allows reading retained older month but disables new submissions", async () 
   fireEvent.change(await screen.findByLabelText("统计月"), {
     target: { value: "2026-08" },
   });
-  await screen.findByText(/历史月份仅供查看/);
+  await screen.findByText(/历史月份只读/);
   expect(screen.getByRole("button", { name: "提报出勤" })).toBeDisabled();
   await waitFor(() =>
     expect(effective).toHaveBeenCalledWith(
@@ -623,7 +623,7 @@ it("renders safe nullable attendance Todo metadata with no wage data or project 
   );
   expect(screen.getByText("2026-09")).toBeInTheDocument();
   expect(screen.queryByText("待处理")).toBeInTheDocument();
-  expect(screen.getByText(/完整提报需要出勤读取权限/)).toBeInTheDocument();
+  expect(screen.getByText(/无明细查看权限/)).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "查看项目出勤" }),
   ).not.toBeInTheDocument();
@@ -655,4 +655,13 @@ it("clears submitted data on permissions event and ignores stale save completion
   view.unmount();
   await act(async () => resolve({}));
   expect(saved).not.toHaveBeenCalled();
+});
+
+it("prefills saved effective attendance without reading the online sheet", () => {
+  const initial = { ...roster, can_read: true, items: roster.items.map((item, index) => ({ ...item, effective_values: index === 0 ? { [item.roles[0]]: { wage_days: "21", employee_type: "线下", attendance_days: "20" } } : {} })) };
+  render(<AppProviders><AttendanceSubmit roster={initial} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByText("手动填写"));
+  expect(screen.getByLabelText("合成甲 工资天数")).toHaveValue("21");
+  expect(screen.getByLabelText("合成甲 员工类型")).toHaveValue("线下");
+  expect(submit).not.toHaveBeenCalled();
 });

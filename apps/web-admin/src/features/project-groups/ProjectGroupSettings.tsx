@@ -1,6 +1,5 @@
 import { ApprovalRoutingSettings } from "../approval-routing/ApprovalRoutingSettings";
 import { QuotationPolicySettings } from "../approval-routing/QuotationPolicySettings";
-import { RoutingTaskQueue } from "../approval-routing/RoutingAssignment";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
 import { PageState } from '@mmos/ui';
@@ -19,7 +18,6 @@ import { IncentiveSyncSettings } from '../project-incentives/IncentiveSyncSettin
 export default function ProjectGroupSettings({ capabilities }: { capabilities: Capabilities }) {
   const group = capabilities.operations?.['integration.configure_project_groups'] === true;
   const configure = capabilities.operations?.['approval.configure_project_approval'] === true;
-  const reassign = capabilities.operations?.['approval.reassign_project_approval'] === true;
   const viewTypes = canViewOutputPersonTypes(capabilities);
   const incentive = canOpenIncentiveSettings(capabilities);
   const [selected, setSelected] = useState('approval');
@@ -27,15 +25,14 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
     ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
     ...(configure ? [{ key: 'quotation', label: '报价审批', children: <QuotationPolicySettings /> }] : []),
     ...(group ? [{ key: 'groups', label: '自动建群', children: <ConfigurationPage /> }] : []),
-    ...(reassign ? [{ key: 'tasks', label: '待办改派', children: <RoutingTaskQueue /> }] : []),
     ...(viewTypes ? [{ key: 'output-types', label: '产出人员类型', children: <OutputPersonTypeSettings allowManage={canManageOutputPersonTypes(capabilities)} /> }] : []),
     ...(incentive ? [{ key: 'incentives', label: '激励审批同步', children: <IncentiveSyncSettings capabilities={capabilities} /> }] : []),
   ];
   const activeKey = items.some(item => item.key === selected) ? selected : items[0]?.key;
-  if (!group && !configure && !reassign && !viewTypes && !incentive) return <PageState state="forbidden" />;
+  if (!group && !configure && !viewTypes && !incentive) return <PageState state="forbidden" />;
   return <div className="project-group-settings">
     <h1 id="page-title" tabIndex={-1}>项目配置</h1>
-    <p className="group-note settings-intro">集中管理项目审批规则、自动建群、待办分派、产出人员类型与激励审批同步。</p>
+
     <Tabs className="project-settings-tabs" activeKey={activeKey} onChange={setSelected} destroyOnHidden items={items} />
   </div>;
 }
@@ -93,7 +90,7 @@ function ConfigurationEditor({ config, onSaved, onDenied }: { config: GroupConfi
       </div>
       <Form.Item name="enabled" label="启用自动建群" valuePropName="checked"><Switch /></Form.Item>
       <p className="group-note">部门、人员均可单选、多选或留空。部门仅包含本部门在职且主任职有效的人员，不包含下级部门；与项目角色重复的人员只加入一次。两项留空时仅加入项目角色人员和发起人。成员在立项提交时冻结，后续配置变更不替换已提交的成员。</p>
-      <Space wrap><Button aria-label="保存配置" type="primary" loading={pending} onClick={() => void save()}>保存配置</Button><span className="group-note">配置版本 {config.version}</span></Space>
+      <Space wrap><Button aria-label="保存配置" type="primary" loading={pending} onClick={() => void save()}>保存配置</Button></Space>
     </Form>
   </section>;
 }

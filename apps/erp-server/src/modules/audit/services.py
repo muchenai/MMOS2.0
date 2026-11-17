@@ -41,6 +41,27 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "recruitment_request": {
+        "actor_name",
+        "version",
+        "status",
+        "reason",
+        "previous_status",
+        "decision",
+        "request_hash",
+        "before",
+        "after",
+        "delivery_id",
+    },
+    "cash_book": {"version", "opening_version"},
+    "billing_application": {
+        "status",
+        "version",
+        "company_id",
+        "company_confirmed_by_id",
+        "company_confirmed_at",
+    },
+    "attendance_test_clock": {"frozen_at", "expires_at", "revision", "mode"},
     "output_person_type": {
         "code",
         "billing_key",
@@ -132,6 +153,14 @@ BUSINESS_FIELDS = {
         "people_linked",
         "ready",
     },
+    "historical_person_import": {
+        "assignment_id",
+        "assignment_date",
+        "hire_date",
+        "source_reference",
+        "account_evidence_reference",
+        "request_digest",
+    },
     "directory_person_import": {
         "company_id",
         "organization_id",
@@ -195,6 +224,8 @@ BUSINESS_FIELDS = {
         "owner_reference",
     },
     "acceptance_batch": {
+        "company_id",
+        "company_snapshot",
         "acceptance_no",
         "period_start",
         "period_end",
@@ -231,8 +262,31 @@ BUSINESS_FIELDS = {
     },
     "authorization": {"configuration"},
     "person": {"employee_no", "name", "status"},
-    "department": {"organization_name", "parent_id", "status", "company_id", "version"},
-    "position": {"position_name", "organization_id", "status", "company_id", "version"},
+    "department": {
+        "organization_name",
+        "parent_id",
+        "status",
+        "company_id",
+        "version",
+        "assignment_access_preserved",
+        "sort_order",
+        "remarks",
+        "manager_user_id",
+    },
+    "position": {
+        "position_name",
+        "organization_id",
+        "status",
+        "company_id",
+        "version",
+        "assignment_access_preserved",
+        "department_id",
+        "default_manager_id",
+        "validity_mode",
+        "valid_from",
+        "valid_until",
+    },
+    "work_location": {"name", "address", "status", "validity_mode", "valid_from", "valid_until"},
     "assignment": {
         "company_id",
         "organization_id",
@@ -389,6 +443,22 @@ BUSINESS_FIELDS = {
     },
 }
 BUSINESS_ACTIONS = {
+    "hr.recruitment_request.submitted",
+    "hr.recruitment_request.resubmitted",
+    "hr.recruitment_request.reviewed",
+    "hr.recruitment_request.assigned",
+    "hr.recruitment_request.reassigned",
+    "hr.recruitment_request.ended",
+    "hr.recruitment_request.retry",
+    "cash_balance.opening_confirmed",
+    "billing_application.submitted",
+    "billing_application.returned",
+    "billing_application.cancelled",
+    "billing_application.invoiced",
+    "billing_application.completed_zero",
+    "billing_application.company_confirmed",
+    "attendance.test_clock_set",
+    "attendance.test_clock_reset",
     "output_person_type.saved",
     "output_person_type_reclassification.previewed",
     "output_person_type_reclassification.applied",
@@ -401,6 +471,10 @@ BUSINESS_ACTIONS = {
     "company_calendar.saved",
     "company_calendar.annual_applied",
     "company_calendar.sync_policy_saved",
+    "cash_journal.returned",
+    "cash_journal.corrected",
+    "cash_journal.history_review",
+    "cash_balance.reconciled",
     "cash_journal.created",
     "cash_journal.updated",
     "cash_journal.allocated",
@@ -440,6 +514,7 @@ BUSINESS_ACTIONS = {
     "feishu_directory.import_finished",
     "feishu_directory.import_confirmed",
     "directory_person.applied",
+    "person.historical_imported",
     "feishu_mapping.saved",
     "feishu_directory.requested",
     "feishu_directory.previewed",
@@ -495,11 +570,16 @@ BUSINESS_ACTIONS = {
     "authorization.deleted",
     "person.created",
     "person.updated",
+    "department.deleted",
+    "position.deleted",
     "department.created",
     "department.updated",
     "department.reparented",
     "position.created",
     "position.updated",
+    "work_location.created",
+    "work_location.updated",
+    "work_location.deleted",
     "assignment.changed",
     "person_link.created",
     "customer.created",
@@ -581,6 +661,23 @@ BUSINESS_FIELDS["person_identity_link"] = {
     "result",
     "error_code",
 }
+BUSINESS_FIELDS["permission_diagnosis"] = {
+    "evaluator_id",
+    "person_id",
+    "subject_user_id",
+    "object_type",
+    "object_id",
+    "operation",
+    "outcome",
+    "reason_codes",
+}
+BUSINESS_ACTIONS.add("authorization.diagnosed")
+
+
+BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}
+BUSINESS_ACTIONS.update(
+    {"company.history_applied", "company.history_pending", "company.history_replayed"}
+)
 
 
 def record_business_operation(
@@ -595,7 +692,9 @@ def record_business_operation(
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
+        ("hr.recruitment_request.ended", "recruitment_request"),
         ("project.output_recovery", "project"),
+        ("project.external_member_inactivity_ended", "project_member"),
         ("lifecycle.processing_blocked", "personnel_change"),
         ("finance_approval.queued", "finance_approval_record"),
         ("finance_approval.read_succeeded", "finance_approval_record"),
@@ -693,7 +792,16 @@ BUSINESS_FIELDS["attendance_batch"] = {
     "confirmed_name_project_ids",
     "version",
 }
-BUSINESS_ACTIONS.update({"attendance_batch.create", "attendance_batch.confirm"})
+BUSINESS_FIELDS["attendance_batch"].update({"read_status", "error_code", "replacement_id"})
+BUSINESS_FIELDS["monthly_attendance_submission"].add("error_code")
+BUSINESS_ACTIONS.update(
+    {
+        "attendance_batch.create",
+        "attendance_batch.confirm",
+        "attendance_batch.read",
+        "attendance_batch.reread",
+    }
+)
 BUSINESS_ACTIONS.update(
     {
         "monthly_attendance.submit",
@@ -708,6 +816,7 @@ BUSINESS_FIELDS["approval_task"] = {"candidates", "version"}
 BUSINESS_ACTIONS.update({"approval.policy_published", "approval.task_reassigned"})
 BUSINESS_ACTIONS.add("authorization.quotation_bypass_converted")
 BUSINESS_ACTIONS.add("authorization.permissions_refined")
+BUSINESS_ACTIONS.add("authorization.finance_fields_converted")
 BUSINESS_ACTIONS.add("authorization.quotation_permission_transition")
 BUSINESS_FIELDS["quotation_approval_policy"] = {"kind", "version", "mode"}
 BUSINESS_ACTIONS.add("approval.quotation_policy_published")
@@ -720,6 +829,8 @@ BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "
 BUSINESS_ACTIONS.add("position_cost_import.applied")
 BUSINESS_FIELDS["contract_source"] = {"mapping_version", "generation", "sync_enabled", "job_id"}
 BUSINESS_ACTIONS.add("contract_source.configured")
+BUSINESS_ACTIONS.add("contract_source.deleted")
+BUSINESS_FIELDS["contract_source"].add("deleted_at")
 BUSINESS_ACTIONS.add("contract_sync.requested")
 BUSINESS_FIELDS["contract_attachment"] = {"contract_id", "size"}
 BUSINESS_FIELDS["contract_source"].update(
@@ -780,6 +891,8 @@ BUSINESS_FIELDS["project"].add("state")
 
 # Restricted visit text belongs only to its separately authorized business history.
 BUSINESS_FIELDS["customer_contacts"] = {
+    "company_id",
+    "company_snapshot",
     "customer_id",
     "contact_id",
     "project_id",
@@ -961,3 +1074,92 @@ BUSINESS_ACTIONS.update(
     }
 )
 BUSINESS_ACTIONS.add("attendance.month_cancelled")
+
+
+BUSINESS_FIELDS["customer_company"] = {
+    "company_id",
+    "company_code",
+    "customer_id",
+    "customer_code",
+    "customer_name",
+    "short_name",
+    "full_name",
+    "taxpayer_id",
+    "invoice_project_name",
+    "tax_classification_code",
+    "payment_terms_days",
+    "status",
+    "version",
+    "operation",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "company.created",
+        "company.updated",
+        "company.deleted",
+        "company.denied",
+        "company.failed",
+        "company.replayed",
+    }
+)
+
+
+BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"})
+BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
+
+BUSINESS_FIELDS["pending_onboarding"] = {
+    "onboarding_id",
+    "work_location_id",
+    "version",
+    "applied_at",
+    "person_id",
+    "person_location_id",
+}
+BUSINESS_ACTIONS.update({"onboarding.work_location_saved", "onboarding.work_location_applied"})
+
+BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
+BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")
+
+
+# Bank audit records carry identifiers and versions only, never bank source values.
+BUSINESS_FIELDS["bank_account"] = {"version"}
+BUSINESS_ACTIONS.update(
+    {
+        "bank." + action
+        for action in (
+            "created",
+            "updated",
+            "account_created",
+            "account_updated",
+            "opening_confirmed",
+            "legacy_assigned",
+            "activated",
+            "reconciled",
+        )
+    }
+)
+BUSINESS_ACTIONS.update(
+    {
+        "cash_journal." + action
+        for action in (
+            "bank_posted",
+            "bank_cancelled",
+            "bank_assigned",
+            "legacy_channel",
+            "transfer_paired",
+            "transfer_unpair",
+            "in_transit",
+            "transit_cancel",
+        )
+    }
+)
+
+BUSINESS_FIELDS["bank_import"] = {"status", "version"}
+BUSINESS_ACTIONS.update(
+    {
+        "bank_import.previewed",
+        "bank_import.confirmed",
+        "bank_import.cancelled",
+        "bank_import.source_downloaded",
+    }
+)

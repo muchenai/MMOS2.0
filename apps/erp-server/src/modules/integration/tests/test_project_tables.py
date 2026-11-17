@@ -3,6 +3,49 @@ import pytest
 from modules.integration import services
 
 
+@pytest.mark.parametrize("quantity_header", ["有效产出量", "已验收数量", None])
+def test_base_blank_cells_clear_old_values_but_absent_columns_preserve_them(
+    monkeypatch, quantity_header
+):
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.output_mapping import map_snapshot
+    from modules.annotation.use_cases.output_normalization import normalize
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    fields = {
+        "项目名称": "Synthetic project",
+        "日期": "2026-10-10",
+        "姓名": "Synthetic external person",
+        "人员类型": "外部",
+        "工作类型": "标注",
+    }
+    headers = [*fields, *([quantity_header] if quantity_header else [])]
+
+    def pages(self, path, params=None):
+        if path.endswith("/tables"):
+            return [{"table_id": "table1"}]
+        if path.endswith("/views"):
+            return [{"view_id": "view1"}]
+        if path.endswith("/fields"):
+            return [{"field_name": name} for name in headers]
+        assert path.endswith("/records")
+        return [{"record_id": "record1", "fields": fields}]
+
+    monkeypatch.setattr(FeishuTableClient, "pages", pages)
+    snapshot = services.read_project_table_source(
+        services.ProjectTableLocator("BASE", "base1", "table1", "view1")
+    )
+    mapped = map_snapshot(snapshot, {"有效产出量": quantity_header} if quantity_header else {})
+    old = SimpleNamespace(raw_fields={**fields, "有效产出量": "8"})
+    project = SimpleNamespace(pk=1, project_name="Synthetic project", project_code="SYNTHETIC")
+    result = normalize(project, mapped.rows[0], source_kind="BASE", old=old)
+
+    assert result["effective_quantity"] == (None if quantity_header else Decimal("8"))
+    assert result["raw_fields"]["有效产出量"] == (None if quantity_header else "8")
+
+
 def test_sheet_single_dropdown_value_retains_its_display_name(monkeypatch):
     from modules.integration.dto.project_tables import ProjectTableLocator
     from modules.integration.feishu.table_client import FeishuTableClient

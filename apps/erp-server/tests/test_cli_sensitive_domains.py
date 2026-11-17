@@ -302,56 +302,21 @@ def test_reassign_binds_target_employment_and_rejects_disabled(domain):
 
 
 @pytest.mark.django_db
-def test_zero_request_binds_unversioned_target(domain):
-    from django.utils import timezone
+def test_retired_zero_request_preview_rejects_before_writing(domain):
     from ninja.errors import HttpError
 
     from modules.annotation import services
-    from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest, AcceptanceEvent
+    from modules.annotation.models import AcceptanceBillingRequest
 
-    actor, _, _, project, _ = domain
-    project.status = "OPERATING"
-    project.save(update_fields=["status"])
-    batch = AcceptanceBatch.objects.create(
-        project=project,
-        sequence=1,
-        amount=0,
-        workflow_version=2,
-        status="ACCEPTED",
-        recorded_by=actor,
-    )
-    event = AcceptanceEvent.objects.create(
-        batch=batch, action="APPROVE", before={}, after={}, recorded_by=actor
-    )
-    row = AcceptanceBillingRequest.objects.create(
-        project=project,
-        batch=batch,
-        customer=project.customer,
-        pm=project.pm,
-        source_event=event,
-        amount=0,
-        approved_at=timezone.now(),
-        created_by=actor,
-    )
-    params = {"id": row.pk, "reason": "无需开票"}
-    preview = services.cli_sensitive_preview(
-        actor, "settlement.billing-request.complete-zero", params
-    )
-    assert preview.bindings["request"][0]["current_target_amount"] is None
-    row.current_target_amount = 1
-    row.save(update_fields=["current_target_amount"])
-    with pytest.raises(HttpError):
-        services.cli_sensitive_preview(actor, "settlement.billing-request.complete-zero", params)
-    row.current_target_amount = 0
-    row.save(update_fields=["current_target_amount"])
-    _, output = services.cli_sensitive_execute(
-        actor,
-        "settlement.billing-request.complete-zero",
-        preview.canonical_params,
-        key="zero",
-        prepared=None,
-    )
-    assert output["status"] == "COMPLETED"
+    actor, _, _, _, _ = domain
+    before = list(AcceptanceBillingRequest.objects.values())
+    with pytest.raises(HttpError) as caught:
+        services.cli_sensitive_preview(
+            actor, "settlement.billing-request.complete-zero", {"id": 1, "reason": "无需开票"}
+        )
+    assert caught.value.status_code == 409
+    assert "PMO" in str(caught.value)
+    assert list(AcceptanceBillingRequest.objects.values()) == before
 
 
 @pytest.mark.django_db(transaction=True)
@@ -421,17 +386,18 @@ def test_delivery_execution_real_postgres_contention(domain, client, settings, s
 
 
 @pytest.mark.parametrize(
-    "kind,payload,command",
+    "kind,payload,command,enabled",
     [
-        ("trial", {"can_record_result": True}, "trial.result"),
+        ("trial", {"can_record_result": True}, "trial.result", True),
         (
             "settlement",
             {"can_complete_zero": True, "batch_id": 1},
             "settlement.billing-request.complete-zero",
+            False,
         ),
     ],
 )
-def test_sensitive_effective_actions(kind, payload, command):
+def test_sensitive_effective_actions(kind, payload, command, enabled):
     from modules.annotation.cli import with_effective_actions
 
-    assert command in with_effective_actions(kind, payload)["effective_actions"]
+    assert (command in with_effective_actions(kind, payload)["effective_actions"]) is enabled

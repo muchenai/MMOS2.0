@@ -231,7 +231,7 @@ def subproject_field_options(actor, kind, *, search="", offset=0, limit=20):
         label = lambda row: f"{row.name} · {row.employee_no}"  # noqa: E731
     elif kind == "customers":
         rows = (
-            Customer.objects.all()
+            Customer.objects.filter(status="ACTIVE")
             .exclude(project_prefix="")
             .filter(customer_name__icontains=data["search"])
             .order_by("customer_id")

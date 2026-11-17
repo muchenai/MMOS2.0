@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../shared/navigation/PilotNavigationProvider";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Space } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
@@ -14,6 +15,8 @@ import { buildBreadcrumbs } from "./breadcrumbs";
 import { AppRoutes } from "./AppRoutes";
 import { activeNavigationKey, normalizePath } from "./router";
 import { canLeavePage } from "../shared/navigationGuard";
+import { canGroupFinanceApprovals } from "../features/finance-approvals/access";
+import { AttendanceTestClockProvider } from "../features/attendance-test-clock/AttendanceTestClockProvider";
 
 export function AuthenticatedApp({
   auth,
@@ -99,6 +102,8 @@ export function AuthenticatedApp({
   };
 
   return (
+    <PilotNavigationProvider key={user.id} path={path}>
+    <AttendanceTestClockProvider key={user.id} enabled={path === "/system-status" || path === "/output-attendance" || /^\/attendance(?:\/|$)/.test(path)}>
     <AppShell
       title={PRODUCT_NAME}
       logoSrc="/brand/mmos-2.0-icon.svg"
@@ -111,7 +116,7 @@ export function AuthenticatedApp({
         { key: "/settings", label: "我的设置", icon: <SettingOutlined aria-hidden /> },
       ]}
       items={items}
-      activeKey={activeNavigationKey(path)}
+      activeKey={activeNavigationKey(path, canGroupFinanceApprovals(capabilities.data ?? EMPTY_CAPABILITIES))}
       routePath={path}
       onNavigate={navigate}
       onLogout={() => { if (canLeavePage()) void auth.logout(); }}
@@ -136,5 +141,7 @@ export function AuthenticatedApp({
         />
       </Suspense>
     </AppShell>
+    </AttendanceTestClockProvider>
+    </PilotNavigationProvider>
   );
 }

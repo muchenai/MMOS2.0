@@ -6,6 +6,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field
 
 from erp_server.business import PositiveId, StrictSchema
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 from .cash_schemas import CashAmount
 
@@ -56,12 +57,12 @@ class SettlementInvoiceCreate(StrictSchema):
     invoice_no: SettlementText
     issued_on: date
     amount: SettlementMoney
-    evidence_url: str = Field(default="", max_length=2000)
+    evidence_url: str = Field(default_factory=str, max_length=2000)
     idempotency_key: SettlementText
     allocations: list[SettlementInvoiceLine] = Field(min_length=1, max_length=100)
     invoice_file_id: PositiveId
-    invoice_type: str = Field(default="", max_length=32)
-    invoice_serial_number: str = Field(default="", max_length=128)
+    invoice_type: str = Field(default_factory=str, max_length=32)
+    invoice_serial_number: str = Field(default_factory=str, max_length=128)
     quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     is_tax_inclusive: bool | None = None
@@ -73,12 +74,27 @@ class SettlementGroupInvoiceCreate(StrictSchema):
     invoice_no: SettlementText
     issued_on: date
     amount: SettlementMoney
-    evidence_url: str = Field(default="", max_length=2000)
+    evidence_url: str = Field(default_factory=str, max_length=2000)
     idempotency_key: SettlementText
     allocations: list[SettlementGroupInvoiceLine] = Field(min_length=1, max_length=100)
     invoice_file_id: PositiveId
-    invoice_type: str = Field(default="", max_length=32)
-    invoice_serial_number: str = Field(default="", max_length=128)
+    invoice_type: str = Field(default_factory=str, max_length=32)
+    invoice_serial_number: str = Field(default_factory=str, max_length=128)
+    quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    is_tax_inclusive: bool | None = None
+    tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+
+
+class BillingApplicationInvoiceCreate(StrictSchema):
+    application_id: PositiveId
+    version: PositiveId
+    invoice_no: SettlementText
+    issued_on: date
+    invoice_file_id: PositiveId
+    idempotency_key: SettlementText
+    invoice_type: str = Field(default_factory=str, max_length=32)
+    invoice_serial_number: str = Field(default_factory=str, max_length=128)
     quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     is_tax_inclusive: bool | None = None
@@ -86,6 +102,7 @@ class SettlementGroupInvoiceCreate(StrictSchema):
 
 
 class SettlementReceiptCreate(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     project_id: PositiveId
     received_on: date
     amount: SettlementMoney
@@ -101,6 +118,7 @@ class SettlementAllocate(StrictSchema):
 
 
 class InvoiceReceiptRegister(StrictSchema):
+    bank_account_id: int | None = Field(default=None, gt=0)
     version: PositiveId
     cumulative_amount: CashAmount
     received_on: date
@@ -117,84 +135,91 @@ class SettlementReverse(StrictSchema):
 
 
 class SettlementInvoiceLineOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     project_id: int | None = None
     project_name: str | None = None
     id: int
-    batch_id: int
-    batch_title: str
-    amount: str
-    due_date: date | None
-    receivable_id: int | None
-    project_code: str = ""
-    acceptance_no: str = ""
-    ocr_remark: str = ""
-    pm_name: str = ""
-    previous_pm_name: str = ""
-    mentor_pm_name: str = ""
-    parent_project_name: str = ""
+    batch_id: int | None = None
+    batch_title: str | None = None
+    amount: str | None = None
+    due_date: date | None = None
+    receivable_id: int | None = None
+    project_code: str | None = None
+    acceptance_no: str | None = None
+    ocr_remark: str | None = None
+    pm_name: str | None = None
+    previous_pm_name: str | None = None
+    mentor_pm_name: str | None = None
+    parent_project_name: str | None = None
     project_started_on: date | None = None
     project_ended_on: date | None = None
     is_final: bool | None = None
     period_start: date | None = None
     period_end: date | None = None
     approved_at: datetime | None = None
-    quantity_description: str = ""
+    quantity_description: str | None = None
     evidence_file_id: int | None = None
     acceptance_file_id: int | None = None
-    acceptance_url: str = ""
+    acceptance_url: str | None = None
     received_amount: str | None = None
     outstanding_amount: str | None = None
-    customer_full_name: str = ""
-    taxpayer_id: str = ""
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
 
 
 class SettlementReceiptLineOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    receivable_id: int
-    batch_title: str
-    invoice_no: str
-    amount: str
-    status: str
+    receivable_id: int | None = None
+    batch_title: str | None = None
+    invoice_no: str | None = None
+    amount: str | None = None
+    status: str | None = None
     version: int
     can_reverse: bool
-    reason: str
-    evidence_url: str
+    reason: str | None = None
+    evidence_url: str | None = None
 
 
 class SettlementDocumentOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    project_id: int
-    project_name: str
-    currency: Literal["CNY"]
-    amount: str
-    status: str
+    project_id: int | None = None
+    project_name: str | None = None
+    currency: Literal["CNY"] | None = None
+    amount: str | None = None
+    status: str | None = None
     version: int
-    evidence_url: str
-    reason: str
-    reversal_evidence_url: str
+    evidence_url: str | None = None
+    reason: str | None = None
+    reversal_evidence_url: str | None = None
     can_reverse: bool
 
 
 class SettlementInvoiceOut(SettlementDocumentOut):
-    project_id: int | None
+    billing_application_id: int | None = None
+    company_id: int | None = None
+    company_snapshot: dict = Field(default_factory=dict)
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
+    project_id: int | None = None
     group_id: int | None = None
-    invoice_no: str
-    issued_on: date
+    invoice_no: str | None = None
+    issued_on: date | None = None
     invoice_file_id: int | None = None
-    invoice_file_name: str = ""
-    invoice_type: str = ""
-    invoice_serial_number: str = ""
+    invoice_file_name: str | None = None
+    invoice_type: str | None = None
+    invoice_serial_number: str | None = None
     quantity: str | None = None
     unit_price: str | None = None
-    unit_price_source: str = ""
+    unit_price_source: str | None = None
     is_tax_inclusive: bool | None = None
     tax_rate: str | None = None
     net_amount: str | None = None
     tax_amount: str | None = None
     confirmed_at: datetime | None = None
-    confirmed_by_name: str = ""
+    confirmed_by_name: str | None = None
     can_view_receipts: bool = False
     received_amount: str | None = None
     outstanding_amount: str | None = None
@@ -204,66 +229,75 @@ class SettlementInvoiceOut(SettlementDocumentOut):
 
 
 class SettlementReceiptOut(SettlementDocumentOut):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     cash_entry_id: int | None = None
     cash_amount: str | None = None
-    source_kind: str = "BANK_RECEIPT"
-    reference: str
-    received_on: date
-    unallocated_amount: str
+    source_kind: str | None = None
+    reference: str | None = None
+    received_on: date | None = None
+    unallocated_amount: str | None = None
     can_allocate: bool
     allocations: list[SettlementReceiptLineOut]
 
 
 class SettlementReceivableOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    project_id: int
-    project_name: str
-    batch_id: int
-    batch_title: str
-    invoice_id: int
-    invoice_no: str
-    currency: Literal["CNY"]
-    amount: str
-    due_date: date | None
-    received_amount: str
-    outstanding_amount: str
-    overdue_amount: str
-    is_overdue: bool
+    project_id: int | None = None
+    project_name: str | None = None
+    batch_id: int | None = None
+    batch_title: str | None = None
+    invoice_id: int | None = None
+    invoice_no: str | None = None
+    currency: Literal["CNY"] | None = None
+    amount: str | None = None
+    due_date: date | None = None
+    received_amount: str | None = None
+    outstanding_amount: str | None = None
+    overdue_amount: str | None = None
+    is_overdue: bool | None = None
 
 
 class SettlementInvoicePage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[SettlementInvoiceOut]
 
 
 class SettlementReceiptPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[SettlementReceiptOut]
 
 
 class SettlementReceivablePage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[SettlementReceivableOut]
 
 
 class SettlementInvoiceOption(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    sequence: int
-    title: str
-    available_amount: str
+    sequence: int | None = None
+    title: str | None = None
+    available_amount: str | None = None
 
 
 class SettlementInvoiceOptions(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[SettlementInvoiceOption]
 
 
 class SettlementAllocationOption(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int
-    label: str
-    outstanding_amount: str
+    label: str | None = None
+    outstanding_amount: str | None = None
 
 
 class SettlementAllocationOptions(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[SettlementAllocationOption]

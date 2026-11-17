@@ -129,10 +129,6 @@ export function AttendanceTodo({
             查看项目出勤
           </Button>
         )}>
-      <Alert
-        type="info"
-        title="HR 审核只处理固定提报快照，人员、字段与提交时间不可修改。"
-      />
       {task.attendance_request ? (
         <Review
           key={task.attendance_request.version}
@@ -166,7 +162,7 @@ export function AttendanceTodo({
           />
           <Alert
             type="info"
-            title="完整提报需要出勤读取权限；当前仅展示安全的提报元数据。"
+            title="无明细查看权限，请联系管理员。"
           />
         </>
       )}

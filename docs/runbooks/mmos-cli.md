@@ -99,3 +99,9 @@ mmos-cli file upload-result --idempotency-key upload-001
 确认后显示后端返回的已请求状态，点击刷新查看删除中、已删除或删除失败。存储失败保留错误码，后台对已确认任务有限重试，保留防重墓碑和审计。后台发现候选期间文件仍可正常绑定到业务。部署需运行既有 Celery worker/beat，检查 `discover_cli_file_cleanup_candidates`、`recover_cli_file_cleanup` 周期任务。实际状态以服务端返回为准。
 
 本地真实 E2E 使用隔离 PostgreSQL、合成 Session、临时本地文件存储和真实 CLI/浏览器。队列边界在进程内执行真实 worker 任务，并注入一次存储删除故障。真实 TOS、Redis 调度及生产环境人工验收由测试员另行完成。
+
+### 合并新版财务流程后的能力
+
+四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 保留可发现元数据，状态为 `not_enabled`，原因码为 `BILLING_APPLICATION_REQUIRED`。请在 ERP 中通过 PMO 开票申请办理。
+
+收入登记及整票累计回款须提供有效 `bank_account_id`。收入登记支持成对填写 `transaction_reference` 和 `reference_scope`。预览、执行、回执和重放均遵守当前财务字段权限，隐藏字段返回空值，结果含 `field_access`。立项修改可显式传入 `company_id`，联系人须属于该公司。

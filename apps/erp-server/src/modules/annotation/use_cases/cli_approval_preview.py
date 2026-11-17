@@ -227,12 +227,6 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
             period_start=(start if decision == "APPROVE" else row.period_start).isoformat(),
             period_end=(end if decision == "APPROVE" else row.period_end).isoformat(),
             closes_project=decision == "APPROVE" and row.is_final and project.status != "CLOSED",
-            creates=(
-                ["single_acceptance_approval_group", "group_billing_handoff", "finance_work_item"]
-                if project.flow_revision >= 7
-                else ["billing_handoff", "finance_work_item"]
-            )
-            if decision == "APPROVE"
-            else [],
+            creates=["billing_request"] if decision == "APPROVE" else [],
         )
     return SensitivePreview(dict(params), bindings, impact)

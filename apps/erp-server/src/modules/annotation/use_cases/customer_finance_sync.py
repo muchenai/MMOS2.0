@@ -1,15 +1,38 @@
 """Durable, independently retryable customer financial projections."""
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 
 from ..models.customer_finance_sync import CustomerFinanceSync
+from .finance_projection import finance_read
+
+
+def customer_sync_rows(rows):
+    pending = CustomerFinanceSync.objects.filter(customer_id=OuterRef("pk")).exclude(
+        status="COMPLETE"
+    )
+    failed = pending.filter(status="FAILED").order_by("pk")
+    return rows.annotate(
+        _sync_failed=Exists(failed),
+        _sync_pending=Exists(pending),
+        _sync_error=Subquery(failed.values("error")[:1]),
+    )
 
 
 def customer_sync_result(customer):
+    if hasattr(customer, "_sync_failed"):
+        customer.sync_status = (
+            "FAILED"
+            if customer._sync_failed
+            else "PENDING"
+            if customer._sync_pending
+            else "COMPLETE"
+        )
+        customer.sync_error = customer._sync_error or ""
+        return customer
     pending = customer.finance_syncs.exclude(status="COMPLETE")
     failed = pending.filter(status="FAILED").order_by("pk").first()
     customer.sync_status = "FAILED" if failed else "PENDING" if pending.exists() else "COMPLETE"
@@ -35,7 +58,7 @@ def schedule_customer_finance_sync(actor, customer, *, recalculate_dates):
     targets = [
         ("BILLING", pk)
         for pk in AcceptanceBillingRequest.objects.filter(
-            customer=customer, status="PENDING"
+            customer=customer, company__isnull=True, status="PENDING"
         ).values_list("pk", flat=True)
     ]
     if recalculate_dates:
@@ -45,6 +68,7 @@ def schedule_customer_finance_sync(actor, customer, *, recalculate_dates):
                 Q(invoice_allocation__invoice__group__customer=customer)
                 | Q(invoice_allocation__invoice__group__isnull=True, project__customer=customer),
                 invoice_allocation__invoice__status="ISSUED",
+                invoice_allocation__invoice__company__isnull=True,
             ).values_list("pk", flat=True)
         )
     for kind, target_id in targets:
@@ -66,7 +90,7 @@ def _sync_billing(customer, target_id):
 
     request = (
         AcceptanceBillingRequest.objects.select_for_update()
-        .filter(pk=target_id, customer=customer, status="PENDING")
+        .filter(pk=target_id, customer=customer, company__isnull=True, status="PENDING")
         .first()
     )
     if request is None:
@@ -140,6 +164,7 @@ def process_customer_finance_sync(sync_id):
         return row.status == "COMPLETE"
 
 
+@finance_read("customer", refresh=True)
 @transaction.atomic
 def retry_customer_finance_sync(actor, customer_id):
     from django.shortcuts import get_object_or_404

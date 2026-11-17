@@ -22,6 +22,12 @@ from .authorization_schemas import (
     AuthorizationState,
 )
 from .cli_api import router as cli_router
+from .diagnosis_schemas import (
+    DiagnosisObjectType,
+    PermissionDiagnosisInput,
+    PermissionDiagnosisOptions,
+    PermissionDiagnosisOut,
+)
 from .services import (
     LOGIN_FAILURES,
     LoginRejected,
@@ -33,6 +39,32 @@ from .services import (
 )
 
 router = Router(tags=["iam"])
+
+
+@router.post(
+    "authorization/diagnosis",
+    response={200: PermissionDiagnosisOut, **ERRORS},
+    operation_id="permission_diagnosis",
+)
+def permission_diagnosis(request, payload: PermissionDiagnosisInput):
+    return services.permission_diagnosis(request.auth, payload.model_dump())
+
+
+@router.get(
+    "authorization/diagnosis/options",
+    response={200: PermissionDiagnosisOptions, **ERRORS},
+    operation_id="permission_diagnosis_options",
+)
+def permission_diagnosis_options(
+    request,
+    object_type: DiagnosisObjectType,
+    search: Annotated[str, Field(max_length=200)] = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    limit: Annotated[int, Field(ge=1, le=50)] = 20,
+):
+    return services.permission_diagnosis_options(
+        request.auth, object_type=object_type, search=search, offset=offset, limit=limit
+    )
 
 
 class PersonLinkInput(StrictSchema):

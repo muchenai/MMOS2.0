@@ -1,24 +1,24 @@
-import { useCallback, useEffect, useState, type Ref } from "react";
-import { Button, Card, Modal } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Card } from "antd";
 import { outputApi } from "../output/api";
-import { OutputSourceForm, OutputSourceSummary, type OutputSourceDraft } from "../output/OutputSourceForm";
+import { OutputSourceSummary } from "../output/OutputSourceForm";
+import { OutputSourceModal } from "../output/OutputSourceModal";
 import { useResource } from "./useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
-import { refreshTodos } from "../todos/api";
 import { ResourceState } from "./ResourceState";
-export function ProjectOutputConfig({ projectId, onSaved, focusEditor = false, embedded = false, initialUrl, onPendingChange, draftRef, onDirtyChange, onDenied, disabled }: { projectId: number; onSaved?: () => void; focusEditor?: boolean; embedded?: boolean; initialUrl?: string; onPendingChange?: (pending: boolean) => void; draftRef?: Ref<OutputSourceDraft>; onDirtyChange?: (dirty: boolean) => void; onDenied?: (error: Error) => void; disabled?: boolean }) {
+
+export function ProjectOutputConfig({ projectId, projectCode, projectName, onSaved, focusEditor = false, initialUrl, onDenied }: {
+  projectId: number; projectCode?: string; projectName?: string; onSaved?: () => void; focusEditor?: boolean; initialUrl?: string; onDenied?: (error: Error) => void;
+}) {
   const [open, setOpen] = useState(focusEditor);
   useEffect(() => { const clear = () => setOpen(false); window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
   const state = useResource(useCallback((signal: AbortSignal) => outputApi.config(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const config = state.data;
-  if (embedded) return <section aria-label="产出表配置"><h3>产出表</h3>{config.can_edit
-    ? <OutputSourceForm key={config.version} config={{ ...config, table_url: config.version === 0 ? initialUrl || "" : config.table_url }} draftRef={draftRef} onDirtyChange={onDirtyChange} disabled={disabled} onPendingChange={onPendingChange} onDenied={error => { state.deny(error); onDenied?.(error); }} onSaved={() => { refreshTodos(); state.reload(); onSaved?.(); }} />
-    : <OutputSourceSummary config={config} />}</section>;
-  return <Card title="产出表" size="small" extra={config.can_edit && <Button size="small" onClick={() => setOpen(true)}>{config.status === "CONFIGURED" ? "修改产出表" : "配置产出表"}</Button>}>
+  return <Card title="产出表" size="small" extra={<Button size="small" onClick={() => setOpen(true)}>{config.can_edit ? config.status === "CONFIGURED" ? "修改产出表" : "配置产出表" : "查看产出表"}</Button>}>
     <OutputSourceSummary config={config} />
-    <Modal title="配置产出表" open={open} destroyOnHidden footer={null} width={640} style={{ maxWidth: "calc(100vw - 32px)" }} onCancel={() => setOpen(false)}>
-      {open && <OutputSourceForm key={config.version} config={config} onDenied={error => { setOpen(false); state.deny(error); }} onSaved={() => { setOpen(false); refreshTodos(); state.reload(); onSaved?.(); }} />}
-    </Modal>
+    {open && <OutputSourceModal projectId={projectId} projectCode={projectCode} projectName={projectName} initialUrl={initialUrl} onClose={() => setOpen(false)}
+      onDenied={error => { setOpen(false); state.deny(error); onDenied?.(error); }}
+      onSaved={() => { setOpen(false); state.reload(); onSaved?.(); }} />}
   </Card>;
 }

@@ -9,6 +9,8 @@ it("places the authorized journal under finance while keeping operating breadcru
   expect(buildBreadcrumbs("/workbench/reports/7", "MMOS", []).map(item => item.label)).toEqual(["MMOS", "工作台", "经营周报详情"]);
 });
 it.each([
+  ["/billing-applications/9", "/acceptances", "验收管理", "开票申请详情"],
+  ["/finance/billing-applications/9", "/invoices", "开票管理", "开票申请详情"],
   ["/acceptance-groups/7", "/acceptances", "验收管理", "合并验收详情"],
   ["/finance-groups/7", "/invoices", "开票管理", "合并开票事项"],
 ])("keeps the authorized parent link for %s", (path, parent, label, detail) => {
@@ -137,15 +139,15 @@ it('links person output history to its project output without generic project vi
   expect(buildBreadcrumbs('/outputs/projects/12/people/external%3A12%3A%E5%BC%A0', 'MMOS', [{ key: '/outputs', label: '产出收集' }])).toEqual([{ label: 'MMOS', href: '/' }, { label: '产出收集', href: '/outputs' }, { label: '项目产出', href: '/outputs/projects/12' }, { label: '人员历史' }]);
 });
 
-it("places customer management under finance for current and legacy links", () => {
-  const navigation = [{ key: "finance-management", label: "财务", children: [{ key: "/finance/customers", label: "客户管理" }] }];
+it("places customer management at the top level for current and legacy links", () => {
+  const navigation = [{ key: "/finance/customers", label: "客户管理" }];
   for (const path of ["/customers", "/finance/customers"]) {
     expect(buildBreadcrumbs(path, "MMOS", navigation)).toEqual([
-      { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理" },
+      { label: "MMOS", href: "/" }, { label: "客户管理" },
     ]);
   }
   expect(buildBreadcrumbs("/finance/customers/7", "MMOS", navigation)).toEqual([
-    { label: "MMOS", href: "/" }, { label: "财务" }, { label: "客户管理", href: "/finance/customers" }, { label: "客户详情" },
+    { label: "MMOS", href: "/" }, { label: "客户管理", href: "/finance/customers" }, { label: "客户详情" },
   ]);
 });
 
@@ -156,4 +158,22 @@ it("places position costs under finance", () => {
 it('labels employee CLI routes independently of business permissions', () => {
   expect(buildBreadcrumbs('/cli/authorize', 'MMOS', []).at(-1)?.label).toBe('CLI 设备授权');
   expect(buildBreadcrumbs('/cli/devices', 'MMOS', []).at(-1)?.label).toBe('我的 CLI 委托');
+});
+
+it("uses the granted runtime status label for its breadcrumb", () => {
+  expect(buildBreadcrumbs("/system-status", "MMOS", [{ key: "/system-status", label: "运行状态" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "运行状态" }]);
+});
+
+it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels authorized recruitment detail %s with its list parent", path => {
+  const navigation = [{ key: "recruitment", label: "招聘", children: [{ key: "/recruitment-requests", label: "招聘提报" }] }];
+  expect(buildBreadcrumbs(path, "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "招聘提报", href: "/recruitment-requests" }, { label: "招聘提报详情" },
+  ]);
+  expect(buildBreadcrumbs(path, "MMOS", [])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
+  ]);
+});
+
+it("shows the creation title without exposing an unauthorized requirement list", () => {
+  expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
 });

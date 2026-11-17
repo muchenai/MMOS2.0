@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { monthQuery, monthQueryId, setMonthQuery, clearMonthDetailFilters } from "./navigation";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -28,6 +29,7 @@ import { MonthTabs } from "./MonthTabs";
 import "../output-attendance/workspace.css";
 import "../attendance/attendance.css";
 import "./attendance-month.css";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 
 function SelectedMonth({
   ownerId,
@@ -47,10 +49,11 @@ function SelectedMonth({
       (signal: AbortSignal) => monthApi.months(ownerId, month, 0, signal),
       [ownerId, month],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(state.reload);
   const [tab, setTab] = useState(
-    capabilities.can_read ? "effective" : "history",
+    monthQuery("tab") || (capabilities.can_read ? "effective" : "history"),
   );
   const [submitting, setSubmitting] = useState(false);
   const [method, setMethod] = useState("source");
@@ -59,7 +62,8 @@ function SelectedMonth({
     capabilities.ready &&
     capabilities.can_submit &&
     capabilities.selectable_months.includes(month);
-  const created = (id: number) => navigate(`/attendance/month-changes/${id}`);
+  useEffect(() => { setMonthQuery({owner: ownerId, month}); }, [ownerId, month]);
+  const created = (id: number) => navigate(`/attendance/month-changes/${id}${window.location.search}`);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const record = state.data.items[0];
@@ -104,7 +108,7 @@ function SelectedMonth({
           )}
         </div>
         <Space wrap>
-          <Button onClick={state.reload}>刷新月表</Button>
+
           {editable && (
             <Button
               type="primary"
@@ -120,7 +124,7 @@ function SelectedMonth({
       </div>
       <MonthTabs
         value={activeTab}
-        onChange={setTab}
+        onChange={(value) => { setTab(value); setMonthQuery({tab: value}); }}
         items={tabs}
         label="月表内容"
       />
@@ -136,12 +140,7 @@ function SelectedMonth({
           />
         ) : (
           <div className="attendance-month-empty">
-            <strong>开始填写本月出勤</strong>
-            <p>
-              {editable
-                ? "点击“提报出勤”，导入飞书表格或选择人员手工填写。"
-                : "该月份尚无已生效的出勤记录。"}
-            </p>
+            <strong>暂无有效出勤</strong>
           </div>
         ))}
       {activeTab === "history" &&
@@ -227,8 +226,8 @@ export function AttendanceMonthWorkspace({
   onLegacy?: () => void;
 }) {
   const canOpenMonth = capabilities.can_read || capabilities.can_submit;
-  const [month, setMonth] = useState(capabilities.selectable_months[0] || "");
-  const [chosenOwner, setChosenOwner] = useState<number>();
+  const [month, setMonth] = useState(monthQuery("month") || capabilities.selectable_months[0] || "");
+  const [chosenOwner, setChosenOwner] = useState<number | undefined>(monthQueryId("owner") || capabilities.default_owner_pm_id || undefined);
   const [section, setSection] = useState("month");
   const management = [
     ...(capabilities.can_view_summary
@@ -250,17 +249,15 @@ export function AttendanceMonthWorkspace({
     useCallback(
       (signal: AbortSignal) =>
         canOpenMonth
-          ? monthApi.owners(month, signal)
-          : Promise.resolve({ items: [], total: 0 }),
+          ? monthApi.owners(month, signal).then((data) => ({...data, month}))
+          : Promise.resolve({ items: [], total: 0, month }),
       [month, canOpenMonth],
     ),
     { refreshOnPermissionsChanged: true },
   );
-  const ownerId = owners.data?.items.some((item) => item.id === chosenOwner)
+  const ownerId = owners.data?.month === month && owners.data?.items.some((item) => item.id === chosenOwner)
     ? chosenOwner
-    : owners.data?.items.find(
-        (item) => item.id === capabilities.default_owner_pm_id,
-      )?.id || owners.data?.items[0]?.id;
+    : undefined;
   const ownerName =
     owners.data?.items.find((item) => item.id === ownerId)?.name || "";
   return (
@@ -299,16 +296,32 @@ export function AttendanceMonthWorkspace({
           type="warning"
           title={
             capabilities.readiness_message ||
-            "请先完成历史数据迁移预检，处理归属、冲突及在途审批。"
+            "请先完成迁移预检，处理归属、冲突及在途审批。"
           }
         />
       )}
       {active?.key !== "scope" && (
         <div className="attendance-month-selectors">
+          <label>
+            出勤月份
+            <input
+              className="attendance-select"
+              aria-label="出勤月份"
+              type="month"
+              value={month}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setMonth(event.target.value);
+                  setMonthQuery({month: event.target.value});
+                  clearMonthDetailFilters();
+                }
+              }}
+            />
+          </label>
           {canOpenMonth && active?.key === "month" && (
             <label>
               归属 PM
-              <Select
+              {owners.data?.items.length === 1 && ownerId === capabilities.default_owner_pm_id ? <span>{ownerName}</span> : <Select
                 id="attendance-month-owner"
                 aria-label="归属 PM"
                 value={ownerId}
@@ -320,30 +333,11 @@ export function AttendanceMonthWorkspace({
                   })) || []
                 }
                 placeholder="选择已授权 PM"
-                onChange={setChosenOwner}
-              />
+                onChange={(value) => { setChosenOwner(value); setMonthQuery({owner: value}); clearMonthDetailFilters(); }}
+              />}
             </label>
           )}
-          <label>
-            出勤月份
-            <input
-              className="attendance-select"
-              aria-label="出勤月份"
-              type="month"
-              value={month}
-              onChange={(event) => {
-                if (event.target.value) {
-                  setMonth(event.target.value);
-                  setChosenOwner(undefined);
-                }
-              }}
-            />
-          </label>
-          {active?.key === "month" && (
-            <p className="attendance-month-cutoff">
-              次月 3 日截止按时提报，逾期变更提交人事审核
-            </p>
-          )}
+
         </div>
       )}
       {canOpenMonth &&
@@ -362,7 +356,7 @@ export function AttendanceMonthWorkspace({
         ) : (
           <Alert
             type="info"
-            title="当前月份暂无已授权归属 PM，请确认责任范围及 PA 代提范围。"
+            title={owners.data.items.length ? "请选择归属 PM" : "暂无可用 PM"}
             action={
               <Button size="small" onClick={owners.reload}>
                 刷新归属列表

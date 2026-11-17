@@ -101,14 +101,32 @@ INPUTS = {
     "settlement.invoice.register-receipt": _contract(
         "CliInvoiceReceiptRegister",
         settlement.InvoiceReceiptRegister,
-        ("version", "cumulative_amount", "received_on", "payer", "summary", "allocations"),
+        (
+            "version",
+            "cumulative_amount",
+            "received_on",
+            "payer",
+            "summary",
+            "bank_account_id",
+            "allocations",
+        ),
         extra={"invoice_id": (PositiveId, ...)},
         nested=IncomeLine,
     ),
     "settlement.income.create": _contract(
         "CliIncomeCreate",
         cash.CashEntryCreate,
-        ("business_date", "payer", "summary", "income", "remarks", "allocations"),
+        (
+            "business_date",
+            "payer",
+            "summary",
+            "income",
+            "remarks",
+            "bank_account_id",
+            "transaction_reference",
+            "reference_scope",
+            "allocations",
+        ),
         nested=IncomeLine,
     ),
     "settlement.income.allocate": _contract(
@@ -128,26 +146,28 @@ INPUTS = {
 
 
 class CliIncomeAllocationOut(Schema):
-    receivable_id: int
-    invoice_id: int
-    project_id: int
-    amount: str
+    field_access: dict = Field(default_factory=dict)
+    receivable_id: int | None = None
+    invoice_id: int | None = None
+    project_id: int | None = None
+    amount: str | None = None
 
 
 class CliIncomeOut(Schema):
+    field_access: dict = Field(default_factory=dict)
     cash_entry_id: int
     version: int
-    status: str
-    business_date: date
-    income: str
-    allocated: str
-    unallocated: str
+    status: str | None = None
+    business_date: date | None = None
+    income: str | None = None
+    allocated: str | None = None
+    unallocated: str | None = None
     allocations: list[CliIncomeAllocationOut]
 
 
 class CliZeroGroupOut(Schema):
     group_id: int
-    status: str
+    status: str | None = None
 
 
 class DisabledInput(StrictSchema):
@@ -179,6 +199,13 @@ _PATHS = {
 }
 
 
+RETIRED = {
+    "settlement.invoice.create",
+    "settlement.group-invoice.create",
+    "settlement.group.complete-zero",
+}
+
+
 def operations():
     return tuple(
         OperationSpec(
@@ -194,6 +221,9 @@ def operations():
                 else CliSettlementInvoiceOut
             ),
             http_reference="POST /api/v1/annotation-projects/" + _PATHS[command],
+            availability="not_enabled" if command in RETIRED else "available",
+            reason_code="BILLING_APPLICATION_REQUIRED" if command in RETIRED else None,
+            reason="请通过 PMO 开票申请办理" if command in RETIRED else None,
             risk="write",
             idempotency_mode="required",
             confirmation_mode="session",
@@ -280,7 +310,7 @@ def prepare(actor, command_id, params):
 def execute_prepared(actor, command_id, params, *, key, prepared):
     from . import services
 
-    data = INPUTS[command_id].model_validate(params).model_dump(mode="json")
+    data = INPUTS[command_id].model_validate(params).model_dump(mode="json", exclude_unset=True)
     if command_id not in {"settlement.invoice.reverse", "settlement.group.complete-zero"}:
         data["idempotency_key"] = domain_key(command_id, actor.pk, key)
     if command_id == "settlement.invoice.create":
@@ -298,7 +328,6 @@ def execute_prepared(actor, command_id, params, *, key, prepared):
         services.register_invoice_receipt(actor, invoice_id, data)
         reference = {"invoice_id": invoice_id}
     elif command_id == "settlement.income.create":
-        data.update(expense="0.00", is_opening=False)
         row = services.cash_create_entry(actor, data)
         reference = {"cash_entry_id": row["id"]}
     elif command_id == "settlement.income.allocate":
@@ -322,20 +351,22 @@ def result(actor, command_id, reference):
 
     from . import services
     from .use_cases.cli_finance_preview import income_entry
-    from .use_cases.operations.cash_queries import _authorize, money
+    from .use_cases.operations.cash_queries import _authorize, money, returned_unallocated_cash
 
     if command_id.startswith("settlement.income."):
         _authorize(actor)
         entry, lines = income_entry(actor, reference["cash_entry_id"])
         allocated = sum((line.amount for line in lines), Decimal("0.00"))
-        return {
-            "cash_entry_id": entry.pk,
+        raw = {
+            "id": entry.pk,
             "version": entry.version,
             "status": entry.status,
             "business_date": entry.business_date.isoformat(),
             "income": money(entry.income),
             "allocated": money(allocated),
-            "unallocated": money(entry.income - allocated),
+            "unallocated": money(
+                max(entry.income - allocated - returned_unallocated_cash(entry), Decimal("0.00"))
+            ),
             "allocations": [
                 {
                     "receivable_id": line.receivable_id,
@@ -346,6 +377,16 @@ def result(actor, command_id, reference):
                 for line in lines
             ],
         }
+        from .use_cases.finance_projection import FinanceProjection
+
+        projection = FinanceProjection(actor, value=raw)
+        output = projection.row(
+            "cash",
+            raw,
+            aliases={"allocated": "allocated_amount", "unallocated": "unallocated_amount"},
+        )
+        output["cash_entry_id"] = output.pop("id")
+        return output
     if command_id == "settlement.group.complete-zero":
         from django.shortcuts import get_object_or_404
 

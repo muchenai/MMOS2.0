@@ -31,8 +31,8 @@ export function PermissionDeleteDialog({ initial, data, onClose, onSaved, onDeni
   const deny = initial.effect === "deny" || initial.scopes?.some(scope => "effect" in scope && scope.effect === "deny");
   return <Modal open title="删除授权并归档" width={1000} styles={{ body: { maxHeight: "75vh", overflowY: "auto" } }} footer={null} onCancel={close} closable={!submitting} mask={{ closable: !submitting }} keyboard={!submitting} destroyOnHidden>
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Alert type="warning" showIcon title="确认后撤销此单条授权，原始配置永久归档，不支持恢复。" description="必须先预览权限变化；修改删除原因或提交失败后需重新预览。预览有效期为 300 秒。" />
-      {deny && <Alert type="error" showIcon title="删除明确禁止规则可能扩大人员可访问的数据范围，请仔细核对删除前后权限。" />}
+      <Alert type="warning" showIcon title="撤销此授权并永久归档，无法恢复。" description="先预览再确认；预览有效期 5 分钟。" />
+      {deny && <Alert type="error" showIcon title="删除禁止规则可能扩大访问范围。" />}
       <Descriptions bordered column={{ xs: 1, sm: 2 }} styles={{ label: { width: 120, whiteSpace: "nowrap" } }} items={[
         { key: "id", label: "记录编号", children: `#${initial.id}` },
         { key: "kind", label: "记录类型", children: initial.kind === "binding" ? "角色授权" : initial.effect === "deny" ? "人员明确禁止" : "人员额外授予" },
@@ -50,7 +50,7 @@ export function PermissionDeleteDialog({ initial, data, onClose, onSaved, onDeni
       ]} />
       <Form layout="vertical"><Form.Item label="删除原因" required><Input.TextArea aria-label="删除原因" disabled={submitting} maxLength={1000} showCount value={reason} onChange={event => { generation.current++; setReason(event.target.value); setPreview(undefined); setValidation(""); }} /></Form.Item></Form>
       {(validation || mutation.error) && <Alert type="error" showIcon title={validation || mutation.error?.message} />}
-      {preview && <><Typography.Title level={5}>影响预览：{preview.affected_count} 人 · 配置版本 {preview.revision}</Typography.Title><Alert type="warning" title={preview.notice} /><Table rowKey="person_id" dataSource={preview.changes} columns={[{ title: "受影响人员", dataIndex: "name" }]} expandable={{ expandedRowRender: row => <><Typography.Text strong>删除前</Typography.Text><OperationTable rows={row.before} data={data} /><Typography.Text strong>删除后</Typography.Text><OperationTable rows={row.after} data={data} /></> }} /></>}
+      {preview && <><Typography.Title level={5}>影响预览：{preview.affected_count} 人</Typography.Title><Alert type="warning" title={preview.notice} /><Table rowKey="person_id" dataSource={preview.changes} columns={[{ title: "受影响人员", dataIndex: "name" }]} expandable={{ expandedRowRender: row => <><Typography.Text strong>删除前</Typography.Text><OperationTable rows={row.before} data={data} /><Typography.Text strong>删除后</Typography.Text><OperationTable rows={row.after} data={data} /></> }} /></>}
       <Space wrap><Button onClick={previewDeletion} loading={mutation.pending}>预览删除影响</Button><Button danger type="primary" disabled={!preview || mutation.pending} onClick={() => {
         if (!preview || mutation.pending) return;
         const token = preview.preview_token;

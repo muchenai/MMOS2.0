@@ -396,22 +396,28 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
             ):
                 raise HttpError(409, "产出文件已变更，请重试")
             before = _state(row)
-            source_identity = (kind, locator, file.pk if file else None, data.get("sheet_name", ""))
-            old_identity = (row.kind, row.locator, row.file_id, row.sheet_name)
-            if not row.logical_source_id or source_identity != old_identity and not disable:
-                row.logical_source_id = uuid4().hex
-            row.kind = kind
             row.source_status = "DISABLED" if disable else "CONFIGURED"
-            row.table_url = url if kind == "FEISHU" else ""
-            row.locator = locator
-            row.file = file
-            row.file_name = file.original_name if file else ""
-            row.file_checksum = file.checksum if file else ""
-            row.sheet_name = data.get("sheet_name", "") if kind == "FILE" else ""
-            row.field_mapping = dict(mapping)
-            row.present_columns = list(snapshot.headers) if snapshot else []
-            row.missing_columns = mapping_preview["missing_columns"] if snapshot else []
-            row.validated_at = timezone.now() if snapshot else None
+            if not disable:
+                source_identity = (
+                    kind,
+                    locator,
+                    file.pk if file else None,
+                    data.get("sheet_name", ""),
+                )
+                old_identity = (row.kind, row.locator, row.file_id, row.sheet_name)
+                if not row.logical_source_id or source_identity != old_identity and not disable:
+                    row.logical_source_id = uuid4().hex
+                row.kind = kind
+                row.table_url = url if kind == "FEISHU" else ""
+                row.locator = locator
+                row.file = file
+                row.file_name = file.original_name if file else ""
+                row.file_checksum = file.checksum if file else ""
+                row.sheet_name = data.get("sheet_name", "") if kind == "FILE" else ""
+                row.field_mapping = dict(mapping)
+                row.present_columns = list(snapshot.headers) if snapshot else []
+                row.missing_columns = mapping_preview["missing_columns"] if snapshot else []
+                row.validated_at = timezone.now() if snapshot else None
             row.version += 1
             row.updated_by = actor
             row.validation_token = ""

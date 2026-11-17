@@ -12,7 +12,7 @@ beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(options)); put.m
 it("keeps old bookmarks as navigation guidance without a duplicate editor", () => {
   const navigate = vi.fn();
   render(<OperatingSourcesPage canManageCalendar navigate={navigate} />);
-  expect(screen.getByText("配置入口已调整")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "配置入口已调整" })).toBeInTheDocument();
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "前往项目主库" }));
   expect(navigate).toHaveBeenCalledWith("/projects");

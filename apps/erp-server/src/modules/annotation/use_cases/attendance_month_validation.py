@@ -104,7 +104,10 @@ def prepare_rows(change, source_rows):
             if roster_key not in roster_cache:
                 indexed = defaultdict(list)
                 for person_record in target_roster(
-                    key[0], target, change.month.month, change.submitted_at
+                    key[0],
+                    target,
+                    change.month.month,
+                    change.business_submitted_at or change.submitted_at,
                 ):
                     if person_record.get("employee_no"):
                         indexed[person_record["employee_no"]].append(person_record)

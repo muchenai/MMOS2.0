@@ -12,6 +12,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { safeLink } from "../projects/fieldDefinitions";
 import { handoffFailureMessage } from "./handoffMessage";
 import { settlementApi } from "./api";
+import { companyLabel } from "../projects/customerContactDefinitions";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
 
@@ -20,13 +21,14 @@ const receiptLabels: Record<string, string> = { NOT_APPLICABLE: "暂无应收", 
 const handoffLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
 const link = (url: string) => safeLink(url) ? <a href={url} target="_blank" rel="noreferrer">查看资料</a> : "—";
 
-export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { id: number; capabilities?: Capabilities; onBack: () => void; onDenied: (error: Error) => void }) {
+export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDenied }: { id: number; capabilities?: Capabilities; navigate?: (path: string) => void; onBack: () => void; onDenied: (error: Error) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.acceptanceDetail(id, signal), [id]));
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
   const row = state.data;
   return <CommercialDetail title="验收详情" onBack={onBack}>{!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "project", label: "项目名称", children: row.project_name }, { key: "code", label: "项目编号", children: row.project_code }, { key: "no", label: "验收编号", children: row.acceptance_no || `第 ${row.sequence} 批` },
+      { key: "company", label: "公司主体", children: companyLabel(row.company_snapshot) },
       { key: "creator", label: "创建人", children: row.recorded_by_name?.trim() && row.recorded_by_name !== "姓名未维护" ? row.recorded_by_name : "未知" },
       { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <EnumTag domain="acceptance" value={row.status} /> },
       { key: "period", label: "验收周期", children: `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（CNY）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },
@@ -39,7 +41,7 @@ export function AcceptanceDetailPage({ id, capabilities, onBack, onDenied }: { i
         { key: "receipt", label: "到账状态", children: receiptLabels[row.receipt_status] || "—" },
       ]),
     ]} />
-    {row.workflow_version === 2 ? <AcceptanceV2Actions batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
+    {row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
     {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><AcceptanceHistory revisions={row.revisions} /></section>}
   </Space>}</CommercialDetail>;
 }

@@ -113,6 +113,7 @@ class AttendanceHistoryPage(Schema):
 
 
 class AttendanceRosterItem(Schema):
+    effective_values: dict[str, dict] = Field(default_factory=dict)
     person_key: str
     employee_no: str
     name: str

@@ -47,8 +47,8 @@ export function ProjectStagePage({ id, stageKey, navigate }: {
       { key: "customer", label: "客户", children: project.customer_name },
       { key: "pm", label: "PM", children: project.pm_name },
     ]} />
-    {reserved && <Alert type="info" showIcon title={`${stage.label}业务功能尚未开放`} description="此处展示当前项目资料和已有阶段记录，具体办理功能开放后将接入本页。" />}
-    {stageKey === "trial" && <Alert type="info" showIcon title="试标资料" description="尚无可直接打开的试标详情；请查看项目当前状态及已有流转记录。" />}
+    {reserved && <Alert type="info" showIcon title={`${stage.label}业务功能尚未开放`} />}
+    {stageKey === "trial" && <Alert type="info" showIcon title="试标资料" description="暂无试标详情" />}
     <Divider titlePlacement="left">当前项目资料</Divider>
     <FieldDetails fields={[...projectFields, ...progressFields]} values={project} />
     {history && (stageKey === "initiation" ? <ProjectHistory history={history} /> : <>

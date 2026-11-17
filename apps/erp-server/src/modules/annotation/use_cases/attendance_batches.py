@@ -25,6 +25,7 @@ from ..attendance_batch_schemas import (
     AttendanceBatchInput,
     AttendanceBatchPreviewInput,
 )
+from ..attendance_clock import attendance_now
 from ..attendance_queries import month_date, selectable_months
 from ..attendance_roster import roster_snapshot
 from ..models import AttendanceBatch, MonthlyAttendanceSubmission, Project
@@ -49,6 +50,8 @@ def create_attendance_batch(actor, data):
     from ..attendance_cutover import guard_legacy_attendance_write
 
     guard_legacy_attendance_write()
+    created_at = timezone.now()
+    business_at = attendance_now(real_now=created_at)
     payload = validated(AttendanceBatchInput, data)
     auth = _submit_auth(actor)
     intent = {**payload, "idempotency_key": str(payload["idempotency_key"]), "actor_id": auth[0].pk}
@@ -58,7 +61,7 @@ def create_attendance_batch(actor, data):
             raise HttpError(409, "幂等键已用于其他批次")
         return batch_result(previous, auth)
     month = month_date(payload["month"])
-    if payload["month"] not in selectable_months():
+    if payload["month"] not in selectable_months(at=business_at):
         raise HttpError(422, "只能提交当前月或上个月")
     try:
         locator = integration.resolve_project_table_source(payload["source_url"])
@@ -71,7 +74,8 @@ def create_attendance_batch(actor, data):
             batch = AttendanceBatch.objects.create(
                 actor=auth[0],
                 month=month,
-                created_at=timezone.now(),
+                created_at=created_at,
+                business_submitted_at=business_at,
                 intent=intent,
                 idempotency_key=payload["idempotency_key"],
                 source_snapshot=dict(url=payload["source_url"], locator=asdict(locator)),
@@ -100,7 +104,7 @@ def create_attendance_batch(actor, data):
     return batch_result(batch, auth)
 
 
-def build_preview(batch, auth, choices, *, lock_effective=False):
+def build_preview(batch, auth, choices, *, lock_effective=False, business_at=None):
     """One source pass, project queries and roster queries; no per-source-row ORM reads."""
     source_rows = list(batch.rows.order_by("source_row"))
     codes = {_text_value(r.raw_values.get("project_code")) for r in source_rows}
@@ -134,15 +138,17 @@ def build_preview(batch, auth, choices, *, lock_effective=False):
             raise HttpError(422, "无法为未匹配项目行选择岗位")
     snapshot, normalized = {}, {}
     now = timezone.now()
+    business_at = business_at if business_at is not None else attendance_now(real_now=now)
     for project in sorted(projects.values(), key=lambda p: p.pk):
         grouped_rows = grouped[project.pk]
-        roster = roster_snapshot(project, now, batch.month)
+        roster = roster_snapshot(project, business_at, batch.month)
         names = sorted({_text_value(r.raw_values.get("project_name")) or "" for r in grouped_rows})
         submission = MonthlyAttendanceSubmission(
             project=project,
             month=batch.month,
             actor=auth[0],
             submitted_at=now,
+            business_submitted_at=business_at,
             source_kind="ONLINE",
             kind="WHOLE",
             roster_snapshot=roster,
@@ -218,18 +224,65 @@ def preview_attendance_batch(actor, batch_id, data):
     if (
         batch.version != payload["version"]
         or batch.confirmed_at
-        or batch.read_status != "SUCCEEDED"
+        or batch.read_status
+        not in (
+            {"SUCCEEDED", "FAILED"}
+            if payload["refresh_source"] or batch.error_code == "no_valid_rows"
+            else {"SUCCEEDED"}
+        )
     ):
         raise HttpError(409, "批次已更新或尚未读取完成，请刷新")
+    if payload["refresh_source"]:
+        from ..attendance_cutover import guard_legacy_attendance_write
+
+        guard_legacy_attendance_write()
+        if batch.month.strftime("%Y-%m") not in selectable_months(at=attendance_now()):
+            raise HttpError(422, "只能重新读取当前月或上个月")
+        from .attendance_batch_read import enqueue_attendance_batch
+        from .monthly_attendance import _reserve_dispatch
+
+        now = timezone.now()
+        replacement = AttendanceBatch.objects.create(
+            actor=batch.actor,
+            month=batch.month,
+            created_at=now,
+            business_submitted_at=attendance_now(real_now=now),
+            idempotency_key=uuid4(),
+            intent={"reread_of": batch.pk},
+            source_snapshot={
+                "url": batch.source_snapshot["url"],
+                "locator": batch.source_snapshot["locator"],
+                "reread_of": batch.pk,
+            },
+        )
+        batch.read_status = "SUPERSEDED"
+        batch.version += 1
+        batch.save(update_fields=["read_status", "version"])
+        token = _reserve_dispatch(replacement, now)
+        transaction.on_commit(lambda: enqueue_attendance_batch(replacement.pk, token))
+        record_business_operation(
+            actor=actor,
+            action="attendance_batch.reread",
+            object_type="attendance_batch",
+            object_id=batch.pk,
+            before={},
+            after={"replacement_id": replacement.pk},
+            reason="重新读取来源",
+        )
+        return batch_result(replacement, auth)
     choices = {**batch.role_choices, **payload["role_choices"]}
     save_preview(batch, auth, choices)
+    batch.read_status = "SUCCEEDED" if batch.valid_count else "FAILED"
+    batch.error_code = "" if batch.valid_count else "no_valid_rows"
     batch.version += 1
-    batch.save(update_fields=["version"])
+    batch.save(update_fields=["version", "read_status", "error_code"])
     return batch_result(batch, auth)
 
 
 @transaction.atomic
 def _confirm_attendance_batch(actor, batch_id, payload):
+    at = timezone.now()
+    business_at = attendance_now(real_now=at)
     batch, auth = owned_batch(actor, batch_id, lock=True)
     _submit_auth(actor)
     intent = {**payload, "idempotency_key": str(payload["idempotency_key"])}
@@ -239,7 +292,7 @@ def _confirm_attendance_batch(actor, batch_id, payload):
         raise HttpError(409, "批次已经确认")
     if batch.version != payload["version"] or batch.read_status != "SUCCEEDED":
         raise HttpError(409, "批次已更新或尚未读取完成，请刷新")
-    if batch.month.strftime("%Y-%m") not in selectable_months():
+    if batch.month.strftime("%Y-%m") not in selectable_months(at=business_at):
         raise HttpError(422, "只能提交当前月或上个月")
     project_ids = sorted(int(pk) for pk in batch.validation_snapshot.get("projects", {}))
     list(Project.objects.select_for_update().filter(pk__in=project_ids).order_by("pk"))
@@ -253,7 +306,9 @@ def _confirm_attendance_batch(actor, batch_id, payload):
     if authorized != set(project_ids):
         raise PermissionDenied
     choices = {**batch.role_choices, **payload["role_choices"]}
-    rows, fingerprint, normalized = build_preview(batch, auth, choices, lock_effective=True)
+    rows, fingerprint, normalized = build_preview(
+        batch, auth, choices, lock_effective=True, business_at=business_at
+    )
     if fingerprint != batch.validation_snapshot:
         raise HttpError(409, "项目、人员、岗位或有效值约束已变化，请重新预览")
     valid = [r for r in rows if not r.errors]
@@ -272,7 +327,6 @@ def _confirm_attendance_batch(actor, batch_id, payload):
         raise HttpError(422, "请明确确认项目名称差异")
     from .attendance_edits import conflict_keys
 
-    at = timezone.now()
     for pk in sorted(normalized):
         submission, prepared = normalized[pk]
         prepared = [r for r in prepared if not r.errors]
@@ -285,7 +339,8 @@ def _confirm_attendance_batch(actor, batch_id, payload):
             raise HttpError(409, "本项目统计月有重叠的待读取或待审批提交")
         submission.batch = batch
         submission.submitted_at = at
-        submission.late = _late(batch.month, at)
+        submission.business_submitted_at = business_at
+        submission.late = _late(batch.month, business_at)
         submission.approval_status = "PENDING_REVIEW" if submission.late else "NOT_REQUIRED"
         submission.intent = {"batch_id": batch.pk, "role_choices": choices}
         complete_frozen_attendance(submission, prepared)

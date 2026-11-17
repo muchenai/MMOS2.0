@@ -11,8 +11,10 @@ from django.db import close_old_connections, connection, connections
 from django.db.models import Sum
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_rev7_group_invoices import configure as configure
 
+from finance_test_helpers import grant_finance
 from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch, Customer, Project, ProjectRequirement
 from modules.annotation.models.cash_journal import CashJournalEntry, CashJournalOperation
@@ -80,7 +82,28 @@ def debts(finance):
     return result
 
 
+def default_cash_account():
+    from datetime import date
+
+    from modules.annotation.models.banking import Bank, BankAccount
+
+    bank, _ = Bank.objects.get_or_create(name="现金回归银行")
+    row, _ = BankAccount.objects.get_or_create(
+        bank=bank,
+        account_number="test-cash",
+        defaults=dict(
+            name="回归账户",
+            holder_name="测试公司",
+            opening_date=date(2020, 1, 1),
+            opening_amount="0.00",
+        ),
+    )
+    return row
+
+
 def payload(debt, **changes):
+    if "bank_account_id" not in changes:
+        changes["bank_account_id"] = default_cash_account().pk
     return {
         "business_date": timezone.localdate().isoformat(),
         "payer": "测试付款人",
@@ -94,6 +117,8 @@ def payload(debt, **changes):
 
 
 def invoice_payload(debt, cumulative, **changes):
+    if "bank_account_id" not in changes:
+        changes["bank_account_id"] = default_cash_account().pk
     debt.invoice_allocation.invoice.refresh_from_db()
     return {
         "version": debt.invoice_allocation.invoice.version,
@@ -113,8 +138,8 @@ def test_income_append_and_ledger_no_change_share_one_cash_fact(finance, debts):
     assert created["allocated_amount"] == "6000.00"
     assert created["unallocated_amount"] == "4000.00"
     assert created["allocation_status"] == "partial"
-    assert created["balance"] is None
-    assert created["balance_status"] == "OPENING_UNCONFIRMED"
+    assert created["balance"] == "10000.00"
+    assert created["balance_status"] == "READY"
     assert created["history"][0]["actor_id"] == finance.pk
     assert services.cash_create_entry(finance, payload(first))["id"] == created["id"]
     appended = {
@@ -206,7 +231,7 @@ def test_cumulative_receipt_only_creates_positive_difference(finance, debts):
     ],
 )
 def test_invalid_new_cash_fails_before_any_write(finance, debts, changes):
-    with pytest.raises(HttpError):
+    with pytest.raises(PermissionDenied if "category" in str(changes) else HttpError):
         services.cash_create_entry(finance, payload(debts[0], **changes))
     assert CashJournalEntry.objects.count() == SettlementReceipt.objects.count() == 0
 
@@ -305,15 +330,13 @@ def test_ordinary_pm_cannot_read_targets_or_cash(finance, debts):
 
 def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
     from tests.test_quotations import post
-    from tests.test_rev7_group_invoices import URL, approved_group
+    from tests.test_rev7_group_invoices import approved_group
 
     client, _, first, second, _, _, body = approved_group()
     actor = User.objects.get(pk=client.session["_auth_user_id"])
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
-    response = post(client, URL, body)
-    assert response.status_code == 200, response.content
-    invoice = response.json()
+    invoice = seed_client_invoice(client, body)
     assert invoice["can_record_receipt"]
     assert not CashJournalEntry.objects.exists()
     base = "/api/v1/annotation-projects/"
@@ -322,6 +345,7 @@ def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
     assert targets.json()["total"] == 2
     lines = invoice["allocations"]
     request = {
+        "bank_account_id": default_cash_account().pk,
         "version": invoice["version"],
         "cumulative_amount": "100.00",
         "received_on": timezone.localdate().isoformat(),
@@ -347,7 +371,7 @@ def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
     entry_id = CashJournalEntry.objects.get().pk
     detail = client.get(base + f"cash-journal/{entry_id}")
     assert detail.status_code == 200, detail.content
-    assert detail.json()["balance"] is None
+    assert detail.json()["balance"] == "100.00"
     assert detail.json()["allocated_amount"] == "100.00"
     assert (
         client.patch(
@@ -363,7 +387,7 @@ def test_group_invoice_http_manual_allocation_creates_one_cash_entry():
 def test_income_targets_and_http_writes_require_whole_invoice_visibility(settings, hidden):
     from django.test import Client
     from tests.test_quotations import post
-    from tests.test_rev7_group_invoices import URL, approved_group
+    from tests.test_rev7_group_invoices import approved_group
 
     from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 
@@ -371,9 +395,7 @@ def test_income_targets_and_http_writes_require_whole_invoice_visibility(setting
     original_actor = User.objects.get(pk=client.session["_auth_user_id"])
     original_actor.is_superuser = True
     original_actor.save(update_fields=["is_superuser"])
-    result = post(client, URL, body)
-    assert result.status_code == 200, result.content
-    invoice = result.json()
+    invoice = seed_client_invoice(client, body)
     if hidden == "legacy":
         first.is_legacy = True
         first.save(update_fields=["is_legacy"])
@@ -382,12 +404,14 @@ def test_income_targets_and_http_writes_require_whole_invoice_visibility(setting
 
         activate_granular_permissions()
         actor, person = create_ready_actor(settings, suffix="partial-group-finance")
+        grant_finance(person, "cash", "invoice", "receipt", "receivable")
         first.pm = person
         first.save(update_fields=["pm"])
         grant_operation(person, "annotation.view_project", "self")
         for code in (
             "view_cash_journal",
-            "manage_cash_journal",
+            "create_cash_entry",
+            "allocate_cash_entry",
             "view_settlement_invoice",
             "view_settlement_receivable",
             "view_settlement_receipt",

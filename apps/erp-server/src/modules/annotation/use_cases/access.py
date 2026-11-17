@@ -6,11 +6,13 @@ from ninja.errors import HttpError
 
 from modules.iam.services import (
     active_person_id,
+    authorization_read_scope,
     business_has_permission,
     business_permission_catalog,
     business_permission_dependencies,
     business_permission_scope,
     business_permissions_enabled,
+    can_view_system_status,
     directory_sync_eligible,
     project_authorization_summary,
     project_has_permission,
@@ -430,6 +432,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
     return operations
 
 
+@authorization_read_scope
 def capabilities(actor):
     from modules.integration.services import contract_capabilities
     from modules.payroll.services import can_manage_position_costs, position_cost_capabilities
@@ -504,6 +507,10 @@ def capabilities(actor):
     result["operations"] = operation_capabilities(
         actor, authorization=authorization, person_id=person_id
     )
+    result["operations"]["iam.view_system_status"] = can_view_system_status(actor)
+    from modules.iam.services import can_diagnose_object_permissions
+
+    result["operations"]["iam.diagnose_object_permissions"] = can_diagnose_object_permissions(actor)
     from .project_signing_management import can_manage_project_signing, signing_scope_owners
 
     signing_auth = ProjectReadAuthorization(
@@ -550,7 +557,9 @@ def capabilities(actor):
             "annotation.direct_create_project"
         ]
     result["can_direct_create_project"] &= new_flow_revision() < 7
-    return result
+    from .finance_capabilities import finance_capabilities
+
+    return finance_capabilities(actor, result, scopes=scopes)
 
 
 def visible_projects(actor, *, authorization=None):

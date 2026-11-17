@@ -105,7 +105,7 @@ def test_approval_storage_failure_rolls_back_final_closure_and_preserves_pending
     Project.objects.filter(pk=project.pk).update(status="PAUSED")
     with (
         patch(
-            "modules.annotation.use_cases.acceptance_groups.record_business_review",
+            "modules.annotation.use_cases.acceptance_v2.record_business_review",
             side_effect=DatabaseError,
         ),
         pytest.raises(DatabaseError),

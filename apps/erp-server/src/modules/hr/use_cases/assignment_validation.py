@@ -43,7 +43,7 @@ def check_projection(person, current, today):
         raise HttpError(409, "当前任职事实、日期或人员投影冲突，请先核实")
 
 
-def target_resources(person, data):
+def target_resources(person, data, *, business_day=None):
     company = get_object_or_404(Organization.objects.select_for_update(), pk=data["company_id"])
     if company.organization_type != "COMPANY" or company.status != "ACTIVE":
         raise HttpError(422, "请选择启用的公司")
@@ -81,6 +81,18 @@ def target_resources(person, data):
     )
     if position and (position.status != "ACTIVE" or position.company_id != company.pk):
         raise HttpError(422, "职位未启用或不属于本公司")
+    if position and position.department_id is not None:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from modules.organization.services import position_is_selectable
+
+        # 已确认新岗位必须匹配任职部门且在业务日期可选。
+        # 旧岗位仍保留原数据和原读取，不能把已确认岗位套回旧规则绕过检查。
+        if position.department_id != department.pk or not position_is_selectable(
+            position, business_day or datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        ):
+            raise HttpError(422, "岗位与部门不匹配，或岗位尚未生效/已停用")
     manager = (
         get_object_or_404(Person.objects.select_for_update(), pk=data["manager_id"])
         if data["manager_id"] is not None

@@ -1,0 +1,117 @@
+import { useCallback, useState } from 'react';
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { erpApi } from '../../shared/api/client';
+import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { api, result, type Schema } from '../projects/api';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
+
+type Department = Schema['OrganizationOut'];
+type Position = Schema['PositionOut'];
+type Values = {
+  name: string; parent_id: number; department_id: number; status: 'ACTIVE' | 'INACTIVE';
+  sort_order: number; remarks: string; manager_user_id?: number; default_manager_id?: number;
+  validity_mode: 'DATE_RANGE' | 'ALWAYS_ENABLED' | 'ALWAYS_DISABLED'; valid_from?: Dayjs; valid_until?: Dayjs;
+};
+
+// 部门、岗位使用相同的保存体验，字段仍分别校验，不把岗位配置当成人员调动。
+export function FoundationEditor({ kind, department, position, selectedDepartment, canSetStatus, onClose, onSaved, onDenied }: {
+  kind: 'department' | 'position'; department?: Department; position?: Position;
+  selectedDepartment?: number; canSetStatus: boolean;
+  onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void;
+}) {
+  const [form] = Form.useForm<Values>();
+  const mode = Form.useWatch('validity_mode', form);
+  // 一次打开表单只生成一个请求编号，网络重试沿用它。
+  const [requestKey] = useState(createIdempotencyKey);
+  const mutation = useMutation(onDenied);
+  const row = department ?? position;
+  const options = useResource(useCallback((signal: AbortSignal) => {
+    if (kind === 'department' && department) return Promise.resolve([]);
+    return api.departmentOptions(signal, kind === 'department' ? { operation: 'create_department' } : undefined);
+  }, [kind, department]));
+  const root = options.data?.find(item => item.kind === 'COMPANY');
+  const companyId = row?.company_id ?? root?.company_id ?? options.data?.[0]?.company_id;
+  const departmentOptions = (options.data ?? []).filter(item => item.kind === 'DEPARTMENT');
+  const [managerSearch, setManagerSearch] = useState('');
+  const managers = useResource(useCallback((signal: AbortSignal) => {
+    // 新部门可先建立，再配置账号；不额外打开员工全量查询入口。
+    if (!companyId || kind === 'department' && !department) return Promise.resolve([]);
+    return result(erpApi.GET('/api/v1/organization/structure/manager-options', {
+      params: { query: { company_id: companyId, search: managerSearch, ...(department ? { department_id: department.organization_id } : {}) } }, signal,
+    }));
+  }, [companyId, department, kind, managerSearch]));
+  const initial: Partial<Values> = {
+    name: department?.organization_name ?? position?.position_name,
+    parent_id: department?.parent_id ?? selectedDepartment ?? root?.id ?? options.data?.[0]?.id,
+    department_id: position?.department_id ?? selectedDepartment,
+    status: row?.status ?? 'ACTIVE', sort_order: department?.sort_order ?? 0, remarks: department?.remarks ?? '',
+    manager_user_id: department?.manager_user_id ?? undefined, default_manager_id: position?.default_manager_id ?? undefined,
+    validity_mode: position?.validity_mode as Values['validity_mode'] || undefined,
+    valid_from: position?.valid_from ? dayjs(position.valid_from) : undefined,
+    valid_until: position?.valid_until ? dayjs(position.valid_until) : undefined,
+  };
+  const title = `${row ? '编辑' : '新建'}${kind === 'department' ? '部门' : '职位'}`;
+  return <Modal open title={title} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }}>
+    {options.loading || options.error ? <ResourceState error={options.error} reload={options.reload} /> : !companyId ? <Alert type="warning" title="公司归属尚未确认，请先完成公司配置。" /> : <Form form={form} layout="vertical" initialValues={initial} onFinish={(values: Values) => {
+      if (managers.loading || managers.error) return;
+      void mutation.run(async () => {
+        const common = { name: values.name, company_id: companyId, status: row?.status ?? (canSetStatus ? values.status : 'ACTIVE'), expected_version: row?.version ?? null, idempotency_key: row ? null : requestKey };
+        if (kind === 'department') {
+          // 编辑资料不偷偷移动部门，移动仍走原来单独的层级操作。
+          const body: Schema['DepartmentProfileInput'] = { ...common, parent_id: department?.parent_id ?? values.parent_id,
+            sort_order: values.sort_order ?? 0, remarks: values.remarks ?? '', manager_user_id: values.manager_user_id ?? null };
+          if (department) return result(erpApi.PUT('/api/v1/organization/structure/departments/{object_id}', { params: { path: { object_id: department.organization_id } }, body }));
+          return result(erpApi.POST('/api/v1/organization/structure/departments', { body }));
+        }
+        const body: Schema['PositionProfileInput'] = { ...common, department_id: values.department_id, default_manager_id: values.default_manager_id ?? null,
+          validity_mode: values.validity_mode,
+          // 永久模式下隐藏的旧日期不发送给服务器。
+          valid_from: values.validity_mode === 'DATE_RANGE' ? values.valid_from?.format('YYYY-MM-DD') ?? null : null,
+          valid_until: values.validity_mode === 'DATE_RANGE' ? values.valid_until?.format('YYYY-MM-DD') ?? null : null };
+        if (position) return result(erpApi.PUT('/api/v1/organization/structure/positions/{object_id}', { params: { path: { object_id: position.position_id } }, body }));
+        return result(erpApi.POST('/api/v1/organization/structure/positions', { body }));
+      }, onSaved);
+    }}>
+      <Form.Item label="所属公司"><span>{row?.company_name ?? root?.name ?? '本公司'}</span></Form.Item>
+      <Form.Item label={kind === 'department' ? '部门名称' : '职位名称'} name="name" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>
+      {kind === 'department' ? <>
+        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true }]}><Select options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
+        <Form.Item label="显示排序" name="sort_order"><InputNumber min={0} max={1000000} precision={0} disabled={mutation.pending} /></Form.Item>
+        <Form.Item label="备注" name="remarks"><Input.TextArea maxLength={1000} disabled={mutation.pending} /></Form.Item>
+        {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: `${item.name}（${item.employee_no}）` }))} /></Form.Item> : <Alert type="info" title="部门建立后，可在编辑中配置部门经理账号。" />}
+      </> : <>
+        <Form.Item label="所属部门" name="department_id" rules={[{ required: true }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
+        {!position?.department_id && position && <Alert type="warning" title="请核对岗位部门与有效期；已被人员引用时不可改归属。" />}
+        <Form.Item label="岗位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: `${item.name}（${item.employee_no}）` }))} /></Form.Item>
+        <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true }]}><Select aria-label="有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
+        {mode === 'DATE_RANGE' && <>
+          <Form.Item label="启用时间" name="valid_from" rules={[{ required: true }]}><DatePicker disabled={mutation.pending} /></Form.Item>
+          <Form.Item label="截止日期" name="valid_until" dependencies={['valid_from']} rules={[{ required: true }, { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) }]}><DatePicker disabled={mutation.pending} /></Form.Item>
+        </>}
+        <p>关键岗位类型：{position?.key_position_type || '来源待核验'}；奖金级别：{position?.bonus_level || '来源待核验'}。配置经理不会修改员工当前经理。</p>
+      </>}
+      {!row && canSetStatus && <Form.Item label="状态" name="status"><Select options={[{ value: 'ACTIVE', label: '启用' }, { value: 'INACTIVE', label: '停用' }]} disabled={mutation.pending} /></Form.Item>}
+      {managers.error && <Alert type="error" title="经理选项读取失败，请重试后保存" action={<Button onClick={managers.reload}>重试</Button>} />}
+      {mutation.error && <Alert type="error" title={mutation.error.message} description="输入已保留；若资料已变化，请取消并刷新列表，核对后再操作。" />}
+      <Space><Button type="primary" htmlType="submit" loading={mutation.pending} disabled={managers.loading || !!managers.error}>保存</Button><Button disabled={mutation.pending} onClick={onClose}>取消</Button></Space>
+    </Form>}
+  </Modal>;
+}
+
+export function StructureDeleteDialog({ kind, id, name, version, onClose, onSaved, onDenied }: {
+  kind: 'department' | 'position'; id: number; name: string; version: number;
+  onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void;
+}) {
+  const mutation = useMutation(onDenied);
+  return <Modal open title={`删除${kind === 'department' ? '部门' : '岗位'}`} okText="确认删除" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ danger: true, disabled: !!mutation.error }}
+    onCancel={() => { if (!mutation.pending) onClose(); }} onOk={() => {
+      if (mutation.pending || mutation.error) return;
+      const params = { params: { path: { object_id: id } }, body: { expected_version: version } };
+      void mutation.run(() => kind === 'department' ? result(erpApi.DELETE('/api/v1/organization/structure/departments/{object_id}', params)) : result(erpApi.DELETE('/api/v1/organization/structure/positions/{object_id}', params)), onSaved);
+    }}>
+    <p>确认删除“{name}”？有下级、人员、任职、权限或来源引用时不能删除。</p>
+    {mutation.error && <Alert type="error" title={mutation.error.message} description="请取消并核对引用；版本变化时先刷新列表。" />}
+  </Modal>;
+}

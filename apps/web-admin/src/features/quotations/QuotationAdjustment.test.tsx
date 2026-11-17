@@ -3,14 +3,38 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { QuotationAdjustmentPanel } from "./QuotationAdjustmentPanel";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { fullFinanceAccess } from "../../test/financeFixtures";
+import { amendmentApi } from "./amendmentApi";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const adjustment = { id: 4, project_id: 12, batch_id: 6, amendment_id: 8, version: 2, status: "OPEN", target_amount: "70.00", invoiced_amount: "100.00", received_amount: "100.00", invoice_difference: "-30.00", receipt_difference: "-30.00", can_resolve: true, resolutions: [] };
 beforeEach(() => {
   vi.resetAllMocks();
-  get.mockImplementation(async (path: string) => ok(path.endsWith("resolution-context") ? { adjustment, max_outgoing_amount: "30.00", receipts: [{ id: 9, reference: "BANK-9", amount: "100.00", available_amount: "30.00" }], receipt_count: 1, transfer_projects: [], transfer_project_count: 0 } : { count: 1, items: [adjustment] }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("resolution-context") ? { field_access: fullFinanceAccess("receipt"), available_methods: ["RECONCILE", "REFUND", "TRANSFER_ADVANCE"], adjustment: { ...adjustment, field_access: fullFinanceAccess("receipt") }, max_outgoing_amount: "30.00", receipts: [{ field_access: fullFinanceAccess("receipt"), id: 9, reference: "BANK-9", amount: "100.00", available_amount: "30.00" }], receipt_count: 1, transfer_projects: [], transfer_project_count: 0 } : { count: 1, items: [adjustment] }));
   post.mockResolvedValue(ok(adjustment));
+});
+it.each(["missing-option", "hidden-reference", "readonly-selection", "missing-context"])("projects %s financial receipt metadata before returning context", async mode => {
+  const access = fullFinanceAccess("receipt");
+  const optionAccess = mode === "missing-option" ? undefined : { ...access, ...(mode === "hidden-reference" ? { reference: { read: "hidden", editable: false, exportable: false } } : {}) };
+  get.mockResolvedValue(ok({ field_access: mode === "missing-context" ? undefined : { ...access, ...(mode === "readonly-selection" ? { resolution_receipt: { read: "full", editable: false, exportable: false } } : {}) }, available_methods: ["RECONCILE", "REFUND"], adjustment: { ...adjustment, field_access: access }, max_outgoing_amount: "30.00", receipts: [{ field_access: optionAccess, id: 9, reference: "RAW-BANK-SECRET", amount: "9876.54", available_amount: "8765.43" }], receipt_count: 1, transfer_projects: [], transfer_project_count: 0 }));
+  const context = await amendmentApi.resolutionContext(4, "", 0, new AbortController().signal);
+  expect(context.receipts).toEqual([]);
+  expect(JSON.stringify(context)).not.toContain("RAW-BANK-SECRET");
+  expect(JSON.stringify(context)).not.toContain("9876.54");
+  if (mode === "readonly-selection" || mode === "missing-context") expect(context.available_methods).not.toContain("REFUND");
+  if (mode === "missing-context") expect(context.max_outgoing_amount).toBeNull();
+});
+it("does not display or select raw receipt options without their own map", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("resolution-context") ? { field_access: fullFinanceAccess("receipt"), available_methods: ["RECONCILE", "REFUND"], adjustment: { ...adjustment, field_access: fullFinanceAccess("receipt") }, max_outgoing_amount: "30.00", receipts: [{ id: 9, reference: "RAW-BANK-SECRET", amount: "9876.54", available_amount: "8765.43" }], receipt_count: 1, transfer_projects: [], transfer_project_count: 0 } : { count: 1, items: [adjustment] }));
+  render(<AppProviders><QuotationAdjustmentPanel projectId={12} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "登记差额处理" }));
+  fireEvent.mouseDown(await screen.findByLabelText("处理方式"));
+  fireEvent.click(screen.getByText("实际退款", { selector: ".ant-select-item-option-content" }));
+  fireEvent.mouseDown(await screen.findByLabelText("原收款流水"));
+  expect(screen.queryByText(/RAW-BANK-SECRET/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/8765\.43/)).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 it("requires evidence and uses exact typed refund payload without changing originals", async () => {
   render(<AppProviders><QuotationAdjustmentPanel projectId={12} /></AppProviders>);
@@ -36,7 +60,7 @@ it("does not offer processing for a read-only difference", async () => {
   expect(screen.queryByRole("button", { name: "登记差额处理" })).not.toBeInTheDocument();
 });
 it("labels target-project search accurately and resets paged receipt context when searching", async () => {
-  get.mockImplementation(async (path: string) => ok(path.endsWith("resolution-context") ? { adjustment, max_outgoing_amount: "30.00", receipts: [{ id: 9, reference: "BANK-9", amount: "100.00", available_amount: "30.00" }], receipt_count: 21, transfer_projects: [], transfer_project_count: 0 } : { count: 1, items: [adjustment] }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith("resolution-context") ? { field_access: fullFinanceAccess("receipt"), available_methods: ["RECONCILE", "REFUND", "TRANSFER_ADVANCE"], adjustment: { ...adjustment, field_access: fullFinanceAccess("receipt") }, max_outgoing_amount: "30.00", receipts: [{ field_access: fullFinanceAccess("receipt"), id: 9, reference: "BANK-9", amount: "100.00", available_amount: "30.00" }], receipt_count: 21, transfer_projects: [], transfer_project_count: 0 } : { count: 1, items: [adjustment] }));
   render(<AppProviders><QuotationAdjustmentPanel projectId={12} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "登记差额处理" }));
   fireEvent.mouseDown(await screen.findByLabelText("处理方式"));
@@ -45,8 +69,12 @@ it("labels target-project search accurately and resets paged receipt context whe
   expect(search).toHaveAttribute("placeholder", "搜索同客户目标项目名称或编号");
   fireEvent.click(screen.getByTitle("2"));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("resolution-context"), expect.objectContaining({ params: { path: { adjustment_id: 4 }, query: { search: "", offset: 20, limit: 20 } } })));
-  fireEvent.change(search, { target: { value: "目标项目" } });
-  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+  // A new receipt context remounts the form and resets the processing method.
+  fireEvent.mouseDown(await screen.findByLabelText("处理方式"));
+  fireEvent.click(screen.getByText("实际退款", { selector: ".ant-select-item-option-content" }));
+  const currentSearch = await screen.findByLabelText("搜索同客户目标项目");
+  fireEvent.change(currentSearch, { target: { value: "目标项目" } });
+  fireEvent.keyDown(currentSearch, { key: "Enter", code: "Enter", keyCode: 13 });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("resolution-context"), expect.objectContaining({ params: { path: { adjustment_id: 4 }, query: { search: "目标项目", offset: 0, limit: 20 } } })));
 });
 it("does not submit a late validated resolution after permission loss unmounts the editor", async () => {

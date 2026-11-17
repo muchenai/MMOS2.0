@@ -1,6 +1,5 @@
 """按部门维护动作返回必要上级选项，选项不是写入授权凭据。"""
 
-from django.db import transaction
 from ninja.errors import HttpError
 
 from ..models import Organization
@@ -10,27 +9,24 @@ from .department_authorization import (
     subtree_ids,
     visible_department,
 )
-from .resource_validation import active_company
+from .resource_validation import active_company, structure_read_snapshot
 
 
-@transaction.atomic
+@structure_read_snapshot()
 def action_department_options(actor, operation, department_id):
     from modules.iam.services import company_department_valid
 
-    from ..services import lock_structure_mutation
-
-    lock_structure_mutation()
     scope, require, _ = department_guard(actor)
     action_scope, read_scope = scope(operation), scope("view_departments")
     companies = list(Organization.objects.filter(organization_type="COMPANY"))
     if len(companies) != 1:
         raise HttpError(409, "公司归属尚未确认，请先完成升级回填")
-    company = active_company(companies[0].pk)
+    company = active_company(companies[0].pk, lock=False)
     excluded = set()
     if operation == "reparent_department":
         if department_id is None:
             raise HttpError(422, "调整层级的选项必须指定源部门")
-        source = visible_department(scope, department_id)
+        source = visible_department(scope, department_id, lock=False)
         excluded = subtree_ids(source)
         require(operation, excluded)
         require("view_departments", excluded)

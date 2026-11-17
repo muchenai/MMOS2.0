@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { DetailPageHeader } from "@mmos/ui";
 import {
-  App,
   Alert,
   Button,
   Card,
   Descriptions,
   Input,
-  Modal,
   Select,
   Space,
   Tabs,
@@ -20,10 +18,9 @@ import { ResourceState } from "../projects/ResourceState";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { OutputFacts } from "./OutputFacts";
 import { outputTotalLabel, outputValue } from "./presentation";
-import { OutputSyncForm } from "./OutputSyncForm";
+import { OutputSyncModal } from "./OutputSyncModal";
 import { OutputTasks } from "./OutputTasks";
 import { ProjectOutputConfig } from "../projects/ProjectOutputConfig";
-import { refreshTodos } from "../todos/api";
 export function OutputDetail({
   projectId,
   navigate,
@@ -33,7 +30,6 @@ export function OutputDetail({
   navigate: (path: string) => void;
   canConfigure?: boolean;
 }) {
-  const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -239,6 +235,8 @@ export function OutputDetail({
                   children: (
                     <ProjectOutputConfig
                       projectId={projectId}
+                      projectCode={project.project_code}
+                      projectName={project.project_name}
                       onSaved={state.reload}
                     />
                   ),
@@ -247,40 +245,11 @@ export function OutputDetail({
             : []),
         ]}
       />
-      <Modal
-        title="同步产出"
-        open={open}
-        onCancel={() => setOpen(false)}
-        destroyOnHidden
-        footer={null}
-        width={560}
-        style={{ maxWidth: "calc(100vw - 32px)" }}
-      >
-        {open && (
-          <OutputSyncForm
-            project={project}
-            defaultDates={[from || project.today, to || project.today]}
-            onDenied={(error) => {
-              setOpen(false);
-              state.deny(error);
-            }}
-            onRefresh={() => {
-              setOpen(false);
-              state.reload();
-            }}
-            onAccepted={(job) => {
-              setOpen(false);
-              refreshTodos();
-              state.reload();
-              void message.success(
-                job.status === "PENDING_APPROVAL"
-                  ? "补采申请已提交，等待审核"
-                  : "同步任务已受理",
-              );
-            }}
-          />
-        )}
-      </Modal>
+      {open && <OutputSyncModal projectId={project.project_id} project={project}
+        dates={[from || project.today, to || project.today]} onClose={() => setOpen(false)}
+        onDenied={error => { setOpen(false); state.deny(error); }}
+        onSaved={() => { setOpen(false); state.reload(); }} />}
+
       </div>
     </Card>
   );

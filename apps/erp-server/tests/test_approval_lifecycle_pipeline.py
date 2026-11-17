@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from django.utils import timezone
@@ -16,8 +17,8 @@ from modules.iam.models import (
 from modules.integration import services
 from modules.integration.feishu.approval_client import ApprovalInstanceDetail, ApprovalReadError
 from modules.integration.feishu.approval_field_mapping import MAPPINGS
-from modules.integration.models import FeishuPersonMapping
-from modules.organization.models import Organization
+from modules.integration.models import ApprovalTargetMapping, FeishuPersonMapping
+from modules.organization.models import Organization, WorkLocation
 from test_approval_inbox import approval_config, ingest  # noqa: F401
 from test_approval_inbox import request as signed_request
 
@@ -507,3 +508,92 @@ def test_terminal_due_events_do_not_starve_later_valid_change(pipeline, monkeypa
         ).count()
         == 100
     )
+
+
+@pytest.mark.parametrize("authorize_location", [True, False])
+@pytest.mark.parametrize(
+    "kind, source_option, local_name, date_field",
+    [
+        ("更换职场地点", "渝-渝中挑花厂", "渝-渝中桃花厂", "work_location_effective_date"),
+        ("实习生工作地点变更", "线上", "线上", "effective_date"),
+    ],
+)
+def test_work_location_approval_waits_and_applies_only_once(
+    pipeline, monkeypatch, authorize_location, kind, source_option, local_name, date_field
+):
+    config, person, assignment = (pipeline[key] for key in ("config", "person", "assignment"))
+    base = pipeline["authority"]
+    for operation in ["POSITION_TRANSFER"] + (
+        ["WORK_LOCATION_CHANGE"] if authorize_location else []
+    ):
+        IntegrationAuthorityGrant.objects.create(
+            principal=base.principal,
+            app_id=base.app_id,
+            tenant_key=base.tenant_key,
+            company=base.company,
+            operation=operation,
+            valid_until=base.valid_until,
+        )
+    mapping = MAPPINGS["POSITION_TRANSFER"]
+    old, target = [
+        WorkLocation.objects.create(
+            code=code,
+            name=name,
+            status="IN_USE",
+            validity_mode="ALWAYS_ENABLED",
+            creation_key=uuid4(),
+            created_by=pipeline["user"],
+        )
+        for code, name in [("OLD", "原地点"), ("NEW", local_name)]
+    ]
+    person.work_location_ref = old
+    person.save(update_fields=["work_location_ref"])
+    assignment.work_location, assignment.work_location_name_snapshot = old, old.name
+    assignment.save(update_fields=["work_location", "work_location_name_snapshot"])
+    ApprovalTargetMapping.objects.create(
+        config=config,
+        approval_code=mapping.approval_code,
+        widget_id=mapping.fields["work_location"],
+        external_value=source_option,
+        kind="WORK_LOCATION",
+        work_location=target,
+        updated_by=pipeline["user"],
+    )
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    pipeline["remote"]["detail"] = ApprovalInstanceDetail(
+        "instance-1",
+        mapping.approval_code,
+        "APPROVED",
+        False,
+        "ou_employee",
+        (
+            {"id": mapping.subject_widget_id, "type": "contact", "open_ids": ["ou_employee"]},
+            {"id": mapping.fields["application_type"], "type": "radioV2", "value": kind},
+            {"id": mapping.fields["work_location"], "type": "radioV2", "value": source_option},
+            {
+                "id": mapping.fields[date_field],
+                "type": "date",
+                "value": f"{tomorrow.isoformat()}T00:00:00+08:00",
+            },
+        ),
+    )
+    event = process(ingest(*signed_request(approval_code=mapping.approval_code)))
+    person.refresh_from_db()
+    assert person.work_location_ref_id == old.pk
+    if not authorize_location:
+        assert not PersonnelChange.objects.filter(person=person).exists()
+        return
+    assert event.status == "PROCESSED"
+    change = PersonnelChange.objects.get(person=person, change_type="WORK_LOCATION_CHANGE")
+    assert change.status == "WAITING"
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    services.process_due_approval_changes()
+    services.process_due_approval_changes()
+    change.refresh_from_db()
+    person.refresh_from_db()
+    assignment.refresh_from_db()
+    assert change.status == "APPLIED"
+    assert person.work_location_ref_id == target.pk and person.assignment_version == 2
+    assert assignment.work_location_name_snapshot == old.name
+    assert change.assignment.work_location_name_snapshot == target.name
+    assert EmploymentAssignment.objects.filter(person=person).count() == 2

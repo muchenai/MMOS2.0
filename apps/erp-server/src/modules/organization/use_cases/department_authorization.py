@@ -1,4 +1,4 @@
-"""部门写操作单次即时范围；在结构锁内求值，不接收客户端授权快照。"""
+"""部门维护单次即时范围；写入在结构锁内求值，选项使用一致只读快照。"""
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
@@ -29,10 +29,13 @@ def department_guard(actor):
     return scope, require, validate
 
 
-def visible_department(scope, department_id):
+def visible_department(scope, department_id, *, lock=True):
+    rows = Organization.objects.select_for_update() if lock else Organization.objects.all()
     return get_object_or_404(
-        Organization.objects.select_for_update().filter(
-            scope("view_departments").departments_filter(), organization_type="DEPARTMENT"
+        rows.filter(
+            scope("view_departments").departments_filter(),
+            organization_type="DEPARTMENT",
+            deleted_at__isnull=True,
         ),
         pk=department_id,
     )

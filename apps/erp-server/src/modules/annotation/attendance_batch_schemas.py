@@ -13,12 +13,16 @@ class AttendanceBatchInput(StrictSchema):
     idempotency_key: UUID
 
 
-class AttendanceBatchPreviewInput(StrictSchema):
+class AttendanceBatchChoiceInput(StrictSchema):
     version: int = Field(gt=0)
     role_choices: dict[str, str] = Field(default_factory=dict, max_length=10000)
 
 
-class AttendanceBatchConfirmInput(AttendanceBatchPreviewInput):
+class AttendanceBatchPreviewInput(AttendanceBatchChoiceInput):
+    refresh_source: bool = False
+
+
+class AttendanceBatchConfirmInput(AttendanceBatchChoiceInput):
     idempotency_key: UUID
     exclude_errors: bool = False
     confirmed_name_project_ids: list[int] = Field(default_factory=list, max_length=10000)

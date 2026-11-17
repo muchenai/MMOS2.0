@@ -1,3 +1,4 @@
+import { useProjectListReturn } from "../../shared/navigation/pilotNavigation";
 import { DetailPageHeader } from "@mmos/ui";
 import { useCallback, useState } from "react";
 import { App, Button, Modal, Space } from "antd";
@@ -19,7 +20,6 @@ import { ProjectMaintenance } from "./ProjectMaintenance";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
 import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
 import { ProjectFinance } from "../settlement/ProjectFinance";
-import { AcceptanceEditor } from "../settlement/AcceptanceActions";
 import { AcceptanceV2Editor } from "../settlement/AcceptanceV2";
 import type { Acceptance } from "../settlement/api";
 import { ProjectDetailOverview } from "./detail/ProjectDetailOverview";
@@ -35,6 +35,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
 }) {
   const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  const listReturn = useProjectListReturn(id);
   const [category, setCategory] = useState<{ projectId: number; title: string }>();
   const [financeTab, setFinanceTab] = useState<{ projectId: number; key: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
@@ -62,14 +63,14 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
   const canCreateAcceptance = currentRead(project.can_create_acceptance, "annotation.create_acceptance");
   const acceptanceSaved = (batch?: Acceptance) => {
-    void message?.success(batch?.status === "SUBMITTED" ? "验收已提交" : project.commercial_workflow_version === 2 ? "验收草稿已保存" : "验收批次已创建");
+    void message?.success(batch?.status === "SUBMITTED" ? "验收已提交" : "验收草稿已保存");
     refresh();
   };
   const financePermissions = {
-    can_view_settlement_summary: currentRead(project.can_view_settlement_summary, "annotation.view_settlement_summary"),
-    can_view_settlement_invoice: currentRead(project.can_view_settlement_invoice, "annotation.view_settlement_invoice"),
-    can_view_settlement_receipt: currentRead(project.can_view_settlement_receipt, "annotation.view_settlement_receipt"),
-    can_view_settlement_receivable: currentRead(project.can_view_settlement_receivable, "annotation.view_settlement_receivable"),
+    can_view_settlement_summary: project.can_view_settlement_summary,
+    can_view_settlement_invoice: project.can_view_settlement_invoice,
+    can_view_settlement_receipt: project.can_view_settlement_receipt,
+    can_view_settlement_receivable: project.can_view_settlement_receivable,
   };
   const canViewFinance = Object.values(financePermissions).some(Boolean);
   const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan", STAGE_DELIVER: "annotation.edit_project_basics", FINAL_DELIVER: "annotation.edit_project_basics", CONFIRM_OPERATING: "annotation.edit_project_basics" };
@@ -79,7 +80,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
     "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true} />,
     "产量与出勤": <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
-    "文档与附件": <ProjectDocuments key={startupIntentKey} projectId={id} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
+    "文档与附件": <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
   };
   const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={category?.projectId === id ? category.title : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : undefined} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
@@ -88,14 +89,12 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
       <DetailPageHeader title={project.project_name} status={<EnumTag domain="project" value={project.status} />}
-        back={{ label: activeSection === "overview" ? "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? "/projects" : base) }}
+        back={{ label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : listReturn === "/acceptances" ? "返回验收列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
         actions={
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}
           {["WAITING_QUOTE", "QUOTING"].includes(project.status) && <Button type={can("annotation.change_quotation") && !canCreateAcceptance ? "primary" : "default"} onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? "提交项目报价" : "查看项目报价"}</Button>}
-          {canCreateAcceptance && (project.commercial_workflow_version === 2
-            ? <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />
-            : <AcceptanceEditor key={`acceptance:${id}`} allowed={canCreateAcceptance} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />)}
+          {canCreateAcceptance && <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={!capabilities || legacy || can("annotation.submit_acceptance")} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", project.can_view_settlement_summary === true)} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />}
           <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version} flowRevision={project.flow_revision}
             canCreateChild={can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
             canAmend={Boolean(project.quotation_summary?.quote_id && !project.quotation_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}

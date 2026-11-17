@@ -101,26 +101,109 @@ def _permissions(user, owner_id):
     return dict.fromkeys(("view_application", "approve_application", "return_application"), can)
 
 
-def resolve_candidates(sources, *, initiator_id=None, owner_id=None, permissions_resolver=None):
+def resolve_candidates(
+    sources,
+    *,
+    initiator_id=None,
+    owner_id=None,
+    permissions_resolver=None,
+    authorization_cache=None,
+    granular=None,
+):
+    from modules.iam.services import application_scope_allows, project_authorization_summaries
+
+    granular = business_permissions_enabled() if granular is None else granular
     selected = {pid: [{"kind": "person", "id": pid}] for pid in sources["person_ids"]}
+    departments = (
+        {row.pk: row for row in Organization.objects.filter(status="ACTIVE")}
+        if sources["departments"]
+        else {}
+    )
+    children = {}
+    for row in departments.values():
+        children.setdefault(row.parent_id, []).append(row.pk)
+    expanded = []
     for source in sources["departments"]:
-        if not Organization.objects.filter(pk=source["id"], status="ACTIVE").exists():
+        if source["id"] not in departments:
             raise HttpError(422, "部门不存在或已停用")
-        for pid in _members(source):
+        ids = {source["id"]}
+        frontier = list(ids)
+        while frontier and source["include_descendants"]:
+            for child in children.get(frontier.pop(), []):
+                if child not in ids:
+                    ids.add(child)
+                    frontier.append(child)
+        expanded.append((source, ids))
+    today = timezone.localdate()
+    memberships = (
+        list(
+            EmploymentAssignment.objects.filter(
+                organization_id__in=set().union(*(ids for _, ids in expanded)),
+                is_primary=True,
+                status="ACTIVE",
+                effective_from__lte=today,
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=today))
+            .values_list("person_id", "organization_id")
+        )
+        if expanded
+        else []
+    )
+    for source, ids in expanded:
+        for pid in {pid for pid, department in memberships if department in ids}:
             selected.setdefault(pid, []).append({"kind": "department", **source})
+    people = Person.objects.in_bulk(selected)
+    links = {
+        link.person_id: link
+        for link in UserPersonLink.objects.select_related("user").filter(person_id__in=selected)
+    }
+    summaries = project_authorization_summaries(
+        [link.user for link in links.values()], granular=granular
+    )
+    if authorization_cache is not None:
+        authorization_cache.update(summaries)
     rows = []
     for pid, origins in sorted(selected.items()):
-        person = Person.objects.filter(pk=pid).first()
-        link = UserPersonLink.objects.select_related("user").filter(person_id=pid).first()
+        person = people.get(pid)
+        link = links.get(pid)
+        summary = summaries.get(link.user_id) if link else None
         reason = ""
         permissions = {}
-        if person is None or not link or not routing_identity_ready(person):
+        if person is None or not link or not summary["routing_subject"]["ready"]:
             reason = "员工、登录绑定或租户无效"
         elif link.user_id == initiator_id:
             reason = "提交人不能自审"
         else:
-            permissions = (permissions_resolver or _permissions)(link.user, owner_id)
-            # Configuration preview has no owner; self-only authority cannot guarantee routing.
+            if permissions_resolver is not None:
+                permissions = permissions_resolver(link.user, owner_id)
+            elif granular:
+                permissions = {
+                    op: application_scope_allows(
+                        summary["application_context"],
+                        "annotation." + op,
+                        owner_person_id=owner_id,
+                        assigned=True,
+                    )
+                    for op in ("view_application", "approve_application", "return_application")
+                }
+            else:
+                scope = summary["scopes"].get("annotation.view_project", "none")
+                own = summary["routing_subject"]["person_id"] == owner_id
+                allowed = (
+                    scope != "none"
+                    if owner_id is None
+                    else (
+                        scope == "all"
+                        or scope == "self"
+                        and own
+                        or scope == "all_except_self"
+                        and not own
+                    )
+                )
+                permissions = dict.fromkeys(
+                    ("view_application", "approve_application", "return_application"),
+                    summary["reviewer_eligible"] and allowed,
+                )
             if not permissions["view_application"] or not (
                 permissions["approve_application"] or permissions["return_application"]
             ):
@@ -129,7 +212,7 @@ def resolve_candidates(sources, *, initiator_id=None, owner_id=None, permissions
             origin["name"] = (
                 (person.name if person else "人员不存在")
                 if origin["kind"] == "person"
-                else Organization.objects.get(pk=origin["id"]).organization_name
+                else departments[origin["id"]].organization_name
             )
         rows.append(
             {
@@ -463,7 +546,7 @@ def project_routing_options(actor, *, kind="person", search="", offset=0, limit=
     }
 
 
-def reassignable_project_tasks(actor, *, offset=0, limit=50):
+def reassignable_project_tasks(actor, *, offset=0, limit=50, search="", task_type=""):
     from django.db.models import F
 
     from modules.iam.services import active_person_id, project_authorization_summary
@@ -478,13 +561,22 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
     if authorization["scopes"].get("approval.reassign_project_approval", "none") == "none":
         raise PermissionDenied
     authorization.update(granular=granular, person_id=active_person_id(actor))
-    tasks = list(
-        ApprovalTask.objects.filter(
-            Q(routing_version__isnull=False) | Q(quotation_policy_version__isnull=False),
-            status="PENDING",
+    query = ApprovalTask.objects.filter(
+        Q(routing_version__isnull=False) | Q(quotation_policy_version__isnull=False),
+        status="PENDING",
+    )
+    if task_type:
+        query = query.filter(instance__object_type=task_type)
+    if search.strip():
+        query = query.filter(
+            Q(details__snapshot__project_name__icontains=search.strip())
+            | Q(details__snapshot__initiator_name__icontains=search.strip())
+            | Q(initiator__logingrant__display_name__icontains=search.strip())
         )
-        .select_related("instance", "quotation_policy_version__policy")
-        .order_by("-pk")
+    tasks = list(
+        query.select_related(
+            "instance", "quotation_policy_version__policy", "initiator__logingrant"
+        ).order_by("-pk")
     )
     quotation_task_access_projection(
         actor,
@@ -519,6 +611,9 @@ def reassignable_project_tasks(actor, *, offset=0, limit=50):
                 "object_type": task.instance.object_type,
                 "object_id": task.instance.object_id,
                 "initiator_id": task.initiator_id,
+                "initiator_name": task.details.get("snapshot", {}).get("initiator_name")
+                or getattr(getattr(task.initiator, "logingrant", None), "display_name", ""),
+                "created_at": task.created_at,
                 **projection,
                 **task_assignment_metadata(actor, task, authorization=authorization),
             }

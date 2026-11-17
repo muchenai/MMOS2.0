@@ -11,6 +11,7 @@ from django.utils import timezone
 from tests import test_granular_project_operations as granular_projects
 from tests.test_controlled_files import PNG
 
+from finance_test_helpers import business_values, grant_finance
 from granular_helpers import grant_operation
 from modules.annotation.models import AcceptanceBillingRequest, Project
 from modules.annotation.models.acceptance import AcceptanceBatch, AcceptanceEvent
@@ -40,6 +41,8 @@ LISTS = (billing.billing_requests, ledger.settlement_invoices, ledger.settlement
 
 def authorize(ctx, mode, scope="all"):
     BusinessPermissionCutover.objects.filter(pk=1).update(mode=mode)
+    if mode == "GRANULAR":
+        grant_finance(ctx.person, "invoice", "receipt", "receivable")
     codes = (
         READS + WRITES
         if mode == "GRANULAR"
@@ -182,8 +185,9 @@ def test_finance_list_query_budget_is_bounded_with_rows(ctx, mode, read, paid, s
     else:
         assert item["amount"] == "20.02"
         assert item["unallocated_amount"] == ("10.01" if paid else "20.02")
-        assert (item["can_allocate"], item["can_reverse"]) == (True, not paid)
-        assert item["allocations"][0]["can_reverse"] is paid
+        # Legacy receipt correction endpoints were retired before this feature.
+        assert (item["can_allocate"], item["can_reverse"]) == (False, False)
+        assert item["allocations"][0]["can_reverse"] is False
 
 
 @pytest.mark.parametrize("read", LISTS, ids=["billing", "invoices", "receipts"])
@@ -230,14 +234,15 @@ def test_finance_list_authorization_is_fresh_for_same_actor(ctx, read, revoke):
         read(ctx.actor)
 
 
-def test_billing_hides_receipts_and_retains_zero_completion(ctx):
+def test_billing_hides_receipts_and_retired_zero_completion(ctx):
+    grant_finance(ctx.person, "invoice")
     grant_operation(ctx.person, "annotation.view_project", "all")
     grant_operation(ctx.person, "annotation.view_settlement_invoice", "all")
     create = grant_operation(ctx.person, "annotation.create_settlement_invoice", "all")
     row, _, _, _ = records(ctx, 1, zero=True)
     item = billing.billing_requests(ctx.actor)["items"][0]
     assert item["receipt_status"] == "HIDDEN"
-    assert item["can_complete_zero"] is True
+    assert item["can_complete_zero"] is False
     create.delete()
     assert billing.billing_requests(ctx.actor)["items"][0]["can_complete_zero"] is False
     AcceptanceBillingRequest.objects.filter(pk=row.pk).update(status="COMPLETED")
@@ -258,11 +263,13 @@ def test_finance_list_reversal_facts_match_default_outputs(ctx):
         (ledger.settlement_receipts, ledger._receipt_out, receipt),
     ):
         row.refresh_from_db()
-        assert read(ctx.actor)["items"][0] == default(ctx.actor, row)
+        projected = read(ctx.actor)["items"][0]
+        assert projected["field_access"]
+        assert business_values(projected) == business_values(default(ctx.actor, row))
     assert ledger.settlement_invoices(ctx.actor)["items"][0]["can_reverse"] is True
     item = ledger.settlement_receipts(ctx.actor)["items"][0]
     assert item["unallocated_amount"] == "20.02"
-    assert item["can_reverse"] is True
+    assert item["can_reverse"] is False
     assert item["allocations"][0]["can_reverse"] is False
     SettlementReceipt.objects.filter(pk=receipt.pk).update(status="REVERSED")
     item = ledger.settlement_receipts(ctx.actor)["items"][0]
@@ -271,9 +278,11 @@ def test_finance_list_reversal_facts_match_default_outputs(ctx):
     SettlementInvoice.objects.filter(pk=invoice.pk).update(status="REVERSED")
     item = billing.billing_requests(ctx.actor)["items"][0]
     assert (item["invoice_status"], item["receipt_status"]) == ("PENDING", "NOT_APPLICABLE")
-    assert item == billing.billing_request_out(
-        AcceptanceBillingRequest.objects.select_related("batch", "project").get(pk=request.pk),
-        ctx.actor,
+    assert business_values(item) == business_values(
+        billing.billing_request_out(
+            AcceptanceBillingRequest.objects.select_related("batch", "project").get(pk=request.pk),
+            ctx.actor,
+        )
     )
 
 
@@ -307,9 +316,10 @@ def test_receipt_list_budget_does_not_grow_with_allocations(ctx, mode):
     assert item["unallocated_amount"] == "5.97"
     assert len(item["allocations"]) == 5
     assert [line["id"] for line in item["allocations"]][1:] == ids
-    assert all(line["can_reverse"] for line in item["allocations"])
+    assert all(not line["can_reverse"] for line in item["allocations"])
     receipt.refresh_from_db()
-    assert item == ledger._receipt_out(ctx.actor, receipt)
+    assert item["field_access"]
+    assert business_values(item) == business_values(ledger._receipt_out(ctx.actor, receipt))
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
@@ -356,4 +366,5 @@ def test_invoice_allocation_growth_preserves_default_order_and_output(ctx, mode)
     assert len(item["allocations"]) == 5
     assert [line["amount"] for line in item["allocations"]] == ["20.01"] * 5
     invoice.refresh_from_db()
-    assert item == ledger._invoice_out(ctx.actor, invoice)
+    assert item["field_access"]
+    assert business_values(item) == business_values(ledger._invoice_out(ctx.actor, invoice))

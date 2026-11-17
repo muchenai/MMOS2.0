@@ -1,0 +1,308 @@
+"""Bounded recruitment Bitable protocol using the isolated HR application."""
+
+import json
+import re
+from urllib.parse import quote
+from uuid import UUID
+
+import httpx
+from django.conf import settings
+from django.views.decorators.debug import sensitive_variables
+
+from .apps import business_app
+from .oauth_client import TENANT_TOKEN_URL, FeishuError
+from .recruitment_fields import FIELDS
+
+BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
+TABLE_ID = "tblA0i6k1AJQ6YpX"
+TABLE_URL = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{BASE_ID}/tables/{TABLE_ID}"
+
+
+class RecruitmentDeliveryError(Exception):
+    def __init__(self, code, message="", *, unknown=False, record_id=""):
+        self.code = code
+        self.message = message or {
+            "write_disabled": "招聘飞书回写开关未开启",
+            "configuration_invalid": "HR飞书应用凭据未配置",
+            "tenant_invalid": "招聘回写租户校验失败",
+            "person_mapping_missing": "招聘人员飞书映射缺失或失效",
+            "field_mapping_invalid": "招聘目标字段缺失、改名或类型变化",
+            "option_mapping_missing": "招聘目标字段缺少既有选项",
+            "metadata_invalid": "招聘目标表字段配置读取异常",
+            "metadata_limit": "招聘目标表字段配置超出读取上限",
+            "snapshot_invalid": "招聘回写快照不完整或格式错误",
+            "date_invalid": "招聘日期格式错误",
+            "client_token_invalid": "招聘回写请求标识必须为UUIDv4",
+            "record_id_invalid": "招聘飞书记录标识无效",
+            "payload_invalid": "招聘回写内容为空或超出大小限制",
+            "response_invalid": "飞书响应格式异常，请核对招聘回写结果",
+            "response_too_large": "飞书响应超出大小限制",
+            "upstream_unavailable": "飞书服务暂不可用，请核对招聘回写结果",
+            "upstream_rejected": "飞书拒绝招聘回写",
+            "readback_invalid": "招聘飞书记录回读异常",
+            "readback_mismatch": "招聘飞书记录回读值与目标值不一致",
+            "number_field_missing": "招聘飞书自动编号字段缺失",
+            "number_unavailable": "招聘飞书自动编号尚未生成",
+            "delivery_stopped": "招聘需求已结束，停止新增回写",
+        }.get(code, "招聘飞书回写异常")
+        self.unknown = unknown
+        self.record_id = record_id
+        super().__init__(self.message)
+
+
+def identifier(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value))
+
+
+class FeishuRecruitmentClient:
+    def __init__(self, transport=None):
+        self.transport = transport
+
+    @sensitive_variables()
+    def _json(self, client, method, url, *, writing=False, **kwargs):
+        try:
+            with client.stream(method, url, **kwargs) as response:
+                if response.status_code >= 500:
+                    raise RecruitmentDeliveryError("upstream_unavailable", unknown=writing)
+                chunks, size = [], 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > 2_097_152:
+                        raise RecruitmentDeliveryError("response_too_large", unknown=writing)
+                    chunks.append(chunk)
+                body = json.loads(b"".join(chunks))
+                if not isinstance(body, dict) or type(body.get("code")) is not int:
+                    raise RecruitmentDeliveryError("response_invalid", unknown=writing)
+                if body["code"] != 0:
+                    raise RecruitmentDeliveryError(
+                        "upstream_rejected", f"飞书拒绝招聘回写，错误码 {body['code']}"
+                    )
+                if response.status_code != 200:
+                    raise RecruitmentDeliveryError("response_invalid", unknown=writing)
+                return body
+        except httpx.HTTPError:
+            raise RecruitmentDeliveryError("upstream_unavailable", unknown=writing) from None
+        except (ValueError, UnicodeError):
+            raise RecruitmentDeliveryError("response_invalid", unknown=writing) from None
+
+    @sensitive_variables()
+    def _headers(self, client):
+        tenant_key = getattr(settings, "FEISHU_RECRUITMENT_TENANT_KEY", "")
+        if not tenant_key or tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS:
+            raise RecruitmentDeliveryError("tenant_invalid")
+        try:
+            app = business_app("hr").require_credentials()
+        except FeishuError:
+            raise RecruitmentDeliveryError("configuration_invalid") from None
+        token = self._json(
+            client,
+            "POST",
+            TENANT_TOKEN_URL,
+            json={"app_id": app.app_id, "app_secret": app.app_secret},
+        ).get("tenant_access_token")
+        if (
+            not isinstance(token, str)
+            or not token
+            or len(token) > 4096
+            or not token.isascii()
+            or any(ord(char) <= 32 or ord(char) == 127 for char in token)
+        ):
+            raise RecruitmentDeliveryError("response_invalid")
+        headers = {"Authorization": f"Bearer {token}"}
+        data = self._json(
+            client,
+            "GET",
+            "https://open.feishu.cn/open-apis/tenant/v2/tenant/query",
+            headers=headers,
+        ).get("data")
+        tenant = data.get("tenant") if isinstance(data, dict) else None
+        if not isinstance(tenant, dict) or tenant.get("tenant_key") != tenant_key:
+            raise RecruitmentDeliveryError("tenant_invalid")
+        return headers
+
+    def fields(self):
+        items, seen, token = [], set(), ""
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            headers = self._headers(client)
+            for _ in range(10):
+                params = {"page_size": 100}
+                if token:
+                    params["page_token"] = token
+                data = self._json(
+                    client, "GET", TABLE_URL + "/fields", headers=headers, params=params
+                ).get("data")
+                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                    raise RecruitmentDeliveryError("metadata_invalid")
+                items.extend(data["items"])
+                if data.get("has_more") is False:
+                    return items
+                token = data.get("page_token")
+                if (
+                    data.get("has_more") is not True
+                    or not isinstance(token, str)
+                    or not token
+                    or len(token) > 1024
+                    or token in seen
+                ):
+                    raise RecruitmentDeliveryError("metadata_invalid")
+                seen.add(token)
+        raise RecruitmentDeliveryError("metadata_limit")
+
+    def _record(self, client, headers, record_id):
+        data = self._json(
+            client,
+            "GET",
+            TABLE_URL + "/records/" + quote(record_id, safe=""),
+            headers=headers,
+            params={"user_id_type": "user_id"},
+        ).get("data")
+        record = data.get("record") if isinstance(data, dict) else None
+        if not isinstance(record, dict) or record.get("record_id") != record_id:
+            raise RecruitmentDeliveryError("readback_invalid", unknown=True, record_id=record_id)
+        return record
+
+    def verify(self, fields, *, record_id):
+        if not identifier(record_id):
+            raise RecruitmentDeliveryError("record_id_invalid")
+        try:
+            number_name = _number_name(self.fields())
+            with httpx.Client(
+                timeout=10, follow_redirects=False, transport=self.transport
+            ) as client:
+                record = self._record(client, self._headers(client), record_id)
+            return verify_record(fields, record, number_name=number_name)
+        except RecruitmentDeliveryError as error:
+            raise RecruitmentDeliveryError(
+                error.code, error.message, unknown=True, record_id=record_id
+            ) from None
+
+    @sensitive_variables()
+    def send(self, fields, *, client_token, record_id="", before_send=None, on_written=None):
+        if not getattr(settings, "FEISHU_RECRUITMENT_WRITE_ENABLED", False):
+            raise RecruitmentDeliveryError("write_disabled")
+        try:
+            token = UUID(client_token)
+            if token.version != 4 or str(token) != client_token:
+                raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            raise RecruitmentDeliveryError("client_token_invalid") from None
+        if record_id and not identifier(record_id):
+            raise RecruitmentDeliveryError("record_id_invalid")
+        if not isinstance(fields, dict) or not fields or len(json.dumps(fields).encode()) > 262144:
+            raise RecruitmentDeliveryError("payload_invalid")
+        metadata = self.fields()
+        validate_fields(fields, metadata, update_only=bool(record_id))
+        number_name = _number_name(metadata)
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            headers = self._headers(client)
+            url = TABLE_URL + "/records"
+            params = {"user_id_type": "user_id"}
+            if record_id:
+                url += "/" + quote(record_id, safe="")
+            else:
+                params["client_token"] = client_token
+            # Business eligibility and call-start persistence run after all adapter reads.
+            # Callback exceptions propagate before any external write is attempted.
+            if before_send is not None and before_send() is False:
+                raise RecruitmentDeliveryError("delivery_stopped", record_id=record_id)
+            written = False
+            try:
+                data = self._json(
+                    client,
+                    "PUT" if record_id else "POST",
+                    url,
+                    writing=True,
+                    headers=headers,
+                    params=params,
+                    json={"fields": fields},
+                ).get("data")
+                record = data.get("record") if isinstance(data, dict) else None
+                returned_id = record.get("record_id") if isinstance(record, dict) else None
+                if not identifier(returned_id) or (record_id and returned_id != record_id):
+                    raise RecruitmentDeliveryError("response_invalid", unknown=True)
+                record_id = returned_id
+                written = True
+                if on_written is not None:
+                    try:
+                        on_written(record_id)
+                    except Exception:
+                        raise RecruitmentDeliveryError(
+                            "persistence_failed",
+                            "已取得飞书记录，关联保存失败",
+                            unknown=True,
+                            record_id=record_id,
+                        ) from None
+                record = self._record(client, headers, record_id)
+                return verify_record(fields, record, number_name=number_name)
+            except RecruitmentDeliveryError as error:
+                raise RecruitmentDeliveryError(
+                    error.code,
+                    error.message,
+                    unknown=error.unknown or written,
+                    record_id=record_id,
+                ) from None
+
+
+def _value(value):
+    if isinstance(value, list):
+        if all(isinstance(item, dict) and "id" in item for item in value):
+            return sorted(item["id"] for item in value)
+        if all(isinstance(item, dict) and "text" in item for item in value):
+            return "".join(item["text"] for item in value)
+        return sorted(value) if all(isinstance(item, str) for item in value) else value
+    return value
+
+
+def validate_fields(fields, metadata, *, update_only=False):
+    expected = {
+        field_id: kind
+        for key, field_id, kind in FIELDS
+        if not update_only or key in ("hr", "synchronized")
+    }
+    writable = {}
+    for field in metadata:
+        if not isinstance(field, dict):
+            raise RecruitmentDeliveryError("metadata_invalid")
+        field_id = field.get("field_id")
+        if field_id in expected and field.get("type") == expected[field_id]:
+            name = field.get("field_name")
+            if not isinstance(name, str) or not name or name in writable:
+                raise RecruitmentDeliveryError("metadata_invalid")
+            writable[name] = field
+    for name, value in fields.items():
+        field = writable.get(name)
+        if not field:
+            raise RecruitmentDeliveryError("field_mapping_invalid")
+        if field["type"] in (3, 4):
+            values = [value] if field["type"] == 3 else value
+            prop = field.get("property")
+            options = prop.get("options") if isinstance(prop, dict) else None
+            if not isinstance(options, list) or not isinstance(values, list):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            allowed = {option.get("name") for option in options if isinstance(option, dict)}
+            if any(not isinstance(item, str) or item not in allowed for item in values):
+                raise RecruitmentDeliveryError("option_mapping_missing")
+
+
+def _number_name(metadata):
+    matches = [
+        item.get("field_name")
+        for item in metadata
+        if isinstance(item, dict) and item.get("field_id") == "fldU4ZpYnR"
+    ]
+    if len(matches) != 1 or not isinstance(matches[0], str) or not matches[0]:
+        raise RecruitmentDeliveryError("number_field_missing")
+    return matches[0]
+
+
+def verify_record(fields, record, *, number_name="需求提报ID"):
+    actual = record.get("fields")
+    record_id = record["record_id"]
+    if not isinstance(actual, dict) or any(
+        _value(actual.get(key)) != _value(value) for key, value in fields.items()
+    ):
+        raise RecruitmentDeliveryError("readback_mismatch", unknown=True, record_id=record_id)
+    number = _value(actual.get(number_name))
+    if not isinstance(number, (str, int)) or isinstance(number, bool) or number == "":
+        raise RecruitmentDeliveryError("number_unavailable", unknown=True, record_id=record_id)
+    return {"record_id": record_id, "external_number": str(number)}

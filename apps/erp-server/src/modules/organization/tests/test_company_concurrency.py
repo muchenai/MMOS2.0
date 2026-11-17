@@ -26,9 +26,9 @@ def execute_pair(actor, commands, company_id=None):
             operator = User.objects.get(pk=actor.pk)
             barrier.wait(timeout=10)
             try:
-                return services.save_company(operator, command, company_id).pk
+                return ("saved", services.save_company(operator, command, company_id).pk)
             except HttpError as error:
-                return error.status_code
+                return ("error", error.status_code)
         finally:
             connections.close_all()
 
@@ -40,7 +40,8 @@ def test_concurrent_initialization_creates_only_one_company():
     activate_granular_permissions()
     actor = User.objects.create(username="concurrent-init", is_superuser=True)
     results = execute_pair(actor, [CompanyCommand("公司甲"), CompanyCommand("公司乙")])
-    assert results.count(409) == 1
+    assert sum(kind == "saved" for kind, _ in results) == 1
+    assert results.count(("error", 409)) == 1
     assert Organization.objects.filter(organization_type="COMPANY").count() == 1
     assert BusinessOperation.objects.filter(action="company.created").count() == 1
 
@@ -57,7 +58,29 @@ def test_concurrent_edit_only_one_expected_version_wins():
         ],
         company.pk,
     )
-    assert results.count(409) == 1
+    assert sum(kind == "saved" for kind, _ in results) == 1
+    assert results.count(("error", 409)) == 1
     company.refresh_from_db()
     assert company.version == 1 and company.organization_name in {"第一次改名", "第二次改名"}
     assert BusinessOperation.objects.filter(action="company.updated").count() == 1
+
+
+def test_success_id_409_is_not_counted_as_http_conflict():
+    activate_granular_permissions()
+    actor = User.objects.create(username="concurrent-id-409", is_superuser=True)
+    company = Organization.objects.create(
+        organization_id=409,
+        organization_code="CONCURRENT-409",
+        organization_name="初始公司",
+        organization_type="COMPANY",
+    )
+    results = execute_pair(
+        actor,
+        [
+            CompanyCommand("修改甲", expected_version=0),
+            CompanyCommand("修改乙", expected_version=0),
+        ],
+        company.pk,
+    )
+    assert results.count(("saved", 409)) == 1
+    assert results.count(("error", 409)) == 1

@@ -22,9 +22,9 @@ export function CommercialWorkbench({ title, description, actions, stats, summar
   </section>;
 }
 
-export function CommercialDetail({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+export function CommercialDetail({ title, onBack, backLabel = "返回列表", children }: { title: string; onBack: () => void; backLabel?: string; children: ReactNode }) {
   return <section className="erp-workspace commercial-page" aria-label={title}>
-    <DetailPageHeader title={title} back={{ label: "返回列表", onClick: onBack }} />
+    <DetailPageHeader title={title} back={{ label: backLabel, onClick: onBack }} />
     <div className="commercial-detail-body">{children}</div>
   </section>;
 }

@@ -21,7 +21,7 @@ it("creates a department through the generated organization route", async () => 
   fireEvent.change(await screen.findByRole("textbox", { name: "部门名称" }), { target: { value: "财务部" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /^保\s*存$/ })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", { body: { name: "财务部", parent_id: 1, company_id: 1, status: "ACTIVE" } }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/structure/departments", { body: expect.objectContaining({ name: "财务部", parent_id: 1, company_id: 1, status: "ACTIVE", idempotency_key: expect.any(String), sort_order: 0, remarks: "", manager_user_id: null }) }));
 });
 
 it("uses scoped create options even when the company root is not selectable", async () => {
@@ -34,8 +34,8 @@ it("uses scoped create options even when the company root is not selectable", as
   fireEvent.click(await screen.findByRole("button", { name: "新建部门" }));
   fireEvent.change(await screen.findByRole("textbox", { name: "部门名称" }), { target: { value: "下级小组" } });
   fireEvent.click(screen.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/departments", {
-    body: { name: "下级小组", parent_id: 9, company_id: 1, status: "ACTIVE" },
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/organization/structure/departments", {
+    body: expect.objectContaining({ name: "下级小组", parent_id: 9, company_id: 1, status: "ACTIVE", idempotency_key: expect.any(String) }),
   }));
   expect(get.mock.calls.find(([path]) => path.endsWith("/department-options"))?.[1].params.query)
     .toEqual({ operation: "create_department" });
@@ -95,7 +95,7 @@ it("shows company positions regardless of the selected department without depart
     expect(screen.queryByRole("combobox", { name: "筛选所属部门" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "新建职位" }));
     expect(await screen.findByText("本公司", { selector: ".ant-modal span" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "所属部门" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "所属部门" })).toBeInTheDocument();
   } finally {
     window.history.replaceState(null, "", "/");
   }

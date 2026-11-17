@@ -19,6 +19,7 @@ def test_finance_adapter_exists():
 
 def income_params():
     return {
+        "bank_account_id": 1,
         "business_date": "2026-01-01",
         "payer": "客户",
         "summary": "项目回款",
@@ -91,6 +92,7 @@ def test_income_requires_decimal_strings_with_currency_precision(value, nested):
 
 def test_income_output_is_an_explicit_safe_projection():
     assert set(cli_finance.CliIncomeOut.model_fields) == {
+        "field_access",
         "cash_entry_id",
         "version",
         "status",
@@ -101,6 +103,7 @@ def test_income_output_is_an_explicit_safe_projection():
         "allocations",
     }
     assert set(cli_finance.CliIncomeAllocationOut.model_fields) == {
+        "field_access",
         "receivable_id",
         "invoice_id",
         "project_id",
@@ -150,6 +153,10 @@ def test_invoice_decimal_fields_reject_json_numbers(command, field):
 @pytest.mark.parametrize(
     "command,code,replacement",
     [
+        ("settlement.invoice.create", "BILLING_APPLICATION_REQUIRED", "PMO"),
+        ("settlement.group-invoice.create", "BILLING_APPLICATION_REQUIRED", "PMO"),
+        ("settlement.group.complete-zero", "BILLING_APPLICATION_REQUIRED", "PMO"),
+        ("settlement.billing-request.complete-zero", "BILLING_APPLICATION_REQUIRED", "PMO"),
         ("settlement.receipt.create", "LEGACY_RECEIPT_REPLACED", "settlement.income.create"),
         ("settlement.receipt.allocate", "LEGACY_RECEIPT_REPLACED", "settlement.income.allocate"),
         ("settlement.receipt.reverse", "BUSINESS_OPERATION_UNAVAILABLE", "尚无"),

@@ -5,6 +5,8 @@ from pathlib import Path
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
+from erp_server.runtime_metadata import release_revision
+
 from .project_app import load_project_app_config
 from .tos import load_tos_config
 
@@ -28,11 +30,19 @@ def env_object(name: str) -> dict:
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
+MMOS_RELEASE_REVISION = release_revision(BASE_DIR)
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
 DEBUG = env_bool("DJANGO_DEBUG")
-# Opt-in: CLI-compatible computed sheet results have no published stable OpenAPI contract.
-FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED")
+MMOS_ENVIRONMENT = os.getenv("MMOS_ENVIRONMENT", "development")
+ATTENDANCE_TEST_CLOCK_ENABLED = env_bool("ATTENDANCE_TEST_CLOCK_ENABLED")
+ATTENDANCE_TEST_CLOCK_ISOLATED_RESOURCES = env_bool("ATTENDANCE_TEST_CLOCK_ISOLATED_RESOURCES")
+ATTENDANCE_TEST_CLOCK_FORBIDDEN = False
+# Explicitly bind controlled business time to one database; disabled by default.
+ATTENDANCE_BUSINESS_CLOCK_ENABLED = env_bool("ATTENDANCE_BUSINESS_CLOCK_ENABLED")
+ATTENDANCE_BUSINESS_CLOCK_DATABASE = os.getenv("ATTENDANCE_BUSINESS_CLOCK_DATABASE", "").strip()
+# Compatibility reads remain guarded by completeness checks; explicitly disable for emergencies.
+FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED", True)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
@@ -56,6 +66,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "erp_server.middleware.RequestIdMiddleware",
+    "erp_server.query_observation.QueryObservationMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -65,6 +76,11 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Opt-in only; sampling happens before execution and the threshold after execution.
+QUERY_OBSERVATION_ENABLED = env_bool("QUERY_OBSERVATION_ENABLED")
+QUERY_OBSERVATION_SAMPLE_RATE = os.getenv("QUERY_OBSERVATION_SAMPLE_RATE", "0.01")
+QUERY_OBSERVATION_SLOW_MS = os.getenv("QUERY_OBSERVATION_SLOW_MS", "500")
 
 ROOT_URLCONF = "erp_server.urls"
 WSGI_APPLICATION = "erp_server.wsgi.application"
@@ -185,6 +201,7 @@ if TOS_ENABLED:
     STORAGES["default"] = {"BACKEND": "modules.integration.storage.TOSStorage"}
 
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1")
+CELERY_TASK_DEFAULT_QUEUE = os.getenv("CELERY_TASK_DEFAULT_QUEUE", "celery")
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/2")
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
@@ -314,6 +331,11 @@ LOGGING = {
     "filters": {"safe_request": {"()": "erp_server.logging.SafeRequestLog"}},
     "handlers": {"safe_console": {"class": "logging.StreamHandler", "filters": ["safe_request"]}},
     "loggers": {
+        "erp_server.query_observation": {
+            "handlers": ["safe_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "django.server": {"handlers": ["safe_console"], "level": "INFO", "propagate": False},
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
@@ -440,3 +462,37 @@ CELERY_BEAT_SCHEDULE["recover-cli-file-cleanup"] = {
     "task": "modules.integration.tasks.recover_cli_file_cleanup",
     "schedule": 600.0,
 }
+
+# Recruitment rollout is separate from deploying code. No real Feishu writes by default.
+RECRUITMENT_REQUESTS_ENABLED = os.getenv("RECRUITMENT_REQUESTS_ENABLED", "false").lower() == "true"
+RECRUITMENT_MANAGER_POSITION_ID = int(os.getenv("RECRUITMENT_MANAGER_POSITION_ID", "0"))
+RECRUITMENT_HR_DEPARTMENT_ID = int(os.getenv("RECRUITMENT_HR_DEPARTMENT_ID", "0"))
+RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS = json.loads(
+    os.getenv("RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS", "{}")
+)
+# Explicit source-document catalog until a shared company workplace catalog is available.
+RECRUITMENT_WORK_LOCATIONS = [
+    {"id": index, "name": name}
+    for index, name in enumerate(
+        (
+            "渝-渝中挑花厂",
+            "川-成都太平洋",
+            "渝-南岸千方产业园",
+            "川-德阳",
+            "线上",
+            "渝-汉国中心",
+            "渝-金山中心",
+            "驻场",
+        ),
+        start=1,
+    )
+]
+FEISHU_RECRUITMENT_WRITE_ENABLED = (
+    os.getenv("FEISHU_RECRUITMENT_WRITE_ENABLED", "false").lower() == "true"
+)
+FEISHU_RECRUITMENT_TENANT_KEY = os.getenv("FEISHU_RECRUITMENT_TENANT_KEY", "")
+if RECRUITMENT_REQUESTS_ENABLED:
+    CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
+        "task": "modules.hr.tasks.maintain_recruitment_requests_task",
+        "schedule": 60.0,
+    }

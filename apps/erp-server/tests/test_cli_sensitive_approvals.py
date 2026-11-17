@@ -191,7 +191,7 @@ def test_business_decisions(business_task, decision, django_capture_on_commit_ca
         preview = services.cli_sensitive_preview(actor, command, params)
     assert callbacks == []
     if kind == "acceptance" and decision == "approve":
-        assert "single_acceptance_approval_group" in preview.impact["creates"]
+        assert "billing_request" in preview.impact["creates"]
         assert preview.impact["closes_project"]
     with transaction.atomic():
         services.cli_sensitive_preview(actor, command, params, lock=True)
@@ -204,9 +204,9 @@ def test_business_decisions(business_task, decision, django_capture_on_commit_ca
     if kind == "acceptance" and decision == "approve":
         project.refresh_from_db()
         assert project.status == "CLOSED"
-        from modules.annotation.models import AcceptanceApprovalMember
+        from modules.annotation.models import AcceptanceBillingRequest
 
-        assert AcceptanceApprovalMember.objects.filter(batch_id=task.instance.object_id).exists()
+        assert AcceptanceBillingRequest.objects.filter(batch_id=task.instance.object_id).exists()
 
 
 @pytest.mark.django_db

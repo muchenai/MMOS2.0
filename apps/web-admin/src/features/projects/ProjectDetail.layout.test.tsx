@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
@@ -42,7 +43,7 @@ it.each([403, 404, 401])("handles narrower project scope without widening detail
   get.mockImplementation(async (path: string) => path.includes("/operating-sources/") ? { data: { project_name: "经营范围项目", project_code: "P42", can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] }, response: new Response() } : { error: { detail: "拒绝" }, response: new Response(null, { status }) });
   render(<ProjectDetail id={42} section="pricing" manageAll={false} navigate={vi.fn()} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_operating_reports": true } }} />);
   if (status === 401) {
-    await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+    await screen.findByText("登录已失效，请重新登录。完成登录后再打开此页面。");
     expect(get.mock.calls.some(([path]) => path.includes("/operating-sources/"))).toBe(false);
   } else {
     await screen.findByRole("heading", { name: "经营范围项目 · 项目计费参数" });
@@ -93,7 +94,7 @@ it("loads startup documents and lifecycle tools in their categories and discards
   fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
   const input = await screen.findByLabelText("项目管理文档链接");
   fireEvent.change(input, { target: { value: "https://example.com/unsaved-management" } });
-  await waitFor(() => expect(screen.getByText("报价与启动资料齐全后自动启动")).toBeVisible());
+  await waitFor(() => expect(screen.getByText("启动条件全部满足后自动启动")).toBeVisible());
   expect(get.mock.calls.some(([path]) => path.endsWith("/maintenance"))).toBe(false);
 
   fireEvent.click(screen.getByRole("button", { name: /Close|关闭/ }));
@@ -122,14 +123,16 @@ it("consumes startup auto-open once across a successful save and parent reload",
   expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
 });
 it("opens again only when the startup route intent changes after cancellation", async () => {
-  const startup = { project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START", links: {}, missing_conditions: ["OUTPUT"], progression_status: "COMPLETE", can_submit_management: true, can_view_output: false, can_retry: false };
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? startup : project, response: new Response() }));
+  const startup = { project_id: 42, project_version: 3, flow_revision: 7, project_status: "WAITING_START", links: {}, missing_conditions: ["OUTPUT"], progression_status: "COMPLETE", can_submit_management: true, can_view_output: true, can_retry: false };
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/startup") ? startup : path.endsWith("/output-config") ? { project_id: 42, version: 0, can_edit: false, status: "UNCONFIGURED", table_url: "", missing_columns: [], present_columns: [], field_mapping: {} } : project, response: new Response() }));
   const navigate = vi.fn();
   const view = render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="MANAGEMENT" manageAll={false} navigate={navigate} /></ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "取消" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
   view.rerender(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} section="startup" startupKind="OUTPUT" manageAll={false} navigate={navigate} /></ConfigProvider>);
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "维护文档" })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole("dialog", { name: "产出来源配置" })).toBeVisible());
+  expect(await screen.findByText("保存时校验")).toBeInTheDocument();
+  expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
 });
 
 it("lets the responsible PM edit basic fields and select named project roles without a purpose", async () => {
@@ -256,19 +259,14 @@ it("retains existing invoice and receipt status for a financially authorized vie
   expect(within(fields).getByText("未回款")).toBeInTheDocument();
 });
 
-it("configuration panels open and close independently", async () => {
+it("opens recruitment as a peer category and removes the old nested entry", async () => {
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
   await screen.findByRole("heading", { name: "真实语音项目" });
-  expect(screen.queryByRole("button", { name: "执行招聘" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "招聘" })).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path === "/api/v1/hr/recruitment-requests")).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "关联记录与配置" }));
-  expect(screen.getByRole("region", { name: "按分类查看" })).toContainElement(screen.getByRole("region", { name: "关联记录" }));
-  const recruitment = screen.getByRole("button", { name: "执行招聘" });
-  expect(screen.queryByRole("button", { name: "产出数据配置" })).not.toBeInTheDocument();
-  fireEvent.click(recruitment);
-  expect(recruitment).toHaveAttribute("aria-expanded", "true");
-
-  fireEvent.click(recruitment);
-  expect(recruitment).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("button", { name: "执行招聘" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "项目人员配置" })).not.toBeInTheDocument();
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
@@ -362,4 +360,18 @@ it("opens document maintenance from project metrics without losing the project c
   fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
   expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/manage");
+});
+
+it.each([["/quotations", "返回报价列表"], ["/acceptances", "返回验收列表"]])("returns project overview to its committed %s origin", async (origin, label) => {
+  const navigate = vi.fn();
+  const view = render(<PilotNavigationProvider path={origin}><div>List</div></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(origin);
+});
+it("uses the project list for a direct project overview entry", async () => {
+  const navigate = vi.fn();
+  render(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目列表" }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects");
 });

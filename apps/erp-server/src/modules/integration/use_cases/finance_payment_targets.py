@@ -21,6 +21,7 @@ from .finance_approval_access import (
 )
 
 PAYMENT_TYPES = (
+    FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT,
     FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM,
     FinanceApprovalRecord.ApprovalType.CORPORATE_PAYMENT,
     FinanceApprovalRecord.ApprovalType.LOAN_REQUEST,
@@ -88,8 +89,11 @@ def _target_out(row, paid):
     }
 
 
-def finance_payment_target(actor, record_id, *, lock=False):
+def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
     actor = actor_for_finance(actor)
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(actor)
     rows = finance_record_rows(actor)
     if lock:
         rows = rows.select_for_update(of=("self",))
@@ -102,12 +106,27 @@ def finance_payment_target(actor, record_id, *, lock=False):
         raise HttpError(409, "审批来源配置已变化，请核对后重新读取")
     if row.currency != "CNY":
         raise HttpError(422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
+    from modules.iam.services import require_finance_fields
+
+    require_finance_fields(
+        actor,
+        "finance_approval",
+        ("approved_amount", "currency", "conclusion", "paid_amount", "approval_type"),
+        action="view",
+    )
+    if row.approval_type == FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT and (
+        row.conclusion != "APPROVED" or row.approved_amount is None or row.approved_amount <= ZERO
+    ):
+        raise HttpError(409, "项目付款必须已有明确人民币批准金额和通过结论")
     paid = finance_payment_totals([row.pk]).get(row.pk, ZERO)
     return _target_out(row, paid)
 
 
 def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
     actor = actor_for_finance(actor)
+    from modules.iam.services import require_finance_workspace
+
+    require_finance_workspace(actor)
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "付款关联候选的分页范围无效")
     valid_config_ids = []
@@ -130,7 +149,21 @@ def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
         last_success_at__isnull=False,
         read_at__isnull=False,
     )
+    from modules.iam.services import (
+        finance_field_access,
+        require_finance_fields,
+        require_finance_workspace,
+    )
+
+    context = require_finance_workspace(actor)
     if search.strip():
+        require_finance_fields(
+            actor,
+            "finance_approval",
+            ("source_instance_code", "project_name", "project_code"),
+            action="view",
+            context=context,
+        )
         rows = rows.filter(
             Q(source_instance_code__icontains=search.strip())
             | Q(project_name__icontains=search.strip())
@@ -140,7 +173,39 @@ def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
     # fetching every approval and issuing validation queries for each row.
     selected = list(rows.order_by("-pk")[offset : offset + limit])
     totals = finance_payment_totals([row.pk for row in selected])
+    access = finance_field_access(actor, "finance_approval", context=context)
     return {
-        "items": [_target_out(row, totals.get(row.pk, ZERO)) for row in selected],
+        "items": [
+            _project_target(_target_out(row, totals.get(row.pk, ZERO)), access) for row in selected
+        ],
         "total": rows.count(),
     }
+
+
+def _project_target(value, access):
+    result = {"id": value["id"], "version": value["version"], "field_access": access}
+    for key in (
+        "approval_type",
+        "currency",
+        "approved_amount",
+        "conclusion",
+        "source_instance_code",
+        "paid_amount",
+        "unpaid_amount",
+        "payment_difference",
+        "payment_status",
+    ):
+        result[key] = value[key] if access[key]["read"] == "full" else None
+    result["label"] = (
+        value["label"]
+        if all(access[key]["read"] == "full" for key in ("approval_type", "source_instance_code"))
+        else None
+    )
+    return result
+
+
+def finance_payment_target(actor, record_id, *, lock=False):
+    from modules.iam.services import finance_field_access
+
+    value = finance_payment_target_for_cash_write(actor, record_id, lock=lock)
+    return _project_target(value, finance_field_access(actor, "finance_approval"))

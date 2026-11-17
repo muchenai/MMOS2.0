@@ -15,6 +15,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
+from modules.iam.finance_field_catalog import CONTRACT_FIELD_KEYS
 
 from ..feishu.contract_client import ContractClient, ContractClientError
 from ..models import ContractAttachment, ContractSource
@@ -70,6 +71,8 @@ def prepare_contract_attachments(contract_id, *, enqueue=True):
 
     row = ContractReadRecord.objects.select_related("source").get(pk=contract_id)
     source = ContractSource.objects.select_for_update().get(pk=row.source_id)
+    if source.deleted_at is not None:
+        raise ValueError("contract_source_deleted")
     row.refresh_from_db()
     if row.company_id != source.company_id:
         raise ValueError("contract_source_invalid")
@@ -156,7 +159,7 @@ def _publish_archive(row, lease):
         current = ContractAttachment.objects.select_for_update().get(pk=row.pk)
         if current.lease_token != lease or current.lease_until <= timezone.now():
             return current.status
-        if _identity(source) != current.source_identity:
+        if source.deleted_at is not None or _identity(source) != current.source_identity:
             raise ValueError("contract_attachment_source_changed")
         current.status, current.error_code = "READY", ""
         current.lease_token = current.lease_until = None
@@ -167,6 +170,14 @@ def _publish_archive(row, lease):
 def archive_contract_attachment(attachment_id):
     """Bounded idempotent worker. Failed/uncertain objects remain owned for reconciliation."""
     with transaction.atomic(durable=True):
+        source_id = (
+            ContractAttachment.objects.filter(pk=attachment_id)
+            .values_list("source_id", flat=True)
+            .first()
+        )
+        source = ContractSource.objects.select_for_update().filter(pk=source_id).first()
+        if source is None or source.deleted_at is not None:
+            return "SKIPPED"
         row = (
             ContractAttachment.objects.select_for_update(of=("self",))
             .select_related("source")
@@ -252,12 +263,24 @@ def _authorized_rows(actor, contract_id):
     ), identity
 
 
-def _metadata(row, contract_id, can_retry):
+def _original_access(actor, row, *, access=None):
+    from modules.iam.services import finance_field_access
+
+    access = access if access is not None else finance_field_access(actor, "contract")
+    key = CONTRACT_FIELD_KEYS.get(row.field)
+    if key is None or not access[key]["exportable"]:
+        raise PermissionDenied
+    return access
+
+
+def _metadata(row, contract_id, can_retry, access):
     prefix = f"/api/v1/annotation-projects/contracts/{contract_id}/attachments/{row.pk}"
     ready = row.status == "READY" and bool(row.storage_key)
-    return {
+    result = {
         "id": row.pk,
         "field": row.field,
+        "field_key": CONTRACT_FIELD_KEYS[row.field],
+        "field_access": access,
         "name": row.name,
         "size": row.size if row.size is not None else row.expected_size,
         "content_type": row.content_type,
@@ -269,21 +292,40 @@ def _metadata(row, contract_id, can_retry):
         "preview_url": prefix + "?preview=true" if ready and row.preview_safe else None,
         "can_retry": can_retry and row.status == "FAILED",
     }
+    if not access[CONTRACT_FIELD_KEYS[row.field]]["exportable"]:
+        for key in (
+            "name",
+            "size",
+            "content_type",
+            "status",
+            "error_code",
+            "error_message",
+            "download_url",
+            "preview_url",
+        ):
+            result[key] = None
+    return result
 
 
 def contract_attachment_metadata(actor, contract_id):
+    from modules.iam.services import finance_field_access
+
     rows, identity = _authorized_rows(actor, contract_id)
     can_retry = False
     try:
         _, company = authorize_contract(actor, "integration.retry_contract_sync")
-        can_retry = company is None or company == identity["company_id"]
+        can_retry = (company is None or company == identity["company_id"]) and rows.filter(
+            source__deleted_at__isnull=True
+        ).exists()
     except PermissionDenied:
         pass
+    access = finance_field_access(actor, "contract")
     return [
-        _metadata(row, contract_id, can_retry)
+        _metadata(row, contract_id, can_retry, access)
         for row in rows.filter(Q(current=True) | Q(status="READY")).order_by(
             "field", "-current", "pk"
         )
+        if row.field in CONTRACT_FIELD_KEYS and access[CONTRACT_FIELD_KEYS[row.field]]["exportable"]
     ]
 
 
@@ -292,6 +334,7 @@ def download_contract_attachment(actor, contract_id, attachment_id, *, preview=F
     row = rows.filter(pk=attachment_id, status="READY").first()
     if row is None:
         raise HttpError(404, "合同附件不存在或尚未归档")
+    _original_access(actor, row)
     if preview and not row.preview_safe:
         raise HttpError(422, "此文件仅支持下载")
     try:
@@ -301,6 +344,7 @@ def download_contract_attachment(actor, contract_id, attachment_id, *, preview=F
         raise HttpError(409, "附件存储暂不可用，请稍后重试") from None
     try:
         current_rows, current_identity = _authorized_rows(actor, contract_id)
+        _original_access(actor, row)
         if (
             identity != current_identity
             or not current_rows.filter(
@@ -336,6 +380,10 @@ def retry_contract_attachment(actor, contract_id, attachment_id, *, enqueue=True
     actor, company = authorize_contract(actor, "integration.retry_contract_sync")
     if company is not None and identity["company_id"] != company:
         raise PermissionDenied
+    source_id = rows.filter(pk=attachment_id).values_list("source_id", flat=True).first()
+    source = ContractSource.objects.select_for_update().filter(pk=source_id).first()
+    if source is None or source.deleted_at is not None:
+        raise PermissionDenied
     row = rows.select_for_update().filter(pk=attachment_id, current=True).first()
     if row is None:
         raise HttpError(404, "合同附件不存在")
@@ -351,7 +399,9 @@ def retry_contract_attachment(actor, contract_id, attachment_id, *, enqueue=True
         )
         if enqueue:
             transaction.on_commit(lambda: _dispatch(row.pk))
-    return _metadata(row, contract_id, True)
+    from modules.iam.services import finance_field_access
+
+    return _metadata(row, contract_id, True, finance_field_access(actor, "contract"))
 
 
 def backfill_contract_attachments(actor, *, source_id, limit=1000, after_id=0, execute=False):
@@ -359,6 +409,8 @@ def backfill_contract_attachments(actor, *, source_id, limit=1000, after_id=0, e
 
     actor, company = authorize_contract(actor, "integration.sync_contracts")
     source = ContractSource.objects.get(pk=source_id)
+    if source.deleted_at is not None:
+        raise PermissionDenied
     if company is not None and source.company_id != company:
         raise PermissionDenied
     if (
@@ -439,6 +491,7 @@ def recover_contract_attachments(*, limit=100):
             ),
             attempts__lt=MAX_ATTEMPTS,
             current=True,
+            source__deleted_at__isnull=True,
         )
         .order_by("updated_at")
         .values_list("pk", flat=True)[:limit]

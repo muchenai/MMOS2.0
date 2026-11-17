@@ -1,5 +1,6 @@
 .cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; }
 .cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.cash-journal-records > .cash-filters { margin-bottom: 16px; }
 .cash-journal-toolbar h5.ant-typography { margin: 0; }
 .cash-journal-toolbar .ant-btn { min-width: 88px; }
 .cash-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 18px 20px; border: 1px solid #e3e9f2; border-radius: 10px; background: #fff; }
@@ -65,3 +66,30 @@
   .cash-filter-actions .ant-btn { flex: 1; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .operations-workbench .cash-kpi { transition: none; } }
+/* Finance dashboard: balance, analysis, then evidence. Scope stays local. */
+.cash-overview { gap: 20px; }
+.cash-analysis-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+.cash-analysis-heading h4.ant-typography { margin:0 0 4px; font-size:18px; }
+.cash-analysis-payer { display:flex; align-items:center; gap:12px; font-size:13px; color:var(--mmos-text-secondary,#64748b); }
+.cash-analysis-payer .ant-input-search { width:260px; }
+.cash-trend-grid { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:20px; }
+.cash-trend-grid > :only-child { grid-column:1 / -1; }
+.cash-trend-grid > *, .cash-charts > * { min-width:0; }
+.cash-overview .ant-card { border-radius:12px; box-shadow:0 2px 8px rgb(35 76 120 / 3%); }
+.cash-overview .ant-card-head { border-bottom:1px solid var(--mmos-border,#e3e9f2); min-height:54px; }
+.cash-overview .cash-kpi { border-top:1px solid var(--mmos-border,#e3e9f2); border-radius:12px; padding:18px 20px; gap:10px; box-shadow:0 2px 8px rgb(35 76 120 / 3%); }
+.cash-overview .cash-kpi--income strong { color:#2866ce; }
+.cash-overview .cash-kpi--expense strong { color:#187f89; }
+.cash-overview .cash-kpi--net strong { color:var(--mmos-text,#192a46); }
+.cash-overview .cash-kpi--negative strong { color:#b42318; }
+.cash-info-button { color:var(--mmos-primary,#3579f6); background:none; border:0; padding:0; cursor:help; font:inherit; }
+.cash-composition { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:center; }
+.cash-composition-list { list-style:none; margin:0; padding:0; max-height:280px; overflow:auto; }
+.cash-composition-list li { border-bottom:1px solid var(--mmos-border,#e3e9f2); }
+.cash-composition-list button { width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; background:none; border:0; text-align:left; padding:12px 2px; color:inherit; cursor:pointer; }
+.cash-composition-list button:disabled { cursor:default; }
+.cash-composition-list strong { font-variant-numeric:tabular-nums; }
+.cash-composition-list small { color:var(--mmos-text-secondary,#64748b); }
+@media(max-width:1100px) { .cash-trend-grid { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:767px) { .cash-charts { grid-template-columns:minmax(0,1fr); } .cash-composition { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:540px) { .cash-analysis-payer { width:100%; flex-wrap:wrap; } .cash-analysis-payer .ant-input-search { width:100%; } .cash-kpis { grid-template-columns:minmax(0,1fr); } }

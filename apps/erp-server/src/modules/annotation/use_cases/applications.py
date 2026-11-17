@@ -29,6 +29,7 @@ from modules.iam.services import (
 )
 from modules.organization.services import lock_structure_mutation
 
+from ..decisions import ActionDecision
 from ..flow_revision import editable_application_states, new_flow_revision, ordinary_review_required
 from ..models import Customer, ProjectInitiationRequest, ProjectRequirement
 from ..project_roles import MULTI_ROLES, role_ids, snapshot_projection
@@ -132,23 +133,49 @@ def require_application_operation(actor, application, operation):
         raise PermissionDenied
 
 
-def application_review_allowed(actor, application, operation, *, authorization=None):
+def application_review_decision(actor, application, operation, *, authorization=None):
+    """Current review qualification, with remaining command checks left to the write path.
+
+    Keep the existing evaluation order and request-local authorization snapshot. Approval
+    services return combined booleans, so a qualification refusal cannot identify an
+    expired grant, an explicit deny, or a missing frozen candidate on its own.
+    """
     if ordinary_review_required(application) and application.actor_id == actor.pk:
-        return False
+        return ActionDecision(False, ("approval.self_review_forbidden",))
+    pending_checks = (
+        "business.application_state",
+        "approval.task_state_and_round",
+        "concurrency.application_version",
+        "input.review_payload",
+        "business.submission_snapshot",
+    )
+    if operation == "approve_application":
+        pending_checks += ("business.project_construction",)
+    if application.project_type == "SUBPROJECT":
+        pending_checks += ("concurrency.review_idempotency",)
     task = _read_task(application, authorization)
     if task and task.quotation_policy_version_id:
         if authorization and task.pk in authorization.quotation_task_access:
             access = authorization.quotation_task_access[task.pk]
-            return (
+            allowed = (
                 access["read"]
                 and access["approve" if operation == "approve_application" else "returnable"]
             )
-        return approval_services.quotation_task_review_allowed(
+            return (
+                ActionDecision(True, pending_checks=pending_checks)
+                if allowed
+                else ActionDecision(False, ("approval.quotation_composite_not_allowed",))
+            )
+        if not approval_services.quotation_task_review_allowed(
             actor,
             task,
             owner_person_id=application.responsible_pm_id,
             decision="APPROVE" if operation == "approve_application" else "RETURN",
-        ) and application_operation(actor, application, operation, authorization=authorization)
+        ):
+            return ActionDecision(False, ("approval.quotation_composite_not_allowed",))
+        if not application_operation(actor, application, operation, authorization=authorization):
+            return ActionDecision(False, ("permission.application_operation_not_allowed",))
+        return ActionDecision(True, pending_checks=pending_checks)
     qualification = (
         (
             _read_candidate(actor, task, authorization)
@@ -163,7 +190,7 @@ def application_review_allowed(actor, application, operation, *, authorization=N
     quote_allowed = True
     if application.details.get("quotation_composite"):
         if not task:
-            return False
+            return ActionDecision(False, ("approval.quotation_composite_not_allowed",))
         if authorization and task.pk in authorization.quotation_task_access:
             access = authorization.quotation_task_access[task.pk]
             quote_allowed = (
@@ -182,12 +209,21 @@ def application_review_allowed(actor, application, operation, *, authorization=N
             permitted(actor, "annotation." + code, owner_person_id=application.responsible_pm_id)
             for code in ("view_project", "view_quotation", "review_quotation")
         )
-    return (
-        quote_allowed
-        and application.actor_id != actor.pk
-        and qualification
-        and application_operation(actor, application, operation, authorization=authorization)
-    )
+    if not quote_allowed:
+        return ActionDecision(False, ("approval.quotation_composite_not_allowed",))
+    if application.actor_id == actor.pk:
+        return ActionDecision(False, ("approval.self_review_forbidden",))
+    if not qualification:
+        return ActionDecision(False, ("approval.review_qualification_not_met",))
+    if not application_operation(actor, application, operation, authorization=authorization):
+        return ActionDecision(False, ("permission.application_operation_not_allowed",))
+    return ActionDecision(True, pending_checks=pending_checks)
+
+
+def application_review_allowed(actor, application, operation, *, authorization=None):
+    return application_review_decision(
+        actor, application, operation, authorization=authorization
+    ).allowed
 
 
 def application_fields_complete(application):

@@ -26,12 +26,12 @@ export function MonthSummary({
         type="info"
         title={
           ownerId
-            ? "当前归属 PM 的人员出勤小计，仅包含当前有效出勤总天数。"
-            : "全量人员月度汇总，累计各 PM 当前有效出勤总天数。跨 PM 疑似重复仍累计，待人事核对。"
+            ? "当前 PM 有效出勤小计。"
+            : "全部 PM 有效出勤合计；跨 PM 重复仍累计，待人事核对。"
         }
       />
       <p>
-        项目和部门分别小计；缺项显示“—”并列出数量。工资天数、待审核与异常行不参与汇总。
+        缺项显示“—”；工资天数、待审核及异常行不计入。
       </p>
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />

@@ -1,3 +1,5 @@
+import { ProjectFinancialRead } from "../../shared/finance/ProjectFinancialRead";
+import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { useCallback, useState } from "react";
 import { ObjectDetailPage } from "@mmos/ui";
 import type { Capabilities } from "../projects/api";
@@ -10,32 +12,32 @@ import { InvoiceDetail } from "./InvoiceDetail";
 import { ReceiptDetail } from "./ReceiptDetail";
 import { ReverseButton } from "./FinanceEditor";
 
-type Props = { id: number; capabilities?: Capabilities; navigate: (path: string) => void };
+type Props = { id: number; projectId?: number; capabilities?: Capabilities; navigate: (path: string) => void };
 function backTarget(fallback: string): string {
   const raw = new URLSearchParams(window.location.search).get("return_to");
   const project = raw?.split("?")[0];
   return financeReturnTo(fallback, project && /^\/projects\/[1-9]\d*\/finance$/.test(project) ? [fallback, project] : [fallback]);
 }
 export function InvoiceRecordPage(props: Props) { return <InvoiceRecord key={props.id} {...props} />; }
-function InvoiceRecord({ id, capabilities, navigate }: Props) {
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.invoiceDetail(id, signal), [id]), { refreshOnPermissionsChanged: true });
+function InvoiceRecord({ id, projectId, capabilities, navigate }: Props) {
+  const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectInvoiceDetail(projectId, id, signal) : settlementApi.invoiceDetail(id, signal)), [id, projectId]), { refreshOnPermissionsChanged: true });
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
   const [initialTab, setInitialTab] = useState<"invoice" | "receipts">("invoice");
-  const back = backTarget("/invoices?invoice_tab=invoices");
-  return <ObjectDetailPage title={row ? `发票详情 · ${row.invoice_no}` : "发票详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回发票列表", onClick: () => navigate(back) }} actions={row && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed id={row.id} version={row.version} onChanged={state.reload} onDenied={state.deny} />}>
-    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <InvoiceDetail key={`${row.id}:${row.version}`} invoice={row} initialTab={initialTab} canRecordReceipt={canUseObjectAction(capabilities, "annotation.create_settlement_receipt", row.can_record_receipt === true)} onReceiptChanged={() => { setInitialTab("receipts"); state.reload(); }} onDenied={state.deny} />}
+  const back = projectId ? `/projects/${projectId}/finance` : backTarget("/invoices?invoice_tab=invoices");
+  return <ObjectDetailPage title={row ? `发票详情 · ${row.invoice_no}` : "发票详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回发票列表", onClick: () => navigate(back) }} actions={row && !projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed id={row.id} version={row.version} onChanged={state.reload} onDenied={state.deny} />}>
+    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <InvoiceDetail projectRead={!!projectId} key={`${row.id}:${row.version}`} invoice={row} initialTab={initialTab} canRecordReceipt={!projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.create_settlement_receipt", row.can_record_receipt === true)} onReceiptChanged={() => { setInitialTab("receipts"); state.reload(); }} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }
 export function ReceiptRecordPage(props: Props) { return <ReceiptRecord key={props.id} {...props} />; }
-function ReceiptRecord({ id, capabilities, navigate }: Props) {
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.receiptDetail(id, signal), [id]), { refreshOnPermissionsChanged: true });
+function ReceiptRecord({ id, projectId, capabilities, navigate }: Props) {
+  const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectReceiptDetail(projectId, id, signal) : settlementApi.receiptDetail(id, signal)), [id, projectId]), { refreshOnPermissionsChanged: true });
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
-  const back = backTarget("/receipts?receipt_tab=receipts");
+  const back = projectId ? `/projects/${projectId}/finance` : backTarget("/receipts?receipt_tab=receipts");
   return <ObjectDetailPage title={row ? `收款详情 · ${row.reference}` : "收款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回收款列表", onClick: () => navigate(back) }}>
-    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} />}
+    {!row ? <ResourceState error={state.error} reload={state.reload} /> : projectId ? <ProjectFinancialRead><ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} /></ProjectFinancialRead> : <ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }

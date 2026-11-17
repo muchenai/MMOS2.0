@@ -15,7 +15,14 @@ from erp_server.command_contracts import SensitivePreview
 from modules.integration.services import inspect_file_reference
 from modules.organization.services import lock_structure_mutation
 
-from ..models import AcceptanceBatch, AcceptanceBillingRequest, Customer, Project
+from ..models import (
+    AcceptanceBatch,
+    AcceptanceBillingRequest,
+    BillingApplication,
+    BillingApplicationMember,
+    Customer,
+    Project,
+)
 from ..models.acceptance_groups import (
     AcceptanceApprovalGroup,
     AcceptanceApprovalMember,
@@ -142,7 +149,9 @@ def income_entry(actor, pk, *, lock=False, write=False):
         entry.source_kind == "LEGACY"
         or entry.status != "ACTIVE"
         or entry.is_opening
+        or entry.original_entry_id
         or entry.expense != ZERO
+        or entry.inclusion_state != "POSTED"
         or entry.income <= ZERO
     ):
         raise HttpError(409, "仅支持已核对的有效实际收入")
@@ -186,6 +195,9 @@ def income_entry(actor, pk, *, lock=False, write=False):
 
 def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
     """Hash full local ledger facts so confidential snapshots never leave the domain."""
+    application_ids = SettlementInvoice.objects.filter(pk__in=invoice_ids).values(
+        "billing_application_id"
+    )
     group_ids = set(
         SettlementInvoice.objects.filter(pk__in=invoice_ids, group__isnull=False).values_list(
             "group_id", flat=True
@@ -205,6 +217,10 @@ def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
         Q(allocations__batch__project_id__in=project_ids) | Q(pk__in=invoice_ids)
     ).distinct()
     queries = {
+        "applications": BillingApplication.objects.filter(pk__in=application_ids),
+        "application_members": BillingApplicationMember.objects.filter(
+            application_id__in=application_ids
+        ),
         "projects": Project.objects.filter(pk__in=project_ids),
         "customers": Customer.objects.filter(
             pk__in=Project.objects.filter(pk__in=project_ids).values("customer_id")
@@ -239,15 +255,21 @@ def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
 
 def preview(actor, command_id, params, *, lock=False):
     from ..cash_schemas import CashAllocationAppend, CashEntryCreate
-    from ..cli_finance import INPUTS
+    from ..cli_finance import INPUTS, RETIRED
     from ..settlement_schemas import (
         InvoiceReceiptRegister,
         SettlementGroupInvoiceCreate,
         SettlementInvoiceCreate,
     )
-    from .acceptance_group_handoff import validate_zero_group
 
-    canonical = INPUTS[command_id].model_validate(params).model_dump(mode="json")
+    if command_id in RETIRED:
+        raise HttpError(409, "请通过 PMO 开票申请办理")
+    canonical = (
+        INPUTS[command_id].model_validate(params).model_dump(mode="json", exclude_unset=True)
+    )
+    from .banking.accounts import bank_account_for_cash
+    from .finance_projection import require_payload
+
     data = dict(canonical)
     data["idempotency_key"] = "cli-preview"
     if lock:
@@ -305,17 +327,43 @@ def preview(actor, command_id, params, *, lock=False):
     elif command_id == "settlement.invoice.reverse":
         pointer = get_object_or_404(SettlementInvoice, pk=data["invoice_id"])
         group_id = pointer.group_id
-        if group_id:
+        if pointer.billing_application_id:
+            from .billing_applications import (
+                application_members,
+                lock_application,
+                require_application_access,
+            )
+
+            if lock:
+                _, members = lock_application(
+                    actor,
+                    pointer.billing_application_id,
+                    operation="annotation.reverse_settlement_invoice",
+                )
+            else:
+                members = application_members(pointer.billing_application)
+                require_application_access(
+                    actor, members, operation="annotation.reverse_settlement_invoice"
+                )
+            projects = {member.batch.project_id: member.batch.project for member in members}
+        elif group_id:
             _, _, batches = _group(
                 actor, group_id, "annotation.reverse_settlement_invoice", lock=lock
             )
-            project_ids = sorted({b.project_id for b in batches.values()})
+            projects = {batch.project_id: batch.project for batch in batches.values()}
         else:
-            project_ids = [
-                _project(
-                    actor, pointer.project_id, "annotation.reverse_settlement_invoice", lock=lock
-                ).pk
-            ]
+            project = _project(
+                actor, pointer.project_id, "annotation.reverse_settlement_invoice", lock=lock
+            )
+            projects = {project.pk: project}
+        project_ids = sorted(projects)
+        require_payload(
+            actor,
+            "invoice",
+            {key: value for key, value in canonical.items() if key != "invoice_id"},
+            owners=tuple(project.pm_id for project in projects.values()),
+            aliases={"evidence_url": "reversal_evidence_url"},
+        )
         invoice = get_object_or_404(_rows(SettlementInvoice.objects, lock), pk=pointer.pk)
         settlements.validate_invoice_reverse(invoice, data)
         invoice_ids = [invoice.pk]
@@ -339,6 +387,33 @@ def preview(actor, command_id, params, *, lock=False):
         )
         if not debts or len(debts) != invoice.allocations.count():
             raise HttpError(404, "未找到可登记回款的发票")
+        owners = tuple(row.project.pm_id for row in debts)
+        receipt_data = {
+            key: value
+            for key, value in canonical.items()
+            if key in {"cumulative_amount", "received_on", "allocations", "version"}
+        }
+        require_payload(
+            actor,
+            "receipt",
+            receipt_data,
+            owners=owners,
+            aliases={"cumulative_amount": "amount"},
+            protocol=("receivable_id",),
+        )
+        require_payload(
+            actor,
+            "cash",
+            {
+                "payer": data["payer"],
+                "summary": data["summary"],
+                "bank_account_id": data["bank_account_id"],
+                "business_date": data["received_on"],
+                "income": data["cumulative_amount"],
+                "allocations": data["allocations"],
+            },
+        )
+        bank_account_for_cash(actor, data["bank_account_id"], data["received_on"])
         _, delta = invoice_receipts.validate_cumulative_receipt(invoice, debts, data)
         targets = cash_business_links.resolve_links(actor, delta, income=True, lock=lock)
         cash_business_links.validate_links(actor, targets)
@@ -349,6 +424,11 @@ def preview(actor, command_id, params, *, lock=False):
         append = command_id == "settlement.income.allocate"
         actor = cash_queries._authorize(
             actor, write=True, lock=lock, operation="allocate" if append else "create"
+        )
+        require_payload(
+            actor,
+            "cash",
+            {key: value for key, value in canonical.items() if key != "cash_entry_id"},
         )
         existing = []
         if append:
@@ -364,6 +444,7 @@ def preview(actor, command_id, params, *, lock=False):
         if append:
             cash_commands.validate_append(entry, data)
         else:
+            bank_account_for_cash(actor, data["bank_account_id"], data["business_date"])
             cash_commands._date_and_total(data, amount=data["income"])
         cash_business_links.validate_links(actor, targets)
         project_ids = sorted(
@@ -384,7 +465,7 @@ def preview(actor, command_id, params, *, lock=False):
             .filter(batch_id__in=batches)
             .order_by("pk")
         }
-        validate_zero_group(handoff, [requests.get(pk) for pk in batches])
+        raise HttpError(409, "请通过 PMO 开票申请办理")
         project_ids = sorted({b.project_id for b in batches.values()})
     else:
         raise ValueError("Unknown finance operation")

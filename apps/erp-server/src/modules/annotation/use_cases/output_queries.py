@@ -346,54 +346,64 @@ def output_summary(actor, project_id, query):
 def summarize_output_rows(project_id, rows, *, include_completeness=False, include_fact_ids=False):
     # Choose an explicit summary per day/subproject/work type. Never add its details a second time.
     summaries = [r for r in rows if r.record_kind == "SUMMARY"]
-    candidates = list(summaries)
+    # A scope has only two wildcard dimensions. Index each day so dominance and
+    # detail coverage need at most four lookups, independent of history size.
+    scopes = {}
+    for summary in summaries:
+        key = (summary.work_date, summary.subproject_identifier, summary.work_type)
+        scopes.setdefault(key, set()).add(summary.pk)
 
-    def covers(summary, row):
-        return (
-            summary.work_date == row.work_date
-            and (
-                not summary.subproject_identifier
-                or summary.subproject_identifier == row.subproject_identifier
-            )
-            and (not summary.work_type or summary.work_type == row.work_type)
+    selected = []
+    selected_scopes = set()
+    subproject_wide_days = set()
+    work_type_wide_days = set()
+    for summary in summaries:
+        day, subproject, work_type = (
+            summary.work_date,
+            summary.subproject_identifier,
+            summary.work_type,
         )
-
-    # The explicitly marked project summary covers child groups. Omit subordinate summaries too.
-    selected = [
-        s
-        for s in candidates
-        if not any(
-            p.pk != s.pk
-            and covers(p, s)
-            and (p.subproject_identifier != s.subproject_identifier or p.work_type != s.work_type)
-            for p in candidates
-        )
-    ]
+        parents = {(day, "", ""), (day, "", work_type), (day, subproject, "")}
+        parents.discard((day, subproject, work_type))
+        if any(
+            (parent_ids := scopes.get(key))
+            and (len(parent_ids) > 1 or summary.pk not in parent_ids)
+            for key in parents
+        ):
+            continue
+        selected.append(summary)
+        selected_scopes.add((day, subproject, work_type))
+        if subproject and not work_type:
+            subproject_wide_days.add(day)
+        if work_type and not subproject:
+            work_type_wide_days.add(day)
     details = [r for r in rows if r.record_kind == "DETAIL"]
-    for i, a in enumerate(selected):
-        for b in selected[i + 1 :]:
-            if (
-                a.work_date == b.work_date
-                and (
-                    not a.subproject_identifier
-                    or not b.subproject_identifier
-                    or a.subproject_identifier == b.subproject_identifier
-                )
-                and (not a.work_type or not b.work_type or a.work_type == b.work_type)
-                and not covers(a, b)
-                and not covers(b, a)
-            ):
-                return dict(
-                    project_id=project_id,
-                    totals={},
-                    basis="AMBIGUOUS_SOURCE_SUMMARIES",
-                    detail_count=len(details),
-                    summary_count=len(summaries),
-                    error_code="overlapping_summary_scopes",
-                    **({"incomplete_metrics": []} if include_completeness else {}),
-                )
+    # A subproject-wide and a work-type-wide scope intersect without either
+    # covering the other. Exact scopes beneath them were already removed.
+    if subproject_wide_days & work_type_wide_days:
+        return dict(
+            project_id=project_id,
+            totals={},
+            basis="AMBIGUOUS_SOURCE_SUMMARIES",
+            detail_count=len(details),
+            summary_count=len(summaries),
+            error_code="overlapping_summary_scopes",
+            **({"incomplete_metrics": []} if include_completeness else {}),
+        )
+    contributing = list(selected)
+    for row in details:
+        day, subproject, work_type = row.work_date, row.subproject_identifier, row.work_type
+        if not any(
+            key in selected_scopes
+            for key in (
+                (day, "", ""),
+                (day, "", work_type),
+                (day, subproject, ""),
+                (day, subproject, work_type),
+            )
+        ):
+            contributing.append(row)
     totals = {}
-    contributing = selected + [r for r in details if not any(covers(s, r) for s in selected)]
     for row in contributing:
         for field in ("output_quantity", "effective_quantity", "attendance_hours"):
             value = getattr(row, field)

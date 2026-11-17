@@ -207,6 +207,159 @@ def approved_request(f):
     return ProjectGroupRequest.objects.get(project_id=result["project_id"])
 
 
+@pytest.mark.parametrize("eventually_available", [True, False])
+@pytest.mark.parametrize("direct_start", [True, False])
+def test_transient_member_read_recovers_with_bounded_durable_deliveries(
+    group_fixture, monkeypatch, eventually_available, direct_start
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.integration import tasks
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+    frozen = row.snapshot
+    reads, delivered = [], []
+
+    def transport(request):
+        if request.url.path.endswith("/users/batch"):
+            reads.append(request)
+            if not eventually_available or len(reads) == 1:
+                raise httpx.ConnectError("synthetic temporary failure", request=request)
+        return f.transport(request)
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(transport)),
+    )
+    monkeypatch.setattr(project_groups, "enqueue_project_group", f.enqueue)
+    monkeypatch.setattr(tasks.execute_project_group_task, "delay", delivered.append)
+    if direct_start:
+        request_id = row.pk
+    else:
+        f.enqueue(row.pk)
+        request_id = delivered.pop()
+    assert services.execute_project_group_creation(request_id) == "PENDING"
+    row.refresh_from_db()
+    assert row.reason_code == "member_status_retry_pending"
+    assert row.attempt_started_at is None and not row.chat_id
+    assert row.lease_until is None and row.delivery_attempts == 1
+    assert row.snapshot == frozen
+    assert services.execute_project_group_creation(row.pk) == "PENDING"
+    f.enqueue(row.pk)
+    services.recover_project_group_deliveries()
+    assert not delivered  # Keep the previous delivery timestamp; no immediate retry loop.
+    assert len(reads) == 1
+
+    for attempt in range(2, 4):
+        row.delivery_at = timezone.now() - timedelta(minutes=6)
+        row.save(update_fields=["delivery_at"])
+        services.recover_project_group_deliveries()
+        assert len(delivered) == 1
+        state = services.execute_project_group_creation(delivered.pop())
+        row.refresh_from_db()
+        assert row.delivery_attempts == attempt
+        if eventually_available:
+            assert state == "SUCCEEDED"
+            break
+        assert state == ("PENDING" if attempt < 3 else "FAILED")
+
+    services.recover_project_group_deliveries()
+    assert not delivered
+    creates = [r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]
+    assert len(creates) == (1 if eventually_available else 0)
+    if not eventually_available:
+        assert row.reason_code == "member_status_retry_exhausted"
+        assert row.attempt_started_at is None
+        assert "重试上限" in services.project_group_result(f.creator, row.project_id)["reason"]
+
+
+def test_legacy_member_read_failure_can_resume_before_create_only(group_fixture):
+    from django.utils import timezone
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    row = approved_request(f)
+    row.state, row.reason_code = "FAILED", "member_status_unavailable"
+    row.save()
+    assert services.resume_project_group_creation(row.pk) == "PENDING"
+    row.refresh_from_db()
+    row.state, row.reason_code, row.attempt_started_at = (
+        "FAILED",
+        "member_status_unavailable",
+        timezone.now(),
+    )
+    row.save()
+    with pytest.raises(HttpError):
+        services.resume_project_group_creation(row.pk)
+    assert not f.calls
+
+
+def test_direct_maintenance_resumes_cannot_reuse_the_same_delivery_budget(group_fixture):
+    from ninja.errors import HttpError
+
+    f = group_fixture
+    row = approved_request(f)
+    del f.member_statuses[f"ou_{f.staff.pk}"]
+    for attempt in range(1, 4):
+        assert services.execute_project_group_creation(row.pk) == "FAILED"
+        row.refresh_from_db()
+        assert row.reason_code == "member_status_unavailable"
+        assert row.delivery_attempts == attempt
+        if attempt < 3:
+            assert services.resume_project_group_creation(row.pk) == "PENDING"
+    with pytest.raises(HttpError):
+        services.resume_project_group_creation(row.pk)
+    assert row.attempt_started_at is None and not row.chat_id
+    assert not [r for r in f.calls if r.url.path.endswith("/chats")]
+
+
+def test_expired_precreate_leases_cannot_repeat_member_reads_without_budget(
+    group_fixture, monkeypatch
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.models import ProjectGroupRequest
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+
+    def transport(request):
+        response = f.transport(request)
+        if request.url.path.endswith("/users/batch"):
+            ProjectGroupRequest.objects.filter(pk=row.pk).update(
+                lease_until=timezone.now() - timedelta(seconds=1)
+            )
+        return response
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(transport)),
+    )
+    assert services.execute_project_group_creation(row.pk) == "RUNNING"
+    for attempt in (2, 3):
+        assert services.reconcile_project_group_results() == 1
+        row.refresh_from_db()
+        assert row.delivery_attempts == attempt
+        assert row.state == "RUNNING" and row.attempt_started_at is None
+    services.reconcile_project_group_results()
+    row.refresh_from_db()
+    assert row.state == "FAILED" and row.reason_code == "member_status_retry_exhausted"
+    assert row.lease_until is None
+    assert len([r for r in f.calls if r.url.path.endswith("/users/batch")]) == 3
+    assert not [r for r in f.calls if r.url.path.endswith("/chats")]
+
+
 def test_execution_excludes_feishu_inactive_members_without_rewriting_approval(group_fixture):
     f = group_fixture
     row = approved_request(f)

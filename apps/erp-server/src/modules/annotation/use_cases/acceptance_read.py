@@ -31,6 +31,16 @@ class AcceptanceReadProjection:
             + [event.recorded_by_id for batch in batches for event in batch.events.all()]
         )
         ids = [batch.pk for batch in batches]
+        from modules.approval.services import business_task_ids
+
+        self.review_tasks = business_task_ids(
+            approval_type="PROJECT_ACCEPTANCE",
+            object_ids=[
+                batch.pk
+                for batch in batches
+                if batch.workflow_version == 2 and batch.status == "SUBMITTED"
+            ],
+        )
         from ..models import QuotationAdjustment
 
         self.pending_adjustments = set(

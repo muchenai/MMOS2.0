@@ -91,6 +91,9 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         Customer.objects.select_for_update(),
         pk=snapshot.get("customer_id", requirement.customer_id),
     )
+    from .company_history import require_current_customer
+
+    require_current_customer(customer.pk)
     if not customer.project_prefix:
         raise HttpError(409, "客户须已配置项目编号前缀")
     pm = valid_pm(application.responsible_pm_id)
@@ -225,6 +228,9 @@ def create_project(actor, data):
         or requirement.status != "ACTIVE"
     ):
         raise HttpError(409, "需求已变更或不可用，请刷新后重试")
+    from .company_history import require_current_customer
+
+    require_current_customer(customer.pk)
     if not customer.project_prefix:
         raise HttpError(409, "客户须已配置项目编号前缀")
     pm = valid_pm(data["pm_id"])

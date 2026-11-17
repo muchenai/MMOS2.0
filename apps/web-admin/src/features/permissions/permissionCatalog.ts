@@ -64,19 +64,21 @@ const descriptions: Record<string, { category: Category; description: string }> 
 };
 
 export function permissionInfo(permission: CatalogPermission) {
+  if (permission.finance_resource || permission.code === "iam.access_finance") return { category: "finance" as const, description: "字段权限独立配置，前置权限需另行授予。" };
   const moduleCategory: Record<string, Category> = { annotation: "projects", hr: "hr", organization: "organization", iam: "iam", audit: "audit" };
   if (permission.module === "annotation" && permission.object === "acceptance") return {
     category: "acceptances" as const,
     description: permission.action === "view_history" ? "独立查看验收修订历史；还需项目及验收查看。" : permission.action === "create" ? "新建执行中项目的验收批次；需项目查看，无验收查看时仅返回本次新建结果。" : permission.action === "view" ? "查看可见项目范围内的验收批次；修订历史另需独立授权。" : "此动作独立授权；还需项目及验收查看，并满足批次状态、版本与材料等业务条件。",
   };
   const objectCategory: Record<string, Category> = {
+    bank: 'finance', bank_account: 'finance', bank_import: 'finance', bank_transfer: 'finance',
     customer: "customers", external_people: "hr", operating_report: "operations",
     operating_source: "operations", operating_amount: "operations", cash_journal: "operations",
     contract: "contracts", contract_source: "contracts", contract_sync: "contracts", position_cost: "payroll",
   };
   return descriptions[permission.code] ?? {
     category: objectCategory[permission.object] ?? moduleCategory[permission.module] ?? "other",
-    description: "已由后端注册；可用范围与接入状态以下方目录信息为准。",
+    description: "",
   };
 }
 

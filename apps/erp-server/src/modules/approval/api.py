@@ -14,6 +14,7 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
+from modules.hr.types import RecruitmentRequestOut
 
 from . import services
 from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview
@@ -25,6 +26,7 @@ from .routing_schemas import RoutingAssignmentOut  # noqa: E402
 
 
 class TodoOut(RoutingAssignmentOut):
+    recruitment_request_id: int | None = None
     amendment_id: int | None = None
     type: str
     customer_name: str
@@ -66,6 +68,7 @@ class TodoReviewRecord(Schema):
 
 
 class TodoDetail(TodoOut):
+    recruitment_request: dict | None = None
     application: ApprovalApplicationOut | None
     submitted_snapshot: dict
     review_history: list[TodoReviewRecord] = Field(default_factory=list)
@@ -168,7 +171,8 @@ def todo_detail(request, task_id: int):
         | OutputJobOut
         | AttendanceSubmissionOut
         | AttendanceMonthChangeOut
-        | QuotationAmendmentOut,
+        | QuotationAmendmentOut
+        | RecruitmentRequestOut,
         **ERRORS,
     },
 )
@@ -209,8 +213,18 @@ def project_routing_options(
 
 
 @router.get("project-routing-tasks", response={200: RoutingTaskPage, **ERRORS})
-def reassignable_project_tasks(request, offset: Offset = 0, limit: Limit = 50):
-    return services.reassignable_project_tasks(request.auth, offset=offset, limit=limit)
+def reassignable_project_tasks(
+    request,
+    offset: Offset = 0,
+    limit: Limit = 50,
+    search: str = "",
+    task_type: Literal[
+        "", "project_initiation_request", "project_quote", "quotation_amendment"
+    ] = "",
+):
+    return services.reassignable_project_tasks(
+        request.auth, offset=offset, limit=limit, search=search, task_type=task_type
+    )
 
 
 @router.get("project-routing/{project_type}", response={200: RoutingPolicyOut, **ERRORS})

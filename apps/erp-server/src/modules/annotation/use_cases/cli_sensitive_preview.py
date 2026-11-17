@@ -179,12 +179,10 @@ def domain_preview(actor, command_id, params, *, lock=False):
 
     from ..models import (
         AcceptanceBatch,
-        AcceptanceBillingRequest,
         ProjectOutputConfiguration,
         ProjectTrial,
     )
     from .access import check_version, project_for_actor
-    from .settlement_access import require_operation
 
     if lock:
         lock_structure_mutation()
@@ -371,33 +369,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
         impact.update(to_status=target)
         return SensitivePreview(canonical_params, bindings, impact)
     if command_id == "settlement.billing-request.complete-zero":
-        from .acceptance_billing import validate_zero_request
-
-        pointer = get_object_or_404(AcceptanceBillingRequest, pk=params["id"])
-        project = project_for_actor(actor, pointer.project_id, lock=lock)
-        require_operation(actor, project, "annotation.create_settlement_invoice")
-        rows = (
-            AcceptanceBillingRequest.objects.select_for_update()
-            if lock
-            else AcceptanceBillingRequest.objects
-        )
-        row = rows.select_related("batch").get(pk=pointer.pk)
-        validate_zero_request(row)
-        bindings.update(
-            project=_project_facts(project),
-            commercial=_commercial_facts(project),
-            request=_facts(
-                AcceptanceBillingRequest.objects.filter(pk=row.pk),
-                "id",
-                "status",
-                "amount",
-                "current_target_amount",
-                "batch_id",
-            ),
-            group_member=False,
-        )
-        impact.update(to_status="COMPLETED")
-        return SensitivePreview(canonical_params, bindings, impact)
+        raise HttpError(409, "请通过 PMO 开票申请办理")
     project = project_for_actor(actor, params["id"], lock=lock)
     bindings["project"] = _project_facts(project)
     if command_id in {"project.reassign", "project.void"}:

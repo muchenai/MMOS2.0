@@ -11,6 +11,11 @@ from .attendance_batch_schemas import (
     AttendanceBatchPreviewInput,
     AttendanceBatchRowPage,
 )
+from .attendance_clock_schemas import (
+    AttendanceTestClockInput,
+    AttendanceTestClockResetInput,
+    AttendanceTestClockStatus,
+)
 from .attendance_schemas import (
     AttendanceCapabilities,
     AttendanceDetail,
@@ -27,6 +32,21 @@ from .attendance_schemas import (
 )
 
 router = Router(tags=["monthly-attendance"])
+
+
+@router.get("/attendance/test-clock", response={200: AttendanceTestClockStatus, **ERRORS})
+def attendance_test_clock_status(request):
+    return services.attendance_test_clock_status(request.auth)
+
+
+@router.put("/attendance/test-clock", response={200: AttendanceTestClockStatus, **ERRORS})
+def set_attendance_test_clock(request, payload: AttendanceTestClockInput):
+    return services.set_attendance_test_clock(request.auth, payload.model_dump())
+
+
+@router.post("/attendance/test-clock/reset", response={200: AttendanceTestClockStatus, **ERRORS})
+def reset_attendance_test_clock(request, payload: AttendanceTestClockResetInput):
+    return services.reset_attendance_test_clock(request.auth, payload.model_dump())
 
 
 @router.post("/attendance/batches", response={200: AttendanceBatchOut, **ERRORS})

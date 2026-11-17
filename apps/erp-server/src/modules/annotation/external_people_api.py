@@ -26,9 +26,15 @@ def external_people(
     project_id: PositiveId | None = None,
     offset: Offset = 0,
     limit: Limit = 20,
+    current_only: bool = False,
 ):
     return services.external_people(
-        request.auth, search=search, project_id=project_id, offset=offset, limit=limit
+        request.auth,
+        search=search,
+        project_id=project_id,
+        offset=offset,
+        limit=limit,
+        current_only=current_only,
     )
 
 

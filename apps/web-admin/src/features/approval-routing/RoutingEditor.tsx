@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Pagination, Radio, Select, Space, Switch } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Radio, Select, Space, Switch } from "antd";
 import { ApiError, type Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { useMutation, useResource } from "../projects/useResource";
@@ -18,11 +18,10 @@ function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
   onDenied: (error: Error) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
   const state = useResource(
     useCallback(
-      (signal: AbortSignal) => routingApi.options(kind, search, (page - 1) * 50, signal),
-      [kind, search, page],
+      (signal: AbortSignal) => routingApi.options(kind, search, 0, signal),
+      [kind, search],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -45,7 +44,6 @@ function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
   const searchOptions = (text: string) => {
     onKnown(rows);
     setSearch(text);
-    setPage(1);
   };
 
   return (
@@ -64,16 +62,6 @@ function SourceSelect({ kind, value, labels, onKnown, onChange, onDenied }: {
       />
       {state.error && (
         <Alert type="error" title="选项加载失败" action={<Button onClick={state.reload}>重试选项</Button>} />
-      )}
-      {(state.data?.count ?? 0) > 50 && (
-        <Pagination
-          size="small"
-          current={page}
-          total={state.data?.count}
-          pageSize={50}
-          showSizeChanger={false}
-          onChange={setPage}
-        />
       )}
     </Form.Item>
   );
@@ -179,7 +167,7 @@ export function RoutingEditor<T extends Draft>({
   const modeSetting = !reassignment && "mode" in draft && (
         <Form.Item label="审批模式">
           <Radio.Group aria-label="审批模式" value={draft.mode} onChange={event => update({ mode: event.target.value } as Partial<Draft>)} options={[{ value: "REQUIRED", label: "必须审批" }, { value: "AUTHORIZED_BYPASS", label: "按免审权限处理" }]} />
-          <p className="group-note">必须审批：已有免审权限也需他人审核。按免审权限处理：具备独立写入及免审权限才可直接生效，否则进入审核。</p>
+          <p className="group-note">必须审批：需他人审核。按免审权限处理：具备写入及免审权限可直接生效。</p>
         </Form.Item>
       );
   const enabledControl = !reassignment && "enabled" in draft && <Switch
@@ -187,7 +175,7 @@ export function RoutingEditor<T extends Draft>({
     checked={draft.enabled}
     onChange={enabled => update({ enabled })}
   />;
-  const enabledDescription = "停用已发布配置将阻止此类型需要审批的新提交，旧待办继续处理。未配置时沿用旧规则。";
+  const enabledDescription = "停用将阻止需要审批的新提交，旧待办继续处理；未配置时沿用旧规则。";
   const departments = <div className="routing-departments">
     {(draft.departments ?? []).map(department => (
       <div key={department.id}>
@@ -229,7 +217,6 @@ export function RoutingEditor<T extends Draft>({
           onChange={event => update({ reason: event.target.value })}
         />
       </Form.Item>;
-  const actionHint = <span className="group-note">先预览候选，再{reassignment ? "确认改派" : "发布配置"} · 版本 {draft.version}</span>;
 
   return (
     <Form layout="vertical" className={`routing-editor${settingsLayout ? " routing-editor--settings" : ""}`}>
@@ -245,7 +232,7 @@ export function RoutingEditor<T extends Draft>({
           </section>
           <section className="routing-settings-section" aria-label="审批人员">
             <div className="routing-settings-section-heading"><h3>审批人员</h3></div>
-            <p className="group-note">可指定人员、部门，或同时选择；部门范围可单独设置是否包含子部门。</p>
+
             {sources}
           </section>
           <section className="routing-settings-section routing-settings-reason" aria-label="变更说明">
@@ -253,16 +240,7 @@ export function RoutingEditor<T extends Draft>({
             {reason}
           </section>
         </div>
-        <aside className="routing-settings-help" aria-label="生效说明">
-          <h3>生效说明</h3>
-          <dl>
-            <div><dt>发布后生效</dt><dd>仅影响新提交的申请，已生成的待办保持原配置。</dd></div>
-            <div><dt>一人处理即可</dt><dd>多人候选中一人通过或退回，即结束本轮审批。</dd></div>
-            <div><dt>按实际权限审核</dt><dd>配置不会授予审批权限。提交时固定人员和来源，处理时仍校验当前身份、权限与部门。</dd></div>
-          </dl>
-        </aside>
       </div> : <>
-        <Alert type="info" showIcon title="配置不会授予审批权限；多人候选中一人通过或退回即结束本轮。" description="提交时冻结人员和来源。候选资格以预览时为准，处理时仍校验当前身份、权限与部门；变更仅影响新提交。" />
         {modeSetting}
         {enabledControl && <Form.Item label="启用审批配置">{enabledControl}<p className="group-note">{enabledDescription}</p></Form.Item>}
         {sources}
@@ -288,7 +266,6 @@ export function RoutingEditor<T extends Draft>({
         </section>
       )}
       <footer className={`routing-actions${settingsLayout ? " routing-settings-actions" : ""}`}>
-        {settingsLayout && actionHint}
         <Space wrap>
         <Button aria-label="预览候选" loading={mutation.pending} onClick={doPreview}>预览候选</Button>
         <Button
@@ -300,7 +277,6 @@ export function RoutingEditor<T extends Draft>({
         >
           {reassignment ? "确认改派" : "发布配置"}
         </Button>
-        {!settingsLayout && actionHint}
       </Space></footer>
     </Form>
   );

@@ -8,8 +8,11 @@ from erp_server.business import ERRORS, PositiveId
 from . import services
 from .acceptance_api import router as acceptance_router
 from .attendance_api import router as attendance_router
+from .bank_api import router as bank_router
+from .bank_import_api import router as bank_import_router
 from .cash_api import router as cash_router
 from .contract_api import router as contract_router
+from .customer_companies_api import router as customer_companies_router
 from .customer_contacts_api import router as customer_contacts_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
@@ -47,6 +50,7 @@ from .schemas import (
     ApplicationWithdraw,
     Capabilities,
     CustomerCreate,
+    CustomerDeleteInput,
     CustomerDeleteOut,
     CustomerInput,
     CustomerOut,
@@ -70,7 +74,7 @@ from .schemas import (
     ProjectUpdate,
     ReassignInput,
     RequirementClaim,
-    RequirementInput,
+    RequirementCreateInput,
     RequirementOut,
     RequirementPage,
     RequirementSubmit,
@@ -94,6 +98,8 @@ from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 router = Router(tags=["annotation-projects"])
 router.add_router("", customer_contacts_router)
 router.add_router("", cash_router)
+router.add_router("", bank_router)
+router.add_router("", bank_import_router)
 router.add_router("", contract_router)
 router.add_router("/operations", operations_router)
 router.add_router("/operating-sources", operating_sources_router)
@@ -164,12 +170,12 @@ def customer_summary_fields(request, search: str = "", offset: Offset = 0, limit
 
 @router.post("customers", response={200: CustomerOut, **ERRORS})
 def create_customer(request, payload: CustomerCreate):
-    return services.save_customer(request.auth, payload.model_dump())
+    return services.save_customer(request.auth, payload.model_dump(exclude_unset=True))
 
 
 @router.delete("customers/{customer_id}", response={200: CustomerDeleteOut, **ERRORS})
-def delete_customer(request, customer_id: int):
-    return services.delete_customer(request.auth, customer_id)
+def delete_customer(request, customer_id: int, payload: CustomerDeleteInput):
+    return services.delete_customer(request.auth, customer_id, version=payload.version)
 
 
 @router.get("customers/{customer_id}", response={200: CustomerOut, **ERRORS})
@@ -190,11 +196,17 @@ def requirements(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
+    customer_id: PositiveId | None = None,
     status: Literal["DRAFT", "INCOMPLETE", "AVAILABLE", "CLAIMING", "CLAIMED", "OFFLINE"]
     | None = None,
 ):
     return services.requirements(
-        request.auth, search=search, offset=offset, limit=limit, status=status
+        request.auth,
+        search=search,
+        offset=offset,
+        limit=limit,
+        status=status,
+        customer_id=customer_id,
     )
 
 
@@ -203,13 +215,26 @@ def available_requirements(request, search: str = "", offset: Offset = 0, limit:
     return services.available_requirements(request.auth, search=search, offset=offset, limit=limit)
 
 
+@router.get("requirements/customer-options", response={200: Options, **ERRORS})
+def requirement_customer_options(
+    request,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 20,
+    customer_id: PositiveId | None = None,
+):
+    return services.requirement_customer_options(
+        request.auth, search=search, offset=offset, limit=limit, customer_id=customer_id
+    )
+
+
 @router.get("requirements/{requirement_id}", response={200: RequirementOut, **ERRORS})
 def requirement_detail(request, requirement_id: int):
     return services.requirement_detail(request.auth, requirement_id)
 
 
 @router.post("requirements", response={200: RequirementOut, **ERRORS})
-def create_requirement(request, payload: RequirementInput):
+def create_requirement(request, payload: RequirementCreateInput):
     return services.save_requirement(request.auth, payload.model_dump())
 
 
@@ -337,8 +362,34 @@ def trial_detail(request, project_id: int):
 
 
 @router.get("trials", response={200: TrialPage, **ERRORS})
-def trials(request, offset: Offset = 0, limit: Limit = 50, status: TrialStatus | None = None):
-    return services.trials(request.auth, offset=offset, limit=limit, status=status)
+def trials(
+    request,
+    offset: Offset = 0,
+    limit: Limit = 50,
+    status: TrialStatus | None = None,
+    search: str = "",
+    customer_id: PositiveId | None = None,
+    pm_id: PositiveId | None = None,
+    project_status: ProjectStatus | None = None,
+    started_from: date | None = None,
+    started_to: date | None = None,
+    updated_from: date | None = None,
+    updated_to: date | None = None,
+):
+    return services.trials(
+        request.auth,
+        offset=offset,
+        limit=limit,
+        status=status,
+        search=search,
+        customer_id=customer_id,
+        pm_id=pm_id,
+        project_status=project_status,
+        started_from=started_from,
+        started_to=started_to,
+        updated_from=updated_from,
+        updated_to=updated_to,
+    )
 
 
 @router.post("trials/{trial_id}/result", response={200: TrialOut, **ERRORS})
@@ -559,3 +610,8 @@ from .attendance_scope_api import router as attendance_scope_router  # noqa: E40
 
 router.add_router("", attendance_scope_router)
 router.add_router("", attendance_month_router)
+
+from .billing_application_api import router as billing_application_router  # noqa: E402
+
+router.add_router("", billing_application_router)
+router.add_router("", customer_companies_router)

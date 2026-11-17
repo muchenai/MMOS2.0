@@ -28,9 +28,9 @@ body {
   background: var(--mmos-bg);
   font-family: var(--mmos-font);
   color: var(--mmos-text);
-  line-height: 1.57;
 }
 .erp-shell {
+  line-height: 1.57;
   min-height: 100vh;
 }
 .erp-main,

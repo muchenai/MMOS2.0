@@ -1,8 +1,10 @@
+import { canEditField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table } from "antd";
+import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Select, Space, Table } from "antd";
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
-import { api, type Capabilities, type Schema } from "./api";
+import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";
@@ -12,6 +14,8 @@ import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
 import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
+import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus";
+import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
 import { canReadPersonDetail } from "../hr/permissions";
 import { canPreviewLinks, canReadLinks } from '../person-links/permissions';
 import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } from '../person-links/api';
@@ -27,12 +31,10 @@ const personFields: Field[] = [
 ];
 const customerFields: Field[] = [
   { name: "customer_name", label: "客户名称", required: true, max: 200 },
-  { name: "customer_full_name", label: "客户全名", required: true, max: 200 },
-  { name: "taxpayer_id", label: "纳税人识别号", required: true, max: 64 },
-  { name: "status", label: "状态", kind: "status", required: true },
 ];
-type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"];
+type MasterValues = Schema["CustomerInput"] & Schema["PersonInput"] & { project_prefix?: string };
 type Row = {
+  fieldAccess?: FieldAccessMap;
   id: number;
   values: Partial<MasterValues>;
   code: string;
@@ -40,9 +42,15 @@ type Row = {
   status: string;
   positionName?: string | null;
   departmentName?: string | null;
+  workLocationName?: string | null;
+  managerName?: string | null;
+  employmentType?: string | null;
+  hireDate?: string | null;
   companyName?: string | null;
   employmentStatus?: Schema["PersonOut"]["employment_status"];
   probationStatus?: Schema["PersonDetail"]["probation_status"];
+  personnelStage?: Schema["PersonDetail"]["personnel_stage"];
+  onboardingContractStatus?: Schema["PersonDetail"]["onboarding_contract_status"];
   conversionDate?: string | null;
   prefix?: string | null;
   customerFullName?: string | null;
@@ -67,6 +75,7 @@ function MasterForm({
   category,
   canSetStatus,
   canDelete,
+  fieldAccess,
 }: {
   kind: "people" | "customers";
   row: Row | null;
@@ -77,16 +86,19 @@ function MasterForm({
   category: "data" | "status";
   canSetStatus: boolean;
   canDelete: boolean;
+  fieldAccess?: FieldAccessMap;
 }) {
   const mutation = useMutation(onDenied);
   const createAttempt = useRef<{ content: string; key: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const people = kind === "people";
+  const [customerForm] = Form.useForm<MasterValues>();
   const form = (
     <Form
+      form={customerForm}
       layout="vertical"
       preserve={false}
-      initialValues={row?.values ?? { status: "ACTIVE", requires_quotation_signing: false }}
+      initialValues={people ? row?.values ?? { status: "ACTIVE" } : editablePayload(fieldAccess, row?.values ?? { status: "ACTIVE", requires_quotation_signing: false })}
       onFinish={(values: MasterValues) =>
         !confirmDelete && void mutation.run(async () => {
           if (people) {
@@ -97,40 +109,29 @@ function MasterForm({
             const content = JSON.stringify(values);
             if (createAttempt.current?.content !== content) createAttempt.current = { content, key: createIdempotencyKey() };
             return api.createCustomer({
+              ...editablePayload(fieldAccess, { requires_quotation_signing: values.requires_quotation_signing ?? undefined }),
+              customer_name: values.customer_name?.trim() ?? "",
+              project_prefix: values.project_prefix?.trim().toUpperCase() ?? "",
               idempotency_key: createAttempt.current.key,
-              customer_name: values.customer_name ?? "",
-              customer_full_name: values.customer_full_name ?? "",
-              taxpayer_id: values.taxpayer_id ?? "",
-              status: canSetStatus ? values.status : "ACTIVE",
-              requires_quotation_signing: values.requires_quotation_signing ?? false,
             });
           }
-          if (category === "status") return api.updateCustomer(row.id, { status: values.status, version: row.version! });
-          return api.updateCustomer(row.id, {
-            customer_name: values.customer_name,
-            customer_full_name: values.customer_full_name,
-            taxpayer_id: values.taxpayer_id,
-            ...(canSetStatus ? { status: row.status === "INACTIVE" ? "INACTIVE" : values.status } : {}),
-            requires_quotation_signing: values.requires_quotation_signing ?? false,
-            version: row.version!,
-          });
+          const changed = Object.fromEntries(Object.entries(values).filter(([key]) => customerForm.isFieldTouched(key as keyof MasterValues)));
+          return api.updateCustomer(row.id, { ...editablePayload(fieldAccess, changed), version: row.version! });
         }, onSaved)
       }
     >
-      <Alert
+      {(people || !row) && <Alert
         type="info"
         title={
           people
-            ? "已关联账号的员工编号不可更改；此处维护内部人员基础资料。"
-            : !row
-              ? "客户编码和项目编号前缀将在创建时由系统自动生成。"
-              : "客户编码和项目编号前缀创建后不可修改；可维护客户名称与状态。"
+            ? "已关联账号的员工编号不可更改。"
+            : "项目编号前缀创建后不可修改。"
         }
-      />
+      />}
       {!people && row && (
         <>
           <Form.Item label="客户编码">
-            <Input aria-label="客户编码" value={row.code} disabled />
+            <Input aria-label="客户编码" value={row.code ?? ""} disabled />
           </Form.Item>
           <Form.Item label="项目编号前缀">
             <Input aria-label="项目编号前缀" value={row.prefix ?? "—"} disabled />
@@ -139,8 +140,12 @@ function MasterForm({
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
-      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
-      {!people && category !== "status" && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="新项目立项时记录此要求，PMO 可在立项后填写签单资料；不影响报价和启动，也不改变已有项目。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
+      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
+      {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" extra="1–16 位字母或数字，统一大写；创建后不可修改。" rules={[
+        { required: true, whitespace: true, message: "请填写项目编号前缀" },
+        { validator: (_, value: unknown) => typeof value === "string" && /^[A-Za-z0-9]{1,16}$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error("前缀须为1至16位英文字母或数字")) },
+      ]}><Input placeholder="例如 MC" /></Form.Item>}
+      {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="勾选后，新立项项目须签单后启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
         {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
@@ -181,29 +186,41 @@ function MasterForm({
       keyboard={!mutation.pending}
       mask={{ closable: false }}
       onCancel={() => { if (!mutation.pending) setConfirmDelete(false); }}
-      onOk={() => void mutation.run(() => api.deleteCustomer(row.id), onDeleted)}
+      onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), onDeleted)}
     >
       <p>即将删除客户“{row.name}”（{row.code}）。</p>
-      <p>删除后不可恢复。已有业务引用的客户无法删除，请改为停用。</p>
+      <p>删除不可恢复；已被业务引用的客户请改为停用。</p>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
     </Modal>}
     </>
   );
 }
+type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "probation_status" | "hire_from" | "hire_to">;
+
+const employmentTypeLabel = (value: string) => value === 'FULL_TIME' ? '全职' : value;
+
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get(kind === "people" ? "search" : "customer_search") ?? "");
   const [page, setPage] = useState(() => kind === "customers" ? financePage("customer_page") : 1);
   const [identityMode, setIdentityMode] = useState(() => new URLSearchParams(window.location.search).get('identity_links') === '1');
   const [linkFilters, setLinkFilters] = useState<Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>>({ login_state: '', hr_state: '' });
+  const [peopleFilters, setPeopleFilters] = useState<PeopleFilters>({});
   const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
+  const showPeopleFilters = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !scopedMode;
   const canReadCustomers = hasBusinessAccess(capabilities, "annotation.view_customers");
-  const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}`;
+  const metadataPermissions = JSON.stringify(capabilities);
+  const filterMetadata = usePersonLinkResource(useCallback(async (signal: AbortSignal) => {
+    if (!showPeopleFilters) return undefined;
+    const data = await api.people({ search: "", offset: 0, limit: 1, include_filter_options: true }, signal);
+    return { permissions: metadataPermissions, options: data.filter_options };
+  }, [showPeopleFilters, metadataPermissions]), { refreshOnPermissionsChanged: true, notifyDenied: false });
+  const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}:${showPeopleFilters}:${JSON.stringify(peopleFilters)}`;
   const loader = useCallback(
     async (signal: AbortSignal) => {
       const query = { search, offset: (page - 1) * 20, limit: 20 };
       if (kind === "people") {
         const identities = scopedMode ? await personLinksApi.people({ ...linkFilters, q: search, offset: query.offset, limit: 20 }, signal) : undefined;
-        const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(query, signal);
+        const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(showPeopleFilters ? { ...query, ...peopleFilters } : query, signal);
         return {
           basis,
           count: data.count,
@@ -219,9 +236,15 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             status: row.status,
             positionName: row.position_name,
             departmentName: row.current_department?.name,
+            workLocationName: row.current_work_location?.name,
+            managerName: row.current_manager?.name,
+            employmentType: row.employment_type,
+            hireDate: row.hire_date,
             companyName: row.current_company?.name,
             employmentStatus: row.employment_status,
             probationStatus: row.probation_status,
+            personnelStage: row.personnel_stage,
+            onboardingContractStatus: row.onboarding_contract_status,
             conversionDate: row.conversion_date,
             identity: identities?.items.find(identity => identity.person_id === row.person_id),
           })),
@@ -233,16 +256,17 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
         count: data.count,
         items: data.items.map((row) => ({
           id: row.customer_id,
+          fieldAccess: row.field_access,
           values: {
-            customer_name: row.customer_name,
-            customer_full_name: row.customer_full_name,
-            taxpayer_id: row.taxpayer_id,
+            customer_name: row.customer_name ?? "无权限",
+            customer_full_name: row.customer_full_name ?? undefined,
+            taxpayer_id: row.taxpayer_id ?? undefined,
             requires_quotation_signing: row.requires_quotation_signing ?? false,
             status: row.status as "ACTIVE" | "INACTIVE",
           },
-          code: row.customer_code,
-          name: row.customer_name,
-          status: row.status,
+          code: row.customer_code ?? "—",
+          name: row.customer_name ?? "无权限",
+          status: row.status ?? "",
           prefix: row.project_prefix,
           customerFullName: row.customer_full_name,
           taxpayerId: row.taxpayer_id,
@@ -253,9 +277,10 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
         })),
       };
     },
-    [kind, search, page, scopedMode, linkFilters, basis, canReadCustomers],
+    [kind, search, page, scopedMode, linkFilters, peopleFilters, showPeopleFilters, basis, canReadCustomers],
   );
-  const state = usePersonLinkResource<{ basis: string; count: number; items: Row[] }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
+  const state = usePersonLinkResource<{ basis: string; count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
+  const reload = () => { filterMetadata.reload(); state.reload(); };
   const deny = state.deny;
   useEffect(() => {
     if (!scopedMode) return;
@@ -263,10 +288,10 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     window.addEventListener(LINK_ACCESS_LOST, revoke);
     return () => window.removeEventListener(LINK_ACCESS_LOST, revoke);
   }, [scopedMode, deny]);
-  if (!state.data || state.data.basis !== basis)
+  if (!state.data || state.data.basis !== basis || showPeopleFilters && filterMetadata.error)
     return (
       <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
-        <ResourceState error={state.error} reload={state.reload} />
+        <ResourceState error={state.error ?? filterMetadata.error} reload={reload} />
       </EntityListPage>
     );
   return (
@@ -278,11 +303,13 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       manageDirectorySync={manageDirectorySync}
       identityMode={scopedMode}
       linkFilters={linkFilters}
+      peopleFilters={peopleFilters}
+      onPeopleFilters={value => { setPeopleFilters(value); setPage(1); }}
       onIdentityMode={value => { setIdentityMode(value); setPage(1); setLinkFilters({ login_state: '', hr_state: '' }); }}
       onLinkFilters={value => { setLinkFilters(value); setPage(1); }}
       search={search}
       page={page}
-      state={{ data: state.data, reload: state.reload, deny: state.deny }}
+      state={{ data: { ...state.data, filterOptions: showPeopleFilters && filterMetadata.data?.permissions === metadataPermissions ? filterMetadata.data.options : undefined }, reload, deny: state.deny }}
       onSearch={(value) => {
         setSearch(value);
         setPage(1);
@@ -313,6 +340,8 @@ function LoadedMasterDataPage({
   onPageChange,
   identityMode,
   linkFilters,
+  peopleFilters,
+  onPeopleFilters,
   onIdentityMode,
   onLinkFilters,
 }: {
@@ -324,13 +353,15 @@ function LoadedMasterDataPage({
   search: string;
   page: number;
   state: {
-    data: { count: number; items: Row[] };
+    data: { count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null };
     reload: () => void;
     deny: (error: Error) => void;
   };
   onSearch: (value: string) => void;
   onPageChange: (value: number) => void;
   identityMode: boolean;
+  peopleFilters: PeopleFilters;
+  onPeopleFilters: (value: PeopleFilters) => void;
   linkFilters: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>;
   onIdentityMode: (value: boolean) => void;
   onLinkFilters: (value: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>) => void;
@@ -339,33 +370,41 @@ function LoadedMasterDataPage({
   const [category, setCategory] = useState<"data" | "status">("data");
   const [selected, setSelected] = useState<number[]>([]);
   const [preview, setPreview] = useState(false);
+  const [historicalCheck, setHistoricalCheck] = useState(false);
+  const standardPeople = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !identityMode;
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
   const customerCan = (code: string) => hasBusinessAccess(capabilities, `annotation.${code}`);
   const customerRead = customerCan("view_customers");
+  const legacyPeopleWrite = kind === "people" && capabilities.permissions_mode === "LEGACY";
   const editorAllowed = edit === undefined || (kind === "customers"
     ? customerCan(edit === null ? "create_customer" : category === "status" ? "set_customer_status" : "edit_customer") && (edit === null || customerRead)
-    : can(edit === null ? "create_person" : category === "status" ? "set_person_status" : "edit_person"));
+    : legacyPeopleWrite && can(edit === null ? "create_person" : category === "status" ? "set_person_status" : "edit_person"));
   if (edit !== undefined && !editorAllowed) setEdit(undefined);
+  const canCheckHistorical = standardPeople && can("view_people") && can("create_person");
+  if (historicalCheck && !canCheckHistorical) setHistoricalCheck(false);
   const canHistory = can("view_assignment_history");
   const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
   return (
     <EntityListPage
       title={kind === "people" ? "人员主库" : "客户管理"}
       actions={<Space>
-        {(kind === "customers" ? customerCan("create_customer") : can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
+        {canCheckHistorical && <Button onClick={() => setHistoricalCheck(true)}>历史人员补录预检</Button>}
+        {(kind === "customers" ? customerCan("create_customer") : legacyPeopleWrite && can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
           新建{title}
         </Button>}
         {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书同步中心</Button>}
         {kind === 'people' && canReadLinks(capabilities) && <Button onClick={() => onIdentityMode(!identityMode)}>{identityMode ? '返回完整人员列表' : '身份关联筛选与批量关联'}</Button>}
       </Space>}
     >
-      {identityMode && <><Alert type="info" title="仅显示同时拥有人员和集成读取权限的人员；退出关联模式可返回原人员范围。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
+      {canCheckHistorical && historicalCheck && <HistoricalPersonCheck onClose={() => setHistoricalCheck(false)} onImported={id => { setHistoricalCheck(false); state.reload(); if (navigate && canReadPersonDetail(capabilities)) navigate(`/people/${id}`); }} />}
+      {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
       {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}
       {edit !== undefined && editorAllowed && (
         <MasterForm
           key={edit?.id ?? "new"}
           kind={kind}
+          fieldAccess={edit?.fieldAccess ?? capabilities.finance_fields?.customer}
           row={edit}
           category={category}
           canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
@@ -396,6 +435,45 @@ function LoadedMasterDataPage({
         />
         {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}
 
+        {standardPeople && <>
+          {([
+            ["department_id", "所属部门", state.data.filterOptions?.departments],
+            ["position_id", "岗位", state.data.filterOptions?.positions],
+            ["work_location_id", "工作地点", state.data.filterOptions?.work_locations],
+          ] as const).map(([field, label, options]) => (
+            <Select<number>
+              key={field} aria-label={`筛选${label}`} placeholder={label} allowClear
+              style={{ minWidth: 150 }} value={peopleFilters[field]}
+              onChange={value => onPeopleFilters({ ...peopleFilters, [field]: value })}
+              options={options?.map(option => ({ value: option.id, label: option.name, code: option.code }))}
+              showSearch={{ optionFilterProp: ["label", "code"] }}
+              optionRender={option => `${option.label}（${option.data.code}）`}
+            />
+          ))}
+          <Select<string>
+            aria-label="筛选员工类型" placeholder="员工类型" allowClear style={{ minWidth: 130 }}
+            value={peopleFilters.employment_type}
+            onChange={value => onPeopleFilters({ ...peopleFilters, employment_type: value })}
+            options={state.data.filterOptions?.employment_types.map(value => ({ value, label: employmentTypeLabel(value) }))}
+          />
+          <Select<PeopleFilters["employment_status"]>
+            aria-label="筛选在职状态" placeholder="在职状态" allowClear style={{ minWidth: 130 }}
+            value={peopleFilters.employment_status}
+            onChange={value => onPeopleFilters({ ...peopleFilters, employment_status: value })}
+            options={[{ value: "EMPLOYED", label: "在职" }, { value: "LEAVING", label: "离职中" }, { value: "LEFT", label: "离职" }]}
+          />
+          <Select<PeopleFilters["probation_status"]>
+            aria-label="筛选人员阶段" placeholder="人员阶段" allowClear style={{ minWidth: 130 }}
+            value={peopleFilters.probation_status}
+            onChange={value => onPeopleFilters({ ...peopleFilters, probation_status: value })}
+            options={[{ value: "PROBATION", label: "试用期" }, { value: "REGULAR", label: "已转正" }, { value: "UNKNOWN", label: "待确认" }]}
+          />
+          <DatePicker.RangePicker
+            placeholder={["入职日期起", "入职日期止"]}
+            value={[peopleFilters.hire_from ? dayjs(peopleFilters.hire_from) : null, peopleFilters.hire_to ? dayjs(peopleFilters.hire_to) : null]}
+            onChange={dates => onPeopleFilters({ ...peopleFilters, hire_from: dates?.[0]?.format("YYYY-MM-DD"), hire_to: dates?.[1]?.format("YYYY-MM-DD") })}
+          />
+        </>}
       </FilterPanel>
       <Table<Row>
         key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
@@ -404,7 +482,7 @@ function LoadedMasterDataPage({
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: kind === "customers" ? 1500 : 650 }}
+        scroll={{ x: kind === "customers" ? 1500 : 1280 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={{
           current: page,
@@ -415,41 +493,46 @@ function LoadedMasterDataPage({
         }}
         columns={[
           ...(kind === "customers" ? [{ title: "客户 ID", dataIndex: "id" }] : []),
-          { title: kind === "people" ? "工号" : "编号", dataIndex: "code", render: (value: string) => <CodeValue value={value} /> },
+          { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code", render: (value: string) => <CodeValue value={value} /> },
           {
-            title: kind === "people" ? "姓名" : "客户名称",
+            title: kind === "people" ? (standardPeople ? "员工姓名" : "姓名") : "客户名称",
             dataIndex: "name",
             render: (value: string, row: Row) => kind === "customers" && navigate ? <a href={withFinanceReturnTo(`/finance/customers/${row.id}`)} onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(withFinanceReturnTo(`/finance/customers/${row.id}`)); } }}>{value}</a> : value,
           },
           ...(kind === "people"
             ? [
-                { title: "部门", dataIndex: "departmentName", render: (value: string | null | undefined) => value ?? "未分配" },
-                { title: "公司", dataIndex: "companyName", render: (value: string | null | undefined) => value ?? "未确认" },
-                { title: "试用阶段", dataIndex: "probationStatus", render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
-                { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
-                { title: "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
+                { title: "员工类型", dataIndex: "employmentType", render: (value: string | null | undefined) => value ? employmentTypeLabel(value) : "—" },
+                { title: "所属部门", dataIndex: "departmentName", render: (value: string | null | undefined) => value ?? "未分配" },
+                ...(!standardPeople ? [
+                  { title: "公司", dataIndex: "companyName", render: (value: string | null | undefined) => value ?? "未确认" },
+                  { title: "试用阶段", dataIndex: "probationStatus", render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
+                  { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
+                ] : []),
+                { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
+                { title: "工作地点", dataIndex: "workLocationName", render: (value: string | null | undefined) => value ?? "未指定" },
+                { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
+                ...(!standardPeople ? [{ title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" }] : []),
                 { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
+                ...(standardPeople ? [
+                  { title: "人员阶段", render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
+                  { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
+                  { title: "入职异常", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
+                ] : []),
               ]
             : []),
           ...(kind === "customers"
             ? [
-                { title: "客户全名", dataIndex: "customerFullName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "纳税人识别号", dataIndex: "taxpayerId", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "项目名称（开票）", dataIndex: "invoiceProjectName", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "产品和服务编码", dataIndex: "taxClassificationCode", render: (value: string | null | undefined) => value?.trim() || "待补充" },
-                { title: "账期", dataIndex: "paymentTermsDays", render: (value: number | null | undefined) => value == null ? "待补充" : `${value} 天` },
                 { title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> },
               ]
             : []),
-          { title: kind === 'people' ? '档案状态' : '状态', dataIndex: "status", render: (value: string) => <EnumTag domain={kind === "people" ? "person" : "customer"} value={value} /> },
+          ...(kind === "people" && !standardPeople ? [{ title: "档案状态", dataIndex: "status", render: (value: string) => <EnumTag domain="person" value={value} /> }] : []),
           ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),
           {
             title: "操作",
             render: (_, row) => (
-              <Space>{(kind === "customers" ? customerCan("edit_customer") : can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
-                {kind === "customers" && !customerCan("edit_customer") && customerCan("set_customer_status") && row.status === "ACTIVE" && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停客户</Button>}
+              <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
                 {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
-                {kind === "people" && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
+                {legacyPeopleWrite && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
                 {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
               </Space>
             ),
@@ -464,5 +547,5 @@ function LoadedMasterDataPage({
 function CustomerDeleteButton({ row, onDeleted, deny }: { row: Row; onDeleted: () => void; deny: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
   const mutation = useMutation(deny);
-  return <><Button danger onClick={() => setOpen(true)}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
+  return <><Button danger onClick={() => setOpen(true)}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
 }

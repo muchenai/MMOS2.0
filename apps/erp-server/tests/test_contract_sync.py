@@ -71,6 +71,8 @@ def test_provision_uses_server_metadata_and_starts_schedule_disabled(source, set
             }
 
     monkeypatch.setattr(contract_configuration, "ContractClient", Client)
+    # Single-config provisioning is exercised with no active configuration.
+    services.delete_contract_source(actor, source.pk, expected_version=1)
     created = services.provision_contract_source(
         actor,
         company_id=source.company_id,

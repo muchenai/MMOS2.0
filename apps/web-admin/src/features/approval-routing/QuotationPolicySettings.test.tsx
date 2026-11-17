@@ -28,6 +28,7 @@ async function preview() {
 }
 it("publishes an independent mode only after a fresh preview and reports success", async () => {
   const region = await open();
+  expect(screen.queryByText(/配置不会授予|配置版本|先预览候选，再/)).not.toBeInTheDocument();
   expect(within(region).getByText("系统默认规则 · 按免审权限处理")).toBeInTheDocument();
   expect(screen.queryByRole("switch", { name: "启用审批配置" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "发布配置" })).toBeDisabled();

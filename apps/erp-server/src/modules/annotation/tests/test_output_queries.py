@@ -78,3 +78,131 @@ def test_intersecting_nonnested_summary_scopes_do_not_publish_guessed_total(sync
     result = services.output_summary(f.actor, f.project.pk, {})
     assert result["basis"] == "AMBIGUOUS_SOURCE_SUMMARIES"
     assert result["totals"] == {} and result["error_code"] == "overlapping_summary_scopes"
+
+
+class CountedScope(str):
+    comparisons = 0
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        type(self).comparisons += 1
+        return super().__eq__(other)
+
+
+@pytest.mark.parametrize("size", [1, 10, 50])
+def test_summary_scope_lookup_work_is_linear(sync_fixture, size, record_property):
+    from copy import copy
+
+    from modules.annotation.models import ProjectOutputFact
+    from modules.annotation.use_cases.output_queries import summarize_output_rows
+
+    f = sync_fixture
+    f.sync([f.row(人员类型="项目汇总", 工号="", 姓名="", 产出量="20")])
+    original = ProjectOutputFact.objects.get(project=f.project)
+    facts = []
+    for index in range(size):
+        fact = copy(original)
+        fact.pk = None
+        fact.source_record_key = f"scale-{index}"
+        fact.business_key = f"scale-{index}"
+        fact.subproject_identifier = f"subproject-{index}"
+        fact.work_type = "work"
+        facts.append(fact)
+    ProjectOutputFact.objects.filter(project=f.project).delete()
+    ProjectOutputFact.objects.bulk_create(facts)
+    rows = list(ProjectOutputFact.objects.filter(project=f.project))
+    for row in rows:
+        row.subproject_identifier = CountedScope(row.subproject_identifier)
+    CountedScope.comparisons = 0
+    result = summarize_output_rows(f.project.pk, rows, include_fact_ids=True)
+    assert result["totals"]["output_quantity"] == str(original.output_quantity * size)
+    assert len(result["contributing_fact_ids"]) == size
+    record_property("scope_comparisons", CountedScope.comparisons)
+    print({"summary_count": size, "scope_comparisons": CountedScope.comparisons})
+    assert CountedScope.comparisons <= 12 * size
+
+
+def test_indexed_summary_scopes_match_coverage_for_every_scope_combination():
+    from datetime import date, timedelta
+    from decimal import Decimal
+    from itertools import product
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.output_queries import summarize_output_rows
+
+    day = date(2026, 10, 10)
+    scopes = list(product(("", "a", "b"), ("", "x", "y")))
+    metrics = ("output_quantity", "effective_quantity", "attendance_hours")
+
+    def fact(pk, subproject, work_type, kind="SUMMARY", work_date=day):
+        return SimpleNamespace(
+            pk=pk,
+            work_date=work_date,
+            subproject_identifier=subproject,
+            work_type=work_type,
+            record_kind=kind,
+            output_quantity=Decimal(pk),
+            effective_quantity=None if pk % 2 else Decimal(pk),
+            attendance_hours=Decimal(0),
+        )
+
+    def covers(summary, row):
+        return (
+            summary.work_date == row.work_date
+            and (
+                not summary.subproject_identifier
+                or summary.subproject_identifier == row.subproject_identifier
+            )
+            and (not summary.work_type or summary.work_type == row.work_type)
+        )
+
+    details = [fact(20 + i, sub, work, "DETAIL") for i, (sub, work) in enumerate(scopes)]
+    details.append(fact(40, "a", "x", "DETAIL", day + timedelta(days=1)))
+    for mask in range(1 << len(scopes)):
+        summaries = [fact(i + 1, *scope) for i, scope in enumerate(scopes) if mask & (1 << i)]
+        selected = [
+            row
+            for row in summaries
+            if not any(
+                parent.pk != row.pk
+                and covers(parent, row)
+                and (parent.subproject_identifier, parent.work_type)
+                != (row.subproject_identifier, row.work_type)
+                for parent in summaries
+            )
+        ]
+        ambiguous = any(
+            (
+                not a.subproject_identifier
+                or not b.subproject_identifier
+                or a.subproject_identifier == b.subproject_identifier
+            )
+            and (not a.work_type or not b.work_type or a.work_type == b.work_type)
+            and not covers(a, b)
+            and not covers(b, a)
+            for index, a in enumerate(selected)
+            for b in selected[index + 1 :]
+        )
+        result = summarize_output_rows(
+            1, summaries + details, include_completeness=True, include_fact_ids=True
+        )
+        if ambiguous:
+            assert result["error_code"] == "overlapping_summary_scopes", mask
+            assert result["totals"] == {}
+            continue
+        contributing = selected + [
+            row for row in details if not any(covers(s, row) for s in selected)
+        ]
+        totals = {}
+        for row in contributing:
+            for metric in metrics:
+                value = getattr(row, metric)
+                if value is not None:
+                    totals[metric] = totals.get(metric, 0) + value
+        assert result["totals"] == {key: str(value) for key, value in totals.items()}, mask
+        assert result["contributing_fact_ids"] == [row.pk for row in contributing], mask
+        assert result["incomplete_metrics"] == [
+            metric
+            for metric in metrics
+            if any(getattr(row, metric) is None for row in contributing)
+        ], mask

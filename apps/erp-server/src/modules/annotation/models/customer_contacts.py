@@ -6,6 +6,9 @@ from django.db.models.functions import Trim
 
 class CustomerContact(models.Model):
     customer = models.ForeignKey("Customer", on_delete=models.PROTECT, related_name="contacts")
+    company = models.ForeignKey(
+        "CustomerCompany", null=True, blank=True, on_delete=models.PROTECT, related_name="contacts"
+    )
     name = models.TextField()
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -14,7 +17,7 @@ class CustomerContact(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                models.F("customer"), Trim("name"), name="customer_contact_name_uq"
+                models.F("company"), Trim("name"), name="company_contact_name_uq"
             ),
             models.CheckConstraint(condition=~models.Q(name=""), name="contact_name_not_empty"),
         ]
@@ -32,6 +35,11 @@ class CustomerContact(models.Model):
 
 class CustomerContactVisit(models.Model):
     contact = models.ForeignKey(CustomerContact, on_delete=models.PROTECT, related_name="visits")
+    company = models.ForeignKey(
+        "CustomerCompany", null=True, blank=True, on_delete=models.PROTECT, related_name="visits"
+    )
+    company_snapshot = models.JSONField(default=dict)
+    customer_snapshot = models.JSONField(default=dict)
     visit_date = models.DateField()
     content = models.TextField()
     next_visit_ddl = models.TextField(blank=True)
@@ -158,3 +166,22 @@ class CustomerContactCommand(models.Model):
 
     def __str__(self):
         return f"CustomerContactCommand:{self.pk}"
+
+
+class ApplicationCustomerCompanyReference(models.Model):
+    application = models.ForeignKey(
+        "ProjectInitiationRequest", on_delete=models.PROTECT, related_name="company_references"
+    )
+    company = models.ForeignKey(
+        "CustomerCompany", on_delete=models.PROTECT, related_name="application_references"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["application", "company"], name="application_customer_company_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"ApplicationCustomerCompanyReference:{self.pk}"

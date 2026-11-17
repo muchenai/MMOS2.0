@@ -1,0 +1,25 @@
+
+.page { max-width: 1600px; margin: 0 auto; padding: 8px 0 24px; }
+.header { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+.header h1 { margin: 0; font-size: 22px; font-weight: 650; color: #1d2b46; }
+.layout { display: grid; grid-template-columns: minmax(280px, 0.34fr) minmax(0, 0.66fr); gap: 24px; align-items: start; }
+.source, .formPanel { background: #fff; border: 1px solid #e1e8f2; border-radius: 14px; box-shadow: 0 4px 18px rgb(27 54 96 / 4%); }
+.source { padding: 24px; position: sticky; top: 88px; }
+.source h2, .section h2 { margin: 0 0 20px; color: #1d2b46; font-size: 17px; font-weight: 600; }
+.source textarea { min-height: 280px; resize: vertical; }
+.section { padding: 24px 28px 4px; }
+.section + .section { border-top: 1px solid #edf1f7; }
+.section h2 { padding-bottom: 14px; border-bottom: 1px solid #edf1f7; }
+.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 20px; }
+.grid > div { min-width: 0; grid-column: span 2; }
+.grid > .wide { grid-column: span 3; }
+.grid > .full { grid-column: 1 / -1; }
+.page :global(.ant-form-item) { margin-bottom: 22px; scroll-margin-top: 90px; }
+.page :global(.ant-form-item-label) { padding-bottom: 8px; }
+.page :global(.ant-input:not(textarea)), .page :global(.ant-select), .page :global(.ant-picker) { min-height: 40px; width: 100%; }
+.page :global(.ant-btn) { min-height: 40px; }
+.footer { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; padding: 18px 28px; background: #fff; border-top: 1px solid #e8edf5; border-radius: 0 0 14px 14px; }
+.error { margin-bottom: 16px; }
+@media (max-width: 1200px) { .layout { grid-template-columns: 290px minmax(0, 1fr); gap: 20px; } .grid > div { grid-column: span 3; } .grid > .full { grid-column: 1 / -1; } .section { padding: 22px 22px 2px; } }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .source { position: static; } .source textarea { min-height: 160px; } }
+@media (max-width: 560px) { .header { margin-bottom: 16px; } .source, .section { padding: 20px 18px; } .section { padding-bottom: 0; } .grid { grid-template-columns: minmax(0, 1fr); } .grid > div, .grid > .wide, .grid > .full { grid-column: 1; } .footer { padding: 16px 18px; } }

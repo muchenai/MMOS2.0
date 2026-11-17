@@ -1,8 +1,8 @@
+import { financeAllowed } from "../shared/finance/fieldAccess";
 import { lazy, type ReactNode } from "react";
 import { PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
-import { SystemPage } from "./SystemPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
@@ -14,6 +14,11 @@ const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
 const CliDevicesPage = lazy(() => import('../features/cli/CliDevicesPage').then(module => ({ default: module.CliDevicesPage })));
 const CliFilesPage = lazy(() => import('../features/cli/CliFilesPage').then(module => ({ default: module.CliFilesPage })));
+
+const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
+const BankingPage = lazy(() => import('../features/banking/BankingPage'));
+
+const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
 const SecurityEventsPage = lazy(() =>
   import("../features/audit/SecurityEventsPage").then((module) => ({
@@ -48,28 +53,33 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/finance/banking') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
+  if (/^\/recruitment-requests(?:\/|$)/.test(path)) return <RecruitmentPage key={`recruitment:${user.id}`} path={path} navigate={navigate} />;
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
-    return canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
+    return financeAllowed(capabilities) && canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
     canManageSigning={capabilities?.can_manage_project_signing === true}
-    canViewInvoiceTasks={Boolean(capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
-    canProcessInvoices={Boolean(capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
+    canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
+    canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
   />;
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} />;
   if (path === '/company-calendar') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return <CompanyCalendarPage canManage={capabilities.operations?.['annotation.manage_operating_sources'] === true} />;
+    return <CompanyCalendarPage canManage={hasBusinessAccess(capabilities, 'organization.manage_operating_calendar')} />;
   }
   if (path === '/contracts') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`} capabilities={capabilities} />;
+    return financeAllowed(capabilities) ? <ContractsPage key={`contracts:${user.id}:${JSON.stringify(capabilities.contracts)}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true) ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return financeAllowed(capabilities) && (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true) ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
@@ -89,7 +99,10 @@ export function AppRoutes({
   if (path === '/cli/files') return <CliFilesPage />;
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/settings") return <PersonalSettingsPage />;
-  if (path === "/system") return <SystemPage />;
+  if (path === "/system-status") {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return capabilities.operations?.["iam.view_system_status"] === true ? <SystemStatusPage key={`runtime:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
+  }
   if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
   if (/^\/quotations(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
@@ -98,12 +111,12 @@ export function AppRoutes({
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return capabilities.view_permission_management
-      ? <PermissionManagementPage canManage={Boolean(capabilities.manage_permission_management)} permissionsMode={capabilities.permissions_mode} />
+      ? <PermissionManagementPage key={`permissions:${user.id}`} canManage={Boolean(capabilities.manage_permission_management)} canDiagnose={capabilities.operations?.["iam.diagnose_object_permissions"] === true} permissionsMode={capabilities.permissions_mode} />
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = /^\/finance\/customers(?:\/|$)/.test(path) ||
-    /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
+  const isBusinessRoute = /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
+    /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|billing-applications|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,
     );
   if (isBusinessRoute) {

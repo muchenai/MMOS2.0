@@ -6,7 +6,18 @@
 .contract-detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 @media (max-width: 600px) { .contract-detail dl > div { grid-template-columns: 1fr; gap: 4px; } .contract-detail dd { margin-bottom: 8px; } }
 
-.contract-source-list li { overflow-wrap: anywhere; margin-bottom: 12px; }
+.contract-sync-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.contract-sync-toolbar > span { color: #596d8b; }
+.contract-sync-history { display: grid; gap: 24px; }
+.contract-sync-job { padding: 16px 0; border-bottom: 1px solid #e3e9f2; }
+.contract-sync-job summary, .contract-source-detail summary { cursor: pointer; color: #596d8b; }
+.contract-source-form { display: grid; gap: 16px; }
+.contract-source-form > .ant-space { width: 100%; }
+.contract-source-form > .ant-space > .ant-space-item { flex: 1 1 200px; }
+.contract-source-form input:not([type=checkbox]), .contract-source-form select { min-height: 36px; }
+.contract-source-detail { overflow-wrap: anywhere; }
+.contract-source-detail dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 6px 0; }
+.contract-source-detail dd { margin: 0; }
 .contract-attachments { list-style: none; margin: 0; padding: 0; }
 .contract-attachment + .contract-attachment { margin-top: 12px; }
 .contract-attachment-heading, .contract-attachment-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }

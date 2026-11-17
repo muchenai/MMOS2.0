@@ -5,7 +5,7 @@ import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { useMutation } from "../projects/useResource";
 import { outputApi, type OutputConfig } from "./api";
 
-export function OutputMetricBasis({ config, disabled, onSaved, onDenied }: { config: OutputConfig; disabled: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
+export function OutputMetricBasis({ config, disabled, onSaved, onDenied, onPendingChange, onDirtyChange }: { config: OutputConfig; disabled: boolean; onSaved: () => void; onDenied: (error: Error) => void; onPendingChange?: (pending: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const [basis, setBasis] = useState(config.quantity_basis || "OUTPUT");
   const [revoked, setRevoked] = useState(false);
   const mutation = useMutation(onDenied);
@@ -14,6 +14,8 @@ export function OutputMetricBasis({ config, disabled, onSaved, onDenied }: { con
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, revoke);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, revoke);
   }, []);
+  useEffect(() => { onPendingChange?.(mutation.pending); }, [mutation.pending, onPendingChange]);
+  useEffect(() => { onDirtyChange?.(basis !== (config.quantity_basis || "OUTPUT")); }, [basis, config.quantity_basis, onDirtyChange]);
   if (!config.metric_version) return null;
   const conflict = mutation.error instanceof ApiError && mutation.error.status === 409;
   return <Flex vertical gap={8} style={{ marginBottom: 20 }}>

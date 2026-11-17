@@ -126,7 +126,9 @@ def project_work_items(
     actor, *, offset=0, limit=20, pending_startup=False, category="ALL", search=""
 ):
     if pending_startup:
-        return _work_page(pending_startup_rows(actor), offset=offset, limit=limit, pending=True)
+        return _work_page(
+            pending_startup_rows(actor), actor=actor, offset=offset, limit=limit, pending=True
+        )
     projects = visible_projects(actor)
     person_id = active_person_id(actor)
     allowed = Q(pk__in=[])
@@ -142,12 +144,16 @@ def project_work_items(
 
     # Finance-only to-dos never leak into the PM/PMO projection below.
     group_kinds = [
+        "BILLING_APPLICATION_FINANCE",
         "ACCEPTANCE_GROUP_FINANCE",
         "ACCEPTANCE_GROUP_EXCEPTION",
         "ACCEPTANCE_BILLING_FINANCE",
     ]
     allowed = allowed & ~Q(kind__in=group_kinds)
     try:
+        from modules.iam.services import require_finance_workspace
+
+        require_finance_workspace(actor)
         finance_groups = scoped_group_rows(actor, finance=True)
         allowed |= Q(
             pk__in=AcceptanceGroupHandoff.objects.filter(group__in=finance_groups).values(
@@ -161,6 +167,13 @@ def project_work_items(
         from .billing_finance_scope import single_billing_work_rows
 
         allowed |= Q(pk__in=single_billing_work_rows(actor), audience="FINANCE")
+    except PermissionDenied:
+        pass
+    try:
+        from .billing_applications import scoped_application_rows
+
+        applications = scoped_application_rows(actor, finance=True)
+        allowed |= Q(pk__in=applications.values("finance_work_item_id"), audience="FINANCE")
     except PermissionDenied:
         pass
     try:
@@ -197,17 +210,27 @@ def project_work_items(
     if category == "PROJECT":
         rows = rows.exclude(kind__in=INVOICE_WORK_KINDS)
     elif category == "INVOICE_PENDING":
+        if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+            from .finance_projection import require_search
+
+            require_search(actor, "invoice", ("status",))
         rows = rows.filter(kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN")
     if search.strip():
+        if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+            from .finance_projection import require_search
+
+            require_search(
+                actor, "invoice", ("project_code", "project_name", "customer_name", "acceptance_no")
+            )
         rows = _search_work(rows, search.strip())
-    return _work_page(rows, offset=offset, limit=limit)
+    return _work_page(rows, actor=actor, offset=offset, limit=limit)
 
 
 def _search_work(rows, term):
     from django.db.models import CharField, Value
     from django.db.models.functions import Cast, Concat
 
-    from ..models import AcceptanceBillingRequest, AcceptanceGroupHandoff
+    from ..models import AcceptanceBillingRequest, AcceptanceGroupHandoff, BillingApplication
 
     # Match canonical request snapshots, including every project of a merged group.
     # Historical work-item JSON can be stale or empty; reading must not rewrite it.
@@ -228,25 +251,58 @@ def _search_work(rows, term):
         | Q(project__project_name__icontains=term)
         | Q(pk__in=group_ids)
         | Q(source_key__in=single_keys)
+        | Q(
+            pk__in=BillingApplication.objects.filter(members__billing_request__in=requests).values(
+                "finance_work_item_id"
+            )
+        )
     )
 
 
-def _work_page(rows, *, offset, limit, pending=False):
+def _work_page(rows, *, actor, offset, limit, pending=False):
     from .invoice_todo_projection import invoice_todo_evidence
 
     rows = rows.select_related("project").order_by("-status", "-id")
+    if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+        from modules.iam.services import finance_field_access
+
+        if finance_field_access(actor, "invoice")["status"]["read"] != "full":
+            rows = rows.order_by("-id")
     count = rows.count()
     page = list(rows[offset : offset + limit])
     evidence = invoice_todo_evidence(page)
+    from .finance_projection import FinanceProjection
+
+    outputs = [_work_item_out(row, pending=pending, evidence=evidence.get(row.pk)) for row in page]
+    financial = [row for row in outputs if row["kind"] in INVOICE_WORK_KINDS]
+    if financial:
+        projection = FinanceProjection(actor, value={"items": financial})
+        for index, row in enumerate(outputs):
+            if row["kind"] in INVOICE_WORK_KINDS:
+                output = projection.row("invoice", row)
+                output.update(
+                    audience=row["audience"],
+                    acceptance_task=True,
+                    title="开票事项",
+                    target_url=row["target_url"]
+                    if all(
+                        output["field_access"][key]["read"] == "full"
+                        for key in ("project_name", "project_code", "acceptance_no")
+                    )
+                    else None,
+                )
+                outputs[index] = output
     return {
         "count": count,
-        "items": [
-            _work_item_out(row, pending=pending, evidence=evidence.get(row.pk)) for row in page
-        ],
+        "items": outputs,
     }
 
 
-INVOICE_WORK_KINDS = {"ACCEPTANCE_GROUP_FINANCE", "ACCEPTANCE_BILLING_FINANCE"}
+INVOICE_WORK_KINDS = {
+    "ACCEPTANCE_GROUP_FINANCE",
+    "ACCEPTANCE_BILLING_FINANCE",
+    "BILLING_APPLICATION_FINANCE",
+}
 
 
 def _work_item_out(row, *, pending=False, evidence=None):
@@ -286,6 +342,8 @@ def _target_url(row, *, evidence=None):
         from .operations.work_items import issue_result
 
         return issue_result(row)["target_url"]
+    if row.kind == "BILLING_APPLICATION_FINANCE":
+        return f"/finance/billing-applications/{evidence['billing_application_id']}"
     if row.kind == "ACCEPTANCE_GROUP_FINANCE":
         return f"/finance-groups/{evidence['approval_group_id']}"
     if row.kind == "ACCEPTANCE_GROUP_EXCEPTION":

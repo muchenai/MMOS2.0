@@ -22,6 +22,7 @@ from modules.iam.services import (
     active_person_id,
     business_permissions_enabled,
     project_has_permission,
+    project_reviewer_eligible,
 )
 from modules.integration.services import validate_file_reference
 
@@ -33,11 +34,16 @@ from ..acceptance_schemas import (
 )
 from ..models.acceptance import AcceptanceBatch
 from ..models.acceptance import AcceptanceStatus as S
-from .acceptance_billing import _allocated, try_handoff
+from .acceptance_billing import _allocated
+from .acceptance_company import (
+    freeze_company,
+    resolved_company_facts,
+)
 from .acceptance_eligibility import REV7_CREATION_STATES, creation_status_allowed
 from .acceptance_numbering import next_acceptance_number
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
+from .customer_companies import basic_company_snapshot
 from .quotations import fingerprint, lock_idempotency
 from .settlement_access import operation_rows, require_operation
 
@@ -101,10 +107,8 @@ def acceptance_task_scope(actor, *, review, authorization=None):
             except PermissionDenied:
                 return rows.none().values("pk")
         projects = visible_projects(actor, authorization=context)
-        if review:
-            if not context.manager:
-                return rows.none().values("pk")
-            projects = projects.filter(commercial_workflow_version=2)
+        if review and not (context.manager and context.reviewer_eligible):
+            return rows.none().values("pk")
         return rows.filter(project__in=projects).values("pk")
     if business_permissions_enabled():
         from ..models import Project
@@ -125,10 +129,8 @@ def acceptance_task_scope(actor, *, review, authorization=None):
         except PermissionDenied:
             return rows.none().values("pk")
     projects = visible_projects(actor)
-    if review:
-        if not manages_projects(actor):
-            return AcceptanceBatch.objects.none().values("pk")
-        projects = projects.filter(commercial_workflow_version=2)
+    if review and not (manages_projects(actor) and project_reviewer_eligible(actor)):
+        return AcceptanceBatch.objects.none().values("pk")
     return AcceptanceBatch.objects.filter(project__in=projects, workflow_version=2).values("pk")
 
 
@@ -155,9 +157,15 @@ def _authorize(actor, project, *, review=False, operation=None):
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
-    if not business_permissions_enabled() and review and not manages_projects(actor):
+    if (
+        not business_permissions_enabled()
+        and review
+        and not (manages_projects(actor) and project_reviewer_eligible(actor))
+    ):
         raise PermissionDenied
-    if project.is_legacy or project.commercial_workflow_version != 2:
+    # The batch owns its acceptance workflow. An active V1 project can start a
+    # full-form V2 batch without converting quotations or existing V1 batches.
+    if project.is_legacy or project.commercial_workflow_version not in {1, 2}:
         raise HttpError(409, "当前项目不支持新版验收")
 
 
@@ -256,11 +264,12 @@ def acceptance_create_v2(actor, data):
         raise HttpError(409, "业务已完成，不可新增验收批次")
     if (
         data["is_final"]
-        and AcceptanceBatch.objects.filter(project=project, workflow_version=2, is_final=True)
+        and AcceptanceBatch.objects.filter(project=project, is_final=True)
         .exclude(status=S.VOIDED)
         .exists()
     ):
         raise HttpError(409, "项目已有最终验收批次")
+    company = project.company
     _validate(data)
     _files(actor, project.pk, data)
     sequence = (
@@ -271,6 +280,8 @@ def acceptance_create_v2(actor, data):
     data["material_url"] = data["material_url"] or ""
     batch = AcceptanceBatch.objects.create(
         project=project,
+        company=company,
+        company_snapshot=basic_company_snapshot(company) if company else {},
         sequence=sequence,
         workflow_version=2,
         recorded_by=actor,
@@ -301,7 +312,7 @@ def acceptance_update_v2(actor, acceptance_id, data):
     if (
         data["is_final"]
         and not batch.is_final
-        and AcceptanceBatch.objects.filter(project=batch.project, workflow_version=2, is_final=True)
+        and AcceptanceBatch.objects.filter(project=batch.project, is_final=True)
         .exclude(pk=batch.pk)
         .exclude(status=S.VOIDED)
         .exists()
@@ -318,6 +329,7 @@ def acceptance_submit_v2(actor, acceptance_id, data):
     actor = _actor(actor)
     payload = validated(AcceptanceAction, data)
     batch = _locked(actor, acceptance_id, payload["version"], operation="submit_acceptance")
+    freeze_company(batch)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可提交")
     if batch.project.status == "DELIVERY_COMPLETED" and batch.is_final:
@@ -404,25 +416,6 @@ def validate_acceptance_review(actor, batch, payload, task, *, task_id=None):
 def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
     actor = _actor(actor)
     payload = validated(AcceptanceReview, data)
-    pointer = get_object_or_404(AcceptanceBatch.objects.select_related("project"), pk=acceptance_id)
-    if payload["approve"] and pointer.project.flow_revision >= 7:
-        from .acceptance_groups import approve_acceptance_group
-
-        approve_acceptance_group(
-            actor,
-            {
-                "items": [{"acceptance_id": acceptance_id, "version": payload["version"]}],
-                "idempotency_key": f"single:{acceptance_id}:{payload['version']}",
-                "reason": payload["reason"],
-            },
-            task_id=task_id,
-            single_period={
-                "period_start": payload["period_start"],
-                "period_end": payload["period_end"],
-            },
-        )
-        pointer.refresh_from_db()
-        return _write_result(actor, pointer)
     with transaction.atomic():
         batch = _locked(
             actor,
@@ -439,25 +432,30 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
         )
         before = _snapshot(batch)
         if payload["approve"]:
+            if (
+                batch.is_final
+                and AcceptanceBatch.objects.filter(project=batch.project, workflow_version=1)
+                .exclude(status__in={S.ACCEPTED, S.VOIDED})
+                .exists()
+            ):
+                raise HttpError(409, "仍有旧版验收批次未完成，请先完成或作废后再通过最终验收")
+            approved_company, _ = resolved_company_facts(batch)
             batch.period_start = start
             batch.period_end = end
             batch.approved_by = actor
             batch.approved_at = timezone.now()
-            batch.status = (
-                S.ACCEPTED if batch.project.flow_revision >= 7 or batch.is_final else S.PROCESSING
-            )
-            if batch.project.flow_revision >= 7 or batch.is_final:
-                batch.effective_at = batch.approved_at
-                if batch.is_final and batch.project.status != "CLOSED":
-                    from .delivery import _transition
+            batch.status = S.ACCEPTED
+            batch.effective_at = batch.approved_at
+            if batch.is_final and batch.project.status != "CLOSED":
+                from .delivery import _transition
 
-                    _transition(
-                        actor,
-                        batch.project,
-                        "CLOSED",
-                        "最终验收通过，项目结束",
-                        {"acceptance_id": batch.pk},
-                    )
+                _transition(
+                    actor,
+                    batch.project,
+                    "CLOSED",
+                    "最终验收通过，项目结束",
+                    {"acceptance_id": batch.pk},
+                )
         else:
             batch.status = S.NEEDS_CHANGES
         billing_snapshot = None
@@ -465,6 +463,8 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             billing_snapshot = {
                 "project_id": batch.project_id,
                 "customer_id": batch.project.customer_id,
+                "company_id": approved_company.pk if approved_company else None,
+                "company_snapshot": resolved_company_facts(batch)[1],
                 "pm_id": batch.project.pm_id,
                 "project_code": batch.project.project_code,
                 "project_name": batch.project.project_name,
@@ -477,6 +477,8 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
                 "period_end": batch.period_end.isoformat(),
                 "approved_at": batch.approved_at.isoformat(),
                 "evidence_file_id": batch.evidence_file_id,
+                "approval_task_id": task.pk,
+                "approval_instance_id": task.instance_id,
             }
         result = _save(
             actor,
@@ -484,7 +486,9 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             "APPROVE" if payload["approve"] else "RETURN",
             before,
             reason,
-            {"billing_snapshot": billing_snapshot} if billing_snapshot else None,
+            {"billing_snapshot": billing_snapshot, "billing_application_required": True}
+            if billing_snapshot
+            else None,
         )
         decision = "APPROVE" if payload["approve"] else "RETURN"
         record_business_review(
@@ -505,42 +509,16 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             status=decision,
             at=timezone.now(),
         )
-    if payload["approve"]:
-        try_handoff(actor, batch.pk)
-        batch.refresh_from_db()
-        result = _write_result(actor, batch)
+        if payload["approve"]:
+            from .billing_applications import ensure_billing_snapshot
+            from .stage_invoice_lifecycle import sync_stage_invoice_status
+
+            ensure_billing_snapshot(actor, batch)
+            sync_stage_invoice_status(actor, batch.project_id)
+            result = _write_result(actor, batch)
     return result
 
 
 def acceptance_retry_billing_v2(actor, acceptance_id, data):
-    actor = _actor(actor)
-    payload = validated(AcceptanceAction, data)
-    pointer = get_object_or_404(
-        AcceptanceBatch.objects.select_related("approval_group_member"), pk=acceptance_id
-    )
-    member = getattr(pointer, "approval_group_member", None)
-    if member is not None:
-        if pointer.version != payload["version"]:
-            raise HttpError(409, "验收记录已更新，请刷新后重试")
-        from uuid import uuid4
-
-        from .acceptance_group_handoff import retry_acceptance_group_handoff
-
-        retry_acceptance_group_handoff(actor, member.group_id, {"idempotency_key": uuid4().hex})
-        pointer.refresh_from_db()
-        return _write_result(actor, pointer)
-    with transaction.atomic():
-        batch = _locked(
-            actor,
-            acceptance_id,
-            payload["version"],
-            review=True,
-            operation="retry_acceptance_billing",
-        )
-        if batch.status != S.PROCESSING and not (
-            batch.status == S.ACCEPTED and batch.billing_error_code
-        ):
-            raise HttpError(409, "仅待财务交接验收可重试")
-    try_handoff(actor, batch.pk)
-    batch.refresh_from_db()
-    return _write_result(actor, batch)
+    _actor(actor)
+    raise HttpError(409, "财务交接已改由 PMO 提交开票申请")

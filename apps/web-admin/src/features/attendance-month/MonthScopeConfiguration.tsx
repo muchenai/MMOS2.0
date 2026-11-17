@@ -121,7 +121,7 @@ function ScopeForm({
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Alert
         type="info"
-        title="范围只授予所选对象和有效月份；PA 代提仍与本人权限取交集，不会取得该 PM 的全部项目或部门。"
+        title="仅授权所选对象及月份；PA 代提须具备对象权限。"
       />
       <label>
         责任 PM

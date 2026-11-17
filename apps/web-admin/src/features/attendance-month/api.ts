@@ -56,11 +56,12 @@ export const monthApi = {
         signal,
       }),
     ),
+  effectiveTargets: (month_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/attendance/months/{month_id}/effective-targets", {params: {path: {month_id}}, signal})),
   effective: (
     month_id: number,
     offset: number,
     signal: AbortSignal,
-    filters: { search: string; target_type: "" | "PROJECT" | "DEPARTMENT" } = {
+    filters: { search: string; target_type: "" | "PROJECT" | "DEPARTMENT"; target_id?: number } = {
       search: "",
       target_type: "",
     },

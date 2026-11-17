@@ -4,7 +4,7 @@ from erp_server.business import ERRORS, PositiveId
 
 from . import services
 from .quotation_amendment_schemas import (
-    QuotationAdjustmentOut,
+    FinanceQuotationAdjustmentOut,
     QuotationAdjustmentPage,
     QuotationAdjustmentResolutionContext,
     QuotationAdjustmentResolve,
@@ -111,7 +111,7 @@ def quotation_adjustments(request, project_id: PositiveId, offset: Offset = 0, l
 
 @router.post(
     "quotation-adjustments/{adjustment_id}/resolve",
-    response={200: QuotationAdjustmentOut, **ERRORS},
+    response={200: FinanceQuotationAdjustmentOut, **ERRORS},
 )
 def quotation_adjustment_resolve(
     request, adjustment_id: PositiveId, payload: QuotationAdjustmentResolve

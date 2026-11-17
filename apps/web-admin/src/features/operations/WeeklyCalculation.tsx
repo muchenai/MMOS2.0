@@ -68,7 +68,6 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
   const externalRows = detail?.rows.filter(isExternalRow) ?? [];
   const otherRows = detail?.rows.filter(row => !isExternalRow(row)) ?? [];
   const zeroRevenue = detail?.trial_only || detail?.cost_only;
-  const revenueNote = detail?.trial_only ? '试标阶段产值为0；内部成本按岗位小时成本计算，外部试标成本取来源表试标成本金额。' : detail?.cost_only ? '尚未报价，产值为0；出勤仅作参考，实际成本照常计算。' : '自动行产值按有效产量或结算工时计算；采用人工核定计费量时，周产值使用人工核定值，不向明细行分摊，行产值显示“—”。成本仍按每行出勤工时或产出量独立计算。';
   const externalColumns: TableColumnsType<CalculationRow> = [
     ...common,
     { title: '工作阶段 / 类型', key: 'work_stage', width: 130, render: (_, row) => isTrialRow(row) ? '试标' : `生产 · ${row.work_type || '未注明类型'}` },
@@ -82,12 +81,12 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
     issueColumn,
   ];
   return <>
-    <section className="weekly-report-section"><h3>产值明细</h3>{!amountAllowed(detail, 'value') ? <p className="weekly-note">无产值查看权限</p> : <><p className="weekly-note">{revenueNote}</p>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</>}</section>
+    <section className="weekly-report-section"><h3>产值明细</h3>{!amountAllowed(detail, 'value') ? <p className="weekly-note">无产值查看权限</p> : <>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</>}</section>
     <section className="weekly-report-section"><h3>成本明细</h3>
       {!amountAllowed(detail, 'cost') ? <p className="weekly-note">无成本查看权限</p> : <>
-      <p className="weekly-note">内部人员按出勤工时计算岗位成本；外部试标直接取来源表金额，外部生产按独立费率使用出勤工时或产出量。行成本已包含该行附加试标费用，不重复计入合计。</p>
+
       {(!externalRows.length || otherRows.length > 0) && <>{externalRows.length > 0 && <h4>内部及待核对人员成本</h4>}{table([...common, { title: '职位', dataIndex: 'position_name', width: 130, render: value => value ?? '—' }, { title: '成本结算方式', key: 'cost_method', width: 160, render: (_, row) => <CostMethod row={row} /> }, { title: '来源字段', key: 'cost_source', width: 110, render: (_, row) => <CostQuantitySource row={row} /> }, { title: '成本计费量', key: 'cost_quantity', width: 130, align: 'right', render: (_, row) => <CostQuantity row={row} /> }, { title: '成本生效月份', dataIndex: 'cost_effective_month', width: 130, render: (value: string | null | undefined) => value ?? '—' }, { title: '成本单价', key: 'cost_unit_price', width: 150, align: 'right', render: (_, row) => <CostUnitPrice row={row} /> }, numberColumn('附加试标费用（已含）', 'additional_trial_cost'), numberColumn('行成本（元）', 'cost'), issueColumn], otherRows)}</>}
-      {externalRows.length > 0 && <><h4>外部人员成本</h4><p className="weekly-note">试标记录直接取来源表试标成本金额，不依赖费率或计费数量。生产记录按独立费率计算：包时按出勤小时、计件按产出量，再加独立试标成本，与客户报价无关。历史包天、包月费率仍按小时计算。</p>{table(externalColumns, externalRows, 1630)}</>}
+      {externalRows.length > 0 && <><h4>外部人员成本</h4>{table(externalColumns, externalRows, 1630)}</>}
       </>}
     </section>
   </>;
@@ -105,7 +104,7 @@ export function WeeklyStaffing({ report }: { report: CalculatedReport & Pick<Wee
   const otherMetrics = report.metrics.filter(metric => metric.section === 'staffing' && (!hasPositions || !metric.key.endsWith('_days')));
   return <section className="weekly-report-section"><h3>内部岗位与出勤</h3>
     {hasPositions && <>
-      <p className="weekly-note">仅统计内部岗位，按产出表每日人员记录关联人员主库当前岗位；岗位出勤人天＝出勤工时合计÷8，人数按已关联人员去重。外部人员成本见成本明细：试标取来源表金额，生产按类型和费率计算；身份待核对记录仍显示异常。</p>
+
       <Table rowKey={row => row.position_name ?? '__unmatched__'} size="small" dataSource={positions} pagination={false} scroll={{ x: 730 }} columns={[
         { title: '岗位', dataIndex: 'position_name', width: 250, render: value => value ?? '未关联岗位' },
         { title: '已关联人数', dataIndex: 'person_count', align: 'right', width: 110 },

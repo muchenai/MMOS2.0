@@ -19,10 +19,17 @@
 .commercial-page .ant-table-thead > tr > th { background: var(--mmos-atmosphere-tableHead); font-size: 13px; color: var(--mmos-text); }
 .commercial-page .ant-table-tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
 .commercial-page .ant-pagination { padding: 12px 16px; margin: 0; }
+.commercial-project-name { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 360px; min-width: 0; }
 .commercial-project-link { display: flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; text-align: left; padding: 0; color: var(--mmos-text); }
 .commercial-project-link strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .commercial-project-text { min-width: 0; }
 .commercial-project-link small { display: block; color: var(--mmos-muted); margin-top: 4px; }
+.commercial-project-name .commercial-project-link { min-width: 0; flex: 1; overflow: hidden; }
+.commercial-project-name .commercial-project-text { flex: 1; }
+.commercial-project-name .commercial-project-link strong,
+.commercial-project-name .commercial-project-link small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.commercial-project-static { cursor: default; }
+.commercial-project-full-name { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .commercial-project-link:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: 4px; }
 .commercial-project-icon { color: var(--mmos-accent); background: var(--mmos-hover); padding: 8px; border-radius: var(--mmos-radius-control); flex-shrink: 0; display: inline-flex; }
 .commercial-page .ant-table-thead > tr > th { white-space: nowrap; }
@@ -58,3 +65,7 @@
 @media (max-width: 380px) { .workflow-summary .commercial-stat { padding: 12px; gap: 8px; } }
 .requirement-customer { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .requirement-customer small { color: var(--mmos-muted); font-size: 12px; }
+.commercial-project-copy-wrapper { flex: 0 0 auto; font-size: 13px; }
+.commercial-project-copy-wrapper.ant-typography .commercial-project-copy-error,
+.commercial-project-copy-wrapper.ant-typography .commercial-project-copy-error:hover { color: var(--status-red-text); }
+.commercial-project-copy-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

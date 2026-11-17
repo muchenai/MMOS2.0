@@ -204,16 +204,17 @@ def test_assignment_history_enforces_its_own_scope(roster):
     assert r.client.get("/api/v1/hr/people/999999/assignments").status_code == 404
 
 
-def test_unmodified_person_patch_cannot_leak_out_of_view_range(roster):
+def test_disabled_direct_patch_cannot_leak_out_of_view_range(roster):
     r = roster
     grant_operation(r.person, "hr.view_people", "self")
     grant_operation(r.person, "hr.edit_person")
-    response = r.client.patch(
-        f"/api/v1/hr/people/{r.outsider.pk}",
-        data={"name": r.outsider.name},
-        content_type="application/json",
-    )
-    assert response.status_code == 404
+    for person_id in (r.outsider.pk, 999999):
+        response = r.client.patch(
+            f"/api/v1/hr/people/{person_id}",
+            data={"name": r.outsider.name},
+            content_type="application/json",
+        )
+        assert response.status_code == 403
 
 
 def test_read_grants_cannot_get_assignment_or_creation_options(roster):
@@ -369,3 +370,18 @@ def test_relative_scope_moves_with_current_company_assignment(roster):
     )
     Person.objects.filter(pk=r.person.pk).update(organization=r.other)
     assert ids(hr.people_page(r.actor)) == {r.person.pk, r.outsider.pk}
+
+
+def test_historical_person_check_requires_full_read_and_create_grants(roster):
+    r = roster
+    Person.objects.filter(pk=r.outsider.pk).update(employee_no="MCE00000123")
+    url = "/api/v1/hr/historical-person-check"
+    query = {"employee_no": "MCE00000123"}
+    grant_operation(r.person, "hr.create_person")
+    grant_operation(r.person, "hr.view_people", "self")
+    assert r.client.get(url, query).status_code == 403
+    grant_operation(r.person, "hr.view_people")
+    assert r.client.get(url, query).json() == {"already_recorded": True, "source_ready": False}
+    missing = {"employee_no": "MCE00000124"}
+    assert r.client.get(url, missing).json() == {"already_recorded": False, "source_ready": False}
+    assert not Person.objects.filter(employee_no=missing["employee_no"]).exists()

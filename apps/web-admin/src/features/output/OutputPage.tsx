@@ -1,10 +1,9 @@
+import { usePilotFilters, type PilotFilters } from "../../shared/navigation/pilotNavigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
-  App,
   Button,
   Card,
-  DatePicker,
   Input,
   Modal,
   Select,
@@ -13,10 +12,10 @@ import {
   Tag,
 } from "antd";
 import dayjs from "dayjs";
-import { clickableRow } from "@mmos/ui";
+import { clickableRow, DateRangePicker, ProjectNameCell } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
-import { OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
-import { OutputSyncForm } from "./OutputSyncForm";
+import { OutputSourceModal } from "./OutputSourceModal";
+import { OutputSyncModal } from "./OutputSyncModal";
 import { jobStatuses, outputValue, outputJobStatus, outputRuntimeIssues } from "./presentation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
@@ -24,7 +23,6 @@ import {
   hasBusinessAccess,
   PERMISSIONS_CHANGED_EVENT,
 } from "../projects/permissions";
-import { refreshTodos } from "../todos/api";
 import { ApiError, type Capabilities, type Schema } from "../projects/api";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
@@ -43,42 +41,6 @@ type SyncDraft = {
   project: Schema["OutputProjectDetail"];
   dates: [string, string];
 };
-function SourceEditor({
-  projectId,
-  editable,
-  saved,
-  denied,
-}: {
-  projectId: number;
-  editable: boolean;
-  saved: () => void;
-  denied: (error: Error) => void;
-}) {
-  const state = useResource(
-    useCallback(
-      (signal: AbortSignal) => outputApi.config(projectId, signal),
-      [projectId],
-    ),
-    { refreshOnPermissionsChanged: true },
-  );
-  useEffect(() => {
-    if (state.error) denied(state.error);
-  }, [state.error, denied]);
-  if (!state.data)
-    return <ResourceState error={state.error} reload={state.reload} />;
-  return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
-      <OutputSourceSummary config={state.data} />
-      {editable && state.data.can_edit && (
-        <OutputSourceForm
-          config={state.data}
-          onSaved={saved}
-          onDenied={denied}
-        />
-      )}
-    </Space>
-  );
-}
 function BindingPicker({ select }: { select: (row: Item) => void }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1);
@@ -144,14 +106,16 @@ function Workspace({
   navigate: (path: string) => void;
   capabilities?: Capabilities;
 }) {
-  const { message } = App.useApp();
-  const [search, setSearch] = useState(""),
-    [source, setSource] = useState(""),
-    [syncStatus, setSyncStatus] = useState(""),
-    [projectId, setProjectId] = useState<number>(),
-    [page, setPage] = useState(1);
-  const [dates, setDates] = useState<[string, string]>(),
-    [selected, setSelected] = useState<Item>(),
+  const [filters, setFilters] = usePilotFilters("outputs");
+  const { search, source, syncStatus, projectId, page, dates } = filters;
+  const changeFilter = <K extends keyof PilotFilters["outputs"]>(key: K, value: PilotFilters["outputs"][K]) => setFilters(previous => ({ ...previous, [key]: value }));
+  const setSearch = (value: string) => changeFilter("search", value);
+  const setSource = (value: string) => changeFilter("source", value);
+  const setSyncStatus = (value: string) => changeFilter("syncStatus", value);
+  const setProjectId = (value: number | undefined) => changeFilter("projectId", value);
+  const setPage = (value: number) => changeFilter("page", value);
+  const setDates = (value: [string, string]) => changeFilter("dates", value);
+  const [selected, setSelected] = useState<Item>(),
     [sync, setSync] = useState<SyncDraft>(),
     [picker, setPicker] = useState(false);
   const allowed = (code: string) =>
@@ -269,6 +233,7 @@ function Workspace({
         <Input.Search
           aria-label="产出项目搜索"
           placeholder="搜索项目编号、名称或 PM"
+          defaultValue={search}
           allowClear
           onSearch={(value) => {
             setSearch(value);
@@ -295,8 +260,9 @@ function Workspace({
             change();
           }}
         />
-        <DatePicker.RangePicker
+        <DateRangePicker
           aria-label="产出日期范围"
+          style={{ width: 300, maxWidth: "100%" }}
           value={
             dates
               ? [dayjs(dates[0]), dayjs(dates[1])]
@@ -427,34 +393,34 @@ function Workspace({
               title: "项目名称",
               width: 220,
               render: (_, row) => (
-                <div className="oa-project-name">
-                  <strong title={row.project_name}>{row.project_name}</strong>
-                  <small title={`${row.customer_name || "—"} · PM ${row.pm_name || "—"}`}>
-                    {row.customer_name || "—"} · PM {row.pm_name || "—"}
-                  </small>
-                </div>
+                <ProjectNameCell name={row.project_name} subtitle={`${row.customer_name || "—"} · PM ${row.pm_name || "—"}`} />
               ),
             },
             {
               title: "人员条目",
+              width: 130,
               dataIndex: "person_entry_count",
               render: outputValue,
             },
             {
               title: "产出量",
+              width: 130,
               render: (_, row) => metric(row, "output_quantity"),
             },
             {
               title: "有效产出量",
+              width: 130,
               render: (_, row) => metric(row, "effective_quantity"),
             },
             {
               title: "待确认量",
+              width: 130,
               dataIndex: "pending_quantity",
               render: outputValue,
             },
             {
               title: "绑定状态",
+              width: 130,
               dataIndex: "source_status",
               render: (value) => (
                 <Tag color={value === "CONFIGURED" ? "success" : "default"}>
@@ -470,6 +436,7 @@ function Workspace({
             },
             {
               title: "同步状态",
+              width: 130,
               dataIndex: "sync_status",
               render: (value, row) => <Tag>{row.latest_job && row.latest_job.status === value ? outputJobStatus(row.latest_job) : jobStatuses[value] || "未连接"}</Tag>,
             },
@@ -541,69 +508,13 @@ function Workspace({
           />
         )}
       </Modal>
-      {selected && (
-        <Modal
-          {...workspaceModalBounds}
-          title="产出来源配置"
-          open
-          footer={null}
-          destroyOnHidden
-          width={760}
-          onCancel={() => setSelected(undefined)}
-        >
-          {selected && (
-            <>
-              <p>
-                {selected.project_code} · {selected.project_name}
-              </p>
-              <SourceEditor
-                projectId={selected.project_id}
-                editable={canEdit && selected.can_edit_source}
-                denied={deny}
-                saved={() => {
-                  setSelected(undefined);
-                  refresh();
-                  refreshTodos();
-                }}
-              />
-            </>
-          )}
-        </Modal>
-      )}
-      {sync && canSync && !terminalDenial && (
-        <Modal
-          {...workspaceModalBounds}
-          title="同步产出"
-          open
-          footer={null}
-          destroyOnHidden
-          onCancel={() => setSync(undefined)}
-        >
-          <Alert
-            type="info"
-            title={`${sync.project.project_code} · ${sync.project.project_name}`}
-          />
-          <OutputSyncForm
-            project={sync.project}
-            defaultDates={sync.dates}
-            onDenied={deny}
-            onRefresh={() => {
-              setSync(undefined);
-              refresh();
-            }}
-            onAccepted={(job) => {
-              setSync(undefined);
-              refresh();
-              refreshTodos();
-              void message.success(
-                job.status === "PENDING_APPROVAL"
-                  ? "补采申请已提交，等待审核"
-                  : "同步任务已受理，完成后更新统计",
-              );
-            }}
-          />
-        </Modal>
-      )}
+      {selected && <OutputSourceModal projectId={selected.project_id} projectCode={selected.project_code} projectName={selected.project_name} editable={canEdit && selected.can_edit_source}
+        onClose={() => setSelected(undefined)} onDenied={deny}
+        onSaved={() => { setSelected(undefined); refresh(); }} />}
+      {sync && canSync && !terminalDenial && <OutputSyncModal projectId={sync.project.project_id} project={sync.project}
+        dates={sync.dates} onClose={() => setSync(undefined)} onDenied={deny}
+        onSaved={() => { setSync(undefined); refresh(); }} />}
+
     </Card>
   );
 }

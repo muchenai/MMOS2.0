@@ -45,6 +45,7 @@ const reasons: Record<string, string> = {
   stale_row: "该行已被后续提报替换",
   pending_key_conflict: "已有重叠待审批申请",
   no_valid_rows: "本次没有有效行，请修正后重新提报",
+  missing_columns: "缺少标准表头",
   source_read_failed: "在线来源读取失败",
   authorization_revoked: "出勤授权已撤销",
   retry_exhausted: "在线读取重试已用尽",
@@ -56,6 +57,7 @@ export function batchStatus(value: string) {
   return (
     (
       {
+        SUPERSEDED: "已重新读取",
         QUEUED: "等待解析",
         RUNNING: "正在解析",
         SUCCEEDED: "待核对确认",

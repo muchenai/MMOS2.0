@@ -1,3 +1,4 @@
+import { monthQuery, monthQueryId, setMonthQuery } from "./navigation";
 import { useMonthMutation as useMutation } from "./useMonthMutation";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Input, Modal, Select, Table } from "antd";
@@ -22,21 +23,24 @@ export function MonthEffectiveTable({
   writable: boolean;
   changed: (id: number) => void;
 }) {
-  const [page, setPage] = useState(1),
+  const [page, setPage] = useState(Math.min(monthQueryId("page") || 1, 1000000)),
     [editing, setEditing] = useState<MonthEditableRow>();
   const [validation, setValidation] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(monthQuery("search"));
   const [targetType, setTargetType] = useState<"" | "PROJECT" | "DEPARTMENT">(
-    "",
+    monthQuery("target_type") === "PROJECT" ? "PROJECT" : monthQuery("target_type") === "DEPARTMENT" ? "DEPARTMENT" : "",
   );
+  const [targetId, setTargetId] = useState<number | undefined>(targetType ? monthQueryId("target_id") : undefined);
+  const targets = useResource(useCallback((signal: AbortSignal) => monthApi.effectiveTargets(monthId, signal), [monthId]), { refreshOnPermissionsChanged: true });
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
         monthApi.effective(monthId, (page - 1) * 20, signal, {
           search,
           target_type: targetType,
+          ...(targetId ? {target_id: targetId} : {}),
         }),
-      [monthId, page, search, targetType],
+      [monthId, page, search, targetType, targetId],
     ),
     { refreshOnPermissionsChanged: true },
   );
@@ -47,19 +51,12 @@ export function MonthEffectiveTable({
   const attempt = useRef<{ content: string; key: string } | undefined>(
     undefined,
   );
+  if (!writable && editing) setEditing(undefined);
   return (
     <>
       <div className="attendance-month-filters">
-        <Input.Search
-          aria-label="搜索出勤明细"
-          placeholder="项目、部门、姓名或工号"
-          allowClear
-          onSearch={(value) => {
-            setSearch(value.trim());
-            setPage(1);
-          }}
-        />
         <Select
+          id={`attendance-effective-target-${monthId}`}
           aria-label="出勤归集类型"
           value={targetType}
           options={[
@@ -68,11 +65,25 @@ export function MonthEffectiveTable({
             { value: "DEPARTMENT", label: "部门 / 交付线" },
           ]}
           onChange={(value) => {
+            setMonthQuery({target_type: value, target_id: undefined, page: 1});
             setTargetType(value);
+            setTargetId(undefined);
             setPage(1);
           }}
         />
-        <Button onClick={state.reload}>刷新有效明细</Button>
+        <Select id={`attendance-effective-object-${monthId}`} aria-label="归集对象" value={targetId} disabled={!targetType} allowClear placeholder="全部对象" loading={targets.loading} options={(targets.data?.items || []).filter((item) => item.target_type === targetType).map((item) => ({value: item.target_id, label: item.name}))} onChange={(value) => {setMonthQuery({target_id: value, page: 1}); setTargetId(value); setPage(1);}} />
+        <Input.Search
+          aria-label="搜索出勤明细"
+          placeholder="姓名或工号"
+          defaultValue={search}
+          allowClear
+          onSearch={(value) => {
+            setMonthQuery({search: value.trim(), page: 1});
+            setSearch(value.trim());
+            setPage(1);
+          }}
+        />
+        {targets.error && <ResourceState error={targets.error} reload={targets.reload} />}
       </div>
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
@@ -86,15 +97,15 @@ export function MonthEffectiveTable({
           locale={{
             emptyText:
               search || targetType
-                ? "没有符合筛选条件的出勤记录"
-                : "本月尚无已生效的出勤记录",
+                ? "暂无匹配记录"
+                : "暂无有效出勤",
           }}
           pagination={{
             current: page,
             pageSize: 20,
             total: state.data.total,
             showSizeChanger: false,
-            onChange: setPage,
+            onChange: (value) => { setMonthQuery({page: value}); setPage(value); },
           }}
           columns={[
             {
@@ -113,7 +124,6 @@ export function MonthEffectiveTable({
               render: (_: unknown, row: MonthEditableRow) =>
                 displayValue(row.values[field]),
             })),
-            { title: "版本", dataIndex: "version", width: 70 },
             {
               title: "生效时间",
               dataIndex: "effective_at",
@@ -142,7 +152,7 @@ export function MonthEffectiveTable({
           ]}
         />
       )}
-      {editing && state.data && (
+      {writable && editing && state.data && (
         <Modal
           title="修改本月有效出勤"
           open

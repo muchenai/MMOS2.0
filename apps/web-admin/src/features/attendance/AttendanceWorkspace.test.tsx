@@ -34,6 +34,19 @@ const caps = {
     "annotation.submit_monthly_attendance": true,
   },
 };
+it("removes the single-project write form when its month closes on focus", async () => {
+  render(<AppProviders><AttendancePage capabilities={caps} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  fireEvent.click(await screen.findByText("单项目提报", { exact: true }));
+  fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
+  fireEvent.click(await screen.findByText("项目甲", { selector: ".ant-select-item-option-content" }));
+  await screen.findByLabelText("飞书出勤表格链接");
+  api.capabilities.mockResolvedValue({ can_submit: true, can_read: true, selectable_months: ["2026-12"] });
+  fireEvent(window, new Event("focus"));
+  expect(await screen.findByText("当前月份已不可提报，请重新选择月份。")).toBeInTheDocument();
+  expect(screen.getByLabelText("提报月份")).toHaveValue("2026-10");
+  expect(screen.queryByLabelText("飞书出勤表格链接")).not.toBeInTheDocument();
+});
 beforeEach(() => {
   vi.clearAllMocks();
   api.batches.mockResolvedValue({ count: 0, items: [] });

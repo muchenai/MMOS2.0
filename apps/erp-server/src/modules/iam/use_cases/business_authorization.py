@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from ..models import BusinessPermissionCutover, User, UserPersonLink
 from ..permission_catalog import BUSINESS_CATALOG
+from ..read_scope import memoized_read, read_scope_active
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
 from .lifecycle_access import access_ended_user_ids
 
@@ -14,6 +15,7 @@ def business_permission_catalog():
     return dict(BUSINESS_CATALOG)
 
 
+@memoized_read
 def business_permissions_enabled() -> bool:
     return BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists()
 
@@ -156,21 +158,41 @@ def _decision(actor, permission_code):
     return operation["effective_scope"] if operation else "none", person.pk
 
 
+@memoized_read
 def business_permission_scope(actor, permission_code: str) -> str:
     """LEGACY always denies; callers choose one complete mode before evaluating."""
+    if read_scope_active():
+        return business_authorization_summary(actor)["scopes"].get(permission_code, "none")
     return _decision(actor, permission_code)[0]
 
 
 def business_authorization_summary(actor, *, granular=None):
     """All registered scopes from one fresh, call-local granular evaluation."""
+    enabled = business_permissions_enabled() if granular is None else granular
+    return _business_summary(actor, enabled)
+
+
+@memoized_read
+def _business_summary(actor, enabled):
     from ..types import OrganizationObjectScope
     from .organization_scope import OBJECT_OPERATIONS, READ_OPERATIONS
 
-    enabled = business_permissions_enabled() if granular is None else granular
     scopes = dict.fromkeys(BUSINESS_CATALOG, "none")
     result = dict(scopes=scopes, person_id=None, read_scopes={}, object_scopes={})
     if not enabled:
         return result
+    if read_scope_active():
+        from .project_authorization import runtime_context
+
+        user, person, _, _, context, now = runtime_context(actor)
+        if not user:
+            return result
+        if not user.is_superuser:
+            return (
+                _summary_for_context(person, business_explanation(person, now, context), context)
+                if person
+                else result
+            )
     user = (
         User.objects.filter(
             pk=getattr(actor, "pk", None),

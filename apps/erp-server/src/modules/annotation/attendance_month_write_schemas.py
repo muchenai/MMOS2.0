@@ -102,6 +102,7 @@ class AttendanceMonthChangeOut(Schema):
     actor_id: int
     actor_name: str
     kind: str
+    is_replaced: bool = False
     status: str
     submitted_at: datetime
     late: bool
@@ -133,6 +134,7 @@ class AttendanceMonthHistoryOut(Schema):
     actor_name: str
     submitted_at: datetime
     kind: str
+    is_replaced: bool = False
     status: str
     valid_count: int
     error_count: int

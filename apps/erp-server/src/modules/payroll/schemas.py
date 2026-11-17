@@ -8,6 +8,7 @@ from ninja import Schema
 from pydantic import Field, StrictStr, ValidationInfo, field_validator, model_validator
 
 from erp_server.business import StrictSchema
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 
 class PositionCostQuery(Schema):
@@ -21,22 +22,24 @@ class PositionCostQuery(Schema):
 
 
 class PositionCostRow(Schema):
+    field_access: FinanceFieldAccessMap
     id: int
-    position_name: str
-    effective_month: str
+    position_name: str | None
+    effective_month: str | None
     daily_cost: str | None
     hourly_cost: str | None
     hourly_cost_display: str | None
-    status: Literal["available", "missing"]
-    source_reference: str
+    status: Literal["available", "missing"] | None
+    source_reference: str | None
     position_id: int | None = None
     version: int = 1
-    is_carried: bool = False
-    change_kind: str = "LEGACY"
+    is_carried: bool | None = False
+    change_kind: str | None = "LEGACY"
     restores_id: int | None = None
 
 
 class PositionCostPage(Schema):
+    field_access: FinanceFieldAccessMap
     items: list[PositionCostRow]
     total: int
     offset: int
@@ -76,6 +79,7 @@ class PositionCostImport(StrictSchema):
 
 
 class PositionCostImportOut(Schema):
+    field_access: FinanceFieldAccessMap
     preview: bool
     created_count: int
     unchanged_count: int
@@ -88,9 +92,10 @@ class PositionCostImportOut(Schema):
 
 
 class PositionCostImportFileOut(Schema):
+    field_access: FinanceFieldAccessMap
     archive_id: UUID
-    original_file_id: int
-    original_name: str
+    original_file_id: int | None
+    original_name: str | None
 
 
 class PositionCostImportArchiveQuery(StrictSchema):
@@ -99,15 +104,17 @@ class PositionCostImportArchiveQuery(StrictSchema):
 
 
 class PositionCostImportArchiveRow(Schema):
+    field_access: FinanceFieldAccessMap
     id: UUID
     original_name: str | None
     created_at: str
-    actor_name: str
+    actor_name: str | None
     original_file_id: int | None
-    submitted_file_id: int
+    submitted_file_id: int | None
 
 
 class PositionCostImportArchivePage(Schema):
+    field_access: FinanceFieldAccessMap
     items: list[PositionCostImportArchiveRow]
     total: int
     offset: int
@@ -187,33 +194,37 @@ class PositionCostBatchApply(PositionCostBatchPreview):
 
 
 class PositionCostInterval(Schema):
-    start: str
+    field_access: FinanceFieldAccessMap
+    start: str | None
     end: str | None
 
 
 class PositionCostSnapshot(Schema):
+    field_access: FinanceFieldAccessMap
     id: int | None
-    month: str
+    month: str | None
     daily_cost: str | None
     version: int
-    change_kind: str
+    change_kind: str | None
     change_reference: str | None
     restores_id: int | None
     deleted_at: str | None
-    position_name: str
-    source_reference: str
+    position_name: str | None
+    source_reference: str | None
     restores_month: str | None = None
 
 
 class PositionCostImpact(Schema):
-    affected_project_count: int
-    saved_report_count: int
-    unsubmitted_week_count: int
-    blocked_source_count: int
+    field_access: FinanceFieldAccessMap
+    affected_project_count: int | None
+    saved_report_count: int | None
+    unsubmitted_week_count: int | None
+    blocked_source_count: int | None
 
 
 class PositionCostGroupPreview(Schema):
-    position_id: int
+    field_access: FinanceFieldAccessMap
+    position_id: int | None
     before_version: str
     before: list[PositionCostSnapshot]
     after: list[PositionCostSnapshot]
@@ -222,9 +233,20 @@ class PositionCostGroupPreview(Schema):
     impact: PositionCostImpact | None = None
 
 
+class PositionCostPreviewCommand(Schema):
+    field_access: FinanceFieldAccessMap
+    position_id: int | None
+    operation: Literal["CREATE", "UPDATE", "DELETE"]
+    month: str | None
+    mode: str | None
+    daily_cost: str | None
+    expected_version: int
+
+
 class PositionCostBatchPreviewOut(Schema):
+    field_access: FinanceFieldAccessMap
     digest: str
-    commands: list[PositionCostEnvelopeCommand]
+    commands: list[PositionCostPreviewCommand]
     groups: list[PositionCostGroupPreview]
 
 
@@ -248,14 +270,16 @@ class PositionCostOptionsQuery(StrictSchema):
 
 
 class PositionCostOption(Schema):
+    field_access: FinanceFieldAccessMap
     id: int
-    position_code: str
-    position_name: str
+    position_code: str | None
+    position_name: str | None
     company_id: int
-    status: str
+    status: str | None
 
 
 class PositionCostOptionsOut(Schema):
+    field_access: FinanceFieldAccessMap
     items: list[PositionCostOption]
     total: int
     offset: int
@@ -268,13 +292,15 @@ class PositionCostSummaryQuery(StrictSchema):
 
 
 class PositionCostSummaryRow(Schema):
-    position_name: str
-    month: str
+    field_access: FinanceFieldAccessMap
+    position_name: str | None
+    month: str | None
     daily_cost: str | None
     hourly_cost: str | None
 
 
 class PositionCostSummaryOut(Schema):
+    field_access: FinanceFieldAccessMap
     items: list[PositionCostSummaryRow]
     total: int
     offset: int
@@ -286,19 +312,21 @@ class PositionCostChangesQuery(PositionCostSummaryQuery):
 
 
 class PositionCostRecordedCommand(Schema):
-    position_id: int
+    field_access: FinanceFieldAccessMap
+    position_id: int | None
     operation: Literal["CREATE", "UPDATE", "DELETE"]
-    month: str
+    month: str | None
     mode: Literal["FORWARD", "MONTH_ONLY"] | None
     daily_cost: str | None
     expected_version: int
 
 
 class PositionCostChangeRow(Schema):
+    field_access: FinanceFieldAccessMap
     change_id: str
-    position_id: int
+    position_id: int | None
     company_id: int
-    actor_id: int
+    actor_id: int | None
     commands: list[PositionCostRecordedCommand]
     before: list[PositionCostSnapshot]
     after: list[PositionCostSnapshot]
@@ -313,6 +341,7 @@ class PositionCostChangeRow(Schema):
 
 
 class PositionCostChangesOut(Schema):
+    field_access: FinanceFieldAccessMap
     items: list[PositionCostChangeRow]
     total: int
     offset: int

@@ -536,3 +536,65 @@ def test_preview_validates_many_items_without_per_item_database_reads(preview_ro
     assert batch.status == "PREVIEW" and batch.sync_items.count() == 33
     # 关系对象已在结构锁内批量读取；不要为每项重新扫描配置、身份和唯一约束。
     assert len(queries) <= len(baseline) + 5
+
+
+@pytest.mark.parametrize("extra_count", [0, 9, 49])
+def test_preview_identity_comparisons_scale_with_matching_candidates(
+    preview_roster, monkeypatch, extra_count
+):
+    import json
+    import tracemalloc
+    from time import perf_counter
+
+    from modules.integration.use_cases.directory_preview import classify_snapshot
+
+    r = preview_roster
+    batch = request_preview(r, "identity-growth")
+    original = FeishuIdentity.from_db.__func__
+    comparisons = []
+
+    class CountedNumber(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            comparisons.append(1)
+            return super().__eq__(other)
+
+    def counted_identity(cls, db, field_names, values):
+        identity = original(cls, db, field_names, values)
+        identity.employee_no = CountedNumber(identity.employee_no)
+        return identity
+
+    monkeypatch.setattr(FeishuIdentity, "from_db", classmethod(counted_identity))
+    for i in range(extra_count):
+        user = User.objects.create(username=f"identity-growth-{i}")
+        FeishuIdentity.objects.create(
+            user=user,
+            app_id=r.config.app_id,
+            tenant_key=r.tenant.tenant_key,
+            open_id=f"ou_unrelated_{i}",
+            employee_no=f"UNRELATED-{i}",
+        )
+        row = deepcopy(r.snapshot["users"][0])
+        row.update(open_id=f"ou_new_{i}", employee_no=f"NEW-{i}")
+        r.snapshot["users"].append(row)
+    tracemalloc.start()
+    started = perf_counter()
+    items = classify_snapshot(batch, r.config, r.snapshot)
+    elapsed = perf_counter() - started
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert len(items) == 3 + extra_count
+    assert len(comparisons) < 4 * (extra_count + 1), len(comparisons)
+    print(
+        "DIRECTORY_IDENTITY_INDEX="
+        + json.dumps(
+            dict(
+                users=extra_count + 1,
+                identities=extra_count + 1,
+                comparisons=len(comparisons),
+                elapsed_ms=round(elapsed * 1000, 2),
+                peak_bytes=peak,
+            )
+        )
+    )

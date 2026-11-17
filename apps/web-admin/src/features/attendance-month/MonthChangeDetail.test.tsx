@@ -71,7 +71,14 @@ beforeEach(() => {
     can_confirm: false,
   });
 });
-it("shows actor separately and requires explicit exclusion before confirming valid rows", async () => {
+it("refreshes time-dependent confirmation permission on focus", async () => {
+  render(<AppProviders><MonthChangeDetail id={1} writable navigate={() => {}} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "确认覆盖" })).toBeVisible();
+  api.change.mockResolvedValue({ ...change, can_confirm: false });
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "确认覆盖" })).not.toBeInTheDocument());
+});
+it("shows actor separately and blocks invalid complete tables", async () => {
   render(
     <AppProviders>
       <MonthChangeDetail id={1} writable navigate={() => {}} />
@@ -82,23 +89,10 @@ it("shows actor separately and requires explicit exclusion before confirming val
   expect(screen.getByRole("tab", { name: "新增 1" })).toBeVisible();
   expect(screen.getByText("实际操作人")).toBeVisible();
   expect(screen.getByText("原值：错误天数")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "确认本次变更" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认覆盖" }));
   expect(api.confirm).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "保留异常行记录，仅提交有效变更" }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "确认本次变更" }));
-  await waitFor(() =>
-    expect(api.confirm).toHaveBeenCalledWith(
-      1,
-      expect.objectContaining({
-        version: 2,
-        preview_token: "preview-a",
-        exclude_errors: true,
-        remove_effective_rows: [],
-      }),
-    ),
-  );
+  expect(screen.getByRole("button", { name: "确认覆盖" })).toBeDisabled();
+  expect(screen.queryByRole("checkbox", { name: "保留异常行记录，仅提交有效变更" })).not.toBeInTheDocument();
 });
 it("does not offer confirmation while migration is not ready", async () => {
   render(
@@ -108,7 +102,7 @@ it("does not offer confirmation while migration is not ready", async () => {
   );
   await screen.findByText("李PA");
   expect(
-    screen.queryByRole("button", { name: "确认本次变更" }),
+    screen.queryByRole("button", { name: "确认覆盖" }),
   ).not.toBeInTheDocument();
 });
 
@@ -143,7 +137,7 @@ it("shows confirmed removals explicitly and exposes only one whole-change HR dec
   );
   expect(await screen.findByText("已确认移除")).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "确认本次变更" }),
+    screen.queryByRole("button", { name: "确认覆盖" }),
   ).not.toBeInTheDocument();
   expect(screen.getAllByRole("button", { name: "通过本次变更" })).toHaveLength(
     1,

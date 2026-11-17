@@ -209,8 +209,7 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
         "/api/v1/annotation-projects/customers",
         {
             "customer_name": "审核客户",
-            "customer_full_name": "审核客户有限公司",
-            "taxpayer_id": "TEST-RC",
+            "project_prefix": "REVIEW",
         },
         content_type="application/json",
     ).json()
@@ -220,8 +219,7 @@ def _submitted_application(*, change_customer=False, include_optional=True, clea
             "/api/v1/annotation-projects/customers",
             {
                 "customer_name": "申请客户",
-                "customer_full_name": "申请客户有限公司",
-                "taxpayer_id": "TEST-AC",
+                "project_prefix": "APPLICATION",
             },
             content_type="application/json",
         ).json()

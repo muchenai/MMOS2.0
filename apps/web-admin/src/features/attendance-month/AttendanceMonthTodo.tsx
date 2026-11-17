@@ -29,10 +29,6 @@ export function AttendanceMonthTodo({
       description="月度出勤人事审核 · 整个变更一次决定"
       back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
     >
-      <Alert
-        type="info"
-        title="按提交快照审核新增、修改与已确认移除。审批前保持原有效数据，业务字段和提交时间不可编辑。"
-      />
       {change ? (
         <MonthChangeDetail
           id={change.id}
@@ -65,7 +61,7 @@ export function AttendanceMonthTodo({
           />
           <Alert
             type="info"
-            title="当前无整个变更所需读取范围，仅展示安全提报信息。"
+            title="无完整明细查看权限，请联系管理员。"
           />
         </>
       )}

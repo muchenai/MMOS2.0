@@ -596,7 +596,9 @@ def test_requirement_list_actions_follow_live_scopes(client, writer):
     from tests.test_cli_writes import headers_for
 
     actor, browser, _, body = writer
-    services.save_requirement(actor, body)
+    requirement = services.save_requirement(actor, body)
+    requirement.status = "DRAFT"
+    requirement.save(update_fields=["status"])
     for scopes, expected in (
         (
             ["requirement:read", "requirement:write", "requirement:submit"],

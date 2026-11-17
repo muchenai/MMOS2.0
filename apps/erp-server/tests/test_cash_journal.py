@@ -9,6 +9,7 @@ from tests.test_finance_1030_cash import debts as debts
 from tests.test_finance_1030_cash import finance as finance
 from tests.test_finance_1030_cash import payload
 
+from finance_test_helpers import business_values, grant_finance
 from modules.annotation import services
 from modules.annotation.models.cash_journal import CashJournalAllocation, CashJournalEntry
 from modules.iam.models import User
@@ -82,11 +83,17 @@ def test_legacy_overallocated_record_is_preserved_and_pending_reconciliation(fin
         entry=row, category="历史工资", object_key="legacy-payroll", amount="101.00"
     )
     assert services.cash_entry(finance, row.pk)["allocation_status"] == "pending_check"
-    assert services.cash_overview(finance)["composition"] == [
-        {"category": "关联待核对", "amount": "100.00"}
+    overview = services.cash_overview(finance)
+    assert business_values(overview["composition"]) == []
+    assert overview["exclusions"] == [
+        {
+            "id": row.pk,
+            "reason": "pending_review",
+            "field_access": overview["exclusions"][0]["field_access"],
+        }
     ]
     page = services.cash_entries(finance, category="关联待核对", effective_only=True)
-    assert page["items"][0]["selected_category_amount"] == "100.00"
+    assert page["items"] == []
 
 
 def test_legacy_zero_opening_and_void_records_remain_without_becoming_real_cash(finance):
@@ -96,7 +103,7 @@ def test_legacy_zero_opening_and_void_records_remain_without_becoming_real_cash(
     assert services.cash_entries(finance)["total"] == 3
     overview = services.cash_overview(finance)
     assert overview["income"] == overview["expense"] == "0.00"
-    assert {row["reason"] for row in overview["exclusions"]} == {"zero", "opening", "voided"}
+    assert {row["reason"] for row in overview["exclusions"]} == {"pending_review", "voided"}
 
 
 def test_pm_project_rights_never_authorize_raw_cash(finance):
@@ -121,6 +128,7 @@ def test_granular_cash_write_requires_separate_cash_and_receivable_permissions(s
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="cash-reader")
+    grant_finance(person, "cash", "bank", "invoice", "receipt", "receivable")
     grant_operation(person, "annotation.view_cash_journal", "all")
     assert services.cash_entries(actor)["total"] == 0
     with pytest.raises(PermissionDenied):
@@ -150,6 +158,7 @@ def test_allocation_only_actor_appends_without_creating_new_cash(settings, finan
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="cash-allocate-only")
+    grant_finance(person, "cash", "bank", "invoice", "receipt", "receivable")
     for code in (
         "view_cash_journal",
         "allocate_cash_entry",

@@ -4,16 +4,22 @@ from django.shortcuts import get_object_or_404
 from modules.iam.services import (
     active_person_id,
     business_permissions_enabled,
-    company_assignment_qualification,
     project_has_permission,
     project_permission_scope,
 )
 
 from ..models import Project, ProjectQuote, ProjectTrial
 from ..pricing import PricingMethod
-from ..project_status import ProjectStatus
 from .access import filter_project_list_search, project_for_actor, visible_projects
 from .project_read_authorization import ProjectReadAuthorization
+from .quotation_decisions import (
+    quotation_direct_decision,
+    quotation_eligibility_decision,
+    quotation_eligibility_reason,
+    quotation_operation_decisions,
+    quotation_responsibility_decision,
+    quotation_write_decision,
+)
 
 
 def quotation_projects(actor, permission="annotation.view_quotation", *, authorization=None):
@@ -53,36 +59,13 @@ def quotation_project(actor, project_id, *, write=False, lock=False, authorizati
         from django.http import Http404
 
         raise Http404
-    if write and not project_has_permission(
-        actor, "annotation.change_quotation", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
-    if write and project.flow_revision >= 7 and not rev7_quote_manager(actor):
+    if write and not quotation_write_decision(actor, project).allowed:
         raise PermissionDenied
     return project
 
 
 def rev7_quote_manager(actor, *, authorization=None):
-    from .pmo_initiation import pmo_initiation_allowed
-
-    if authorization is not None and "rev7_quote_manager" in authorization:
-        return authorization["rev7_quote_manager"]
-    if business_permissions_enabled():
-        if authorization is not None:
-            person_id = authorization.get("person_id")
-            return bool(
-                person_id
-                and company_assignment_qualification(person_id) == "VALID"
-                and authorization["scopes"].get("annotation.perform_project_quotation") == "all"
-            )
-        # Quoting is a separately delegated responsibility, never inferred from
-        # the ability to initiate a project or assign its PM.
-        return bool(
-            active_person_id(actor)
-            and company_assignment_qualification(active_person_id(actor)) == "VALID"
-            and project_has_permission(actor, "annotation.perform_project_quotation")
-        )
-    return pmo_initiation_allowed(actor)
+    return quotation_responsibility_decision(actor, authorization=authorization).allowed
 
 
 def signing_permission(actor, project, quote, *, authorization=None):
@@ -158,57 +141,8 @@ def source_for_project(project):
 
 
 def eligibility(project, source, *, review=False):
-    if project.project_type == "SUBPROJECT":
-        if project.flow_revision >= 7:
-            return (
-                (True, "")
-                if not review
-                and project.status == "WAITING_QUOTE"
-                and source["initiation_status"] == "APPROVED"
-                else (False, "子项目须立项通过且处于待报价状态")
-            )
-        return False, "子项目报价已随立项审核确认，不适用独立报价审批"
-    if (
-        source["trial_result"] != "SUCCESS"
-        or source["trial_status"] != "SUCCEEDED"
-        or not source["trial_result_revision_id"]
-    ):
-        return False, "只有试标成功且有可核验修订记录的项目可以报价"
-    if project.commercial_workflow_version == 2:
-        return (
-            (True, "")
-            if project.status == (ProjectStatus.QUOTING if review else ProjectStatus.WAITING_QUOTE)
-            else (False, "当前项目状态不允许报价")
-        )
-    if project.status != ProjectStatus.QUOTING:
-        return False, "历史项目须核验后接入报价流程"
-    if hasattr(project, "_legacy_quotation_eligible"):
-        return (
-            (True, "")
-            if project._legacy_quotation_eligible
-            else (False, "项目已有历史，请先核验历史")
-        )
-    # Historical quote JSON has no trustworthy relation. Do not infer a project
-    # from names or unchecked JSON IDs and do not mutate it during reads.
-    if ProjectQuote.objects.filter(is_legacy=True).exists():
-        return False, "存在无法可靠归属的历史报价，请先核验历史"
-    if (
-        ProjectQuote.objects.filter(project=project).exists()
-        or project.status_history.filter(to_status="ESTABLISHED").exists()
-        or any(
-            getattr(project, relation).exists()
-            for relation in ("receivables", "invoices", "payment_plans", "acceptance_batches")
-        )
-    ):
-        return False, "项目已有立项、报价或财务历史，请先核验历史"
-    from ..models.settlement import SettlementInvoice, SettlementReceipt
-
-    if (
-        SettlementInvoice.objects.filter(project=project).exists()
-        or SettlementReceipt.objects.filter(project=project).exists()
-    ):
-        return False, "项目已有财务历史，请先核验历史"
-    return True, ""
+    decision = quotation_eligibility_decision(project, source, review=review)
+    return decision.allowed, quotation_eligibility_reason(decision)
 
 
 def quote_history(project):
@@ -254,30 +188,12 @@ def amendment_source_valid(project, quote):
 
 
 def can_submit_directly(actor, project, *, authorization=None):
-    authority = authorization or quotation_authorization(actor)
-    own = authority["person_id"] == project.pm_id
-
-    def allowed(scope):
-        return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
-
-    if project.flow_revision >= 7:
-        return bool(
-            rev7_quote_manager(actor, authorization=authority)
-            and allowed(authority["write"])
-            and allowed(authority["scopes"].get("annotation.view_quotation", "none"))
-        )
-    return bool(
-        authority.get("quotation_policies", {}).get("ORDINARY_QUOTATION", {}).get("mode")
-        != "REQUIRED"
-        and allowed(authority["write"])
-        and allowed(authority["scopes"].get("annotation.view_quotation", "none"))
-        and allowed(authority["scopes"].get("annotation.bypass_quotation_review", "none"))
-    )
+    authority = authorization if authorization is not None else quotation_authorization(actor)
+    return quotation_direct_decision(actor, project, authorization=authority).allowed
 
 
 def quote_capabilities(actor, project, quote=None, *, authorization=None, source=None):
     source = source if source is not None else source_for_project(project)
-    eligible, _ = eligibility(project, source)
     review_eligible, _ = (
         eligibility(project, source, review=True)
         if quote and quote.status == "SUBMITTED"
@@ -285,14 +201,15 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
     )
     if authorization is None:
         authorization = quotation_authorization(actor)
+    decisions = quotation_operation_decisions(
+        actor, project, quote, authorization=authorization, source=source
+    )
+    eligible = decisions["source"].allowed
     own = authorization["person_id"] == project.pm_id
 
     def allowed(scope):
         return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
-    write = allowed(authorization["write"]) and (
-        project.flow_revision < 7 or rev7_quote_manager(actor, authorization=authorization)
-    )
     review = allowed(authorization["review"])
     if quote and quote.status == "SUBMITTED":
         from modules.approval.services import quotation_review_projection
@@ -321,7 +238,7 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
         submission_policy=policy,
         can_submit_directly=eligible
         and can_submit_directly(actor, project, authorization=authorization),
-        can_create=bool(write and eligible and quote is None),
+        can_create=decisions["create"].allowed,
         can_request_amendment=bool(
             project.flow_revision < 7
             and amendable_source
@@ -349,14 +266,8 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
         ),
         can_adjust_history=amendable_source
         and allowed(authorization["scopes"].get("annotation.adjust_quotation_history", "none")),
-        can_edit=bool(write and eligible and quote and quote.status == "DRAFT"),
-        can_submit=bool(
-            write
-            and eligible
-            and quote
-            and quote.status == "DRAFT"
-            and (policy is None or not policy["blocked_reason"])
-        ),
+        can_edit=decisions["edit"].allowed,
+        can_submit=decisions["submit"].allowed,
         can_review=bool(
             review
             and authorization["pmo"]
@@ -365,7 +276,7 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
             and quote.status == "SUBMITTED"
             and quote.submitted_by_id != actor.pk
         ),
-        can_requote=bool(write and eligible and quote and quote.status == "RETURNED"),
+        can_requote=decisions["requote"].allowed,
     )
 
 

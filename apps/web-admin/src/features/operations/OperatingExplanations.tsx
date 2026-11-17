@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, Drawer, Empty, Pagination, Tooltip } from 'antd';
-import { QuestionCircleOutlined } from '@ant-design/icons';
+import { Alert, Button, Drawer, Empty, Pagination } from 'antd';
 import { dashboardApi, type DashboardQuery } from './dashboardApi';
 import { useOperatingResource } from './useOperatingResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -17,7 +16,7 @@ export function OperatingExplanations({ query, category, metric, navigate, onClo
   const state = useOperatingResource(useCallback(signal => dashboardApi.explanations(JSON.parse(key), signal), [key]), key);
   const data = state.data;
   const open = (path: string) => { onClose(); navigate(path); };
-  return <Drawer title={<span className="operating-review-title">{category === 'unconfirmed' ? '周报待确认' : metric ? `${metrics[metric]}待核对` : category === 'incomplete' ? '项目待核对' : '项目数据核对'}<Tooltip title="周报未提交时使用来源数据预览；待核对表示计算不完整。提交周报不会自动修复同步或配置问题。"><Button type="text" size="small" aria-label="周报确认与数据核对的区别" icon={<QuestionCircleOutlined aria-hidden />} /></Tooltip></span>} open onClose={onClose} size={920}>
+  return <Drawer title={<span className="operating-review-title">{category === 'unconfirmed' ? '周报待确认' : metric ? `${metrics[metric]}待核对` : category === 'incomplete' ? '项目待核对' : '项目数据核对'}</span>} open onClose={onClose} size={920}>
     {state.error && <Alert type="error" showIcon title={state.error instanceof ApiError && state.error.status === 404 ? '原因说明接口尚不可用，请同步更新后端服务' : state.error.message} description={data ? '以下为上次成功结果，当前未更新。' : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <p role="status">正在读取具体原因…</p>}
     {data && <>

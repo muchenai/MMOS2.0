@@ -24,7 +24,7 @@ async function previewReason() {
 }
 it("warns that deny removal may expand access and shows the exact original record", () => {
   open();
-  expect(screen.getByText(/删除明确禁止规则可能扩大/)).toBeInTheDocument();
+  expect(screen.getByText(/删除禁止规则可能扩大/)).toBeInTheDocument();
   expect(screen.getByText("#12")).toBeInTheDocument();
   expect(screen.getByText("员工甲 (#4)")).toBeInTheDocument();
   expect(screen.getByText("原始禁止原因")).toBeInTheDocument();

@@ -108,6 +108,8 @@ class RoutingTaskOut(RoutingAssignmentOut):
     )
     object_id: int | None = None
     initiator_id: int
+    initiator_name: str = ""
+    created_at: datetime
     owner_person_id: int | None = None
 
 

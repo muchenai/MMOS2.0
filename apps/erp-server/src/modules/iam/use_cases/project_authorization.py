@@ -19,6 +19,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
+from ..read_scope import memoized_read
 from .authorization import (
     active,
     current_assignment,
@@ -36,6 +37,9 @@ LEGACY_PMO_PERMISSIONS = (
     "annotation.direct_create_project",
 )
 PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
+    "annotation.manage_billing_applications",
+    "annotation.reconcile_customer_companies",
+    "annotation.change_project_company",
     "annotation.view_project_incentive_plans",
     "annotation.view_project_incentive_sensitive_attachments",
     "annotation.link_project_incentive_plans",
@@ -74,6 +78,7 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 )
 
 
+@memoized_read
 def runtime_context(actor, *, now=None):
     from .lifecycle_access import access_ended_user_ids
 
@@ -203,6 +208,33 @@ def _routing_subject(user, person, info, context):
 def project_authorization_summary(actor, *, granular=False, permission_codes=()):
     """Evaluate one call's project capabilities; never retain a cross-request cache."""
     user, person, assignment, info, context, now = runtime_context(actor)
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    return _project_summary(
+        user,
+        person,
+        assignment,
+        info,
+        context,
+        now,
+        policy,
+        granular=granular,
+        permission_codes=permission_codes,
+    )
+
+
+def _project_summary(
+    user,
+    person,
+    assignment,
+    info,
+    context,
+    now,
+    policy,
+    *,
+    granular,
+    permission_codes=(),
+    legacy=None,
+):
     audit_scope = "none"
     application_context = {"person_id": person.pk if person else None, "operations": {}}
     if granular:
@@ -245,12 +277,11 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
             )
         )
     else:
-        legacy = legacy_permissions(user)
+        legacy = legacy_permissions(user) if legacy is None else legacy
         scopes = {
             code: permission_scope_from_context(user, person, info, legacy, code)
             for code in (*PROJECT_PERMISSIONS, *permission_codes)
         }
-    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     return {
         "scopes": scopes,
         "denied_scopes": {
@@ -273,6 +304,51 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
             scopes["annotation.direct_create_project"] != "none",
         ),
     }
+
+
+def project_authorization_summaries(actors, *, granular=False, permission_codes=()):
+    """One fresh authorization graph for a finite set of actors; never cached on users."""
+    from .lifecycle_access import access_ended_user_ids
+
+    ids = {actor.pk for actor in actors}
+    if not ids:
+        return {}
+    now = timezone.now()
+    users = {
+        user.pk: user
+        for user in User.objects.filter(
+            pk__in=ids,
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        ).exclude(pk__in=access_ended_user_ids(now))
+    }
+    context = evaluation_context(now)
+    context["granular"] = granular
+    legacy = legacy_permissions_by_user(ids)
+    context["legacy_permissions"] = legacy
+    links = {link.user_id: link for link in context["links"].values()}
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    result = {}
+    for actor_id in ids:
+        user = users.get(actor_id)
+        link = links.get(actor_id) if user else None
+        person = context["people"].get(link.person_id) if link else None
+        info = explanation(person, now, context) if person else None
+        assignment = current_assignment(person, context) if person else None
+        result[actor_id] = _project_summary(
+            user,
+            person,
+            assignment,
+            info,
+            context,
+            now,
+            policy,
+            granular=granular,
+            permission_codes=permission_codes,
+            legacy=legacy.get(actor_id, set()),
+        )
+    return result
 
 
 def project_has_permission(actor, permission_code, *, owner_person_id=None):

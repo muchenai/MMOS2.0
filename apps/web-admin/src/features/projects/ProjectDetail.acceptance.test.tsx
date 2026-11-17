@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
-import { legacyCapabilities, projectFixture } from "../../test/fixtures";
+import { projectFixture } from "../../test/fixtures";
 import { EMPTY_CAPABILITIES } from "./permissions";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Capabilities, Project } from "./api";
@@ -86,18 +86,19 @@ it("closes the form after the project loses creation permission", async () => {
   expect(post).not.toHaveBeenCalled();
 });
 
-it("opens the V1 form with project context and creates a fixed-project legacy batch", async () => {
-  get.mockResolvedValue(ok({ ...project, commercial_workflow_version: 1 }));
-  render(detail({ ...legacyCapabilities, can_view_projects: true, can_edit_projects: true }));
+it.each([1, 2])("opens the full new acceptance form on a workflow %s project", async workflow => {
+  get.mockResolvedValue(ok({ ...project, commercial_workflow_version: workflow }));
+  render(detail());
   fireEvent.click(await screen.findByRole("button", { name: "发起验收" }));
-  const dialog = within(screen.getByRole("dialog"));
+  const dialog = within(screen.getByRole("dialog", { name: "发起验收" }));
   expect(dialog.getByText("P-0007 · 摘要验收项目")).toBeInTheDocument();
-  expect(dialog.getByText("客户甲")).toBeInTheDocument();
-  expect(dialog.getByText("李明")).toBeInTheDocument();
-  fireEvent.change(dialog.getByLabelText("批次名称"), { target: { value: "第一期" } });
-  fireEvent.change(dialog.getByLabelText("交付范围"), { target: { value: "一期数据" } });
-  fireEvent.change(dialog.getByLabelText("验收金额（CNY）"), { target: { value: "100" } });
-  fireEvent.click(dialog.getByRole("button", { name: /^保\s*存$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/acceptances", expect.objectContaining({ body: expect.objectContaining({ project_id: 7, title: "第一期" }) })));
-  await screen.findByText("验收批次已创建");
+  expect(dialog.getByLabelText("验收类型")).toBeInTheDocument();
+  expect(dialog.getByLabelText("验收数据量")).toBeInTheDocument();
+  expect(dialog.getByText("验收依据截图")).toBeInTheDocument();
+  expect(dialog.queryByLabelText("批次名称")).not.toBeInTheDocument();
+  fireEvent.mouseDown(dialog.getByLabelText("验收类型"));
+  fireEvent.click(await screen.findByText("阶段验收"));
+  fireEvent.click(dialog.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/acceptances", expect.objectContaining({ body: expect.objectContaining({ project_id: 7, workflow_version: 2, amount: "0" }) })));
+  await screen.findByText("验收草稿已保存");
 });

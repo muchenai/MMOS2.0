@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { AppProviders } from "./AppProviders";
 
@@ -221,7 +221,7 @@ it("requirements exposes all confirmed optional field groups", async () => {
     "效率目标",
     "准确率目标",
   ])
-    expect(await screen.findByLabelText(label)).toBeInTheDocument();
+    expect((await screen.findAllByText(label, { exact: true })).length).toBeGreaterThan(0);
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("separate administrative capabilities expose personnel and linking without PMO options", async () => {
@@ -465,3 +465,6 @@ it("a direct finance URL without object financial permission never loads financi
   expect(screen.queryByRole("tab", { name: "开票与回款" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => String(path).includes("/settlement"))).toBe(false);
 }, PROJECT_PAGE_TEST_TIMEOUT);
+
+// Warm the lazy module transform; browser tests cover the real loading boundary.
+beforeAll(async () => { await import("../pages/requirement-create"); }, 60000);

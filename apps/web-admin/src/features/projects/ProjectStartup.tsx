@@ -11,7 +11,7 @@ import { ProjectOutputConfig } from "./ProjectOutputConfig";
 
 type Kind = Schema["StartupLinkInput"]["kind"];
 const labels: Record<Kind, string> = { MANAGEMENT: "项目管理表", OUTPUT: "产出表" };
-const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成" };
+const conditionLabels: Record<string, string> = { ...labels, QUOTATION: "报价完成", SIGNING: "签单确认" };
 
 function LinkForm({ kind, detail, projectId, onChanged, onDenied, focus = false }: {
   kind: Kind; detail: Schema["ProjectStartupOut"]; projectId: number;
@@ -44,8 +44,8 @@ function LinkForm({ kind, detail, projectId, onChanged, onDenied, focus = false 
   </Form>;
 }
 
-export function ProjectStartup({ projectId, onChanged, onDenied, focusKind }: {
-  projectId: number; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: Kind;
+export function ProjectStartup({ projectId, projectCode, projectName, onChanged, onDenied, focusKind }: {
+  projectId: number; projectCode?: string; projectName?: string; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: Kind;
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   const repair = useMutation(error => { state.deny(error); onDenied(error); });
@@ -72,12 +72,12 @@ export function ProjectStartup({ projectId, onChanged, onDenied, focusKind }: {
         <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />
       </div>}
       {(focusKind === "OUTPUT" || detail.project_status !== "WAITING_START") && (detail.can_manage_output
-        ? <ProjectOutputConfig projectId={projectId} focusEditor={focusKind === "OUTPUT"} onSaved={() => { state.reload(); onChanged(); }} />
+        ? <ProjectOutputConfig projectId={projectId} projectCode={projectCode} projectName={projectName} initialUrl={detail.links.OUTPUT?.url} onDenied={denied} focusEditor={focusKind === "OUTPUT"} onSaved={() => { state.reload(); onChanged(); }} />
         : <>
           {detail.links.OUTPUT?.url && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Typography.Link href={detail.links.OUTPUT.url} target="_blank" rel="noreferrer">查看产出表</Typography.Link>}
           {detail.links.OUTPUT?.file_name && <Typography.Text>产出文件：{detail.links.OUTPUT.file_name}</Typography.Text>}
           {detail.links.OUTPUT && !detail.links.OUTPUT.validated && detail.links.OUTPUT.source_kind !== "HISTORICAL" && <Alert type="warning" title="历史产出资料尚未校验，请配置产出表完成来源校验。" />}
-          <Typography.Text type="secondary">当前账号没有本项目产出来源维护权限，请联系管理员为本人授权。</Typography.Text>
+          <Typography.Text type="secondary">缺少产出来源维护权限，请联系管理员。</Typography.Text>
         </>)}
     </Space>
   </Card>;

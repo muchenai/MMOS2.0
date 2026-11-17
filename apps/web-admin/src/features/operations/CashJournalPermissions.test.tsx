@@ -1,3 +1,4 @@
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
@@ -10,15 +11,15 @@ import type { CashEntry, CashTarget } from './cashApi';
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post }, AUTH_EXPIRED_EVENT: 'erp:auth-expired' }));
 
-const ok = (data: unknown) => ({ data, response: new Response() });
+const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash"), response: new Response() });
 function deferred() {
   let resolve!: (value: ReturnType<typeof ok> | { error: { detail: string }; response: Response }) => void;
   const promise = new Promise<ReturnType<typeof ok> | { error: { detail: string }; response: Response }>(done => { resolve = done; });
   return { promise, resolve };
 }
-const baseCaps: Schema['OperatingCapabilities'] = { can_view: false, can_view_cash: true, can_manage_cash: true, can_create_cash: true, can_allocate_cash: true, can_manage_sources: false, can_manage_calendar: false, can_manage_external_rates: false, can_manage_month_days: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true, scope: 'none', current_week_start: '2026-10-23', current_week_end: '2026-10-29' };
+const baseCaps: Schema['OperatingCapabilities'] = { can_view_bank_accounts: false, finance_access: true, finance_fields: { cash: fullFinanceAccess('cash'), cash_overview: fullFinanceAccess('cash_overview') }, can_view: false, can_view_cash_balance: false, can_view_cash: true, can_manage_cash: true, can_create_cash: true, can_allocate_cash: true, can_manage_sources: false, can_manage_calendar: false, can_manage_external_rates: false, can_manage_month_days: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true, scope: 'none', current_week_start: '2026-10-23', current_week_end: '2026-10-29' };
 const target: CashTarget = { id: 21, kind: 'RECEIVABLE', label: '保密发票 INV-SECRET', project_name: '授权项目', invoice_id: 10, invoice_no: 'INV-SECRET', currency: 'CNY', available_amount: '10000.00', approval_type: '' };
-const entry: CashEntry = { id: 1, version: 3, source_kind: 'MANUAL', business_date: '2026-10-25', payer: '客户甲', summary: '仍可读取的流水', income: '10000.00', expense: '0.00', is_opening: false, remarks: '', status: 'ACTIVE', allocations: [], created_at: '2026-10-30T01:00:00Z', updated_at: '2026-10-30T02:00:00Z', allocation_status: 'partial', history: [], allocated_amount: '6000.00', unallocated_amount: '4000.00', balance: null, balance_status: 'OPENING_UNCONFIRMED', selected_category_amount: null };
+const entry: CashEntry = { can_manage_transfer: false, can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: 'MANUAL', business_date: '2026-10-25', payer: '客户甲', summary: '仍可读取的流水', income: '10000.00', expense: '0.00', is_opening: false, remarks: '', status: 'ACTIVE', allocations: [], created_at: '2026-10-30T01:00:00Z', updated_at: '2026-10-30T02:00:00Z', allocation_status: 'partial', history: [], allocated_amount: '6000.00', unallocated_amount: '4000.00', balance: null, balance_status: 'OPENING_UNCONFIRMED', selected_category_amount: null };
 let caps = baseCaps;
 let pendingCaps: ReturnType<typeof deferred> | undefined;
 let pendingTargets: ReturnType<typeof deferred> | undefined;
@@ -35,6 +36,7 @@ beforeEach(() => {
     if (path === '/api/v1/approvals/todos/count') return ok({ count: 0 });
     if (path.endsWith('/operations/capabilities')) return pendingCaps?.promise ?? ok(caps);
     if (path.endsWith('/cash-journal/targets')) return pendingTargets?.promise ?? ok({ items: [target], total: 1 });
+    if (path.endsWith('/bank-account-options')) return ok({ items: [], count: 0, account_mode_active: false });
     if (path.endsWith('/cash-journal')) return ok({ items: [entry], total: 1 });
     throw new Error(`Unexpected HTTP read: ${path}`);
   });

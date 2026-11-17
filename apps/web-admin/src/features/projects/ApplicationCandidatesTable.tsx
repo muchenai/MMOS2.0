@@ -33,7 +33,7 @@ export function ApplicationCandidatesTable({
   return (
     <>
       {!pmoInitiation && (!canClaim || state.data?.can_claim === false) && (
-        <Alert type="info" showIcon title="当前账号尚未关联有效内部人员，关联后才能发起申请。" />
+        <Alert type="info" showIcon title="请先关联有效内部人员。" />
       )}
       {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : (
         <Table<Candidate>

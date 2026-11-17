@@ -19,6 +19,7 @@ class ContractSource(models.Model):
     schema_digest = models.CharField(max_length=64)
     generation = models.PositiveBigIntegerField(default=0)
     sync_enabled = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     weekday = models.PositiveSmallIntegerField(null=True, blank=True)
     scheduled_time = models.TimeField(null=True, blank=True)
     timezone = models.CharField(max_length=32, default="Asia/Shanghai")
@@ -37,6 +38,7 @@ class ContractSource(models.Model):
         default_permissions = ()
         permissions = [
             ("configure_contract_sources", "配置合同来源"),
+            ("delete_contract_sources", "删除合同同步配置"),
             ("sync_contracts", "同步合同"),
             ("retry_contract_sync", "重试合同同步"),
             ("view_contract_sync", "查看合同同步"),

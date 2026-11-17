@@ -9,6 +9,7 @@ from ninja.errors import HttpError
 from granular_helpers import create_ready_actor, grant_operation
 from modules.audit.models import BusinessOperation
 from modules.iam import services
+from modules.iam.finance_field_catalog import FINANCE_PERMISSION_CODES
 from modules.iam.models import (
     AuthorizationRevision,
     BusinessPermissionCutover,
@@ -16,6 +17,7 @@ from modules.iam.models import (
     User,
 )
 from modules.iam.permission_catalog import BUSINESS_CATALOG, SYNC_OPERATIONS
+from modules.iam.permission_refinements import REFINED_DEFINITIONS
 from modules.iam.use_cases import permission_conversion as conversion
 
 pytestmark = pytest.mark.django_db
@@ -27,10 +29,21 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.create_company",
         "organization.edit_company",
         "organization.set_company_status",
+        "organization.delete_work_location",
+        "organization.edit_work_location",
+        "organization.create_work_location",
+        "organization.view_work_locations",
+        "organization.delete_position",
+        "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "attendance-month-manual-grants.v16"
-    assert set(coverage.get("manual_only_operations", [])) == company_codes | SYNC_OPERATIONS | {
+    assert coverage["version"] == "organization-and-billing-grants.v20"
+    assert set(
+        coverage.get("manual_only_operations", [])
+    ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
+        code for code, *_ in REFINED_DEFINITIONS
+    } | {
+        "iam.view_system_status",
         "annotation.view_project_incentive_plans",
         "annotation.view_project_incentive_sensitive_attachments",
         "annotation.link_project_incentive_plans",
@@ -42,6 +55,8 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.view_customer_visits",
         "annotation.manage_customer_visits",
         "annotation.manage_project_customers",
+        "annotation.change_project_company",
+        "annotation.reconcile_customer_companies",
         "annotation.view_operating_reports",
         "annotation.submit_operating_reports",
         "annotation.comment_operating_reports",
@@ -57,6 +72,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.manage_project_signing",
         "annotation.create_subproject",
         "integration.configure_project_groups",
+        "integration.configure_hr_approvals",
         "integration.view_finance_approval",
         "integration.read_finance_approval",
         "annotation.view_monthly_attendance",
@@ -84,6 +100,12 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "integration.view_contract_sync",
     }
     assert not coverage["missing_operations"]
+    assert not FINANCE_PERMISSION_CODES.intersection(coverage["implemented_operations"])
+    assert not FINANCE_PERMISSION_CODES.intersection(
+        code
+        for source in conversion.PROJECT_CODES | conversion.DJANGO_ACTIONS.keys()
+        for code, _ in conversion.mapped_operations(source, "all", "allow")
+    )
     assert not company_codes.intersection(coverage["implemented_operations"])
     assert not company_codes.intersection(
         code

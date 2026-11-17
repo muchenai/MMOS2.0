@@ -10,6 +10,10 @@
 
 ## 业务规划与当前交付
 
+MMOS-12 工作地点初版新增人事维护清单、有效期检查和独立权限；尚未接入旧人员地点及飞书来源，也未部署业务环境。范围、验收及迁移边界见[初版交接说明](docs/runbooks/mmos-12-initial.md)。
+
+只读运行状态页在账号与系统下汇总版本、组件心跳和项目/出勤任务摘要，使用独立权限，不提供重启或重试操作。当前开发验证不代表共享服务已经发布；发布身份、信号边界和新增迁移见[运行状态手册](docs/runbooks/system-runtime-status.md)。
+
 站内通知中心在待办旁提供铃铛浮层，统一展示项目动态、历史产出通知及产出同步、经营计算、近期岗位成本和后台运行异常；待办不再单独承载通知。原有已读记录与权限保留，已读和问题恢复独立。异常检测需应用提醒中心迁移并启用独立观察进程；当前开发不代表共享服务已发布。交互与迁移规则见[统一通知设计](docs/superpowers/specs/2026-11-04-unified-notifications.md)，检测范围与部署见[提醒中心设计](docs/superpowers/specs/2026-11-04-reminder-center.md)及[任务服务运行手册](docs/runbooks/project-jobs-docker.md#独立提醒观察进程)。
 
 项目管理 V1 已提供人员/客户维护、飞书通讯录批量关联技术账号与人员、需求登记、PMO 创建项目、普通 PM 有限编辑、改派、受限作废和历史查询。组织与任职维护第一版提供部门树、部门内职位、当前主任职及飞书首次导入预览；操作见[组织与任职维护手册](docs/runbooks/organization-assignment-v1.md)。项目 PM/PMO 数据范围已提供；完整组织数据范围、薪资权限和人事生命周期尚未完成。初始化角色、人员绑定、编号与升级限制见[项目 V1 操作手册](docs/runbooks/project-management-v1.md)。
@@ -223,6 +227,14 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 组织和主任职维护完成后，权限管理第一阶段提供角色、组织/职位/人员绑定、人员例外、影响预览与查询解释。新配置与当前业务鉴权分开，业务模块接入状态明确展示；本阶段不切换旧权限或自动开通登录。详见[权限管理操作说明](docs/runbooks/permission-management-v1.md)。
 
 
+### 隔离开发环境的 CSRF Cookie
+
+前端默认读取 `erp_csrftoken`。如果隔离后端自定义了 `CSRF_COOKIE_NAME`，在
+`apps/web-admin/.env.development.local` 中设置同名的 `VITE_CSRF_COOKIE_NAME`，例如
+`VITE_CSRF_COOKIE_NAME=mmos_isolated_csrftoken`。配置应与该前端代理的后端一致，修改后让 Vite 重载并刷新页面。
+该文件由 Git 忽略且只用于开发模式；不要把隔离名称写入生产构建共用的 `.env.local`。
+设置后仅读取指定 Cookie，不会回退到其他环境的令牌；Session Cookie 和 CSRF 校验仍保持隔离。
+
 ### 提交前静态检查
 
 运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff
@@ -232,3 +244,15 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 ### MMOS CLI（M0、M1b 与 M2）
 
 仓库内独立包 `packages/mmos-cli` 提供员工授权的经营查询及普通项目草稿、修改与提交。当前登记 44 项操作、19 个 scope，默认登录申请 9 个只读 scope，写入须显式申请并经员工 Session 授权。文件通过流式 multipart 上传，结果未知时凭原键查询专用回执。本人 CLI 新上传文件就绪满 24 小时且无业务引用后进入候选，经 `/cli/files` 的当前 Session 明确确认，再由后台清理并保留状态与审计记录。凭据和命令入口由现有 IAM/Assistant 模块承载，支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
+
+## 组织管理本地初代
+
+部门排序、备注、经理账号、岗位部门和有效期、带保护的删除、部门初始化及停用权限处理的过程记录，见[组织管理开发记录](docs/runbooks/mmos-12-initial.md)。新增组织迁移0014至0017、HR0021（可空地点引用，不回填旧文字）；升级前在配置好连接的后端环境运行 `python manage.py check_organization_foundation` 和 `python manage.py audit_organization_stop_policy`，核对重名、旧岗位与旧停用资料，再完整执行迁移。真实SSO、来源映射和人员地点关联仍待接入验收。
+
+### 客户项目编号前缀
+
+新建客户时必须手动填写项目编号前缀：1–16 位 ASCII 英文字母或数字，去除首尾空格后统一转为大写；前缀全局唯一，大小写不同也不能复用。创建后只读，客户更新接口不接受该字段。客户编码仍自动生成；项目编号继续按客户前缀、北京时间日期与流水号生成。历史客户前缀和已有项目编号不重写，历史缺失前缀需单独核对后处理。
+
+管理端统一使用 Ant Design；旧 HiUI 接入已移除。
+
+创建需求保留单步校验，页面已改用 Ant Design；历史改造见[交付说明](docs/superpowers/specs/2026-11-12-requirement-single-create-hiui.md)。部署前须应用 annotation.0127 迁移。

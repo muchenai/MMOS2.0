@@ -36,6 +36,8 @@ services:
     image: enterprise-erp-server:local
     build:
       context: ../../apps/erp-server
+      args:
+        MMOS_RELEASE_REVISION: ${MMOS_RELEASE_REVISION:-}
     environment: &erp-environment
       DJANGO_SETTINGS_MODULE: erp_server.settings.production
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-development-only-secret-key-change-before-production-123456}
@@ -68,7 +70,7 @@ services:
       FEISHU_CLIENT_ID: ${FEISHU_CLIENT_ID:-}
       FEISHU_CLIENT_SECRET: ${FEISHU_CLIENT_SECRET:-}
       FEISHU_PROJECT_APP_ID: ${FEISHU_PROJECT_APP_ID:-}
-      FEISHU_CALCULATED_SHEET_READ_ENABLED: ${FEISHU_CALCULATED_SHEET_READ_ENABLED:-false}
+      FEISHU_CALCULATED_SHEET_READ_ENABLED: ${FEISHU_CALCULATED_SHEET_READ_ENABLED:-true}
       FEISHU_PROJECT_APP_SECRET: ${FEISHU_PROJECT_APP_SECRET:-}
       FEISHU_FINANCE_APP_ID: ${FEISHU_FINANCE_APP_ID:-}
       FEISHU_FINANCE_APP_SECRET: ${FEISHU_FINANCE_APP_SECRET:-}
@@ -181,6 +183,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/compose/Dockerfile.nginx
+      args:
+        MMOS_RELEASE_REVISION: ${MMOS_RELEASE_REVISION:-}
     depends_on:
       erp-server:
         condition: service_healthy

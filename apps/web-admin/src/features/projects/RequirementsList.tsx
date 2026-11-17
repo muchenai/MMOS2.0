@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+import { RequirementCustomerFilter } from "./RequirementCustomerFilter";
+import { readRequirementFilters, requirementListUrl, requirementDetailUrl } from "./requirementFilters";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Input, Select, Table } from "antd";
 import { CommercialWorkbench, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
@@ -31,18 +33,31 @@ export function RequirementsList({
   canViewApplications?: boolean;
   canPmoInitiate?: boolean;
 }) {
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(readRequirementFilters);
+  const { search, page, status, customerId } = filters;
+  const [searchInput, setSearchInput] = useState(search);
   const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<"ALL" | NonNullable<RequirementQuery["status"]>>("ALL");
+  const listPath = requirementSections.find(section => section.status === fixedStatus)?.path ?? "/requirements";
+  const listUrl = requirementListUrl(listPath, filters);
+  const changeFilters = (patch: Partial<typeof filters>) => {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    window.history.replaceState(window.history.state, "", requirementListUrl(listPath, next));
+    state.reload();
+  };
+  useEffect(() => {
+    const restore = () => { const next = readRequirementFilters(); setFilters(next); setSearchInput(next.search); };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
       api.requirements(
-        { search, offset: (page - 1) * 20, limit: 20, status: fixedStatus ?? (status === "ALL" ? undefined : status) },
+        { ...(customerId ? { customer_id: customerId } : {}), search, offset: (page - 1) * 20, limit: 20, status: fixedStatus ?? (status === "ALL" ? undefined : status) },
         signal,
       ),
-    [search, page, status, fixedStatus],
+    [search, page, status, fixedStatus, customerId],
   );
   const state = useResource(loader);
   return (
@@ -58,13 +73,13 @@ export function RequirementsList({
         )
       }
       toolbar={<>
+        <RequirementCustomerFilter value={customerId} onChange={value => changeFilters({ customerId: value, page: 1 })} />
         {!readOnly && !fixedStatus && <Select
           aria-label="需求状态"
           value={status}
           style={{ minWidth: 160 }}
           onChange={(value) => {
-            setStatus(value);
-            setPage(1);
+            changeFilters({ status: value, page: 1 });
           }}
           options={[
             { value: "ALL", label: "全部状态" },
@@ -78,18 +93,18 @@ export function RequirementsList({
         />}
         <Input.Search
           aria-label="搜索需求"
-          placeholder="搜索需求名称或需求 ID"
+          placeholder="需求名称或需求 ID"
+          value={searchInput}
+          onChange={event => setSearchInput(event.target.value)}
           onSearch={(value) => {
-            setSearch(value);
-            setPage(1);
-            state.reload();
+            changeFilters({ search: value.trim(), page: 1 });
           }}
         />
 
       </>}
       tabs={{
         activeKey: requirementSections.find(section => section.status === fixedStatus)?.path ?? "/requirements",
-        onChange: navigate,
+        onChange: path => navigate(requirementListUrl(path, { ...filters, page: 1, status: "ALL" })),
         items: requirementSections.filter(section => (section.status !== "OFFLINE" || !readOnly)
           && (!["CLAIMING", "CLAIMED"].includes(section.status ?? "") || !readOnly || canViewApplications))
           .map(section => ({ key: section.path, label: section.label })),
@@ -100,21 +115,20 @@ export function RequirementsList({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
-          onRow={(row) => clickableRow(() => navigate(`/requirements/${row.id}`))}
+          onRow={(row) => clickableRow(() => navigate(requirementDetailUrl(row.id, listUrl)))}
           size="small"
           style={{ minHeight: 360 }}
           rowKey="id"
           dataSource={state.data.items}
           scroll={{ x: 1240 }}
-          locale={{ emptyText: "暂无需求" }}
+          locale={{ emptyText: customerId || search || fixedStatus || status !== "ALL" ? "暂无匹配需求" : "暂无需求" }}
           pagination={{
             current: page,
             pageSize: 20,
             total: state.data.count,
             showSizeChanger: false,
             onChange: (value) => {
-              setPage(value);
-              state.reload();
+              changeFilters({ page: value });
             },
           }}
           columns={[
@@ -124,8 +138,8 @@ export function RequirementsList({
               width: 280,
               dataIndex: "name",
               render: (value: string, row) => (
-                <ProjectNameCell name={value} subtitle={row.business_type || undefined} icon={<FileTextOutlined />}
-                  onClick={() => navigate(`/requirements/${row.id}`)}
+                <ProjectNameCell name={value} nameLabel="需求名称" subtitle={row.business_type || undefined} icon={<FileTextOutlined />}
+                  onClick={() => navigate(requirementDetailUrl(row.id, listUrl))}
                 />
               ),
             },

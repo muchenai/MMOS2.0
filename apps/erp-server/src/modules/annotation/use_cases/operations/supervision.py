@@ -3,7 +3,7 @@
 from django.db.models import Q
 
 from modules.iam.models import UserPersonLink
-from modules.iam.services import active_person_id
+from modules.iam.services import active_person_ids
 
 from ...models import ProjectInitiationRequest, ProjectWorkItem
 from .access import require_operating_supervision, visible_operating_projects
@@ -42,8 +42,10 @@ def supervision_managers(actor, *, pm_id=None):
     )
     names.update(_work_items(actor).values_list("assignee_id", "assignee__name"))
     creators = _applications().values_list("actor_id", flat=True)
-    for link in _active_links().filter(user_id__in=creators):
-        if active_person_id(link.user) == link.person_id:
+    links = list(_active_links().filter(user_id__in=creators))
+    people = active_person_ids(link.user for link in links)
+    for link in links:
+        if people.get(link.user_id) == link.person_id:
             names[link.person_id] = link.person.name
     return [
         {"pm_id": person_id, "pm__name": name}
@@ -52,13 +54,16 @@ def supervision_managers(actor, *, pm_id=None):
     ]
 
 
-def supervision_business_todos(actor, *, pm_id=None):
-    managers = supervision_managers(actor, pm_id=pm_id)
+def supervision_business_todos(actor, *, pm_id=None, managers=None):
+    if managers is not None:
+        # Preloaded names save reads; they are never an authorization credential.
+        require_operating_supervision(actor)
+    managers = supervision_managers(actor, pm_id=pm_id) if managers is None else managers
     names = {row["pm_id"]: row["pm__name"] for row in managers}
+    links = list(_active_links().filter(person_id__in=names))
+    people = active_person_ids(link.user for link in links)
     creators = {
-        link.user_id: link.person_id
-        for link in _active_links().filter(person_id__in=names)
-        if active_person_id(link.user) == link.person_id
+        link.user_id: link.person_id for link in links if people.get(link.user_id) == link.person_id
     }
     rows = []
     for application in _applications().filter(actor_id__in=creators).select_related("requirement"):

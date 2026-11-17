@@ -7,6 +7,7 @@ from .cli import cli_read as cli_read
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from .feishu.recruitment_client import RecruitmentDeliveryError
 from .use_cases.approval_display import (
     approval_display_detail,
     approval_display_page,
@@ -506,6 +507,17 @@ def finance_approval_attachment(actor, record_id, attachment_index):
     return execute(actor, record_id, attachment_index)
 
 
+def finance_original_conversion_evidence(actor):
+    from .use_cases.finance_conversion_evidence import (
+        finance_original_conversion_evidence as execute,
+    )
+
+    return execute(actor)
+
+
+__all__ += ["finance_original_conversion_evidence"]
+
+
 def initialize_finance_approval_config(actor, *, login_user_id, company_id=None, apply=False):
     from .use_cases.finance_approval_setup import initialize_finance_approval_config as execute
 
@@ -664,6 +676,15 @@ def list_contract_sources(*args, **kwargs):
 
 
 __all__ += ["list_contract_sources"]
+
+
+def delete_contract_source(*args, **kwargs):
+    from .use_cases.contract_configuration import delete_contract_source as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += ["delete_contract_source"]
 
 
 def preflight_contract_source(*args, **kwargs):
@@ -1012,6 +1033,12 @@ def my_cli_file_cleanup_candidates(actor):
     return execute(actor)
 
 
+def system_runtime_status(actor):
+    from .use_cases.runtime_status import system_runtime_status as execute
+
+    return execute(actor)
+
+
 def confirm_cli_file_cleanup(actor, file_id):
     from .use_cases.cli_files import confirm_cli_file_cleanup as execute
 
@@ -1046,3 +1073,45 @@ def inspect_file_reference(actor, file_id, **options):
 
 
 __all__ += ["inspect_file_reference"]
+
+__all__ += ["system_runtime_status"]
+
+
+def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
+    """Raw validated source facts for the cash command only; never return over HTTP."""
+    from .use_cases.finance_payment_targets import finance_payment_target_for_cash_write as execute
+
+    return execute(actor, record_id, lock=lock)
+
+
+def prepare_recruitment_delivery(*args, **kwargs):
+    from .use_cases.recruitment_delivery import prepare_recruitment_delivery as execute
+
+    return execute(*args, **kwargs)
+
+
+def send_recruitment_delivery(*args, **kwargs):
+    from .use_cases.recruitment_delivery import send_recruitment_delivery as execute
+
+    return execute(*args, **kwargs)
+
+
+def read_recruitment_delivery(*args, **kwargs):
+    from .use_cases.recruitment_delivery import read_recruitment_delivery as execute
+
+    return execute(*args, **kwargs)
+
+
+def send_recruitment_failure_notification(*args, **kwargs):
+    from .use_cases.recruitment_delivery import send_recruitment_failure_notification as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "RecruitmentDeliveryError",
+    "prepare_recruitment_delivery",
+    "send_recruitment_delivery",
+    "read_recruitment_delivery",
+    "send_recruitment_failure_notification",
+]

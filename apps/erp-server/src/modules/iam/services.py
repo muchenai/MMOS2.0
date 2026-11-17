@@ -21,6 +21,8 @@ from modules.organization.services import lock_structure_mutation
 
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
 from .permission_catalog import business_permission_dependencies  # noqa: F401
+from .read_scope import authorization_read_scope as authorization_read_scope
+from .read_scope import memoized_read as memoized_authorization_read  # noqa: F401
 from .use_cases.assignment_authorization import (  # noqa: F401
     advance_authorization_revision,
     assignment_authorization_impact,
@@ -77,6 +79,10 @@ from .use_cases.company_qualification import (
 from .use_cases.department_authorization import (
     department_write_authorization as department_write_authorization,
 )
+from .use_cases.diagnosis_authorization import (  # noqa: F401
+    can_diagnose_object_permissions,
+    require_permission_diagnosis,
+)
 from .use_cases.directory_access import (
     revoke_directory_person_access as revoke_directory_person_access,
 )
@@ -118,6 +124,7 @@ from .use_cases.permission_conversion import (  # noqa: F401
 from .use_cases.person_identity_anchor import person_identity_anchor as person_identity_anchor
 from .use_cases.person_links import (  # noqa: F401
     active_person_id,
+    active_person_ids,
     link_person,
     person_link_options,
     user_options,
@@ -125,6 +132,7 @@ from .use_cases.person_links import (  # noqa: F401
 from .use_cases.person_login_status import person_login_states as person_login_states
 from .use_cases.project_authorization import (  # noqa: F401
     initialize_pmo_policy,
+    project_authorization_summaries,
     project_authorization_summary,
     project_direct_eligibility,
     project_has_permission,
@@ -138,10 +146,26 @@ from .use_cases.quotation_permission_transition import (  # noqa: F401
     apply_quotation_permission_transition,
     preview_quotation_permission_transition,
 )
+from .use_cases.system_status_authorization import (  # noqa: F401
+    can_view_system_status,
+    require_system_status,
+)
 
 
 class LoginRejected(Exception):
     pass
+
+
+def permission_diagnosis(evaluator, data):
+    from .use_cases.permission_diagnosis import diagnose
+
+    return diagnose(evaluator, data)
+
+
+def permission_diagnosis_options(evaluator, *, object_type, search="", offset=0, limit=20):
+    from .use_cases.permission_diagnosis import options
+
+    return options(evaluator, object_type=object_type, search=search, offset=offset, limit=limit)
 
 
 # 错误类型是公开登录契约；路由不需要了解外部适配器路径。
@@ -440,6 +464,7 @@ def disable_access(*, user_id, actor):
     record_security_event("access_disabled", actor=actor, target_user=user)
 
 
+from .finance_field_catalog import mask_finance_value  # noqa: E402, F401
 from .use_cases.application_authorization import (  # noqa: E402, F401
     application_authorization,
     application_entry_allowed,
@@ -447,6 +472,18 @@ from .use_cases.application_authorization import (  # noqa: E402, F401
     application_scope_allows,
     application_scope_filter,
     routing_identity_ready,
+)
+from .use_cases.finance_authorization import (  # noqa: E402, F401
+    FinanceAuthorization,
+    finance_authorization,
+    finance_field_access,
+    finance_workspace_allowed,
+    require_finance_fields,
+    require_finance_workspace,
+)
+from .use_cases.finance_permission_conversion import (  # noqa: E402, F401
+    apply_finance_field_permissions,
+    preview_finance_field_permissions,
 )
 from .use_cases.permission_refinement_conversion import (  # noqa: E402, F401
     apply_permission_refinements,
@@ -469,3 +506,10 @@ def cli_validate_grant(grant_id):
 
         raise CliError("AUTHENTICATION_REQUIRED")
     return valid_grant(grant)
+
+
+def company_existing_department_valid(department_id, company_id, context):
+    """已有业务关系检查；新业务选择请继续使用company_department_valid。"""
+    from .use_cases.company_qualification import existing_department_valid
+
+    return existing_department_valid(department_id, company_id, context)

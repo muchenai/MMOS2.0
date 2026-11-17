@@ -52,6 +52,27 @@ it("offers an independent quantity basis setting for an existing source", async 
   expect(await screen.findByRole("combobox", { name: "产量统计口径" })).toBeVisible();
   expect(screen.getByRole("button", { name: "保存统计口径" })).toBeDisabled();
 });
+it("locks explicit source controls while the statistic basis has unsaved changes and unlocks when restored", async () => {
+  preview.mockResolvedValue({ actual_columns: ["实际产量"], canonical_columns: ["产出量"], suggested_mapping: {}, field_mapping: {}, missing_columns: ["产出量"] });
+  render(<AppProviders><OutputSourceForm config={{ ...config, status: "CONFIGURED", metric_version: 1, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s1" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  const mapping = await screen.findByRole("combobox", { name: "字段映射：产出量" });
+  await waitFor(() => expect(screen.getByRole("button", { name: /预览字段/ })).toBeEnabled());
+  expect(mapping).toBeEnabled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "产量统计口径" }));
+  fireEvent.click(await screen.findByText("有效产量", { selector: ".ant-select-item-option-content" }));
+  expect(mapping).toBeDisabled();
+  expect(screen.getByRole("button", { name: "停用来源" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /保存产出配置/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存统计口径" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "停用来源" }));
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "产量统计口径" }));
+  fireEvent.click(await screen.findByText("产出量", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() => expect(mapping).toBeEnabled());
+  expect(screen.getByRole("button", { name: "停用来源" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /保存产出配置/ })).toBeEnabled();
+});
 it("resolves a default Base view before saving and retains values after failure", async () => {
   sourceOptions.mockResolvedValue({ options: [{ label: "产出 / 默认视图", canonical_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" }] });
   save.mockRejectedValue(new Error("来源暂时不可用"));
@@ -354,7 +375,7 @@ it("refreshes a conflicted version while preserving the entered replacement sour
   );
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await screen.findByText(/配置已更新/);
-  fireEvent.click(screen.getByRole("button", { name: "刷新版本并保留输入" }));
+  fireEvent.click(screen.getByRole("button", { name: "刷新并保留输入" }));
   await waitFor(() =>
     expect(screen.queryByText(/配置已更新/)).not.toBeInTheDocument(),
   );

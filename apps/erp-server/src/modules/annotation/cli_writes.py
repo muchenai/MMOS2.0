@@ -110,6 +110,7 @@ ApplicationUpdateInput = _input(
     (
         "version",
         "customer_type",
+        "company_id",
         "customer_poc_ids",
         "customer_pm_ids",
         "resource_bp_ids",

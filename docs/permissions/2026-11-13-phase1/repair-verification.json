@@ -1,0 +1,28 @@
+{
+  "kind": "isolated PostgreSQL ordinary IAM + ORM/HTTP regression",
+  "tests": 49,
+  "failures": 0,
+  "new_scope_tests": 14,
+  "previous_red": {
+    "failed": 6,
+    "passed": 8
+  },
+  "source_sha256": {
+    "apps/erp-server/src/modules/hr/use_cases/recruitment_requests.py": "b6b7003982e65e6ccd201e0df0f39a819703aefc7f8d02003387b60a5a2c7aeb",
+    "apps/erp-server/tests/test_recruitment_scope_denies.py": "d717385c5409e5520dc8262ff9872a3db300d2c3680b8b315e1de04e06343113",
+    "apps/erp-server/tests/test_recruitment_requests.py": "1b64724254e9ec8d2811484f3e62dbeab2a782d3982e9e9db6acab0b62601f5c"
+  },
+  "python_static": "passed",
+  "frontend_lint": "passed",
+  "django_check": "passed",
+  "runtime_database_inspected": false,
+  "deployed": false,
+  "planned_rec_01_to_24_executed": false,
+  "logs": [
+    "scratch/recruitment-denies-red.log",
+    "scratch/recruitment-scope-green.xml",
+    "scratch/permission-phase1-python-static.log",
+    "scratch/permission-phase1-lint.log"
+  ],
+  "migration_drift": "no changes"
+}

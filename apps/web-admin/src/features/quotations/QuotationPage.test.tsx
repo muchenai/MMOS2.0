@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -26,7 +27,7 @@ beforeEach(() => {
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
 it("allows quotation submission when project signing remains pending", async () => {
   current = { ...current, flow_revision: 7, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true } };
-  mount("/quotations/12/edit");
+  mount("/quotations/12");
   await screen.findByLabelText("单价");
   await fillPrice();
   fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
@@ -44,7 +45,7 @@ it("does not offer obsolete quote signing writes even with the old capability", 
 });
 it("explains mandatory review using the server policy while independent bypass is unavailable", async () => {
   current = { ...context, capabilities: { ...caps, submission_policy: { kind: "ORDINARY_QUOTATION", mode: "REQUIRED", policy_version_id: 7, direct: false, blocked_reason: "" } } };
-  mount("/quotations/12/edit");
+  mount("/quotations/12");
   expect(await screen.findByText(/本次报价规则 · 普通项目首次报价 · 必须审批/)).toBeInTheDocument();
   expect(screen.queryByText(/提交后报价自动通过/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "提交项目报价" })).toBeEnabled();
@@ -86,7 +87,7 @@ it("opens the quotation form from the price cell without submitting", async () =
   render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
   const record = await screen.findByRole("row", { name: /AC202609300012/ });
   fireEvent.click(within(record).getByText("项目PM"));
-  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12/edit");
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12");
   expect(post).not.toHaveBeenCalled();
   expect(patch).not.toHaveBeenCalled();
 });
@@ -96,17 +97,17 @@ it.each(["WAITING_QUOTE", "DRAFT", "RETURNED"] as const)("opens %s rows directly
   const navigate = vi.fn();
   const view = render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
   fireEvent.click(await within(view.container).findByRole("button", { name: "报价项目" }));
-  expect(navigate).toHaveBeenLastCalledWith("/quotations/12/edit");
+  expect(navigate).toHaveBeenLastCalledWith("/quotations/12");
 });
 
-it("opens successful quotation rows and their action in project detail", async () => {
+it("opens successful quotation rows and their action in quotation detail", async () => {
   get.mockResolvedValue(ok({ count: 1, summary: {}, items: [{ ...row, stage: "SUCCEEDED", quote_id: 9, project_status: "OPERATING" }] }));
   const navigate = vi.fn();
   render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
   const record = await screen.findByRole("row", { name: /AC202609300012/ });
   fireEvent.click(within(record).getByRole("button", { name: "报价项目" }));
-  fireEvent.click(within(record).getByRole("button", { name: "查看项目" }));
-  expect(navigate.mock.calls).toEqual([["/projects/12"], ["/projects/12"]]);
+  fireEvent.click(within(record).getByRole("button", { name: "查看详情" }));
+  expect(navigate.mock.calls).toEqual([["/quotations/12"], ["/quotations/12"]]);
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -118,19 +119,19 @@ it("keeps existing quotation details accessible to read-only returned quote view
   expect(navigate).toHaveBeenCalledWith("/quotations/12");
 });
 
-it("shows only the quotation form on the editing route and keeps draft saves there", async () => {
+it("keeps quotation summary and history alongside the editable draft", async () => {
   post.mockImplementation(async () => {
     const draft = { ...quote, status: "DRAFT", capabilities: { ...caps, can_create: false, can_edit: true } };
     current = { ...context, latest_quote: draft, capabilities: draft.capabilities } as Schema["QuotationContext"];
     return ok(draft);
   });
   const navigate = vi.fn();
-  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
+  render(<AppProviders><QuotationPage path="/quotations/12" navigate={navigate} /></AppProviders>);
   expect(await screen.findByLabelText("单价")).toBeInTheDocument();
-  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "处理记录" })).toBeInTheDocument();
   expect(screen.queryByText("项目关联字段")).not.toBeInTheDocument();
-  expect(screen.queryByText("报价标识：")).not.toBeInTheDocument();
-  expect(get).not.toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}", expect.anything());
+  expect(screen.getByText("提交后生成")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}", expect.anything());
   fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
   await waitFor(() => expect(screen.getByLabelText("单价")).toHaveValue("1.123456"));
   expect(navigate).not.toHaveBeenCalled();
@@ -138,13 +139,14 @@ it("shows only the quotation form on the editing route and keeps draft saves the
 
 it("validates and submits from the standalone quotation form", async () => {
   const navigate = vi.fn();
-  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
+  render(<AppProviders><QuotationPage path="/quotations/12" navigate={navigate} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "提交项目报价" }));
   expect(await screen.findByText("请填写单价")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   await fillPrice();
   fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/quotations/12", { replace: true }));
+  await screen.findByText("当前报价");
+  expect(navigate).not.toHaveBeenCalled();
   expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({ body: expect.objectContaining({ project_id: 12, submit: true, unit_price: "1.123456" }) }));
 });
 
@@ -152,29 +154,33 @@ it.each([{ draft: false, revision: 1 }, { draft: true, revision: 1 }, { draft: f
   current = { ...context, flow_revision: revision, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true },
     latest_quote: draft ? { ...quote, status: "DRAFT", version: 3, signing_file_id: 73, aidp_project_id: "historical" } : null };
   patch.mockResolvedValue(ok({ ...quote, status: "DRAFT", version: 4 }));
-  post.mockResolvedValue(ok({ ...quote, status: "SUCCEEDED" }));
+  post.mockImplementation(async () => {
+    const succeeded = { ...quote, status: "SUCCEEDED", stage: "SUCCEEDED" as const };
+    current = { ...current, latest_quote: succeeded, capabilities: succeeded.capabilities };
+    return ok(succeeded);
+  });
   const navigate = vi.fn();
-  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
+  render(<AppProviders><QuotationPage path="/quotations/12" navigate={navigate} /></AppProviders>);
   await screen.findByLabelText("单价");
   await fillPrice();
   fireEvent.click(screen.getByRole("button", { name: "提交项目报价" }));
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/projects/12", { replace: true }));
+  await screen.findByText("当前报价");
+  expect(screen.getByRole("tab", { name: "处理记录" })).toBeVisible();
+  expect(navigate).not.toHaveBeenCalled();
   for (const [, options] of [...post.mock.calls, ...patch.mock.calls]) {
     for (const field of ["aidp_project_id", "aidp_subproject_id", "signing_confirmation_result", "signing_confirmed_at", "signing_file_id"])
       expect(options.body).not.toHaveProperty(field);
   }
 });
 
-it("redirects a stale editing link to project detail after quotation success", async () => {
-  current = { ...context, latest_quote: { ...quote, status: "SUCCEEDED" }, capabilities: { ...caps, can_create: false } };
+it("redirects a legacy editing link to the full canonical detail", async () => {
   const navigate = vi.fn();
   render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={navigate} /></AppProviders>);
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/projects/12", { replace: true }));
-  expect(screen.queryByLabelText("单价")).not.toBeInTheDocument();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/quotations/12", { replace: true }));
 });
 
 it("clears the editing form after permission revocation", async () => {
-  render(<AppProviders><QuotationPage path="/quotations/12/edit" navigate={vi.fn()} /></AppProviders>);
+  render(<AppProviders><QuotationPage path="/quotations/12" navigate={vi.fn()} /></AppProviders>);
   await screen.findByLabelText("单价");
   get.mockResolvedValue({ error: { detail: "权限已撤销" }, response: new Response(null, { status: 403 }) });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
@@ -256,7 +262,7 @@ it("keeps the selected list stage when returning from a project-name link", asyn
 
 it("loads aggregate tabs and backend pagination", async () => {
   mount(); await screen.findByText("报价项目");
-  expect(screen.getByLabelText("待报价数量")).toHaveTextContent("6");
+  expect(screen.queryByLabelText("待报价数量")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "待报价" }));
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toEqual({ search: "", stage: "ACTIONABLE", offset: 0, limit: 20 }));
   fireEvent.click(screen.getByTitle("2"));
@@ -430,7 +436,7 @@ it("allows correcting a draft after a definitive submission validation failure",
   current = { ...context, latest_quote: draft, capabilities: draft.capabilities };
   patch.mockResolvedValue(ok({ ...draft, version: 5 }));
   post.mockResolvedValueOnce({ error: { detail: "提交校验失败" }, response: new Response(null, { status: 422 }) }).mockResolvedValue(ok(quote));
-  mount("/quotations/12/edit");
+  mount("/quotations/12");
   fireEvent.click(await screen.findByRole("button", { name: "提交项目报价" }));
   await screen.findByText("提交校验失败");
   await fillPrice("3.5");
@@ -451,4 +457,42 @@ it("keeps conflict input and displays refresh guidance", async () => {
   fireEvent.change(screen.getByLabelText("项目计划"), { target: { value: "冲突时保留" } });
   fireEvent.click(dialogButton("提交项目报价"));
   await screen.findByText(/版本冲突/); expect(screen.getByLabelText("项目计划")).toHaveValue("冲突时保留");
+});
+
+it("restores quotation stage, search and pagination after explicit detail return", async () => {
+  const baseGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("/quotations")
+    ? Promise.resolve(ok({ count: 45, summary: {}, items: [{ ...row, stage: "SUCCEEDED" }] }))
+    : baseGet(path, ...args));
+  function Routes() {
+    const [path, setPath] = useState("/quotations");
+    return <PilotNavigationProvider path={path}><QuotationPage path={path} navigate={setPath} /></PilotNavigationProvider>;
+  }
+  render(<AppProviders><Routes /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "报价结果" }));
+  fireEvent.change(screen.getByLabelText("搜索报价项目"), { target: { value: "customer" } });
+  fireEvent.keyDown(screen.getByLabelText("搜索报价项目"), { key: "Enter", code: "Enter", keyCode: 13 });
+  fireEvent.click(screen.getByTitle("3"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { search: "customer", stage: "SUCCEEDED", limit: 20, offset: 40 } } })));
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  expect(screen.queryByLabelText("搜索报价项目")).not.toBeInTheDocument();
+  await screen.findByText("提交后生成");
+  fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
+  expect(screen.getByLabelText("搜索报价项目")).toHaveValue("customer");
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { search: "customer", stage: "SUCCEEDED", limit: 20, offset: 40 } } })));
+});
+
+it("returns explicitly to the project section that opened the full quotation", async () => {
+  function Flow() {
+    const [path, navigate] = useState("/projects/12/stages");
+    return <PilotNavigationProvider path={path}>{path.startsWith("/quotations/")
+      ? <QuotationPage path={path} navigate={navigate} />
+      : <><output>{path}</output><button onClick={() => navigate("/quotations/12")}>Open quotation</button></>}</PilotNavigationProvider>;
+  }
+  render(<AppProviders><Flow /></AppProviders>);
+  fireEvent.click(screen.getByText("Open quotation"));
+  await screen.findByText("提交后生成");
+  expect(screen.getByRole("tab", { name: "历史报价（0）" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "返回项目详情" }));
+  expect(screen.getByRole("status")).toHaveTextContent("/projects/12/stages");
 });

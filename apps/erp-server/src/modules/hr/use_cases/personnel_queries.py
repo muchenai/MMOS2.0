@@ -20,14 +20,12 @@ def person_detail(actor, person_id):
     scope = business_read_scope(actor, "hr.view_people")
     person = get_object_or_404(
         Person.objects.filter(scope.people_filter()).select_related(
-            "company", "organization", "position"
+            "company", "organization", "position", "work_location_ref", "manager"
         ),
         pk=person_id,
     )
     return dict(
         **directory_entries([person])[0],
-        hire_date=person.hire_date,
-        employment_type=person.employment_type,
         job_level=person.job_level,
         created_at=person.created_at,
     )
@@ -42,7 +40,14 @@ def _changes(actor):
     return (
         PersonnelChange.objects.filter(person_id__in=ids)
         .filter(
-            Q(change_type__in=["PROBATION_CONVERSION", "RESIGNATION", "POSITION_TRANSFER"])
+            Q(
+                change_type__in=[
+                    "PROBATION_CONVERSION",
+                    "RESIGNATION",
+                    "POSITION_TRANSFER",
+                    "WORK_LOCATION_CHANGE",
+                ]
+            )
             | Q(assignment__isnull=False, result_version__isnull=False)
         )
         .select_related("person", "assignment")
@@ -125,6 +130,8 @@ def _summary(assignment=None):
             "position_name",
             "manager_id",
             "manager_name",
+            "work_location_id",
+            "work_location_name",
             "employment_status",
             "probation_status",
             "conversion_date",
@@ -140,6 +147,8 @@ def _summary(assignment=None):
             position_name=assignment.position_name_snapshot,
             manager_id=assignment.manager_id,
             manager_name=assignment.manager_name_snapshot,
+            work_location_id=assignment.work_location_id,
+            work_location_name=assignment.work_location_name_snapshot,
         )
     return result
 

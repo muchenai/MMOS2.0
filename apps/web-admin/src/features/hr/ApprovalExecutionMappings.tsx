@@ -52,7 +52,6 @@ function MappingForm({ configId, configVersion, kind, row, onSaved, onDenied, on
   const mutation = useMutation(onDenied);
   if (targets.error) return <Modal open title="明确映射到主库目标" footer={null} onCancel={onCancel}><ResourceState error={targets.error} reload={targets.reload} /></Modal>;
   return <Modal open title="明确映射到主库目标" footer={null} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: false }} onCancel={() => { if (!mutation.pending) onCancel(); }}>
-    <Alert type="info" showIcon title="填写飞书审批选项原文，并手动选择本公司有效的部门或职位。" description="选项文字不会自动匹配或创建主库对象。保存后需要重新运行预检。" />
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     <Form layout="vertical" initialValues={{ target_id: row?.target_id, external_value: row?.external_value }} onFinish={(values: { target_id: number; external_value: string }) => {
       const target = targets.data?.items.find(item => item.id === values.target_id);

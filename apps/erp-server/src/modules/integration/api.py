@@ -39,8 +39,10 @@ from .finance_approval_api import router as finance_approval_router
 from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 from .project_incentive_api import router as project_incentive_router
+from .runtime_status_api import router as runtime_status_router
 
 router = Router(tags=["integration"])
+router.add_router("runtime-status", runtime_status_router)
 router.add_router("contract-sources", contract_router)
 router.add_router("finance-approvals", finance_approval_router)
 router.add_router("project-groups", project_group_router)

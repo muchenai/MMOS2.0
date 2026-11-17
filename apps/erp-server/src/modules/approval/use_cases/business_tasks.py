@@ -10,6 +10,7 @@ from ..models import ApprovalAction, ApprovalInstance, ApprovalTask
 
 def _type(approval_type, object_type=None):
     allowed = {
+        "RECRUITMENT_REQUEST": "recruitment_request",
         "PROJECT_INITIATION": "project_initiation_request",
         "PROJECT_QUOTATION": "project_quote",
         "PROJECT_QUOTATION_AMENDMENT": "quotation_amendment",

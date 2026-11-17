@@ -24,6 +24,7 @@ from modules.hr.models import EmploymentAssignment, Person
 from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation
 
+from ..finance_field_catalog import FINANCE_PERMISSION_CODES
 from ..models import (
     AuthorizationBinding,
     AuthorizationRevision,
@@ -173,6 +174,7 @@ DJANGO_ACTIONS = {
     ),
 }
 RETAINED_PROJECT_CODES = {
+    "annotation.manage_billing_applications",
     "annotation.manage_external_people",
     "annotation.request_quotation_amendment",
     "annotation.review_quotation_amendment",
@@ -189,12 +191,15 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "permission-refinement-explicit-conversion.v17"
+CONVERTER_COVERAGE_VERSION = "organization-and-billing-grants.v20"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
+    | FINANCE_PERMISSION_CODES
     | frozenset(
         {
+            "iam.view_system_status",
+            "annotation.confirm_bank_opening",
             "annotation.view_project_incentive_plans",
             "annotation.view_project_incentive_sensitive_attachments",
             "annotation.link_project_incentive_plans",
@@ -206,6 +211,8 @@ MANUAL_ONLY_OPERATIONS = (
             "annotation.view_customer_visits",
             "annotation.manage_customer_visits",
             "annotation.manage_project_customers",
+            "annotation.change_project_company",
+            "annotation.reconcile_customer_companies",
             # These financial and contract operations have no legacy grant expansion.
             "payroll.view_position_costs",
             "payroll.view_current_position_costs",
@@ -216,6 +223,7 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.retry_position_cost_recalculation",
             "annotation.view_contracts",
             "integration.configure_contract_sources",
+            "integration.delete_contract_sources",
             "integration.sync_contracts",
             "integration.retry_contract_sync",
             "integration.view_contract_sync",
@@ -253,6 +261,14 @@ MANUAL_ONLY_OPERATIONS = (
             "organization.create_company",
             "organization.edit_company",
             "organization.set_company_status",
+            # 新增资源操作没有对应的历史权限，必须显式授予。
+            # 旧 manage_structure 不能自动获得删除或工作地点维护能力。
+            "organization.delete_department",
+            "organization.delete_position",
+            "organization.view_work_locations",
+            "organization.create_work_location",
+            "organization.edit_work_location",
+            "organization.delete_work_location",
         }
     )
     | SYNC_OPERATIONS

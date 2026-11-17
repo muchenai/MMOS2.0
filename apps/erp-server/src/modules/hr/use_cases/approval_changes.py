@@ -131,6 +131,7 @@ def apply_approval_change(change_id, evidence_id):
                 position_id=evidence.position_mapping.position_id,
                 manager_id=person.manager_id,
             ),
+            business_day=effective_date,
         )
         assignment = replace_assignment(
             actor=actor,
@@ -143,6 +144,27 @@ def apply_approval_change(change_id, evidence_id):
             date=effective_date,
             reason="已核验飞书岗位变动审批",
         )
+    elif change.change_type == "WORK_LOCATION_CHANGE":
+        from modules.organization.services import selectable_work_location
+
+        location = selectable_work_location(
+            evidence.work_location_mapping.work_location_id, business_day=effective_date
+        )
+        if person.work_location_ref_id != location.pk:
+            # 旧任职段保留当时地点；新任职段继承其他任职资料。
+            person.work_location_ref = location
+            person.save(update_fields=["work_location_ref", "updated_at"])
+            assignment = replace_assignment(
+                actor=actor,
+                person=person,
+                current=assignment,
+                company=assignment.company,
+                department=assignment.organization,
+                position=assignment.position,
+                manager=assignment.manager,
+                date=effective_date,
+                reason="已核验飞书工作地点变更",
+            )
     elif change.change_type == "PROBATION_CONVERSION":
         if ProbationConversion.objects.filter(person=person, status="APPLIED").exists():
             raise HttpError(409, "已有转正记录，需要人工核查")
@@ -152,7 +174,7 @@ def apply_approval_change(change_id, evidence_id):
         person.probation_status = Person.ProbationStatus.REGULAR
     else:
         raise HttpError(409, "异动类型尚未完成映射")
-    if change.change_type != "POSITION_TRANSFER":
+    if change.change_type not in {"POSITION_TRANSFER", "WORK_LOCATION_CHANGE"}:
         person.assignment_version += 1
         person.save(
             update_fields=[

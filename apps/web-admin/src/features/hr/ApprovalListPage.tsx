@@ -8,6 +8,12 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
+import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
+import './approval-list.css';
+
+const filterSlots: Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot> = {
+  PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
+};
 
 const typeOptions = ['RESIGNATION', 'PROBATION_CONVERSION', 'POSITION_TRANSFER'] as const;
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
@@ -18,36 +24,44 @@ export function ApprovalTable({ data, navigate, page = 1, onPage }: { data: Sche
     <Table
       bordered
       rowKey="instance_code"
+      tableLayout="fixed"
       dataSource={data.items}
-      scroll={{ x: 1100 }}
+      scroll={{ x: 1440 }}
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
       onRow={row => clickableRow(() => navigate(approvalPath(row.instance_code)))}
       columns={[
-        { title: '审批编号', dataIndex: 'serial_number', render: value => value ?? '待读取' },
-        { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
-        { title: '工号', dataIndex: 'employee_no', render: value => value ?? '未匹配' },
-        { title: '姓名', dataIndex: 'person_name', render: value => value ?? '未匹配' },
-        { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
-        { title: 'ERP同步状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
-        { title: '接收时间', dataIndex: 'received_at', render: formatDateTime },
-        { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime },
-        { title: '执行说明', dataIndex: 'execution_error', render: value => value || '—' },
+        { title: '审批编号', dataIndex: 'serial_number', width: 200, ellipsis: true, render: value => value ?? '待读取' },
+        { title: '审批类型', dataIndex: 'approval_type', width: 110, render: value => <EnumTag domain="hrApprovalType" value={value} /> },
+        { title: '工号', dataIndex: 'employee_no', width: 120, ellipsis: true, render: value => value ?? '未匹配' },
+        { title: '姓名', dataIndex: 'person_name', width: 140, ellipsis: true, render: value => value ?? '未匹配' },
+        { title: '飞书审批状态', dataIndex: 'feishu_status', width: 130, render: value => <EnumTag domain="feishuApproval" value={value} /> },
+        { title: 'ERP同步状态', dataIndex: 'erp_status', width: 140, render: value => <EnumTag domain="hrExecution" value={value} /> },
+        { title: '接收时间', dataIndex: 'received_at', width: 170, render: formatDateTime },
+        { title: '生效时间', dataIndex: 'effective_at', width: 170, render: formatDateTime },
+        { title: '执行说明', dataIndex: 'execution_error', width: 260, ellipsis: true, render: value => value || '—' },
       ]}
     />
   );
 }
 export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批' }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string }) {
-  const [query, setQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
+  const [localQuery, setLocalQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
+  const [savedQuery, setSavedQuery] = usePilotFilters(approvalType ? filterSlots[approvalType] : 'hrTransfer');
+  // Only three top-level categories participate. Embedded/person/generic lists
+  // keep component state and never write to the bounded account memory.
+  const remember = !!approvalType && !embedded && personId === undefined;
+  const query = remember ? savedQuery : localQuery;
+  const setQuery = remember ? setSavedQuery : setLocalQuery;
+  const [search, setSearch] = useState(query.q ?? '');
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
-  const update = (patch: Partial<ApprovalQuery>) => setQuery(value => ({ ...value, offset: 0, ...patch }));
-  const filters = <FilterPanel>
-    <Input.Search aria-label="搜索审批" placeholder="审批编号、工号或姓名" maxLength={128} onSearch={q => update({ q })} />
-    {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
-    <Select aria-label="飞书审批状态" placeholder="飞书审批状态" allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
-    <Select aria-label="ERP同步状态" placeholder="ERP同步状态" allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
-    <label>接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
-    <label>接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
-  </FilterPanel>;
+  const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
+  const filters = <div className="hr-approval-filters"><FilterPanel>
+    <Input.Search aria-label="搜索审批" placeholder="审批编号、工号或姓名" maxLength={128} value={search} onChange={event => setSearch(event.target.value)} onSearch={q => update({ q })} />
+    {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
+    <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
+    <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
+    <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
+    <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
+  </FilterPanel></div>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;
@@ -61,7 +75,6 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   return (
     <EntityListPage
       title={title}
-      description="已接收的飞书审批实例；接收日期按北京时间筛选，结束日包含整天。"
       filters={filters}
       summary={summary}
     >

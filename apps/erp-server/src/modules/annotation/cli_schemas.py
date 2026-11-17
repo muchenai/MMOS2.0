@@ -70,7 +70,20 @@ class CliRequirementSnapshot(CliSparseProjection):
     claim: CliRequirementClaimSummary | None = None
 
 
+class CliCompanySnapshot(Schema):
+    company_id: int | None = None
+    company_code: str | None = None
+    customer_id: int | None = None
+    customer_code: str | None = None
+    customer_name: str | None = None
+    short_name: str | None = None
+    full_name: str | None = None
+    status: str | None = None
+
+
 class CliApplicationSnapshot(CliSparseProjection):
+    company_id: int | None = None
+    company_snapshot: CliCompanySnapshot | None = None
     project_name: str | None = None
     project_code: str | None = None
     project_type: str | None = None
@@ -861,68 +874,70 @@ class CliAcceptanceOut(Schema):
 
 
 class CliSettlementInvoiceLineOut(Schema):
+    field_access: dict = Field(default_factory=dict)
     project_id: int | None = None
     project_name: str | None = None
     id: int
-    batch_id: int
-    batch_title: str
-    amount: str
-    due_date: date | None
-    receivable_id: int | None
-    project_code: str = ""
-    acceptance_no: str = ""
-    ocr_remark: str = ""
-    pm_name: str = ""
-    previous_pm_name: str = ""
-    mentor_pm_name: str = ""
-    parent_project_name: str = ""
+    batch_id: int | None = None
+    batch_title: str | None = None
+    amount: str | None = None
+    due_date: date | None = None
+    receivable_id: int | None = None
+    project_code: str | None = None
+    acceptance_no: str | None = None
+    ocr_remark: str | None = None
+    pm_name: str | None = None
+    previous_pm_name: str | None = None
+    mentor_pm_name: str | None = None
+    parent_project_name: str | None = None
     project_started_on: date | None = None
     project_ended_on: date | None = None
     is_final: bool | None = None
     period_start: date | None = None
     period_end: date | None = None
     approved_at: datetime | None = None
-    quantity_description: str = ""
+    quantity_description: str | None = None
     evidence_file_id: int | None = None
     acceptance_file_id: int | None = None
-    acceptance_url: str = ""
+    acceptance_url: str | None = None
     received_amount: str | None = None
     outstanding_amount: str | None = None
-    customer_full_name: str = ""
-    taxpayer_id: str = ""
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
     effective_actions: list[str] = Field(default_factory=list)
 
 
 class CliSettlementInvoiceOut(Schema):
+    field_access: dict = Field(default_factory=dict)
     id: int
-    project_id: int | None
-    project_name: str
-    currency: str
-    amount: str
-    status: str
+    project_id: int | None = None
+    project_name: str | None = None
+    currency: str | None = None
+    amount: str | None = None
+    status: str | None = None
     version: int
-    evidence_url: str
-    reason: str
-    reversal_evidence_url: str
+    evidence_url: str | None = None
+    reason: str | None = None
+    reversal_evidence_url: str | None = None
     can_reverse: bool
     group_id: int | None = None
-    invoice_no: str
-    issued_on: date
+    invoice_no: str | None = None
+    issued_on: date | None = None
     invoice_file_id: int | None = None
-    invoice_file_name: str = ""
-    invoice_type: str = ""
-    invoice_serial_number: str = ""
+    invoice_file_name: str | None = None
+    invoice_type: str | None = None
+    invoice_serial_number: str | None = None
     quantity: str | None = None
     unit_price: str | None = None
-    unit_price_source: str = ""
+    unit_price_source: str | None = None
     is_tax_inclusive: bool | None = None
     tax_rate: str | None = None
     net_amount: str | None = None
     tax_amount: str | None = None
     confirmed_at: datetime | None = None
-    confirmed_by_name: str = ""
+    confirmed_by_name: str | None = None
     can_view_receipts: bool = False
     received_amount: str | None = None
     outstanding_amount: str | None = None
@@ -933,57 +948,60 @@ class CliSettlementInvoiceOut(Schema):
 
 
 class CliSettlementReceiptLineOut(Schema):
+    field_access: dict = Field(default_factory=dict)
     id: int
-    receivable_id: int
-    batch_title: str
-    invoice_no: str
-    amount: str
-    status: str
+    receivable_id: int | None = None
+    batch_title: str | None = None
+    invoice_no: str | None = None
+    amount: str | None = None
+    status: str | None = None
     version: int
     can_reverse: bool
-    reason: str
-    evidence_url: str
+    reason: str | None = None
+    evidence_url: str | None = None
     effective_actions: list[str] = Field(default_factory=list)
 
 
 class CliSettlementReceiptOut(Schema):
+    field_access: dict = Field(default_factory=dict)
     id: int
-    project_id: int
-    project_name: str
-    currency: str
-    amount: str
-    status: str
+    project_id: int | None = None
+    project_name: str | None = None
+    currency: str | None = None
+    amount: str | None = None
+    status: str | None = None
     version: int
-    evidence_url: str
-    reason: str
-    reversal_evidence_url: str
+    evidence_url: str | None = None
+    reason: str | None = None
+    reversal_evidence_url: str | None = None
     can_reverse: bool
     cash_entry_id: int | None = None
     cash_amount: str | None = None
-    source_kind: str = "BANK_RECEIPT"
-    reference: str
-    received_on: date
-    unallocated_amount: str
+    source_kind: str | None = None
+    reference: str | None = None
+    received_on: date | None = None
+    unallocated_amount: str | None = None
     can_allocate: bool
     allocations: list[CliSettlementReceiptLineOut]
     effective_actions: list[str] = Field(default_factory=list)
 
 
 class CliSettlementReceivableOut(Schema):
+    field_access: dict = Field(default_factory=dict)
     id: int
-    project_id: int
-    project_name: str
-    batch_id: int
-    batch_title: str
-    invoice_id: int
-    invoice_no: str
-    currency: str
-    amount: str
-    due_date: date | None
-    received_amount: str
-    outstanding_amount: str
-    overdue_amount: str
-    is_overdue: bool
+    project_id: int | None = None
+    project_name: str | None = None
+    batch_id: int | None = None
+    batch_title: str | None = None
+    invoice_id: int | None = None
+    invoice_no: str | None = None
+    currency: str | None = None
+    amount: str | None = None
+    due_date: date | None = None
+    received_amount: str | None = None
+    outstanding_amount: str | None = None
+    overdue_amount: str | None = None
+    is_overdue: bool | None = None
     effective_actions: list[str] = Field(default_factory=list)
 
 

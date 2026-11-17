@@ -25,7 +25,6 @@ export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
           <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, lg: 3 }} items={[
             { key: "id", label: "试标编号", children: trial.trial_id },
             { key: "project", label: "项目 ID", children: trial.project_id },
-            { key: "version", label: "记录版本", children: trial.version },
             { key: "completed", label: "复盘完成时间", children: <DateTimeValue value={trial.retrospective_completed_at} /> },
           ]} />
         </section> },
@@ -51,7 +50,7 @@ export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
         { key: "history", label: `结果历史（${trial.revisions.length}）`, children: <section className="stage-detail-section">
           {!trial.revisions.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无结果修订记录" /> :
             <Collapse defaultActiveKey={[String(trial.revisions.at(-1)?.revision)]} items={trial.revisions.map(revision => ({
-              key: String(revision.revision), label: `第 ${revision.revision} 版 · ${revision.is_correction ? "更正" : trial.flow_revision === 7 && revision.revision > 1 ? "资料补全" : "首次登记"}`,
+              key: String(revision.revision), label: revision.is_correction ? "更正" : trial.flow_revision === 7 && revision.revision > 1 ? "资料补全" : "首次登记",
               extra: <EnumTag domain="trialResult" value={revision.result} />,
               children: <Descriptions size="small" colon={false} column={1} items={[
                 { key: "actor", label: "登记人", children: personName(revision.recorded_by_name) },

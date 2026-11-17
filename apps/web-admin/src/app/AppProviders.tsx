@@ -8,7 +8,9 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <ConfigProvider locale={zhCN} theme={enterpriseTheme}>
       <ThemeVariables />
-      <AntdApp>{children}</AntdApp>
+      <AntdApp>
+        {children}
+      </AntdApp>
     </ConfigProvider>
   );
 }

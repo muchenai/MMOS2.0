@@ -1,3 +1,4 @@
+import re
 from calendar import monthrange
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -8,6 +9,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.approval.types import QuotationDecisionOut, RoutingAssignmentOut
+from modules.iam.finance_schemas import FinanceFieldAccessMap
 
 from .customer_contacts_schemas import CustomerContactOption
 from .pricing import PricingMethod
@@ -29,6 +31,9 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    finance_access: bool = False
+    can_view_bank_accounts: bool = False
+    finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
     can_manage_project_signing: bool = False
     manage_position_costs: bool = False
     position_costs: dict[str, bool] = Field(default_factory=dict)
@@ -73,28 +78,36 @@ class CustomerInput(CustomerFinancialFields):
 
 
 class CustomerCreate(CustomerFinancialFields):
+    project_prefix: str = Field(min_length=1, max_length=16)
+
+    @field_validator("project_prefix", mode="before")
+    @classmethod
+    def normalize_project_prefix(cls, value):
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9]{1,16}", value.strip()):
+            raise ValueError("项目编号前缀须为1至16位英文字母或数字")
+        return value.strip().upper()
+
     customer_name: NonEmpty = Field(max_length=200)
-    customer_full_name: NonEmpty = Field(max_length=200)
-    taxpayer_id: NonEmpty = Field(max_length=64)
     idempotency_key: NonEmpty | None = Field(default=None, max_length=128)
-    status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
-    requires_quotation_signing: bool = False
+    status: Literal["ACTIVE", "INACTIVE"] = Field(default_factory=lambda: "ACTIVE")
+    requires_quotation_signing: bool = Field(default_factory=bool)
 
 
 class CustomerOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     sync_status: str = "COMPLETE"
     sync_error: str = ""
     customer_id: int
-    customer_code: str
-    customer_name: str
-    customer_full_name: str
-    taxpayer_id: str
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
-    payment_terms_days: int | None
-    project_prefix: str | None
-    status: str
-    requires_quotation_signing: bool = False
+    customer_code: str | None = None
+    customer_name: str | None = None
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
+    payment_terms_days: int | None = None
+    project_prefix: str | None = None
+    status: str | None = None
+    requires_quotation_signing: bool | None = None
     version: int = 1
     created_at: datetime
 
@@ -113,12 +126,17 @@ class CustomerSummaryPage(Schema):
     items: list[CustomerSummaryOut]
 
 
+class CustomerDeleteInput(StrictSchema):
+    version: int = Field(strict=True, ge=1)
+
+
 class CustomerDeleteOut(Schema):
     customer_id: int
     deleted: bool
 
 
 class CustomerPage(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[CustomerOut]
 
@@ -168,6 +186,12 @@ class RequirementInput(RequirementFields):
     @classmethod
     def empty_code_uses_generated_value(cls, value):
         return None if isinstance(value, str) and not value.strip() else value
+
+
+class RequirementCreateInput(RequirementInput):
+    idempotency_key: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9-]+$"
+    )
 
 
 class RequirementUpdate(RequirementInput):
@@ -346,6 +370,7 @@ ApplicationStartDate = Annotated[date, AfterValidator(validate_application_start
 
 
 class ApplicationUpdate(StrictSchema):
+    company_id: PositiveId | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)
     customer_pm_ids: list[PositiveId] = Field(default_factory=list)
@@ -600,6 +625,8 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    company_id: int | None = None
+    company_snapshot: dict | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None
     customer_poc_ids: list[PositiveId] = Field(default_factory=list)
     customer_pm_ids: list[PositiveId] = Field(default_factory=list)
@@ -758,7 +785,7 @@ class StatusEntry(Schema):
 class OperationEntry(Schema):
     actor_name: str = "姓名未维护"
     id: int
-    actor_id: int
+    actor_id: int | None
     action: str
     before: dict
     after: dict

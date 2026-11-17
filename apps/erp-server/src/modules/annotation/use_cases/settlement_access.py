@@ -11,6 +11,7 @@ from modules.iam.services import (
     business_permissions_enabled,
     project_has_permission,
     project_permission_scope,
+    project_reviewer_eligible,
 )
 
 from .access import manages_projects, scoped_rows
@@ -63,6 +64,8 @@ def _legacy_codes(permission_code):
     if not permission_code.startswith("annotation."):
         return ()
     key = permission_code.removeprefix("annotation.")
+    if key == "manage_billing_applications":
+        return ("annotation.view_project", "annotation.manage_billing_applications")
     if key in _LEGACY_READS:
         codes = _LEGACY_READS[key]
     elif key in _PROJECT_WRITES | _MANAGEMENT_WRITES:
@@ -82,6 +85,10 @@ def legacy_operation_allowed(actor, project, permission_code: str) -> bool:
     codes = _legacy_codes(permission_code)
     return (
         bool(codes)
+        and (
+            permission_code not in {"annotation.approve_acceptance", "annotation.return_acceptance"}
+            or project_reviewer_eligible(actor)
+        )
         and all(
             project_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
         )
@@ -148,6 +155,12 @@ def operation_allowed(actor, project, permission_code: str, *, authorization=Non
             )
         return (
             bool(codes)
+            and (
+                authorization.granular
+                or permission_code
+                not in {"annotation.approve_acceptance", "annotation.return_acceptance"}
+                or authorization.reviewer_eligible
+            )
             and all(
                 authorization.has_permission(actor, code, owner_person_id=project.pm_id)
                 for code in codes

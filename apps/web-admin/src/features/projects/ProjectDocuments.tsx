@@ -1,34 +1,33 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Alert, Button, Form, Input, Modal, Typography } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Modal, Typography } from "antd";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { startupApi } from "./startupApi";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
 import { safeLink } from "./fieldDefinitions";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
-import { ProjectOutputConfig } from "./ProjectOutputConfig";
-import type { OutputSourceDraft } from "../output/OutputSourceForm";
+import { OutputSourceModal } from "../output/OutputSourceModal";
 import { refreshTodos } from "../todos/api";
 import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
 import { ProjectIncentivePlans } from "../project-incentives/ProjectIncentivePlans";
-const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
+const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价", SIGNING: "签单确认" };
 
-function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef, managementOnly }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }>; managementOnly: boolean }) {
+function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }> }) {
   const [form] = Form.useForm<{ url: string }>();
   const [modal, modalContext] = Modal.useModal();
   const mutation = useMutation(onDenied);
   const repair = useMutation(onDenied);
-  const output = useRef<OutputSourceDraft>(null);
-  const [outputDirty, setOutputDirty] = useState(false);
-  const [outputPending, setOutputPending] = useState(false);
   const [managementDirty, setManagementDirty] = useState(false);
+  const [managementConfirmed, setManagementConfirmed] = useState(false);
   const [projectVersion, setProjectVersion] = useState(detail.project_version);
   const [conflictResolved, setConflictResolved] = useState(false);
   const management = detail.management_document_url || detail.links.MANAGEMENT?.url || "";
+  const needsManagementConfirmation = detail.can_submit_management && detail.missing_conditions.includes("MANAGEMENT") && Boolean(management.trim());
   const command = useRef<{ signature: string; key: string } | null>(null);
-  const pending = mutation.pending || repair.pending || outputPending;
-  const dirty = managementDirty || outputDirty;
+  const pending = mutation.pending || repair.pending;
+  const dirty = managementDirty;
+  const canSave = dirty || managementConfirmed;
   const cancel = () => {
     if (pending) return;
     if (!dirty) { onCancel(); return; }
@@ -36,14 +35,12 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef, manag
   };
   useImperativeHandle(cancelRef, () => ({ cancel }));
   const save = () => { setConflictResolved(false); void mutation.run(async () => {
-    const changes: Pick<Schema["StartupDocumentsInput"], "management_url" | "output"> = {};
-    if (managementDirty && detail.can_submit_management) {
+    const changes: Pick<Schema["StartupDocumentsInput"], "management_url"> = {};
+    if ((managementDirty || managementConfirmed) && detail.can_submit_management) {
       const values = await form.validateFields();
       changes.management_url = values.url.trim();
     }
-    const draft = await output.current?.getDraft();
-    if (draft) changes.output = draft;
-    if (!changes.management_url && !changes.output) throw new Error("请先修改需要保存的资料");
+    if (!changes.management_url) throw new Error("请先修改或确认需要保存的资料");
     const body = { version: projectVersion, ...changes };
     const signature = JSON.stringify(body);
     if (command.current?.signature !== signature) command.current = { signature, key: createIdempotencyKey() };
@@ -51,8 +48,7 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef, manag
   }, onSaved); };
   const refreshVersions = () => void repair.run(async () => {
     const next = await startupApi.detail(detail.project_id);
-    if (managementDirty && !next.can_submit_management) throw new ApiError(403, "当前已无管理文档维护权限");
-    if (outputDirty) await output.current?.refreshVersion();
+    if ((managementDirty || managementConfirmed) && !next.can_submit_management) throw new ApiError(403, "当前已无管理文档维护权限");
     setProjectVersion(next.project_version);
     command.current = null;
     setConflictResolved(true);
@@ -60,43 +56,39 @@ function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef, manag
   return <>
     {modalContext}
     <div className="project-documents-body">
-      {detail.project_status === "WAITING_START" && <Alert type="info" showIcon title="报价与启动资料齐全后自动启动" description={detail.missing_conditions.length ? `待完成：${detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}` : undefined} />}
-      {detail.progression_status === "FAILED" && <Alert type="warning" title="资料已保存，流程更新未完成" description={dirty ? "有未保存的修改，请先保存或取消修改，再重试流程更新。" : "无需重新填写资料，可单独重试流程更新。"} action={detail.can_retry ? <Button loading={repair.pending} disabled={dirty || mutation.pending || outputPending} onClick={() => void repair.run(() => startupApi.retry(detail.project_id), onSaved)}>重试更新</Button> : undefined} />}
+      {detail.project_status === "WAITING_START" && <Alert type="info" showIcon title="启动条件全部满足后自动启动" description={detail.missing_conditions.length ? `待完成：${detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}` : undefined} />}
+      {detail.progression_status === "FAILED" && <Alert type="warning" title="资料已保存，流程更新未完成" description={canSave ? "有待保存的资料，请先保存或取消，再重试流程更新。" : "无需重新填写资料，可单独重试流程更新。"} action={detail.can_retry ? <Button loading={repair.pending} disabled={canSave || mutation.pending} onClick={() => void repair.run(() => startupApi.retry(detail.project_id), onSaved)}>重试更新</Button> : undefined} />}
       {repair.error && <Alert type="error" title={repair.error.message} />}
       <section className="project-documents-section" aria-labelledby="management-document-heading">
         <Typography.Title level={5} id="management-document-heading">管理文档</Typography.Title>
-        {detail.can_submit_management ? <Form form={form} layout="vertical" disabled={pending} initialValues={{ url: management }} onValuesChange={(_, values) => setManagementDirty(values.url.trim() !== management)}>
+        {detail.can_submit_management ? <Form form={form} layout="vertical" disabled={pending} initialValues={{ url: management }} onValuesChange={(_, values) => { setManagementDirty(values.url.trim() !== management); setManagementConfirmed(false); }}>
           <Form.Item label="项目管理文档链接" name="url" rules={[{ required: true, whitespace: true, message: "请填写链接" }, { type: "url", message: "请填写有效链接" }, { pattern: /^https?:\/\//i, message: "仅支持 HTTP(S) 链接" }]}><Input maxLength={2000} placeholder="https://" /></Form.Item>
-        </Form> : <><div>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">查看当前管理文档</a> : "尚未填写管理文档"}</div><Typography.Text type="secondary">当前状态或权限不允许修改管理文档，请由项目所属 PM 维护。</Typography.Text></>}
+          {needsManagementConfirmation && !managementDirty && <Alert type="info" showIcon title="当前链接尚未提交为本轮启动资料" description={<Checkbox checked={managementConfirmed} disabled={pending} onChange={event => setManagementConfirmed(event.target.checked)}>确认使用此链接作为本轮启动管理文档</Checkbox>} />}
+        </Form> : <><div>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">查看当前管理文档</a> : "尚未填写管理文档"}</div><Typography.Text type="secondary">当前不可修改，请由项目所属 PM 维护。</Typography.Text></>}
       </section>
-      {!managementOnly && <div className="project-documents-section">{detail.can_view_output === true
-        ? <ProjectOutputConfig projectId={detail.project_id} embedded initialUrl={detail.links.OUTPUT?.url} draftRef={output} onDirtyChange={setOutputDirty} onPendingChange={setOutputPending} disabled={mutation.pending || repair.pending} onDenied={onDenied} />
-        : <section aria-label="产出表配置"><h3>产出表</h3>
-          {detail.links.OUTPUT?.source_kind === "FILE" ? <div>已上传产出文件：{detail.links.OUTPUT.file_name || "文件"}</div>
-            : safeLink(detail.links.OUTPUT?.url || "") ? <div><a href={detail.links.OUTPUT!.url} target="_blank" rel="noreferrer">查看当前产出表</a></div> : <div>尚未配置产出来源</div>}
-          <Typography.Text type="secondary">当前无产出配置查看权限，仅展示项目启动资料。</Typography.Text>
-        </section>}</div>}
-      {mutation.error && !conflictResolved && <Alert type="error" showIcon title={mutation.error.message} action={mutation.error instanceof ApiError && mutation.error.status === 409 ? <Button loading={repair.pending} disabled={mutation.pending || outputPending} onClick={refreshVersions}>刷新版本并保留输入</Button> : undefined} />}
+      {mutation.error && !conflictResolved && <Alert type="error" showIcon title={mutation.error.message} action={mutation.error instanceof ApiError && mutation.error.status === 409 ? <Button loading={repair.pending} disabled={mutation.pending} onClick={refreshVersions}>刷新版本并保留输入</Button> : undefined} />}
     </div>
     <div className="project-documents-footer">
-      <Typography.Text type="secondary">{dirty ? "有未保存的修改" : "修改需要维护的资料后统一保存"}</Typography.Text>
-      <div><Button aria-label="取消" disabled={pending} onClick={cancel}>取消</Button><Button type="primary" loading={mutation.pending} disabled={!dirty || outputPending || repair.pending} onClick={save}>保存资料</Button></div>
+      <Typography.Text type="secondary">{dirty ? "有未保存的修改" : managementConfirmed ? "管理文档已确认，保存后提交" : needsManagementConfirmation ? "确认管理文档链接或修改资料后保存" : "修改管理文档后保存"}</Typography.Text>
+      <div><Button aria-label="取消" disabled={pending} onClick={cancel}>取消</Button><Button type="primary" loading={mutation.pending} disabled={!canSave || repair.pending} onClick={save}>保存资料</Button></div>
     </div>
   </>;
 }
 
-export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind, onAutoOpenConsumed }: { projectId: number; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; onAutoOpenConsumed?: () => void }) {
+export function ProjectDocuments({ projectId, projectCode, projectName, onChanged, onDenied, focusKind, onAutoOpenConsumed }: { projectId: number; projectCode?: string; projectName?: string; onChanged: () => void; onDenied: (error: Error) => void; focusKind?: "MANAGEMENT" | "OUTPUT"; onAutoOpenConsumed?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => startupApi.detail(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const repair = useMutation(error => { state.deny(error); onDenied(error); });
-  const [open, setOpen] = useState(Boolean(focusKind));
+  const [open, setOpen] = useState(focusKind === "MANAGEMENT");
+  const [outputOpen, setOutputOpen] = useState(focusKind === "OUTPUT");
   const [saved, setSaved] = useState<Schema["ProjectStartupOut"]>();
   const refreshAfterClose = useRef(false);
   const editor = useRef<{ cancel: () => void }>(null);
   useEffect(() => { if (focusKind) onAutoOpenConsumed?.(); }, [focusKind, onAutoOpenConsumed]);
-  useEffect(() => { const close = () => { setOpen(false); setSaved(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
-  const denied = (error: Error) => { setOpen(false); setSaved(undefined); state.deny(error); onDenied(error); };
+  useEffect(() => { const close = () => { setOpen(false); setOutputOpen(false); setSaved(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
+  const denied = (error: Error) => { setOpen(false); setOutputOpen(false); setSaved(undefined); state.deny(error); onDenied(error); };
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const detail = saved || state.data;
+  const output = detail.links?.OUTPUT;
   const management = detail.management_document_url || detail.links.MANAGEMENT?.url || "";
   const saveCompleted = (next: Schema["ProjectStartupOut"]) => {
     setSaved(next);
@@ -107,14 +99,20 @@ export function ProjectDocuments({ projectId, onChanged, onDenied, focusKind, on
     {!open && detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，流程更新未完成" description="无需重新填写资料。" action={detail.can_retry ? <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), next => { setSaved(next); refreshTodos(); onChanged(); })}>重试更新</Button> : undefined} />}
     {!open && repair.error && <Alert type="error" showIcon title={repair.error.message} />}
     {!open && detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Paragraph type="secondary">待完成：{detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}</Typography.Paragraph>}
-    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button disabled={repair.pending} onClick={() => { if (!repair.pending) setOpen(true); }}>维护文档</Button></div>
+    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button disabled={repair.pending} onClick={() => { if (!repair.pending) setOpen(true); }}>维护文档</Button>{detail.can_view_output && <Button disabled={repair.pending} onClick={() => setOutputOpen(true)}>{detail.can_manage_output ? "配置产出表" : "查看产出表"}</Button>}</div>
     <dl className="pd-field-grid">
       <div className="pd-field"><dt>管理文档</dt><dd>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">打开管理文档</a> : "—"}</dd></div>
+      {!detail.can_view_output && <div className="pd-field"><dt>产出表</dt><dd>{output?.source_kind === "FILE"
+        ? `已上传产出文件：${output.file_name || "文件"}`
+        : safeLink(output?.url || "") ? <a href={output?.url} target="_blank" rel="noreferrer">查看当前产出表</a> : "尚未配置产出来源"}</dd></div>}
       <div className="pd-field"><dt>激励方案</dt><dd><ProjectIncentivePlans key={projectId} projectId={projectId} onDenied={onDenied} /></dd></div>
       <div className="pd-field"><dt>出勤表链接</dt><dd>{safeLink(detail.latest_attendance_url || "") ? <a href={detail.latest_attendance_url} target="_blank" rel="noreferrer">查看最近出勤表</a> : "—"}</dd></div>
     </dl>
+    {outputOpen && detail.can_view_output && <OutputSourceModal projectId={projectId} projectCode={projectCode} projectName={projectName} initialUrl={detail.links.OUTPUT?.url}
+      editable={detail.can_manage_output} onClose={() => setOutputOpen(false)} onDenied={denied}
+      onSaved={() => { setOutputOpen(false); setSaved(undefined); state.reload(); onChanged(); }} />}
     <Modal title="维护文档" open={open} destroyOnHidden footer={null} width={960} className="project-documents-modal" style={{ maxWidth: "calc(100vw - 24px)" }} onCancel={() => editor.current?.cancel()} afterClose={() => { if (refreshAfterClose.current) { refreshAfterClose.current = false; refreshTodos(); onChanged(); } }}>
-      {open && <DocumentsEditor managementOnly={focusKind === "MANAGEMENT" || (detail.project_status === "WAITING_START" && focusKind !== "OUTPUT")} cancelRef={editor} detail={detail} onSaved={saveCompleted} onDenied={denied} onCancel={() => setOpen(false)} />}
+      {open && <DocumentsEditor cancelRef={editor} detail={detail} onSaved={saveCompleted} onDenied={denied} onCancel={() => setOpen(false)} />}
     </Modal>
   </section>;
 }

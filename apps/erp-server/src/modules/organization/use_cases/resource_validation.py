@@ -1,13 +1,31 @@
-"""公司资源共同校验；调用方须先取得结构事务锁。"""
+"""公司资源共同校验；写入使用结构锁，只读选项使用一致快照。"""
 
+from contextlib import contextmanager
+
+from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from ..models import Organization
 
 
+@contextmanager
+def structure_read_snapshot():
+    """GET 在同一只读快照中鉴权和查询；已有事务继续遵守结构锁协议。"""
+    nested = connection.in_atomic_block
+    with transaction.atomic():
+        if nested:
+            from ..services import lock_structure_mutation
+
+            lock_structure_mutation()
+        else:
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        yield
+
+
 def operation_guard(actor):
-    """结构锁之后一次读取即时权限；不跨请求缓存或接收外部权限快照。"""
+    """在结构事务或只读快照内一次读取即时权限，不跨请求缓存。"""
     from django.core.exceptions import PermissionDenied
 
     from modules.iam.services import business_authorization_summary, business_permissions_enabled
@@ -23,8 +41,9 @@ def operation_guard(actor):
     return require
 
 
-def active_company(company_id):
-    company = get_object_or_404(Organization.objects.select_for_update(), pk=company_id)
+def active_company(company_id, *, lock=True):
+    rows = Organization.objects.select_for_update() if lock else Organization.objects.all()
+    company = get_object_or_404(rows, pk=company_id)
     if company.organization_type != "COMPANY" or company.status != "ACTIVE":
         raise HttpError(422, "请选择启用的公司")
     if (

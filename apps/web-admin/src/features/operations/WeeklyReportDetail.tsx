@@ -1,6 +1,6 @@
 import { amountAllowed } from './amountVisibility';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Collapse, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
 import { DetailPageHeader } from '@mmos/ui';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -77,7 +77,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
         {([['value', '产值（元）'], ['cost', '成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
       </dl>
     </div>
-    {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次计算失败" description="请在来源与核对中检查原因；已展示的历史结果不会冒充本次计算结果。" action={<Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
+    {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次计算失败" description="请查看来源核对项。" action={<Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
     {pending && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}
     <Tabs className="weekly-report-tabs" activeKey={tab} onChange={setTab} destroyOnHidden={false} items={[
       { key: 'overview', label: '周报概览', children: <div className="weekly-report-overview">
@@ -128,12 +128,8 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
     ]} /><Table rowKey="id" dataSource={report.audit} size="small" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 560 }} columns={[
       { title: '时间', dataIndex: 'created_at', render: timestamp }, { title: '实际操作者', dataIndex: 'actor_name' },
       { title: '操作', dataIndex: 'action', render: value => ({ created: '首次提交', updated: '修改周补充', commented: '保存批注' }[value as 'created' | 'updated' | 'commented'] ?? value) },
-      { title: '输入版本', dataIndex: 'version' },
       { title: '结果', key: 'outcome', render: () => '成功' },
-    ]} /><Collapse ghost items={[{ key: 'versions', label: '计算与版本信息', children: <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
-      { key: 'baseline', label: '计算基线', children: report.baseline_version },
-      { key: 'version', label: '输入 / 结果版本', children: `${report.input_version} / ${report.calculated_version}` }, { key: 'versions', label: '周补充 / 批注版本', children: `${report.version} / ${report.comment_version}` },
-    ]} /> }]} /></section>
+    ]} /></section>
 
       </> },
     ]} />

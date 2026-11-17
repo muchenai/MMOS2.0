@@ -33,6 +33,7 @@ import { AttendanceStatus } from "./AttendanceStatus";
 import { sourceLabel } from "./presentation";
 import "../output-attendance/workspace.css";
 import "./attendance.css";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 const effectiveLabels: Record<string, string> = {
   ALL_EFFECTIVE: "全部有效",
   PARTIALLY_EFFECTIVE: "部分有效",
@@ -89,8 +90,9 @@ function ManualSubmitDialog({
       (signal: AbortSignal) => attendanceApi.capabilities(signal),
       [],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(caps.reload);
   const projects = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -104,6 +106,7 @@ function ManualSubmitDialog({
     if (error instanceof ApiError && [401, 403, 404].includes(error.status))
       denied(error);
   }, [error, denied]);
+  if (!chosenMonth && caps.data?.selectable_months[0]) setChosenMonth(caps.data.selectable_months[0]);
   if (!caps.data)
     return <ResourceState error={caps.error} reload={caps.reload} />;
   const month = chosenMonth || caps.data.selectable_months[0];
@@ -111,9 +114,6 @@ function ManualSubmitDialog({
     return <Alert type="warning" title="当前无提报权限。" />;
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <p>
-        每次提报一个项目、一个月份。可从飞书读取出勤，也可按项目当前可提报人员清单手动填写。需要审批时，请到待办中心处理。
-      </p>
       <div className="oa-detail-toolbar attendance-submit-toolbar">
         <label className="attendance-submit-project-field">
           提报项目
@@ -190,7 +190,8 @@ function ManualSubmitDialog({
           <AttendanceSummary submission={result} />
         </>
       )}
-      {projectId && month && (
+      {month && !caps.data.selectable_months.includes(month) && <Alert type="warning" title="当前月份已不可提报，请重新选择月份。" />}
+      {projectId && month && caps.data.selectable_months.includes(month) && (
         <SubmitRoster
           key={`${projectId}-${month}`}
           projectId={projectId}
@@ -301,7 +302,7 @@ export function HistoryList({
             })),
           ]}
         />
-        <Button onClick={state.reload}>刷新记录</Button>
+
       </div>
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
@@ -494,7 +495,7 @@ export function AttendanceWorkspace({
       ) : (
         <Alert
           type="info"
-          title="当前仅有提报权限；读取有效数据和历史需独立授权。"
+          title="无数据查看权限，请联系管理员。"
         />
       )}
       {open && canSubmit && (

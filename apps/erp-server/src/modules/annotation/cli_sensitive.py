@@ -138,7 +138,11 @@ def operations():
     }
     for command, schema in INPUTS.items():
         delivery = command.startswith("project.delivery.")
-        disabled = command in {"project.delivery.stage-deliver", "project.delivery.final-deliver"}
+        retired = command == "settlement.billing-request.complete-zero"
+        disabled = retired or command in {
+            "project.delivery.stage-deliver",
+            "project.delivery.final-deliver",
+        }
         mapped = delivery or command == "trial.result"
         specs.append(
             OperationSpec(
@@ -167,8 +171,12 @@ def operations():
                 confirmation_mode="session",
                 idempotency_key_schema=specs[0].idempotency_key_schema,
                 availability="not_enabled" if disabled else "available",
-                reason_code="DELIVERY_APPROVAL_REQUIRED" if disabled else None,
-                reason="阶段和最终交付请使用ERP审批流程" if disabled else None,
+                reason_code="BILLING_APPLICATION_REQUIRED"
+                if retired
+                else ("DELIVERY_APPROVAL_REQUIRED" if disabled else None),
+                reason="请通过 PMO 开票申请办理"
+                if retired
+                else ("阶段和最终交付请使用ERP审批流程" if disabled else None),
                 domain_idempotency_parameter="idempotency_key" if mapped else None,
                 domain_idempotency_mapping="sha256(command_id + ':' + outer_key)"
                 if mapped

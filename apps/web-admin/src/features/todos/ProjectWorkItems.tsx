@@ -22,7 +22,7 @@ export function ProjectWorkItems({ navigate, pendingStartup = false, compact = f
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <>
     {!compact && pendingStartup && <Typography.Title level={4}>项目资料待办</Typography.Title>}
-    {compact ? <div className="todo-list-toolbar"><span>业务处理成功后自动完成<span className="todo-total">共 {state.data.count} 项</span></span><Button type="text" onClick={state.reload}>刷新</Button></div> : <Typography.Paragraph type="secondary">资料、状态维护及异常事项在对应业务处理成功后自动完成。</Typography.Paragraph>}
+    {compact ? <div className="todo-list-toolbar"><span>业务处理成功后自动完成<span className="todo-total">共 {state.data.count} 项</span></span><Button type="text" onClick={state.reload}>刷新</Button></div> : null}
     <Table className={compact ? 'todo-table' : undefined} rowKey="id" dataSource={state.data.items.filter(row => !row.acceptance_task)} scroll={{ x: 900 }}
       pagination={compact ? { ...paging.pagination, total: state.data.count } : { current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }}
       columns={[
@@ -33,7 +33,7 @@ export function ProjectWorkItems({ navigate, pendingStartup = false, compact = f
         { title: compact ? "摘要" : "原因", render: (_, row: Row) => row.error_code ? handoffFailureMessage(row.error_code, "财务交接未完成") : "—" },
         { title: "生成时间", dataIndex: "created_at", render: formatDateTime },
         { title: "完成时间", dataIndex: "completed_at", render: formatDateTime },
-        { title: "操作", render: (_, row: Row) => <Button type="link" onClick={() => navigate(row.target_url)}>{row.status === "DONE" ? "查看记录" : pendingStartup ? "去填写" : "前往处理"}</Button> },
+        { title: "操作", render: (_, row: Row) => <Button type="link" onClick={() => navigate(row.target_url ?? "/projects")}>{row.status === "DONE" ? "查看记录" : pendingStartup ? "去填写" : "前往处理"}</Button> },
       ]} />
   </>;
 }

@@ -59,9 +59,6 @@ export function FeishuLoginPage({
               </Button>
             </>
           )}
-          <Typography.Text type="secondary">
-            使用公司飞书账号登录，系统将匹配员工编号和已开通的访问权限。
-          </Typography.Text>
         </Space>
       </Card>
     </main>

@@ -1,0 +1,28 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { RecruitmentEditor } from "./RecruitmentEntry";
+import type { RecruitmentRequest } from "./api";
+const { options, create, resubmit } = vi.hoisted(() => ({ options: vi.fn(), create: vi.fn(), resubmit: vi.fn() }));
+vi.mock("./api", () => ({ recruitmentApi: { options, create, resubmit } }));
+vi.mock("./RecruitmentRequestForm", () => ({ RecruitmentRequestForm: ({ onSubmit }: { onSubmit: (form: object) => void }) => <button onClick={() => onSubmit({ position_id: 8 })}>提交招聘提报</button> }));
+beforeEach(() => { vi.clearAllMocks(); options.mockResolvedValue({ department_id: 2, capabilities: { can_submit: true } }); });
+it("reuses the submit token after a response failure", async () => {
+  create.mockRejectedValue(new Error("网络失败"));
+  render(<AppProviders><RecruitmentEditor source="TRIAL" projectId={12} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "提交招聘提报" }));
+  await screen.findByText("网络失败");
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(create.mock.calls[0][0].idempotency_key).toBe(create.mock.calls[1][0].idempotency_key);
+  expect(create.mock.calls[0][0].source).toBe("TRIAL");
+});
+it("resubmits the rejected request using its identity, version and source", async () => {
+  const request = { id: 4, version: 2, source: "PROJECT", form: { department_id: 2 }, capabilities: { can_resubmit: true } } as RecruitmentRequest;
+  const saved = vi.fn();
+  resubmit.mockResolvedValue({ ...request, version: 3 });
+  render(<AppProviders><RecruitmentEditor request={request} onSaved={saved} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "提交招聘提报" }));
+  await waitFor(() => expect(resubmit).toHaveBeenCalledWith(4, expect.objectContaining({ version: 2, source: "PROJECT" })));
+  expect(saved).toHaveBeenCalledWith(expect.objectContaining({ id: 4, version: 3 }));
+});

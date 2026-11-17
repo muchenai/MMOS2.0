@@ -1,0 +1,36 @@
+{
+  "baseline_commit": "aef895e04e0f0f347fbe833f69ba9ffc1cd1d8cf",
+  "workspace_head": "37e1a7c2b562ba75a38f0916496385a0b55ee175",
+  "catalog_count": 607,
+  "resource_count": 59,
+  "finance_field_count": 391,
+  "integration_status_counts": {
+    "integrated": 602,
+    "pending": 5
+  },
+  "deprecated_count": 12,
+  "source_reference_count": 3661,
+  "local_link_count": 458,
+  "acceptance_scenarios": 24,
+  "scope_probe": {
+    "baseline_commit": "aef895e04e0f0f347fbe833f69ba9ffc1cd1d8cf",
+    "kind": "baseline source-extracted branch probe; no Django, ORM, database or HTTP execution",
+    "allow": [
+      "all"
+    ],
+    "deny": [
+      "self"
+    ],
+    "iam_effective_scope": "all_except_self",
+    "actual_query_branch": "applicant=current_actor",
+    "finding": "all_except_self falls through to applicant=current_actor",
+    "production_exposure": "not assessed; requires actual grants and isolated ORM/API reproduction"
+  },
+  "runtime_database_inspected": false,
+  "orm_http_tests_run": true,
+  "repair_tests": 49,
+  "browser_acceptance_run": false,
+  "business_code_modified": true,
+  "errors": [],
+  "passed": true
+}

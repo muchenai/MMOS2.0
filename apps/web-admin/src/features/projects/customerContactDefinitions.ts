@@ -7,6 +7,11 @@ export const customerContactRoles = [
 ] as const;
 export const customerTypeLabel = (value: unknown) =>
   value === "DIRECT" ? "直签" : value === "RESELL" ? "转手" : "未填写";
+export function companyLabel(value: unknown): string {
+  if (!value || typeof value !== "object") return "未确定公司主体";
+  const company = value as Record<string, unknown>;
+  return [company.short_name, company.full_name].filter(item => typeof item === "string" && item).join(" · ") || "未确定公司主体";
+}
 export function contactNames(value: unknown): string {
   if (!Array.isArray(value)) return "未填写";
   return (

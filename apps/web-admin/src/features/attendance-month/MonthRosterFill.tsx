@@ -14,6 +14,7 @@ import {
 } from "../attendance/presentation";
 import { monthApi } from "./api";
 import { monthReason } from "./presentation";
+import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 function RosterEntries({
   ownerId,
   month,
@@ -43,8 +44,9 @@ function RosterEntries({
         ),
       [ownerId, month, target],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useAttendanceClockRefresh(state.reload);
   const [values, setValues] = useState<Record<number, AttendanceValues>>({}),
     [selected, setSelected] = useState<number[]>([]);
   const [validation, setValidation] = useState("");
@@ -60,6 +62,9 @@ function RosterEntries({
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const people = state.data.items;
+  const invalidSelection = selected.some(id => !people.some(person => person.person_id === id && person.eligible));
+  const selectionNotice = invalidSelection ? <Alert type="warning" title="部分已选人员已不可填报，请返回修改并重新核对名单。"
+    action={<Button disabled={state.loading || mutation.pending} onClick={() => setSelected(current => current.filter(id => people.some(person => person.person_id === id && person.eligible)))}>移除失效选择</Button>} /> : null;
   const update = (id: number, field: keyof AttendanceValues, value: string) =>
     setValues((current) => ({
       ...current,
@@ -112,7 +117,7 @@ function RosterEntries({
         <h3>确认填报内容</h3>
         <p className="attendance-month-note">
           {target.name}，本次提交 {selected.length}{" "}
-          人。请核对后确认，系统将在提交时校验数据并根据时限决定生效或转人事审核。
+          人。确认后提交，逾期需人事审核。
         </p>
         <Table
           size="small"
@@ -139,6 +144,7 @@ function RosterEntries({
           <Alert type="error" title={mutation.error.message} />
         )}
         {validation && <Alert type="error" title={validation} />}
+        {selectionNotice}
         <div className="attendance-submit-actions">
           <Button
             disabled={mutation.pending}
@@ -148,7 +154,7 @@ function RosterEntries({
           </Button>
           <Button
             type="primary"
-            disabled={mutation.pending}
+            disabled={!selected.length || mutation.pending || state.loading || invalidSelection}
             loading={mutation.pending}
             onClick={submit}
           >
@@ -168,9 +174,6 @@ function RosterEntries({
           { title: "确认提交" },
         ]}
       />
-      <p className="attendance-month-note">
-        勾选需要填报的人员并填写出勤。提交范围为所选人员，其他有效记录继续保留。
-      </p>
       <Input.Search
         aria-label="填补人员搜索"
         placeholder="按员工编号或姓名查找"
@@ -227,9 +230,10 @@ function RosterEntries({
       />
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       {validation && <Alert type="error" title={validation} />}
+      {selectionNotice}
       <Button
         type="primary"
-        disabled={!selected.length || mutation.pending}
+        disabled={!selected.length || mutation.pending || state.loading || invalidSelection}
         loading={mutation.pending}
         onClick={() => {
           setValidation("");
@@ -297,7 +301,7 @@ export function MonthRosterFill({
       {!state.data.items.length && (
         <Alert
           type="info"
-          title="此 PM 和月份暂无可提报对象，请联系范围维护人员。"
+          title="暂无可提报人员，请联系范围管理员。"
         />
       )}
       {target && !monthId && (

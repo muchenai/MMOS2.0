@@ -79,7 +79,6 @@ function SourceEditor({ source, onSaved, onDenied }: { source: IncentiveSource; 
     <Descriptions size="small" column={1} items={[
       { key: 'app', label: '项目应用', children: source.app_id },
       { key: 'definition', label: '审批定义', children: source.approval_code },
-      { key: 'generation', label: '配置版本', children: source.generation },
       { key: 'last-poll', label: '最近补偿检查', children: source.last_poll_at ? incentiveTime(source.last_poll_at) : '尚未执行' },
     ]} />
     {source.last_error && <Alert type="warning" showIcon title="最近同步异常" description={incentiveFailure(source.last_error)} />}

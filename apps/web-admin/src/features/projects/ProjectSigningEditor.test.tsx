@@ -25,7 +25,7 @@ async function fill() {
   const dialog = screen.getByRole("dialog");
   await fillDateInput(within(dialog).getByLabelText("确认时间（北京时间）"), "2026-10-28 10:30");
   fireEvent.change(within(dialog).getByLabelText("上传受控文件"), { target: { files: [new File(["pdf"], "签单.pdf")] } });
-  await within(dialog).findByRole("link", { name: "签单.pdf" });
+  await within(dialog).findByRole("button", { name: "签单.pdf" });
   return dialog;
 }
 it("allows PMO to confirm before any quotation and refreshes the project and todo badge", async () => {
@@ -51,7 +51,7 @@ it("requires confirmation time and a real uploaded attachment", async () => {
 });
 it("lets PM read signing without quotation access and has no edit control", async () => {
   get.mockResolvedValue(ok({ ...confirmed, can_manage: false }));
-  mount(); expect(await screen.findByRole("link", { name: "签单.pdf" })).toBeVisible();
+  mount(); expect(await screen.findByRole("button", { name: "签单.pdf" })).toBeVisible();
   expect(screen.getByText("已签单")).toBeVisible();
   expect(screen.queryByRole("button", { name: /填写签单|修改签单/ })).not.toBeInTheDocument();
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/signing"]);
@@ -75,7 +75,7 @@ it.each([422, 409, 500])("keeps modal inputs and attachment after a %s save fail
   fireEvent.click(within(dialog).getByRole("button", { name: "保存签单" }));
   await waitFor(() => expect(within(dialog).getByRole("alert")).toBeVisible());
   expect(within(dialog).getByLabelText("备注")).toHaveValue("稍后补充客户说明");
-  expect(within(dialog).getByRole("link", { name: "签单.pdf" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "签单.pdf" })).toBeVisible();
   expect(changed).not.toHaveBeenCalled();
 });
 it("prevents duplicate saves and clears modal on permission changes before a late successful response", async () => {
@@ -91,7 +91,7 @@ it("prevents duplicate saves and clears modal on permission changes before a lat
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await act(async () => finish(ok(confirmed)));
-  expect(screen.queryByRole("link", { name: "签单.pdf" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "签单.pdf" })).not.toBeInTheDocument();
   expect(changed).not.toHaveBeenCalled();
 });
 it("ignores an upload response after unmount", async () => {
@@ -129,7 +129,7 @@ it.each([401, 403, 404])("clears signing data and modal when save returns %s", a
   fireEvent.click(within(dialog).getByRole("button", { name: "保存签单" }));
   expect(await screen.findByText(/已清除页面资料/)).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "签单.pdf" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "签单.pdf" })).not.toBeInTheDocument();
   expect(denied).toHaveBeenCalled();
 });
 it("reuses the same idempotency key when a save response is lost", async () => {
@@ -149,6 +149,6 @@ it("discards an earlier signing load after permission revocation", async () => {
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await screen.findByText(/已清除页面资料/);
   await act(async () => finish(ok(confirmed)));
-  expect(screen.queryByRole("link", { name: "签单.pdf" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "签单.pdf" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "修改签单" })).not.toBeInTheDocument();
 });

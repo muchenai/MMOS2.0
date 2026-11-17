@@ -101,6 +101,9 @@ def test_grant_is_company_scoped_and_revocation_is_fresh(source, settings):
     actor, person = create_ready_actor(settings)
     person.company = source.company
     person.save(update_fields=["company"])
+    from finance_test_helpers import grant_finance
+
+    grant_finance(person, "contract")
     grant = grant_operation(person, "annotation.view_contracts")
     row = apply_contract_source_row(
         source.pk, "row", 1, {"合同名称": "safe"}, field_status(source.field_mapping)

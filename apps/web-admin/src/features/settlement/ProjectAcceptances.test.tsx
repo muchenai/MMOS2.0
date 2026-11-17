@@ -1,3 +1,6 @@
+import { AppProviders } from "../../app/AppProviders";
+import { projectFixture } from "../../test/fixtures";
+import { EMPTY_CAPABILITIES } from "../projects/permissions";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceTable } from "./AcceptancePage";
@@ -59,4 +62,21 @@ it("keeps transient failures local without revoking the parent project", async (
   render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={denied} />);
   await screen.findByText("网络暂不可用");
   expect(denied).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("loads the same pricing context only with summary authority (allowed=%s)", async allowed => {
+  get.mockResolvedValue(ok({ acceptance_source: { project_code: "P3", project_name: "上下文项目", customer_name: "上下文客户", pm_name: "上下文PM", pricing_method: "按条计价", unit_price: "12.50", currency: "CNY" } }));
+  render(<AppProviders><ProjectAcceptances projectId={3} projectSource={{ ...projectFixture, project_code: "P3", project_name: "上下文项目", customer_name: "上下文客户", pm_name: "上下文PM", can_view_settlement_summary: allowed }} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true, "annotation.view_settlement_summary": allowed } }} canView={false} canCreate navigate={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  expect(screen.getByText("P3 · 上下文项目")).toBeInTheDocument();
+  expect(screen.getByText("上下文客户")).toBeInTheDocument();
+  expect(screen.getByText("上下文PM")).toBeInTheDocument();
+  if (allowed) {
+    expect(await screen.findByText("12.50 CNY")).toBeInTheDocument();
+    expect(screen.getByText("按条计价")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("/settlement-summary"), expect.anything());
+  } else {
+    expect(screen.getByText("暂无可用报价单价")).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+  }
 });

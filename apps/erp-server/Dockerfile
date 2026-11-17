@@ -13,6 +13,9 @@ COPY manage.py ./
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
+ARG MMOS_RELEASE_REVISION
+RUN python -c 'import os, re; from pathlib import Path; revision = os.environ.get("MMOS_RELEASE_REVISION", ""); assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", revision) and revision.lower() not in {"unknown", "none", "null"}, "Set a validated MMOS_RELEASE_REVISION, including -dirty for modified sources"; Path("REVISION").write_text(revision + "\n", encoding="utf-8")'
+
 FROM python:3.13.13-slim
 
 ENV PATH="/app/.venv/bin:$PATH" \

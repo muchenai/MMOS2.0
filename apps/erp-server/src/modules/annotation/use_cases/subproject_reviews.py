@@ -165,6 +165,10 @@ def _business_valid(row):
     customer = get_object_or_404(
         Customer.objects.select_for_update(), pk=row.snapshot.get("customer_id")
     )
+    # Submission freezes the selected customer. Later deactivation must not
+    # invalidate that pending approval, but drafts must select an active one.
+    if row.status != "SUBMITTED" and customer.status != "ACTIVE":
+        raise HttpError(409, "客户已停用，请选择启用的客户后重新提交")
     if not customer.project_prefix:
         raise HttpError(409, "客户须已配置项目编号前缀")
     return parent, customer

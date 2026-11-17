@@ -392,6 +392,13 @@ def test_controlled_file_configuration_tracks_file_version(output_fixture, monke
     assert result["status"] == "CONFIGURED"
     event = ProjectOutputConfigurationEvent.objects.latest("pk")
     assert event.after_state["file_checksum"] == file.checksum
+    disabled = domain.save_output_source(
+        f.actor, f.project.pk, {"version": result["version"], "table_url": ""}
+    )
+    assert disabled["status"] == "DISABLED" and not disabled["sync_ready"]
+    assert disabled["kind"] == "FILE"
+    assert disabled["file_id"] == file.pk and disabled["file_name"] == "source.csv"
+    assert disabled["present_columns"] == result["present_columns"]
 
 
 @pytest.mark.parametrize(

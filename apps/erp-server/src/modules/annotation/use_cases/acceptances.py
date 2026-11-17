@@ -25,12 +25,15 @@ from ..acceptance_schemas import (
     AcceptanceUpdate,
     AcceptanceVoid,
 )
+from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from ..project_status import ProjectStatus
+from .acceptance_company import freeze_company
 from .acceptance_eligibility import creation_status_allowed
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
 from .access import check_url, project_for_actor, visible_projects
+from .company_history import historical_company_display
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_allowed, operation_rows, require_operation
 
@@ -52,7 +55,10 @@ def _operable(batch):
 
 
 def _snapshot(batch):
+    company_id, company_snapshot = historical_company_display(batch)
     snapshot = {
+        "company_id": company_id,
+        "company_snapshot": basic_company_display(company_snapshot),
         "sequence": batch.sequence,
         "title": batch.title,
         "delivery_scope": batch.delivery_scope,
@@ -114,7 +120,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
     events = attach_user_names(
         [
             {
-                key: getattr(row, key)
+                key: public_company_snapshots(getattr(row, key))
                 for key in (
                     "id",
                     "action",
@@ -150,6 +156,21 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             editable = batch.submission_number > 0
         approve = editable and allowed("annotation.approve_acceptance")
         returnable = editable and allowed("annotation.return_acceptance")
+        if authorization and not authorization.granular and not authorization.reviewer_eligible:
+            approve = returnable = False
+        review_todo_id = None
+        if (
+            (approve or returnable)
+            and batch.status == S.SUBMITTED
+            and batch.submitted_by_id != actor.pk
+        ):
+            if projection:
+                review_todo_id = projection.review_tasks.get(batch.pk)
+            else:
+                from modules.approval.services import current_business_task
+
+                task = current_business_task(approval_type="PROJECT_ACCEPTANCE", object_id=batch.pk)
+                review_todo_id = task.pk if task and task.status == "PENDING" else None
         history = not created and allowed("annotation.view_acceptance_history")
         request = getattr(batch, "billing_request", None)
         invoice_status, receipt_status = (
@@ -165,6 +186,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             receipt_status = "HIDDEN"
         return _snapshot(batch) | {
             "flow_revision": batch.project.flow_revision,
+            "review_todo_id": review_todo_id,
             "approval_group_id": getattr(
                 getattr(batch, "approval_group_member", None), "group_id", None
             ),
@@ -203,13 +225,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             and allowed("annotation.withdraw_acceptance")
             and batch.status == S.SUBMITTED
             and batch.submitted_by_id == actor.pk,
-            "can_retry_billing": editable
-            and allowed("annotation.retry_acceptance_billing")
-            and (
-                batch.status == S.PROCESSING
-                or batch.status == S.ACCEPTED
-                and bool(batch.billing_error_code)
-            ),
+            "can_retry_billing": False,
             "workflow_version": 2,
             "acceptance_no": batch.acceptance_no,
             "period_start": batch.period_start,
@@ -409,7 +425,9 @@ def acceptance_create(actor, data):
     data = validated(AcceptanceCreate, data)
     project = project_for_actor(actor, data.pop("project_id"), lock=True)
     require_operation(actor, project, "annotation.create_acceptance")
-    if project.commercial_workflow_version == 2:
+    # New UI always requests the complete V2 form. Keep unversioned historical
+    # clients compatible without discarding the fields of an explicit V2 request.
+    if data["workflow_version"] == 2 or project.commercial_workflow_version == 2:
         from .acceptance_v2 import acceptance_create_v2
 
         data.pop("workflow_version", None)
@@ -433,6 +451,7 @@ def acceptance_create(actor, data):
         raise HttpError(422, "验收金额必须大于零")
     check_url(data["material_url"])
     batch = AcceptanceBatch(project=project, recorded_by=actor, **data)
+    freeze_company(batch)
     if not creation_status_allowed(project):
         raise HttpError(409, "当前项目状态不可创建验收批次")
     batch.sequence = (
@@ -507,6 +526,7 @@ def acceptance_submit(actor, acceptance_id, data):
     actor = _actor(actor)
     data = validated(AcceptanceAction, data)
     batch = _locked(actor, acceptance_id, data["version"], operation="submit_acceptance")
+    freeze_company(batch)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可提交")
     before = _snapshot(batch)

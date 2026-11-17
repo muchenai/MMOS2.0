@@ -139,7 +139,7 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
   }
   return <section className="weekly-report-list" aria-label="未提交项目周报">
     <div className="weekly-report-toolbar"><Space wrap><h3 style={{ margin: 0 }}>未提交项目周报</h3><Input aria-label="搜索未提交周报" placeholder="项目、经理或业务周" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Button onClick={state.reload}>刷新未提交周报</Button></div>
-    <p className="weekly-note">按该业务周内的项目状态与实际产出纳入；符合条件且有提交权限时，可提交本周或补报历史周。</p>
+
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
       { title: '项目 / PM', key: 'project', width: 180, fixed: 'left', render: (_, row) => <>{row.project_name}<div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },

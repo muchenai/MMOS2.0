@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Typography } from "antd";
 import { DateInput } from "@mmos/ui";
+import { BankAccountField } from "../banking/BankAccountField";
 import { useMutation } from "../projects/useResource";
 import { allocationTotal, cashCents, cashMoney } from "../operations/cashMoney";
 import { newRequestKey } from "./validation";
 import { settlementApi, type Invoice } from "./api";
 
-type Values = { cumulative_amount: string; received_on: string; payer: string; summary: string; allocations: { amount: string }[] };
+type Values = { bank_account_id?: number; cumulative_amount: string; received_on: string; payer: string; summary: string; allocations: { amount: string }[] };
 const amountRules = [{ required: true, message: "请填写累计金额，无回款填0" }, { validator: (_: unknown, value: string) => cashCents(value) !== null ? Promise.resolve() : Promise.reject(new Error("请输入非负金额，最多两位小数")) }];
 
 export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: { invoice: Invoice; allowed: boolean; onChanged: () => void; onDenied?: (error: Error) => void }) {
@@ -31,7 +32,7 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
     setOpen(true);
   }}>登记回款</Button>
     <Modal title={`登记回款 · ${invoice.invoice_no}`} open={open && allowed} width={800} destroyOnHidden okText="保存回款" cancelText="取消" confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => form.submit()}>
-      <Typography.Paragraph>填写整票及各验收截至本次的累计回款。保存后只将本次增加的差额计入日记账收入。</Typography.Paragraph>
+
       {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={values => {
         if (!authority.current) return;
@@ -52,7 +53,7 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
         }
         const sum = allocationTotal(links.map(line => line.amount));
         if ((sum ?? 0n) !== next) { setValidation("各验收累计分配合计必须等于整票累计回款"); return; }
-        const body = { version: invoice.version, cumulative_amount: cashMoney(next), received_on: values.received_on, payer: values.payer.trim(), summary: values.summary.trim(), allocations: links };
+        const body = { ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}), version: invoice.version, cumulative_amount: cashMoney(next), received_on: values.received_on, payer: values.payer.trim(), summary: values.summary.trim(), allocations: links };
         const content = JSON.stringify(body);
         if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
         void mutation.run(() => settlementApi.registerInvoiceReceipt(invoice.id, { ...body, idempotency_key: attempt.current!.key }), () => {
@@ -63,11 +64,12 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
       }}>
         <Form.Item name="cumulative_amount" label="整票累计回款（CNY）" rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
         <Typography.Paragraph role="status">当前已收 {invoice.received_amount ?? "待核对"} CNY；本次新增收入 {delta === null ? "待核对" : `${cashMoney(delta)} CNY`}</Typography.Paragraph>
+        <BankAccountField disabled={mutation.pending} />
         <Form.Item name="received_on" label="实际到账日期" rules={[{ required: true, message: "请选择实际到账日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
         <Form.Item name="payer" label="付款人" rules={[{ required: true, whitespace: true, message: "请填写付款人" }]}><Input maxLength={200} disabled={mutation.pending} /></Form.Item>
         <Form.Item name="summary" label="收款摘要" rules={[{ required: true, whitespace: true, message: "请填写收款摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>
         <Typography.Title level={5}>各验收累计分配</Typography.Title>
-        <Typography.Paragraph type="secondary">跨项目合票需要逐项手工分配，各项目只接收所属验收的金额。</Typography.Paragraph>
+
         {invoice.allocations.map((line, index) => <Form.Item key={line.id} name={["allocations", index, "amount"]} label={`${line.project_name} · ${line.acceptance_no || line.batch_title}`} extra={`应收 ${line.amount} CNY，原累计回款 ${line.received_amount ?? "待核对"} CNY`} rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>)}
       </Form>
     </Modal>

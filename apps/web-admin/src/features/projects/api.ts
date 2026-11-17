@@ -1,3 +1,4 @@
+import { financialResponse } from "../../shared/finance/fieldAccess";
 import type { components, paths } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
@@ -7,6 +8,7 @@ type DepartmentOptionsQuery = NonNullable<paths["/api/v1/organization/department
 export type Capabilities = Schema["Capabilities"];
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
+export type PeopleQuery = Query & NonNullable<paths["/api/v1/hr/people"]["get"]["parameters"]["query"]>;
 export type ProjectQuery = Query & {
   pending_acceptance?: boolean;
   invoice_status?: "UNINVOICED" | "PARTIAL" | "INVOICED";
@@ -23,6 +25,7 @@ export type ProjectQuery = Query & {
 };
 export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
+  customer_id?: number;
   status?: "DRAFT" | "INCOMPLETE" | "AVAILABLE" | "CLAIMING" | "CLAIMED" | "OFFLINE";
 };
 export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
@@ -171,6 +174,8 @@ export const api = {
         body,
       }),
     ),
+  requirementCustomers: (query: Query & { customer_id?: number }, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/requirements/customer-options", { params: { query }, signal })),
   requirements: (query: RequirementQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/requirements", {
@@ -193,7 +198,7 @@ export const api = {
       }),
     ),
   saveRequirement: (
-    body: Schema["RequirementInput"],
+    body: Schema["RequirementCreateInput"],
     current?: Schema["RequirementOut"],
   ) =>
     current
@@ -235,8 +240,8 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/applications", { params: { query }, signal })),
   applicationCandidates: (query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/applications/candidates", { params: { query }, signal })),
-  trials: (query: { offset: number; limit: number; status?: Schema["TrialStatus"] }, signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query }, signal })),
+  trials: (query: { offset: number; limit: number; status?: Schema["TrialStatus"]; search?: string; customer_id?: string; pm_id?: string; project_status?: string; started_from?: string; started_to?: string; updated_from?: string; updated_to?: string }, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/trials", { params: { query: { ...query, customer_id: query.customer_id ? Number(query.customer_id) : undefined, pm_id: query.pm_id ? Number(query.pm_id) : undefined, project_status: query.project_status as Schema["ProjectStatus"] | undefined } }, signal })),
   trial: (project_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/trial", {
@@ -302,8 +307,14 @@ export const api = {
         body: { version, reason },
       }),
     ),
-  people: (query: Query, signal: AbortSignal) =>
+  people: (query: PeopleQuery, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/hr/people", { params: { query }, signal })),
+  previewHistoricalPerson: (body: Schema["HistoricalPersonInput"]) =>
+    result(erpApi.POST("/api/v1/hr/historical-people/preview", { body })),
+  applyHistoricalPerson: (body: Schema["HistoricalPersonSubmit"]) =>
+    result(erpApi.POST("/api/v1/hr/historical-people", { body })),
+  checkHistoricalPerson: (employee_no: string) =>
+    result(erpApi.GET("/api/v1/hr/historical-person-check", { params: { query: { employee_no } } }), false),
   savePerson: (body: Schema["PersonInput"], person_id?: number) =>
     person_id
       ? result(
@@ -316,7 +327,8 @@ export const api = {
   updatePerson: (person_id: number, body: Schema["PersonUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/hr/people/{person_id}", { params: { path: { person_id } }, body })),
   assignmentOptions: (person_id: number, signal: AbortSignal, search = "") =>
-    result(erpApi.GET("/api/v1/hr/assignment-options", { params: { query: { person_id, search, limit: 100 } }, signal })),
+    // A person-specific denial belongs in the dialog; history may still be readable.
+    result(erpApi.GET("/api/v1/hr/assignment-options", { params: { query: { person_id, search, limit: 100 } }, signal }), false),
   departmentOptions: (signal: AbortSignal, query?: DepartmentOptionsQuery) =>
     result(erpApi.GET("/api/v1/organization/department-options", { ...(query ? { params: { query } } : {}), signal })),
   assignmentHistory: (person_id: number, signal: AbortSignal) =>
@@ -333,30 +345,30 @@ export const api = {
     result(erpApi.PATCH("/api/v1/organization/departments/{organization_id}", { params: { path: { organization_id } }, body })),
   positions: (signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/organization/positions", { signal })),
-  createPosition: (body: Schema["PositionInput"]) =>
+  createPosition: (body: Schema["PositionProfileInput"]) =>
     result(erpApi.POST("/api/v1/organization/positions", { body })),
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
   customers: (query: Query, signal: AbortSignal) =>
-    result(
+    financialResponse(result(
       erpApi.GET("/api/v1/annotation-projects/customers", {
         params: { query },
         signal,
       }),
-    ),
+    ), "customer"),
   customer: (customer_id: number, signal: AbortSignal) =>
-    result(erpApi.GET("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, signal })),
-  deleteCustomer: (customer_id: number) =>
-    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } } })),
+    financialResponse(result(erpApi.GET("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, signal })), "customer"),
+  deleteCustomer: (customer_id: number, version: number) =>
+    result(erpApi.DELETE("/api/v1/annotation-projects/customers/{customer_id}", { params: { path: { customer_id } }, body: { version } })),
   createCustomer: (body: Schema["CustomerCreate"]) =>
-    result(erpApi.POST("/api/v1/annotation-projects/customers", { body })),
+    financialResponse(result(erpApi.POST("/api/v1/annotation-projects/customers", { body })), "customer"),
   updateCustomer: (customer_id: number, body: Schema["CustomerInput"]) =>
-    result(
+    financialResponse(result(
       erpApi.PATCH("/api/v1/annotation-projects/customers/{customer_id}", {
         params: { path: { customer_id } },
         body,
       }),
-    ),
+    ), "customer"),
   users: (query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/iam/user-options", { params: { query }, signal }),

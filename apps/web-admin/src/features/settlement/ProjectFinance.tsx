@@ -1,3 +1,5 @@
+import { ProjectFinancialRead } from "../../shared/finance/ProjectFinancialRead";
+import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Descriptions, Table, Tabs } from "antd";
 import { ApiError, type Capabilities, type Project } from "../projects/api";
@@ -6,7 +8,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
 import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
-import { BillingRequests } from "./BillingRequests";
+import { InvoiceMatters } from "./InvoiceMatters";
 import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
 type FinancePermissions = Pick<Project, "can_view_settlement_summary" | "can_view_settlement_invoice" | "can_view_settlement_receipt" | "can_view_settlement_receivable">;
@@ -55,17 +57,18 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   const refresh = () => { setError(undefined); setRevision((value) => value + 1); };
   const changed = () => { refresh(); onChanged?.(); };
   if (error) return <ResourceState error={error} reload={refresh} />;
+  const financial = financeAllowed(capabilities);
   const scope = { projectId, capabilities, onDenied: deny, onChanged: refresh, navigate };
   const tabs = [
     { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => changeTab("adjustments") : undefined} /> },
     { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} onChanged={changed} /> },
-    { key: "requests", label: "待开票事项", children: <BillingRequests navigate={navigate} projectId={projectId} onDenied={deny} onChanged={changed} canManage={canManage} /> },
-    { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={canManage} /> },
+    { key: "requests", label: "开票事项", children: <InvoiceMatters navigate={navigate} projectId={projectId} access={capabilities?.finance_fields?.invoice} onDenied={deny} /> },
+    { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={financial && canManage} /> },
     { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },
-    { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={canRecord} canAllocate={canAllocate} /> },
+    { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={financial && canRecord} canAllocate={financial && canAllocate} /> },
   ];
-  return <>
+  return <ProjectFinancialRead>
     <Button onClick={refresh}>{selected === "batches" ? "刷新财务汇总" : "刷新财务"}</Button>
     <Tabs activeKey={selected} onChange={changeTab} destroyOnHidden items={tabs.filter((tab) => keys.includes(tab.key)).map((tab) => ({ ...tab, children: tab.key === selected ? <div key={`${tab.key}-${revision}`}>{tab.children}</div> : null }))} />
-  </>;
+  </ProjectFinancialRead>;
 }

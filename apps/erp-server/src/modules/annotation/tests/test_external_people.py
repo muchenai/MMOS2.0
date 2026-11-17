@@ -1,6 +1,6 @@
 """Registry commands must not broaden project visibility or change output values."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.contrib.auth.models import Permission
@@ -18,6 +18,7 @@ from tests.granular_helpers import (
 
 from modules.annotation import models, services
 from modules.annotation.external_people_api import router
+from modules.annotation.use_cases.output_deletion import verify_output_source_deletions
 from modules.audit.models import BusinessOperation
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
@@ -102,6 +103,133 @@ def test_list_filters_before_count_and_detail_excludes_secrets(registry):
     }
     assert before == (models.ExternalWorkSubject.objects.count(), BusinessOperation.objects.count())
     assert services.external_people(f.actor, search="absent")["count"] == 0
+
+
+def test_current_list_uses_membership_and_preserves_history(registry):
+    f = registry
+    subject = models.ExternalWorkSubject.objects.get()
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+    f.project.status = "OPERATING"
+    f.project.save(update_fields=["status"])
+    subject.subject_type = "PART_TIME_PERSON"
+    subject.save(update_fields=["subject_type"])
+    member = models.ProjectMember.objects.create(
+        project=f.project,
+        external_subject=subject,
+        member_type="EXTERNAL",
+        status="ACTIVE",
+        joined_at=timezone.now(),
+        name_snapshot=subject.display_name,
+        work_type="ANNOTATION",
+        project_role="MEMBER",
+    )
+    page = services.external_people(f.actor, current_only=True, project_id=f.project.pk)
+    assert page["count"] == 1
+    assert [row["project_id"] for row in page["items"][0]["projects"]] == [f.project.pk]
+    for field, value in (("subject_type", "SUPPLIER_PERSON"), ("is_active", False)):
+        previous = getattr(subject, field)
+        setattr(subject, field, value)
+        subject.save(update_fields=[field])
+        assert services.external_people(f.actor, current_only=True)["count"] == 0
+        assert services.external_person_detail(f.actor, subject.pk)["fact_count"] == 1
+        setattr(subject, field, previous)
+        subject.save(update_fields=[field])
+    member.exited_at = timezone.now()
+    member.save(update_fields=["exited_at"])
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+    assert services.external_people(f.actor)["items"][0]["subject_code"] == subject.subject_code
+    assert services.external_person_detail(f.actor, subject.pk)["fact_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "days,complete,coverage,ended",
+    [(15, True, 15, False), (16, True, 15, True), (16, False, 15, False), (16, True, 14, False)],
+)
+def test_verified_sync_only_ends_external_members_after_15_days(
+    registry, days, complete, coverage, ended
+):
+    f = registry
+    now = timezone.now()
+    today = timezone.localdate(now)
+    f.project.status = "OPERATING"
+    f.project.save(update_fields=["status"])
+    subject = models.ExternalWorkSubject.objects.get()
+    subject.identity_status = models.ExternalWorkSubject.IdentityStatus.VERIFIED
+    subject.subject_type = models.ExternalWorkSubject.SubjectType.PART_TIME_PERSON
+    subject.save(update_fields=["identity_status", "subject_type"])
+    fact = models.ProjectOutputFact.objects.get(external_subject=subject)
+    fact.work_date = today - timedelta(days=days)
+    fact.save(update_fields=["work_date"])
+    member = models.ProjectMember.objects.create(
+        project=f.project,
+        external_subject=subject,
+        member_type="EXTERNAL",
+        status="ACTIVE",
+        joined_at=now - timedelta(days=30),
+        name_snapshot=subject.display_name,
+        work_type="ANNOTATION",
+        project_role="MEMBER",
+    )
+    job = f.job()
+    job.date_from = today - timedelta(days=coverage)
+    job.date_to = today
+    job.status = "SUCCEEDED"
+    job.deletion_evidence = {
+        "kind": "BASE",
+        "scope": "SOURCE",
+        "valid": True,
+        "complete": complete,
+        "absent_keys": [],
+        "trial_only": False,
+    }
+    job.save(update_fields=["date_from", "date_to", "status", "deletion_evidence"])
+    verify_output_source_deletions(job.pk)
+    verify_output_source_deletions(job.pk)
+
+    member.refresh_from_db()
+    assert (member.exited_at is not None) is ended
+    assert services.external_people(f.actor, current_only=True)["count"] == int(not ended)
+    assert services.external_person_detail(f.actor, subject.pk)["fact_count"] == 1
+    assert BusinessOperation.objects.filter(
+        action="project.external_member_inactivity_ended", object_id=member.pk
+    ).count() == int(ended)
+
+
+@pytest.mark.parametrize("granular", [False, True])
+def test_registry_page_queries_do_not_grow_with_people(registry, granular):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    f = registry
+    manager(f)
+    if granular:
+        activate_granular_permissions()
+        grant_operation(f.person, "annotation.view_project", "self")
+        grant_operation(f.person, "annotation.view_external_people", "self")
+        grant_operation(f.person, "annotation.verify_external_person", "all")
+    with CaptureQueriesContext(connection) as first_queries:
+        first = services.external_people(f.actor, limit=20)
+    assert first["count"] == 1
+    assert first["items"][0]["can_manage"] is True
+    for index in range(19):
+        subject = models.ExternalWorkSubject.objects.create(
+            subject_code=f"PERF-{index:02}", display_name=f"External {index}"
+        )
+        models.ExternalSourceIdentity.objects.create(
+            project=f.project,
+            logical_source_id="page-test",
+            source_name=subject.display_name,
+            source_identity_key=f"person-{index}",
+            external_subject=subject,
+        )
+    with CaptureQueriesContext(connection) as page_queries:
+        page = services.external_people(f.actor, limit=20)
+    assert page["count"] == len(page["items"]) == 20
+    assert all(row["can_manage"] for row in page["items"])
+    assert all(row["can_verify"] for row in page["items"])
+    assert all(row["can_merge"] is (not granular) for row in page["items"])
+    assert all(row["can_split"] is (not granular) for row in page["items"])
+    assert len(page_queries) <= len(first_queries) + 1, (len(first_queries), len(page_queries))
 
 
 def test_verify_requires_independent_permission_reason_and_version(registry):

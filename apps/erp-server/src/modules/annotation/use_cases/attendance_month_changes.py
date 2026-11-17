@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -19,6 +20,7 @@ from modules.hr.models import Person
 from modules.integration import services as integration
 
 from ..attendance_access import REVIEW, SUBMIT, allowed
+from ..attendance_clock import attendance_now
 from ..attendance_month_access import authorized_targets, month_authorization, require_month_access
 from ..attendance_month_write_schemas import (
     AttendanceMonthConfirmInput,
@@ -153,7 +155,7 @@ def _assert_no_conflict(month, keys=None, *, excluding=None):
     if keys is None:
         conflict = active.exists()
     else:
-        conflict = active.filter(kind="ONLINE", status__in=["QUEUED", "RUNNING"]).exists()
+        conflict = active.filter(kind="ONLINE").exists()
         # Local changes reserve their known target/person keys, even before approval.
         if not conflict:
             conflict = any(
@@ -179,7 +181,7 @@ def _assert_no_conflict(month, keys=None, *, excluding=None):
 def ensure_attendance_month(actor, data):
     require_ready()
     month = month_date(data["month"])
-    _assert_month(month, timezone.now())
+    _assert_month(month, attendance_now())
     _, owner, targets = authorized_targets(actor, data["owner_pm_id"], month, submit=True)
     if not targets:
         raise PermissionDenied
@@ -189,8 +191,39 @@ def ensure_attendance_month(actor, data):
     return month_detail(actor, record.pk)
 
 
+def _require_full_scope(month, targets):
+    from ..attendance_month_access import responsibility_query
+
+    required = {
+        ("PROJECT", pk)
+        for pk in Project.objects.filter(pm_id=month.owner_pm_id).values_list("pk", flat=True)
+    }
+    required.update(target_key(row) for row in responsibility_query(month.owner_pm_id, month.month))
+    required.update(
+        target_key(row)
+        for row in AttendanceMonthEffective.objects.filter(month=month, is_removed=False)
+    )
+    if not required.issubset(targets):
+        raise PermissionDenied("完整月表需要全部归集对象的提报权限")
+
+
+def _is_replaced(change):
+    return (
+        change.status == "APPLIED"
+        and AttendanceMonthChange.objects.filter(
+            month_id=change.month_id, kind="ONLINE", status="APPLIED"
+        )
+        .filter(
+            Q(submitted_at__gt=change.submitted_at)
+            | Q(submitted_at=change.submitted_at, pk__gt=change.pk)
+        )
+        .exists()
+    )
+
+
 def create_attendance_month_change(actor, data):
     submitted_at = timezone.now()
+    business_at = attendance_now(real_now=submitted_at)
     payload = validated(AttendanceMonthCreateInput, data)
     require_ready()
     _, owner, targets = authorized_targets(
@@ -203,7 +236,7 @@ def create_attendance_month_change(actor, data):
     if replay:
         return replay
     month = month_date(payload["month"])
-    _assert_month(month, submitted_at)
+    _assert_month(month, business_at)
     try:
         locator = integration.resolve_project_table_source(payload["source_url"])
     except integration.ProjectTableSourceError:
@@ -217,7 +250,8 @@ def create_attendance_month_change(actor, data):
             lock_structure_mutation()
             record, _ = AttendanceMonth.objects.get_or_create(owner_pm=owner, month=month)
             record = _month_lock(record.pk)
-            require_month_access(actor, record, submit=True)
+            _, _, full_targets = require_month_access(actor, record, submit=True)
+            _require_full_scope(record, full_targets)
             replay = _replay(actor, intent)
             if replay:
                 return replay
@@ -226,7 +260,8 @@ def create_attendance_month_change(actor, data):
                 month=record,
                 actor=actor,
                 submitted_at=submitted_at,
-                late=_late(month, submitted_at),
+                business_submitted_at=business_at,
+                late=_late(month, business_at),
                 intent=intent,
                 idempotency_key=payload["idempotency_key"],
                 source_snapshot={"url": payload["source_url"], "locator": asdict(locator)},
@@ -279,6 +314,8 @@ def _frozen_rows_permitted(change):
         .order_by("pk")
     )
     _, _, targets = require_month_access(change.actor, change.month, submit=True)
+    if change.kind == "ONLINE":
+        _require_full_scope(change.month, targets)
     rows = list(change.rows.filter(errors=[]).select_related("person"))
     for row in rows:
         if target_key(row) not in targets:
@@ -287,6 +324,17 @@ def _frozen_rows_permitted(change):
 
 
 def _apply(change, at):
+    if (
+        _is_replaced(change)
+        or AttendanceMonthChange.objects.filter(month=change.month, status="APPLIED")
+        .filter(
+            Q(submitted_at__gt=change.submitted_at)
+            | Q(submitted_at=change.submitted_at, pk__gt=change.pk)
+        )
+        .exists()
+        and change.kind == "ONLINE"
+    ):
+        raise HttpError(409, "已有更新月表生效，请重新提报")
     rows = _frozen_rows_permitted(change)
     existing = {
         effective_key(e): e
@@ -300,6 +348,8 @@ def _apply(change, at):
             at,
             row.pk,
         ):
+            if change.kind == "ONLINE":
+                raise HttpError(409, "有效出勤已更新，请重新提报")
             continue
         if current and (
             current.pk != row.expected_effective_id
@@ -383,8 +433,9 @@ def confirm_attendance_month_change(actor, change_id, data):
         raise HttpError(409, "来源校验或当前有效数据已变化，请重新预览")
     if not any(not r.errors for r in rows):
         raise HttpError(422, "没有可提交的有效行")
-    if any(r.errors for r in rows) and not payload["exclude_errors"]:
-        raise HttpError(422, "请明确确认排除异常行")
+    if any(r.errors for r in rows):
+        raise HttpError(422, "完整月表存在异常行，请修正后重新提报")
+    _require_full_scope(change.month, actor_targets)
     requested = {r["id"]: r["version"] for r in payload["remove_effective_rows"]}
     if len(requested) != len(payload["remove_effective_rows"]):
         raise HttpError(422, "移除条目不可重复")
@@ -394,6 +445,7 @@ def confirm_attendance_month_change(actor, change_id, data):
         for pk, version in requested.items()
     ):
         raise HttpError(409, "移除清单与预览不一致")
+    requested = {e.pk: e.version for e in missing}
     valid = [r for r in rows if not r.errors]
     if any(target_key(r) not in actor_targets for r in valid) or any(
         target_key(missing_by_id[pk]) not in actor_targets for pk in requested
@@ -648,6 +700,7 @@ def attendance_month_change_detail(actor, change_id):
         "actor_id": change.actor_id,
         "actor_name": change.actor.get_username(),
         "kind": change.kind,
+        "is_replaced": _is_replaced(change),
         "status": "RESTRICTED" if hidden else change.status,
         "submitted_at": change.submitted_at,
         "late": change.late,
@@ -664,6 +717,7 @@ def attendance_month_change_detail(actor, change_id):
         "can_confirm": writable
         and not hidden
         and change.status == "PREVIEW"
+        and not change.error_count
         and all(target_key(r) in submit_targets for r in rows if not r.errors),
         "can_review": can_review and change.status == "PENDING_REVIEW",
         "can_cancel": _cancel_allowed(actor, change),
@@ -722,6 +776,7 @@ def attendance_month_changes(actor, month_id, query):
                 "actor_name": names.get(change.actor_id, "姓名未维护"),
                 "submitted_at": change.submitted_at,
                 "kind": change.kind,
+                "is_replaced": _is_replaced(change),
                 "status": change.status if count["total"] == count["visible"] else "RESTRICTED",
                 "valid_count": count["valid"],
                 "error_count": count["invalid"],
@@ -735,17 +790,18 @@ def attendance_month_changes(actor, month_id, query):
     }
 
 
-def _local_change(actor, month, raw_rows, payload, *, kind, at, extra_intent):
+def _local_change(actor, month, raw_rows, payload, *, kind, at, business_at, extra_intent):
     intent = _intent(payload, actor, **extra_intent)
     replay = _replay(actor, intent)
     if replay:
         return replay
-    _assert_month(month.month, at)
+    _assert_month(month.month, business_at)
     change = AttendanceMonthChange(
         month=month,
         actor=actor,
         submitted_at=at,
-        late=_late(month.month, at),
+        business_submitted_at=business_at,
+        late=_late(month.month, business_at),
         kind=kind,
         status="PREVIEW",
         intent=intent,
@@ -774,6 +830,7 @@ def _local_change(actor, month, raw_rows, payload, *, kind, at, extra_intent):
 @atomic_command
 def fill_attendance_month(actor, month_id, data):
     at = timezone.now()
+    business_at = attendance_now(real_now=at)
     require_ready()
     payload = validated(AttendanceMonthFillInput, data)
     month = _month_lock(month_id)
@@ -785,7 +842,7 @@ def fill_attendance_month(actor, month_id, data):
 
     roster = {
         item["person_id"]: item
-        for item in target_roster(payload["target_kind"], target, month.month, at)
+        for item in target_roster(payload["target_kind"], target, month.month, business_at)
         if item.get("person_id")
     }
     raw = []
@@ -815,13 +872,21 @@ def fill_attendance_month(actor, month_id, data):
             )
         )
     return _local_change(
-        actor, month, raw, payload, kind="ROSTER", at=at, extra_intent={"month_id": month.pk}
+        actor,
+        month,
+        raw,
+        payload,
+        kind="ROSTER",
+        at=at,
+        business_at=business_at,
+        extra_intent={"month_id": month.pk},
     )
 
 
 @atomic_command
 def edit_attendance_month_effective(actor, effective_id, data):
     at = timezone.now()
+    business_at = attendance_now(real_now=at)
     require_ready()
     payload = validated(AttendanceMonthEditInput, data)
     identity = get_object_or_404(AttendanceMonthEffective.objects.only("month_id"), pk=effective_id)
@@ -859,6 +924,7 @@ def edit_attendance_month_effective(actor, effective_id, data):
         payload,
         kind="ROW_EDIT",
         at=at,
+        business_at=business_at,
         extra_intent={"effective_id": current.pk},
     )
 

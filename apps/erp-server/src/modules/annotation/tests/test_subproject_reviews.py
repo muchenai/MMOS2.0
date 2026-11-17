@@ -392,7 +392,7 @@ def test_todo_dispatches_child_and_return_requires_reason(review_fixture):
     assert not ProjectQuote.objects.exists()
 
 
-@pytest.mark.parametrize("invalid", ["parent", "creator", "customer", "link"])
+@pytest.mark.parametrize("invalid", ["parent", "creator", "link"])
 def test_invalidated_identity_preserves_pending_and_return_remains_available(
     review_fixture, invalid
 ):
@@ -407,9 +407,6 @@ def test_invalidated_identity_preserves_pending_and_return_remains_available(
         f.creator.save()
     elif invalid == "link":
         UserPersonLink.objects.filter(user=f.creator).delete()
-    else:
-        f.customer.status = "INACTIVE"
-        f.customer.save()
     with pytest.raises(HttpError) as error:
         f.approve(submitted)
     assert error.value.status_code == 409
@@ -426,6 +423,91 @@ def test_invalidated_identity_preserves_pending_and_return_remains_available(
         },
     )
     assert result["status"] == "RETURNED"
+
+
+def test_submitted_application_keeps_inactive_customer(review_fixture):
+    from copy import deepcopy
+
+    from modules.annotation.models import ProjectInitiationRequest
+
+    f = review_fixture
+    submitted = f.submit()
+    row = ProjectInitiationRequest.objects.get(pk=submitted["id"])
+    snapshot = deepcopy(row.snapshot)
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    approved = f.approve(submitted)
+    project = Project.objects.get(pk=approved["project_id"])
+    row.refresh_from_db()
+    f.customer.refresh_from_db()
+    assert project.customer_id == f.customer.pk
+    assert row.snapshot == snapshot
+    assert f.customer.status == "INACTIVE"
+    assert not ApprovalTask.objects.filter(status="PENDING").exists()
+
+
+def test_draft_cannot_first_submit_inactive_customer(review_fixture):
+    from modules.annotation.models import ProjectInitiationRequest
+
+    f = review_fixture
+    draft = f.draft()
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    with pytest.raises(HttpError, match="客户已停用") as error:
+        f.submit(draft)
+    assert error.value.status_code == 409
+    assert ProjectInitiationRequest.objects.get(pk=draft["id"]).status == "EDITING"
+    assert not ApprovalTask.objects.exists()
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_new_draft_cannot_select_inactive_customer(review_fixture, explicit):
+    from modules.annotation.models import ProjectInitiationRequest
+
+    f = review_fixture
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    fields = {"project_fields": {"customer_id": f.customer.pk}} if explicit else {}
+    with pytest.raises(HttpError, match="客户已停用"):
+        f.draft(**fields)
+    assert not ProjectInitiationRequest.objects.filter(project_type="SUBPROJECT").exists()
+
+
+def test_customer_options_exclude_inactive_customer(review_fixture):
+    f = review_fixture
+    assert any(
+        row["id"] == f.customer.pk
+        for row in services.subproject_field_options(f.creator, "customers")["items"]
+    )
+    f.customer.status = "INACTIVE"
+    f.customer.save(update_fields=["status"])
+    result = services.subproject_field_options(
+        f.creator, "customers", search=f.customer.customer_name
+    )
+    assert all(row["id"] != f.customer.pk for row in result["items"])
+
+
+def test_draft_cannot_switch_to_inactive_customer(review_fixture):
+    from modules.annotation.models import Customer, ProjectInitiationRequest
+
+    f = review_fixture
+    draft = f.draft()
+    inactive = Customer.objects.create(
+        customer_code="OFF-CANDIDATE",
+        customer_name="停用候选客户",
+        project_prefix="OFF",
+        status="INACTIVE",
+    )
+    with pytest.raises(HttpError, match="客户已停用"):
+        f.save(
+            application_id=draft["id"],
+            version=draft["version"],
+            idempotency_key=str(uuid4()),
+            project_fields={"customer_id": inactive.pk},
+        )
+    row = ProjectInitiationRequest.objects.get(pk=draft["id"])
+    assert row.snapshot["customer_id"] == f.customer.pk
+    assert row.version == draft["version"]
 
 
 def test_saved_subproject_retains_pa_who_left_after_submission(review_fixture):

@@ -1,0 +1,14 @@
+{
+  "baseline_commit": "aef895e04e0f0f347fbe833f69ba9ffc1cd1d8cf",
+  "kind": "baseline source-extracted branch probe; no Django, ORM, database or HTTP execution",
+  "allow": [
+    "all"
+  ],
+  "deny": [
+    "self"
+  ],
+  "iam_effective_scope": "all_except_self",
+  "actual_query_branch": "applicant=current_actor",
+  "finding": "all_except_self falls through to applicant=current_actor",
+  "production_exposure": "not assessed; requires actual grants and isolated ORM/API reproduction"
+}

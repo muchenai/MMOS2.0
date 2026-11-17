@@ -93,7 +93,6 @@ export function OutputSourceSummary({ config }: { config: OutputConfig }) {
         ]}
       />
       {config.schema_status === "FAILED" && <Alert type="error" showIcon title="最近采集的字段校验失败，历史产出已保留" description={outputError(config.schema_error_code)} />}
-      <div>每次采集读取最新表头；上方列名记录保存来源时的校验结果。</div>
       {Boolean(config.missing_columns?.length) && (
         <Alert
           type="warning"
@@ -139,9 +138,12 @@ export function OutputSourceForm({
   const [options, setOptions] = useState<Schema["OutputSourceOption"][]>([]);
   const [selected, setSelected] = useState<string>();
   const dirty = Boolean(watchedValues && sourceFingerprint(watchedValues, mapping, selected) !== sourceFingerprint(config, config.field_mapping || {}));
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  const [basisPending, setBasisPending] = useState(false);
+  const [basisDirty, setBasisDirty] = useState(false);
+  useEffect(() => { onDirtyChange?.(dirty || basisDirty); }, [dirty, basisDirty, onDirtyChange]);
   const [resolving, setResolving] = useState(false);
-  useEffect(() => { onPendingChange?.(pending || resolving); }, [pending, resolving, onPendingChange]);
+  const sourceLocked = disabled || basisPending || basisDirty;
+  useEffect(() => { onPendingChange?.(pending || resolving || basisPending); }, [pending, resolving, basisPending, onPendingChange]);
   const generation = useRef(0);
   const lock = useRef(false),
     active = useRef(true);
@@ -175,7 +177,7 @@ export function OutputSourceForm({
     } else setError(failure);
   };
   const upload = async (file: File) => {
-    if (lock.current || !config.can_edit || !active.current) return;
+    if (sourceLocked || lock.current || !config.can_edit || !active.current) return;
     if (!/\.(csv|xlsx)$/i.test(file.name)) {
       setError(new Error("产出文件仅支持 CSV、XLSX"));
       return;
@@ -230,7 +232,7 @@ export function OutputSourceForm({
     return first.canonical_url;
   };
   const discover = async () => {
-    if (resolving || lock.current || !active.current || !config.can_edit) return;
+    if (sourceLocked || resolving || lock.current || !active.current || !config.can_edit) return;
     const requestGeneration = generation.current;
     setResolving(true);
     setError(undefined);
@@ -256,7 +258,7 @@ export function OutputSourceForm({
     }
   };
   const inspect = async () => {
-    if (resolving || lock.current || !active.current || !config.can_edit) return;
+    if (sourceLocked || resolving || lock.current || !active.current || !config.can_edit) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
@@ -277,7 +279,7 @@ export function OutputSourceForm({
     }
   };
   const save = async () => {
-    if (resolving || lock.current || !config.can_edit || !active.current) return;
+    if (sourceLocked || resolving || lock.current || !config.can_edit || !active.current) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
@@ -300,7 +302,7 @@ export function OutputSourceForm({
     }
   };
   const refreshVersion = async (propagate = false) => {
-    if (lock.current || !active.current) return;
+    if (sourceLocked || lock.current || !active.current) return;
     lock.current = true;
     setPending(true);
     try {
@@ -324,7 +326,7 @@ export function OutputSourceForm({
     }
   };
   const disable = async () => {
-    if (lock.current || !active.current || !config.can_edit) return;
+    if (sourceLocked || lock.current || !active.current || !config.can_edit) return;
     lock.current = true;
     setPending(true);
     setError(undefined);
@@ -349,7 +351,7 @@ export function OutputSourceForm({
     refreshVersion: () => refreshVersion(true),
     getDraft: async () => {
       if (!config.can_edit || sourceFingerprint(form.getFieldsValue(), mapping, selected) === sourceFingerprint(config, config.field_mapping || {})) return null;
-      if (!active.current || lock.current || resolving) throw new Error("请等待产出来源处理完成");
+      if (sourceLocked || !active.current || lock.current || resolving) throw new Error("请等待产出来源处理完成");
       try {
         const values = await form.validateFields();
         const resolvedUrl = await resolveSelection(values);
@@ -382,12 +384,12 @@ export function OutputSourceForm({
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
     <>
-    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
+    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} onPendingChange={setBasisPending} onDirtyChange={setBasisDirty} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
     <Form
       form={form}
       className="output-source-form"
       layout="vertical"
-      disabled={pending || disabled}
+      disabled={pending || sourceLocked}
       onValuesChange={() => {
         generation.current += 1;
         setOptions([]);
@@ -454,7 +456,7 @@ export function OutputSourceForm({
             aria-label="上传产出文件"
             type="file"
             accept=".csv,.xlsx"
-            disabled={pending || disabled}
+            disabled={pending || sourceLocked}
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void upload(file);
@@ -469,7 +471,7 @@ export function OutputSourceForm({
           <Form.Item
             name="sheet_name"
             label="Excel 工作表名称"
-            extra="包含多个有数据的工作表时，必须指定名称；CSV 可留空。"
+            extra="多个工作表有数据时须指定名称；CSV 可留空。"
           >
             <Input />
           </Form.Item>
@@ -478,9 +480,9 @@ export function OutputSourceForm({
       <p className="ant-typography-secondary">保存仅更新来源；采集数据需发起同步。</p>
       <details style={{ marginBottom: 12 }}><summary>读取规则</summary>
         <p>{kind === "FILE"
-          ? "文件是上传时的快照，修改后需重新上传。多工作表文件需指定工作表。"
-          : "可预览并切换子表或视图。保存后固定所选表，表格排序变化不影响绑定。缺省预览第一个子表或视图，请核对后保存。"}</p>
-        <p>预览仅校验表头；同步时重新读取完整数据。公式计算结果读取失败时保留历史记录，不自动删除缺失记录。</p>
+          ? "文件修改后须重新上传；多工作表须指定名称。"
+          : "请核对所选子表或视图，保存后固定绑定。"}</p>
+        <p>预览仅校验表头；同步读取完整数据，失败时保留历史记录。</p>
       </details>
       <Button loading={pending} onClick={() => void inspect()}>
         预览字段
@@ -517,10 +519,10 @@ export function OutputSourceForm({
               type="info"
               showIcon
               title="发现可对应的字段名称"
-              description="核对后采用并保存。未映射字段保持为空，不计为 0。"
+              description="未映射字段为空，不计为零。"
               action={
                 <Button
-                  disabled={pending || disabled}
+                  disabled={pending || sourceLocked}
                   onClick={() => {
                     setMapping((current) => ({
                       ...current,
@@ -552,7 +554,7 @@ export function OutputSourceForm({
                 <Select
                   aria-label={`字段映射：${target}`}
                   allowClear
-                  disabled={disabled || pending || preview.actual_columns.includes(target)}
+                  disabled={sourceLocked || pending || preview.actual_columns.includes(target)}
                   value={mapping[target]}
                   placeholder={
                     preview.actual_columns.includes(target)
@@ -606,7 +608,7 @@ export function OutputSourceForm({
           action={
             error instanceof ApiError && error.status === 409 ? (
               <Button loading={pending} onClick={() => void refreshVersion()}>
-                刷新版本并保留输入
+                刷新并保留输入
               </Button>
             ) : undefined
           }
@@ -621,9 +623,9 @@ export function OutputSourceForm({
             title="停用当前产出来源？"
             description="历史产出保留，后续任务不再使用此配置。"
             onConfirm={() => void disable()}
-            disabled={pending}
+            disabled={pending || sourceLocked}
           >
-            <Button danger disabled={pending}>
+            <Button danger disabled={pending || sourceLocked}>
               停用来源
             </Button>
           </Popconfirm>

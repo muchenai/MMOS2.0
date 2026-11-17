@@ -1,3 +1,4 @@
+import { fullFinanceAccess } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
@@ -14,9 +15,21 @@ vi.mock('../../shared/api/client', () => ({
 vi.mock('@mmos/api-client', () => ({ createErpApiClient: () => ({ GET: get }) }));
 beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); });
 
+it('omits a retained status filter when that field is revoked', async () => {
+  get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+  const fields = fullFinanceAccess('contract');
+  const capabilities = { ...legacyCapabilities, finance_fields: { contract: fields }, contracts: { view: true } };
+  const view = render(<AppProviders><ContractsPage capabilities={capabilities} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('合同状态'), { target: { value: 'ACTIVE' } });
+  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.status).toBe('ACTIVE'));
+  view.rerender(<AppProviders><ContractsPage capabilities={{ ...capabilities, finance_fields: { contract: { ...fields, status: { read: 'hidden', editable: false, exportable: false } } } }} /></AppProviders>);
+  expect(screen.queryByLabelText('合同状态')).not.toBeInTheDocument();
+  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.status).toBe(''));
+});
+
 it('shows the read-only ledger without contract write controls', async () => {
-  get.mockResolvedValue({ data: { items: [{ id: 1, name: '合成合同', number: 'C1', contract_type: '未知类型', status: '新状态', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 }], count: 1, offset: 0, limit: 20 }, response: new Response() });
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  get.mockResolvedValue({ data: { items: [{ field_access: fullFinanceAccess("contract"), id: 1, name: '合成合同', number: 'C1', contract_type: '未知类型', status: '新状态', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 }], count: 1, offset: 0, limit: 20 }, response: new Response() });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   expect(await screen.findByText('合成合同')).toBeInTheDocument();
   expect(screen.getByText('0')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /新增合同|编辑合同|删除合同/ })).not.toBeInTheDocument();
@@ -26,7 +39,9 @@ it('allows a configuration-only actor without loading contract values', async ()
   get.mockImplementation((path: string) => Promise.resolve({
     data: path?.endsWith('/companies') ? [{ id: 1, name: '公司 A' }] : { items: [], count: 0, offset: 0, limit: 20 }, response: new Response(),
   }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
+  fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '公司' }));
   expect(await screen.findByText('公司 A')).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path === '/api/v1/annotation-projects/contracts')).toBe(false);
@@ -34,8 +49,8 @@ it('allows a configuration-only actor without loading contract values', async ()
 
 
 it('clears selected contract after permissions change', async () => {
-  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [{ id: 1, name: '私密合同', number: 'C', company_id: 1, owner: null, amount: null }], count: 1, offset: 0, limit: 20 } : undefined, response: new Response() }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [{ field_access: fullFinanceAccess("contract"), id: 1, name: '私密合同', number: 'C', company_id: 1, owner: null, amount: null }], count: 1, offset: 0, limit: 20 } : undefined, response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   expect(await screen.findByText('私密合同')).toBeInTheDocument();
   get.mockImplementation(() => new Promise(() => {}));
   act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
@@ -46,9 +61,10 @@ it('clears selected contract after permissions change', async () => {
 
 it('clears the ledger when background history access is revoked', async () => {
   get.mockImplementation((path?: string) => Promise.resolve(path?.endsWith('/contracts')
-    ? { data: { items: [{ id: 1, name: '私密合同', number: 'C', company_id: 1, owner: null, amount: null }], count: 1, offset: 0, limit: 20 }, response: new Response() }
+    ? { data: { items: [{ field_access: fullFinanceAccess("contract"), id: 1, name: '私密合同', number: 'C', company_id: 1, owner: null, amount: null }], count: 1, offset: 0, limit: 20 }, response: new Response() }
     : { error: { detail: '无权访问' }, response: new Response(null, { status: 403 }) }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true, history: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true, history: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
   expect(screen.queryByText('私密合同')).not.toBeInTheDocument();
 });
@@ -56,7 +72,8 @@ it('clears the ledger when background history access is revoked', async () => {
 
 it('requires an explicit weekday and time before enabling a configured source', async () => {
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/companies') ? [{ id: 1, name: '公司 A' }] : path?.endsWith('/contract-sources') ? { items: [{ id: 3, company_id: 1, mapping_version: 2, field_mapping: { '合同名称': 'field1' }, sync_enabled: false, weekday: null, scheduled_time: null }], count: 1, offset: 0, limit: 20 } : [], response: new Response() }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '编辑调度' }));
   fireEvent.click(screen.getByRole('checkbox', { name: '启用每周同步' }));
   expect(screen.getByRole('button', { name: '保存调度' })).toBeDisabled();
@@ -70,11 +87,11 @@ it('renders all canonical detail slots, distinguishes missing from null and bloc
   values['合同扫描件'] = [{ name: '扫描合同.pdf', size: 1024, mime: 'application/pdf' }];
   values['合同扫描件附件'] = [{ name: '待同步.pdf' }];
   values['双签合同附件'] = { text: '签署来源', url: 'https://example.com/signed' };
-  const attachments = [{ id: 7, field: '合同扫描件', name: '扫描合同.pdf', size: 1024, content_type: 'application/pdf', status: 'READY', current: true, error_code: '', error_message: '', can_retry: false, download_url: '/api/v1/annotation-projects/contracts/1/attachments/7', preview_url: '/api/v1/annotation-projects/contracts/1/attachments/7?preview=true' }];
+  const attachments = [{ field_access: fullFinanceAccess('contract'), field_key: 'scan', id: 7, field: '合同扫描件', name: '扫描合同.pdf', size: 1024, content_type: 'application/pdf', status: 'READY', current: true, error_code: '', error_message: '', can_retry: false, download_url: '/api/v1/annotation-projects/contracts/1/attachments/7', preview_url: '/api/v1/annotation-projects/contracts/1/attachments/7?preview=true' }];
   const field_status = Object.fromEntries(fields.map(field => [field, { status: missing.includes(field) ? 'source_unavailable' : 'mapped', source_field_id: null }]));
-  const row = { id: 1, name: '合成合同', number: 'C1', company_id: 1, owner: null, amount: '0', missing_from_scan: false, last_success_at: '2026-11-03T00:15:00Z' };
+  const row = { field_access: fullFinanceAccess("contract"), id: 1, name: '合成合同', number: 'C1', company_id: 1, owner: null, amount: '0', missing_from_scan: false, last_success_at: '2026-11-03T00:15:00Z' };
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [row], count: 1, offset: 0, limit: 20 } : { ...row, values, field_status, attachments, source_entry_url: null }, response: new Response() }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '合成合同' }));
   expect(await screen.findByText('智能文档处理文件ID')).toBeInTheDocument();
   for (const field of fields) expect(screen.getAllByText(field).length).toBeGreaterThan(0);
@@ -92,7 +109,8 @@ it('renders all canonical detail slots, distinguishes missing from null and bloc
 it('reports a manual request as queued without claiming completion', async () => {
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/sync-options') ? { items: [{ id: 3, company_id: 1 }], count: 1, offset: 0, limit: 20 } : [], response: new Response() }));
   post.mockResolvedValue({ data: { id: 'synthetic-job', state: 'PENDING' }, response: new Response() });
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { sync: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { sync: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '手动同步' }));
   expect(await screen.findByText('已排队')).toBeInTheDocument();
   expect(screen.queryByText('同步成功')).not.toBeInTheDocument();
@@ -103,19 +121,21 @@ it('reports a manual request as queued without claiming completion', async () =>
 it('retains the source version on configuration conflict and displays the error', async () => {
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contract-sources') ? { items: [{ id: 3, company_id: 1, mapping_version: 7, field_mapping: { '合同名称': 'field1' }, sync_enabled: false, weekday: null, scheduled_time: null }], count: 1, offset: 0, limit: 20 } : [], response: new Response() }));
   put.mockResolvedValue({ error: { detail: '配置已变更或校验失败，请重新读取后检查' }, response: new Response(null, { status: 409 }) });
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '编辑调度' }));
   fireEvent.click(screen.getByRole('button', { name: '保存调度' }));
   expect(await screen.findByText('配置已变更或校验失败，请重新读取后检查')).toBeInTheDocument();
   expect(put.mock.calls[0][1].body.expected_version).toBe(7);
-  expect(screen.getByText('来源 3 调度（Asia/Shanghai）')).toBeInTheDocument();
+  expect(screen.getByText('编辑调度（北京时间）')).toBeInTheDocument();
 });
 
 
 
 it('pages authorized sync sources using the server total', async () => {
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/sync-options') ? { items: [{ id: 3, company_id: 1 }], count: 25, offset: 0, limit: 20 } : [], response: new Response() }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { sync: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { sync: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   expect(await screen.findByRole('button', { name: '手动同步' })).toBeInTheDocument();
   fireEvent.click(screen.getByTitle('2'));
   await waitFor(() => expect(get.mock.calls.some(([path, options]) => path?.endsWith('/sync-options') && options.params.query.offset === 20)).toBe(true));
@@ -124,11 +144,11 @@ it('pages authorized sync sources using the server total', async () => {
 it.each([401, 403])('ignores a canceled list request that later rejects with %s', async status => {
   let rejectOld!: (error: Error) => void;
   const old = new Promise<never>((_, reject) => { rejectOld = reject; });
-  const row = { id: 2, name: '新合同', number: 'N', company_id: 1, owner: null, amount: null };
+  const row = { field_access: fullFinanceAccess("contract"), id: 2, name: '新合同', number: 'N', company_id: 1, owner: null, amount: null };
   get.mockImplementation((_path: string, options: { params: { query: { search: string } } }) =>
     options.params.query.search ? Promise.resolve({ data: { items: [row], count: 1, offset: 0, limit: 20 }, response: new Response() }) : old,
   );
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   fireEvent.change(screen.getByLabelText('搜索合同'), { target: { value: 'new' } });
   expect(await screen.findByText('新合同')).toBeInTheDocument();
   await act(async () => { rejectOld(new ApiError(status, '已撤权')); await Promise.resolve(); });
@@ -156,14 +176,14 @@ it.each([401, 403])('ignores canceled detail request %s after switching contract
 it('does not broadcast an expired list response as an authorization change', async () => {
   let resolveOld!: (value: { error: { detail: string }; response: Response }) => void;
   const old = new Promise<{ error: { detail: string }; response: Response }>(resolve => { resolveOld = resolve; });
-  const row = { id: 2, name: '当前合同', number: 'N', company_id: 1, owner: null, amount: null };
+  const row = { field_access: fullFinanceAccess("contract"), id: 2, name: '当前合同', number: 'N', company_id: 1, owner: null, amount: null };
   get.mockImplementation((_path: string, options: { params: { query: { search: string } } }) =>
     options.params.query.search ? Promise.resolve({ data: { items: [row], count: 1, offset: 0, limit: 20 }, response: new Response() }) : old,
   );
   const listener = vi.fn();
   window.addEventListener('erp:permissions-changed', listener);
   try {
-    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
     fireEvent.change(screen.getByLabelText('搜索合同'), { target: { value: 'current' } });
     expect(await screen.findByText('当前合同')).toBeInTheDocument();
     await act(async () => {
@@ -213,8 +233,11 @@ it('identifies authorized configured sources by company and source coordinates',
       items: [{ id: 3, company_id: 1, tenant_key: 'tenant-a', app_id: 'app-a', base_id: 'base-a', table_id: 'table-a', view_id: 'view-a', mapping_version: 2, field_mapping: {}, sync_enabled: false, weekday: null, scheduled_time: null }], count: 1, offset: 0, limit: 20,
     }, response: new Response(),
   }));
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   expect(await screen.findByText(/合成公司/)).toBeInTheDocument();
+  expect(screen.queryByText(/base-a/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '配置详情' }));
   expect(screen.getByText(/base-a/)).toHaveTextContent('tenant-a');
   expect(screen.getByText(/base-a/)).toHaveTextContent('app-a');
   expect(screen.getByText(/base-a/)).toHaveTextContent('table-a');
@@ -226,7 +249,8 @@ it('broadcasts a current panel 403 even when the denied panel unmounts', async (
   const listener = vi.fn();
   window.addEventListener('erp:permissions-changed', listener);
   try {
-    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+    fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
     expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
     await waitFor(() => expect(listener).toHaveBeenCalled());
   } finally { window.removeEventListener('erp:permissions-changed', listener); }
@@ -296,7 +320,9 @@ it('cancels an in-flight preset read on permission changes', async () => {
   const listener = vi.fn();
   window.addEventListener('erp:permissions-changed', listener);
   try {
-    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+    fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
+    fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
     fireEvent.click(screen.getByRole('button', { name: '选择 35 字段预设' }));
     act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
     await act(async () => {
@@ -314,7 +340,9 @@ it('does not abort an active preset lookup on a duplicate click', async () => {
     if (path?.endsWith('/companies')) return Promise.resolve({ data: [], response: new Response() });
     return Promise.resolve({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
   });
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { configure: true } }} /></AppProviders>);
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
+  fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
   const button = screen.getByRole('button', { name: '选择 35 字段预设' });
   fireEvent.click(button);
   fireEvent.click(button);
@@ -324,14 +352,14 @@ it('does not abort an active preset lookup on a duplicate click', async () => {
 });
 
 it('broadcasts a current detail 403 when the detail closes after denial', async () => {
-  const row = { id: 1, name: '当前详情', number: 'D', company_id: 1, owner: null, amount: null };
+  const row = { field_access: fullFinanceAccess("contract"), id: 1, name: '当前详情', number: 'D', company_id: 1, owner: null, amount: null };
   get.mockImplementation((path?: string) => Promise.resolve(path?.endsWith('/contracts')
     ? { data: { items: [row], count: 1, offset: 0, limit: 20 }, response: new Response() }
     : { error: { detail: '无权访问' }, response: new Response(null, { status: 403 }) }));
   const listener = vi.fn();
   window.addEventListener('erp:permissions-changed', listener);
   try {
-    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, contracts: { view: true } }} /></AppProviders>);
+    render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
     fireEvent.click(await screen.findByRole('button', { name: '当前详情' }));
     expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
     await waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
@@ -363,4 +391,17 @@ it('broadcasts a confirmed detail 403 after its denial unmount aborts the signal
     vi.useRealTimers();
     window.removeEventListener('erp:permissions-changed', listener);
   }
+});
+
+it('loads synchronization only on demand and closes it when permissions change', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith('/companies') ? [] : { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true, configure: true } }} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalled());
+  expect(get.mock.calls.every(([path]) => path.endsWith('/contracts'))).toBe(true);
+  expect(screen.queryByRole('dialog', { name: '同步管理' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
+  expect(await screen.findByRole('dialog', { name: '同步管理' })).toBeVisible();
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith('/contract-sources'))).toBe(true));
+  act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '同步管理' })).not.toBeInTheDocument());
 });

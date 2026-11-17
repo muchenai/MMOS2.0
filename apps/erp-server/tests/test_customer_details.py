@@ -2,6 +2,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.test import Client
 
+from finance_test_helpers import grant_finance
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
 from modules.annotation.models import Customer
@@ -17,6 +18,7 @@ def client(settings, request):
     user, person = create_ready_actor(settings)
     if request.param:
         activate_granular_permissions()
+        grant_finance(person, "customer")
         for operation in (
             "view_customers",
             "create_customer",
@@ -38,9 +40,10 @@ def client(settings, request):
 
 
 def create_customer(actor, data):
-    return services.save_customer(
+    output = services.save_customer(
         actor, {"customer_full_name": "测试客户有限公司", "taxpayer_id": "TEST-TAX", **data}
     )
+    return Customer.objects.get(pk=output["customer_id"])
 
 
 def test_detail_roundtrip_and_legacy_update_preserves_financial_fields(client):
@@ -213,6 +216,7 @@ def test_customer_summary_applies_project_scope_before_search_and_pagination(set
     _, other = create_ready_actor(settings, suffix="summary-other")
     if granular:
         activate_granular_permissions()
+        grant_finance(person, "customer")
         grant_operation(person, "annotation.view_project", scope="self")
     else:
         actor.user_permissions.add(Permission.objects.get(codename="view_project"))

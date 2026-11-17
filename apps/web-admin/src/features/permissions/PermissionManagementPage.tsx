@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Empty, Modal, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Empty, Modal, Space, Table, Tabs } from "antd";
 import { EntityListPage } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
@@ -15,16 +15,8 @@ import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
 import { RoleWorkspace } from "./RoleWorkspace";
 import { permissionIsReadOnly } from "./permissionAvailability";
-
-function namedConfiguration(value: unknown, names: Record<string, string>): unknown {
-  if (Array.isArray(value)) return value.map((item) => namedConfiguration(item, names));
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
-    if (key === "person_id") return ["人员", item == null ? "—" : names[String(item)] || "姓名未维护"];
-    if (key === "person_ids" && Array.isArray(item)) return ["范围内人员", item.map((id) => names[String(id)] || "姓名未维护")];
-    return [key, namedConfiguration(item, names)];
-  }));
-}
+import { OperationDiagnosis } from "./OperationDiagnosis";
+import { authorizationChangeRows } from "./authorizationChangeRows";
 
 export function OperationTable({ rows, data }: { rows: Operation[]; data: State }) {
   const source = (items: Schema["AuthorizationSource"][]) => items.length ? items.map((item, index) => <div key={index}>
@@ -54,11 +46,11 @@ function PersonQuery({ data }: { data: State }) {
       { key: "login", label: "登录关联", children: state.data.login_ready ? "已关联" : "已配置，尚未生效：未完成有效登录关联" },
       { key: "superuser", label: "特殊主体", children: state.data.is_superuser ? "超级管理员不参与普通禁止规则" : "普通主体" },
     ]} /><OperationTable rows={state.data.operations} data={data} /></> : !personId && <Empty description="选择人员查看权限与各授权来源" />}
-    <Collapse items={[{ key: "legacy", label: "当前兼容授权（实时 Django 授权，只读盘点）", children: <><Alert type="info" title="此列表是当前 Group 和直接授权；迁移批次来源快照才是切换前历史依据。客户、身份关联和审计继续使用各自现有规则。" /><AuthorizationHistory kind="legacy" /></> }]} />
+    <Collapse items={[{ key: "legacy", label: "兼容授权（只读）", children: <><AuthorizationHistory kind="legacy" /></> }]} />
   </Space>;
 }
 
-export function PermissionManagementPage({ canManage }: { canManage: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
+export function PermissionManagementPage({ canManage, canDiagnose = false }: { canManage: boolean; canDiagnose?: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [deletion, setDeletion] = useState<State["bindings"][number]>();
@@ -67,6 +59,7 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean; pe
   const [event, setEvent] = useState<State["events"][number]>();
   if (editor && !canManage) setEditor(undefined);
   if (deletion && !canManage) setDeletion(undefined);
+  if (activeTab === "diagnosis" && !canDiagnose) setActiveTab("roles");
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
@@ -80,8 +73,8 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean; pe
         <AuthorizationBindings data={data} canManage={canManage} onEdit={setEditor} onDelete={setDeletion} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} /> },
+      ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} /> }] : []),
       { key: "catalog", label: "权限目录", children: <>
-        <Alert type="info" showIcon title="先配置角色权限，再分配角色与数据范围" description="人员授权支持一次多选。编辑角色时，可勾选“同步新增权限到已有授权”并设置新增权限的数据范围。拟生效配置仅保留授权意图，是否实际生效以业务接入状态为准。" style={{ marginBottom: 16 }} />
         <PermissionCatalog permissions={data.catalog} />
       </> },
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
@@ -89,6 +82,10 @@ export function PermissionManagementPage({ canManage }: { canManage: boolean; pe
     ]} />}
     {editor && data && canManage && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
     {deletion && data && canManage && <PermissionDeleteDialog initial={deletion} data={data} onClose={() => setDeletion(undefined)} onSaved={() => { setDeletion(undefined); setSuccess("授权已撤销并永久归档"); state.reload(); }} onDenied={(error) => { setDeletion(undefined); state.deny(error); }} />}
-    <Modal open={Boolean(event)} title={event?.action === "authorization.deleted" ? "已删除授权原始配置" : "授权变更详情"} onCancel={() => setEvent(undefined)} footer={null}><Typography.Title level={5}>变更前</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.action === "authorization.deleted" ? event.before : namedConfiguration(event?.before, event?.person_names ?? {}), null, 2)}</pre><Typography.Title level={5}>变更后</Typography.Title><pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(event?.action === "authorization.deleted" ? event.after : namedConfiguration(event?.after, event?.person_names ?? {}), null, 2)}</pre></Modal>
+    <Modal open={Boolean(event)} title={event?.action === "authorization.deleted" ? "已删除授权原始配置" : "授权变更详情"} width={900} onCancel={() => setEvent(undefined)} footer={null}>
+      {event && <Table size="small" rowKey="key" pagination={false} scroll={{ x: 650 }} dataSource={authorizationChangeRows(event.before, event.after, event.person_names ?? {}, Object.fromEntries((data?.catalog ?? []).map(item => [item.code, item.name])))} columns={[
+        { title: "字段", dataIndex: "field" }, { title: "变更前", dataIndex: "before" }, { title: "变更后", dataIndex: "after" },
+      ]} />}
+    </Modal>
   </EntityListPage>;
 }

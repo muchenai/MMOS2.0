@@ -2,9 +2,10 @@
 
 import pytest
 from django.contrib.auth import get_user_model
+from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_finance_1030_cash import debts as debts
+from tests.test_finance_1030_cash import default_cash_account, invoice_payload, payload
 from tests.test_finance_1030_cash import finance as finance
-from tests.test_finance_1030_cash import invoice_payload, payload
 from tests.test_rev7_group_invoices import approved_group
 from tests.test_rev7_group_invoices import configure as configure
 
@@ -42,6 +43,7 @@ def test_income_execute_safe_projection_and_append(finance, debts):
     )
     assert set(reference) == {"cash_entry_id"}
     assert set(result) == {
+        "field_access",
         "cash_entry_id",
         "version",
         "status",
@@ -63,17 +65,41 @@ def test_income_execute_safe_projection_and_append(finance, debts):
     assert updated["version"] == 2
 
 
-def test_group_preview_binds_customer_and_zero_members_without_writes():
-    client, _, project, _, group, batches, body = approved_group(second_amount="0")
-    actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
-    body.pop("idempotency_key")
+@pytest.mark.parametrize(
+    "command",
+    [
+        "settlement.invoice.create",
+        "settlement.group-invoice.create",
+        "settlement.group.complete-zero",
+    ],
+)
+def test_retired_finance_preview_and_execution_reject_without_writes(command):
+    from ninja.errors import HttpError
+
+    from modules.annotation.models.settlement import SettlementInvoice
+
+    browser, _, project, _, group, _, body = approved_group()
+    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
+    params = {key: value for key, value in body.items() if key != "idempotency_key"}
+    if command == "settlement.invoice.create":
+        params.pop("group_id")
+        params["project_id"] = project.pk
+    elif command == "settlement.group.complete-zero":
+        params = {"group_id": group.pk, "reason": "无需开票"}
     before = list(AcceptanceBillingRequest.objects.values())
-    first = services.cli_sensitive_preview(actor, "settlement.group-invoice.create", body)
-    project.customer.payment_terms_days = 88
-    project.customer.save()
-    second = services.cli_sensitive_preview(actor, "settlement.group-invoice.create", body)
-    assert first.bindings != second.bindings
+    for operation in (
+        lambda: services.cli_sensitive_preview(actor, command, params),
+        lambda: services.cli_finance_execute_prepared(
+            actor, command, params, key="retired", prepared=None
+        ),
+    ):
+        with pytest.raises(HttpError) as caught:
+            operation()
+        assert caught.value.status_code == 409
+        assert "PMO" in str(caught.value)
     assert list(AcceptanceBillingRequest.objects.values()) == before
+    assert not SettlementInvoice.objects.exists()
+    assert not CashJournalEntry.objects.exists()
 
 
 def test_cumulative_preview_and_execute(finance, debts):
@@ -88,17 +114,12 @@ def test_cumulative_preview_and_execute(finance, debts):
     assert result["received_amount"] == "100.00"
 
 
-def test_group_invoice_prepared_and_reverse():
-    client, _, _, _, group, batches, body = approved_group()
+def test_historical_group_invoice_preview_and_reverse():
+    client, _, _, _, _, _, body = approved_group()
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
-    body.pop("idempotency_key")
-    prepared = services.cli_finance_prepare(actor, "settlement.group-invoice.create", body)
-    ref, result = services.cli_finance_execute_prepared(
-        actor, "settlement.group-invoice.create", body, key="group", prepared=prepared
-    )
-    assert "invoice_id" in ref
+    result = seed_invoice(actor, body)
     data = {
-        "invoice_id": ref["invoice_id"],
+        "invoice_id": result["id"],
         "version": result["version"],
         "reason": "核对",
         "evidence_url": "https://example.com/reverse",
@@ -108,18 +129,6 @@ def test_group_invoice_prepared_and_reverse():
         actor, "settlement.invoice.reverse", data, key="reverse", prepared=None
     )
     assert reversed_invoice["status"] == "REVERSED"
-
-
-def test_zero_group_preview_and_execute():
-    client, _, _, _, group, batches, _ = approved_group(second_amount="0")
-    actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
-    AcceptanceBillingRequest.objects.filter(batch__in=batches).update(current_target_amount=0)
-    params = {"group_id": group.pk, "reason": "无需开票"}
-    services.cli_sensitive_preview(actor, "settlement.group.complete-zero", params)
-    ref, result = services.cli_finance_execute_prepared(
-        actor, "settlement.group.complete-zero", params, key="zero", prepared=None
-    )
-    assert result == {"group_id": group.pk, "status": "COMPLETED"}
 
 
 @pytest.mark.parametrize(
@@ -171,65 +180,23 @@ def test_income_result_refuses_any_hidden_saved_association(finance, debts, monk
         )
 
 
-def test_legacy_invoice_preview_prepared_execute(finance, debts):
-    from django.core.files.base import ContentFile
-    from django.core.files.storage import default_storage
-
-    from modules.annotation.models.settlement import SettlementInvoice
-    from modules.integration.models import FileObject
-
-    project = debts[0].project
-    project.customer.taxpayer_id = "TEST-TAX"
-    project.customer.save()
-    SettlementInvoice.objects.filter(pk=debts[0].invoice_allocation.invoice_id).update(
-        status="REVERSED"
-    )
-    key = default_storage.save("controlled-files/legacy-invoice.png", ContentFile(b"invoice"))
-    file = FileObject.objects.create(
-        owner_kind="PROJECT",
-        project=project,
-        purpose="INVOICE",
-        status="READY",
-        storage_key=key,
-        original_name="invoice.png",
-        content_type="image/png",
-        size=7,
-        uploader=finance,
-        checksum="a" * 64,
-        storage_backend="LOCAL",
-    )
-    params = {
-        "project_id": project.pk,
-        "invoice_no": "CLI-LEGACY",
-        "issued_on": "2026-01-01",
-        "invoice_file_id": file.pk,
-        "amount": "6000.00",
-        "allocations": [{"batch_id": debts[0].batch_id, "amount": "6000.00"}],
-    }
-    services.cli_sensitive_preview(finance, "settlement.invoice.create", params)
-    proof = services.cli_finance_prepare(finance, "settlement.invoice.create", params)
-    ref, result = services.cli_finance_execute_prepared(
-        finance, "settlement.invoice.create", params, key="legacy", prepared=proof
-    )
-    assert ref == {"invoice_id": result["id"]}
-
-
-def test_zero_group_internal_fix_keeps_public_single_guard():
+def test_retired_zero_request_rejects_historical_group_member():
     from ninja.errors import HttpError
 
     client, _, _, _, group, batches, _ = approved_group(second_amount="0")
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
     row = AcceptanceBillingRequest.objects.get(batch=batches[1])
-    with pytest.raises(HttpError, match="合并组"):
+    with pytest.raises(HttpError, match="PMO"):
         services.complete_zero_request(actor, row.pk, {"reason": "无需开票"})
 
 
 def test_income_preview_binds_zero_member_of_related_group():
     client, _, project, _, group, batches, body = approved_group(second_amount="0")
     actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
-    invoice = services.create_group_invoice(actor, body)
+    invoice = seed_invoice(actor, body)
     debt_id = invoice["allocations"][0]["receivable_id"]
     params = {
+        "bank_account_id": default_cash_account().pk,
         "business_date": "2026-01-01",
         "payer": "客户",
         "summary": "到账",
@@ -249,53 +216,9 @@ def test_finance_registry_exports_all_seven_operations():
     assert set(INPUTS).issubset(command_specs())
 
 
-def test_group_plan_execute_replay_skips_missing_storage(client, monkeypatch, settings):
-    settings.MMOS_CLI_INSTANCE_ID = "finance-test"
-    from tests.test_cli_auth import pair, post
-
-    from modules.assistant.services import command_specs
-    from modules.integration.use_cases import controlled_files
-
-    browser, _, _, _, _, _, params = approved_group()
-    params.pop("idempotency_key")
-    command = "settlement.group-invoice.create"
-    _, tokens = pair(client, browser, [command.replace(".", ":")])
-    headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    plan_response = post(
-        client,
-        "/api/v1/assistant/plans",
-        {
-            "command_id": command,
-            "operation_revision": command_specs()[command].operation_revision,
-            "params": params,
-        },
-        **headers,
-    )
-    assert plan_response.status_code == 200, plan_response.content
-    plan = plan_response.json()["data"]
-    path = f"/api/v1/assistant/plans/{plan['id']}"
-    fetched = client.get(path, **headers)
-    assert fetched.status_code == 200, fetched.content
-    assert fetched.json()["data"] == plan
-    confirmation = browser.get(path + "/confirmation")
-    assert confirmation.json()["data"] == plan
-    confirmed = post(browser, path + "/confirmation", {})
-    assert confirmed.status_code == 200, confirmed.content
-    executed = post(client, path + "/execute", {"idempotency_key": "e2e"}, **headers)
-    assert executed.status_code == 200, executed.content
-    monkeypatch.setattr(
-        controlled_files, "get_file_storage", lambda *_: pytest.fail("replay storage IO")
-    )
-    replay = post(client, path + "/execute", {"idempotency_key": "e2e"}, **headers)
-    assert replay.status_code == 200, replay.content
-    assert replay.json()["data"] == executed.json()["data"]
-
-
 @pytest.mark.parametrize(
     "command",
     [
-        "settlement.group-invoice.create",
-        "settlement.group.complete-zero",
         "settlement.invoice.reverse",
         "settlement.income.create",
         "settlement.invoice.register-receipt",
@@ -310,9 +233,7 @@ def test_financial_permission_cannot_replace_related_project_visibility(settings
 
     browser, _, project, _, group, batches, body = approved_group()
     owner = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
-    invoice = None
-    if command not in {"settlement.group-invoice.create", "settlement.group.complete-zero"}:
-        invoice = services.create_group_invoice(owner, body)
+    invoice = seed_invoice(owner, body)
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="finance-hidden")
     project.pm = person
@@ -330,11 +251,7 @@ def test_financial_permission_cannot_replace_related_project_visibility(settings
         "reverse_settlement_invoice",
     ):
         grant_operation(person, "annotation." + code, "all")
-    if command == "settlement.group-invoice.create":
-        params = {key: value for key, value in body.items() if key != "idempotency_key"}
-    elif command == "settlement.group.complete-zero":
-        params = {"group_id": group.pk, "reason": "无需开票"}
-    elif command == "settlement.invoice.reverse":
+    if command == "settlement.invoice.reverse":
         params = {
             "invoice_id": invoice["id"],
             "version": 1,
@@ -344,6 +261,7 @@ def test_financial_permission_cannot_replace_related_project_visibility(settings
     elif command == "settlement.invoice.register-receipt":
         params = {
             "invoice_id": invoice["id"],
+            "bank_account_id": default_cash_account().pk,
             "version": 1,
             "cumulative_amount": "1",
             "received_on": "2026-01-01",
@@ -355,6 +273,7 @@ def test_financial_permission_cannot_replace_related_project_visibility(settings
         }
     else:
         params = {
+            "bank_account_id": default_cash_account().pk,
             "business_date": "2026-01-01",
             "payer": "客户",
             "summary": "到账",
@@ -368,68 +287,6 @@ def test_financial_permission_cannot_replace_related_project_visibility(settings
     with pytest.raises((PermissionDenied, Http404, HttpError)):
         services.cli_sensitive_authorize_plan(actor, command, params, {}, {"project_ids": []})
     assert not CashJournalEntry.objects.exists()
-
-
-def test_prepared_file_fingerprint_change_rejects_invoice():
-    from ninja.errors import HttpError
-
-    from modules.annotation.models.settlement import SettlementInvoice
-    from modules.integration.models import FileObject
-
-    browser, _, _, _, _, _, body = approved_group()
-    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
-    body.pop("idempotency_key")
-    proof = services.cli_finance_prepare(actor, "settlement.group-invoice.create", body)
-    FileObject.objects.filter(pk=body["invoice_file_id"]).update(checksum="c" * 64)
-    with pytest.raises(HttpError):
-        services.cli_finance_execute_prepared(
-            actor, "settlement.group-invoice.create", body, key="proof", prepared=proof
-        )
-    assert not SettlementInvoice.objects.exists()
-
-
-def test_zero_group_preview_rejects_existing_invoice_allocation():
-    from ninja.errors import HttpError
-
-    browser, _, _, _, group, batches, body = approved_group()
-    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
-    services.create_group_invoice(actor, body)
-    AcceptanceBillingRequest.objects.filter(batch__in=batches).update(
-        current_target_amount=0, status="PENDING"
-    )
-    with pytest.raises(HttpError):
-        services.cli_sensitive_preview(
-            actor, "settlement.group.complete-zero", {"group_id": group.pk, "reason": "无需开票"}
-        )
-
-
-def test_confirmed_group_target_change_returns_plan_stale(client, settings):
-    from tests.test_cli_auth import pair, post
-
-    from modules.assistant.services import command_specs
-
-    settings.MMOS_CLI_INSTANCE_ID = "finance-stale-test"
-    browser, _, _, _, _, batches, params = approved_group()
-    params.pop("idempotency_key")
-    command = "settlement.group-invoice.create"
-    _, tokens = pair(client, browser, [command.replace(".", ":")])
-    headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    response = post(
-        client,
-        "/api/v1/assistant/plans",
-        {
-            "command_id": command,
-            "operation_revision": command_specs()[command].operation_revision,
-            "params": params,
-        },
-        **headers,
-    )
-    assert response.status_code == 200, response.content
-    path = f"/api/v1/assistant/plans/{response.json()['data']['id']}"
-    assert post(browser, path + "/confirmation", {}).status_code == 200
-    AcceptanceBillingRequest.objects.filter(batch=batches[0]).update(current_target_amount=1)
-    response = post(client, path + "/execute", {"idempotency_key": "stale"}, **headers)
-    assert response.json()["error"]["code"] == "PLAN_STALE", response.content
 
 
 def test_public_finance_execute_rolls_back_when_result_authorization_fails(
@@ -454,46 +311,13 @@ def test_public_finance_execute_rolls_back_when_result_authorization_fails(
     assert not CashJournalEntry.objects.exists()
 
 
-def test_confirmed_file_purpose_change_returns_plan_stale(client, settings):
-    from tests.test_cli_auth import pair, post
-
-    from modules.assistant.services import command_specs
-    from modules.integration.models import FileObject
-
-    settings.MMOS_CLI_INSTANCE_ID = "finance-file-stale"
-    browser, _, _, _, _, _, params = approved_group()
-    params.pop("idempotency_key")
-    command = "settlement.group-invoice.create"
-    _, tokens = pair(client, browser, [command.replace(".", ":")])
-    headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    response = post(
-        client,
-        "/api/v1/assistant/plans",
-        {
-            "command_id": command,
-            "operation_revision": command_specs()[command].operation_revision,
-            "params": params,
-        },
-        **headers,
-    )
-    assert response.status_code == 200, response.content
-    path = f"/api/v1/assistant/plans/{response.json()['data']['id']}"
-    assert post(browser, path + "/confirmation", {}).status_code == 200
-    FileObject.objects.filter(pk=params["invoice_file_id"]).update(purpose="ACCEPTANCE")
-    response = post(client, path + "/execute", {"idempotency_key": "file-stale"}, **headers)
-    assert response.json()["error"]["code"] == "PLAN_STALE", response.content
-
-
 @pytest.mark.parametrize(
     "command",
     [
-        "settlement.invoice.create",
-        "settlement.group-invoice.create",
         "settlement.invoice.reverse",
         "settlement.invoice.register-receipt",
         "settlement.income.create",
         "settlement.income.allocate",
-        "settlement.group.complete-zero",
     ],
 )
 def test_finance_plan_get_confirmation_and_expiry(client, settings, finance, debts, command):
@@ -503,10 +327,8 @@ def test_finance_plan_get_confirmation_and_expiry(client, settings, finance, deb
     from django.utils import timezone
     from tests.test_cli_auth import pair, post
 
-    from modules.annotation.models.settlement import SettlementInvoice
     from modules.assistant.models import CommandPlan
     from modules.assistant.services import command_specs
-    from modules.integration.models import FileObject
 
     cache.clear()
     settings.MMOS_CLI_INSTANCE_ID = "finance-get"
@@ -515,28 +337,7 @@ def test_finance_plan_get_confirmation_and_expiry(client, settings, finance, deb
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
     body.pop("idempotency_key")
-    if command == "settlement.group-invoice.create":
-        params = body
-    elif command == "settlement.group.complete-zero":
-        AcceptanceBillingRequest.objects.filter(batch__in=batches).update(current_target_amount=0)
-        params = {"group_id": group.pk, "reason": "zero"}
-    elif command == "settlement.invoice.create":
-        project = debts[0].project
-        project.customer.taxpayer_id = "TEST-TAX"
-        project.customer.save()
-        SettlementInvoice.objects.filter(pk=debts[0].invoice_allocation.invoice_id).update(
-            status="REVERSED"
-        )
-        FileObject.objects.filter(pk=body["invoice_file_id"]).update(project=project)
-        params = {
-            "project_id": project.pk,
-            "invoice_no": "CLI-GET",
-            "issued_on": "2026-01-01",
-            "invoice_file_id": body["invoice_file_id"],
-            "amount": "6000.00",
-            "allocations": [{"batch_id": debts[0].batch_id, "amount": "6000.00"}],
-        }
-    elif command == "settlement.invoice.reverse":
+    if command == "settlement.invoice.reverse":
         params = {
             "invoice_id": debts[0].invoice_allocation.invoice_id,
             "version": 1,
@@ -621,7 +422,7 @@ def test_receipt_plan_read_checks_unselected_invoice_receivables(monkeypatch):
 
     browser, _, _, _, _, _, body = approved_group()
     actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
-    invoice = services.create_group_invoice(actor, body)
+    invoice = seed_invoice(actor, body)
     selected, hidden = [line["receivable_id"] for line in invoice["allocations"]]
     original = settlement_access.operation_rows
 

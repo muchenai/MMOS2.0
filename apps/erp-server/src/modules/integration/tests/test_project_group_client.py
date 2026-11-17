@@ -20,6 +20,32 @@ def explicit_apps(settings):
     )
 
 
+@pytest.mark.parametrize("failure", ["connect", "timeout", "503", "429", "reject", "invalid"])
+def test_member_status_distinguishes_transient_failures_without_retrying_http(failure):
+    calls = []
+
+    def transport(request):
+        if request.url.path.endswith("/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "fake"})
+        calls.append(request)
+        if failure == "connect":
+            raise httpx.ConnectError("synthetic transport failure", request=request)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("synthetic timeout", request=request)
+        if failure in {"503", "429"}:
+            return httpx.Response(int(failure), text="synthetic unavailable response")
+        if failure == "invalid":
+            return httpx.Response(200, content=b"not json")
+        return httpx.Response(403, json={"code": 99991672})
+
+    with pytest.raises(GroupClientError) as error:
+        FeishuProjectGroupClient(httpx.MockTransport(transport)).member_statuses(["ou_a"])
+    assert error.value.code == "member_status_unavailable"
+    assert error.value.uncertain is False
+    assert error.value.retryable is (failure in {"connect", "timeout", "503", "429"})
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("kind", ["complete", "missing", "duplicate", "unknown", "missing_status"])
 def test_member_status_batch_requires_complete_typed_response(kind):
     def transport(request):

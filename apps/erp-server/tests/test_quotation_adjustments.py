@@ -5,6 +5,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 from tests.legacy_cash_helpers import seed_allocation, seed_receipt, seed_reversed_allocation
+from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_quotation_amendments import BASE, approved, grant, plan, post, preview, submit
 from tests.test_settlements import reverse_payload
 
@@ -43,6 +44,22 @@ def financial_project(*, paid=True):
         pmo, "apply_quotation_amendment", "adjust_quotation_history", "resolve_quotation_adjustment"
     )
     actor = User.objects.get(pk=pmo.session["_auth_user_id"])
+    from modules.annotation.models import CustomerCompany
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    company = CustomerCompany.objects.create(
+        customer=project.customer,
+        company_code=f"QUOTE-CASH-{project.pk}",
+        short_name="合成主体",
+        full_name="合成主体有限公司",
+        taxpayer_id=f"QUOTE-CASH-TAX-{project.pk}",
+    )
+    project.company = company
+    project.save(update_fields=["company"])
+    snapshot = basic_company_snapshot(company)
+    actor.user_permissions.add(
+        *Permission.objects.filter(codename__in=["view_cash_journal", "manage_cash_journal"])
+    )
     project.test_invoice_actor = actor
     project.test_invoice_files = {}
     customer = project.customer
@@ -55,6 +72,8 @@ def financial_project(*, paid=True):
         )
     )
     batch = AcceptanceBatch.objects.create(
+        company=company,
+        company_snapshot=snapshot,
         project=project,
         sequence=1,
         title="已通过",
@@ -69,6 +88,8 @@ def financial_project(*, paid=True):
         batch=batch, action="APPROVE", after={"amount": "100.00"}, recorded_by=actor
     )
     request = AcceptanceBillingRequest.objects.create(
+        company=company,
+        company_snapshot=snapshot,
         batch=batch,
         project=project,
         customer=project.customer,
@@ -87,9 +108,7 @@ def financial_project(*, paid=True):
         source_event=event,
         created_by=actor,
     )
-    invoice = ledger.settlement_create_invoice(
-        actor, invoice_data(project, batch, "100.00", "first")
-    )
+    invoice = seed_invoice(actor, invoice_data(project, batch, "100.00", "first"))
     if not paid:
         return pmo, pm, actor, project, quote, batch, request, invoice, None
     receipt = seed_receipt(
@@ -174,9 +193,7 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     assert resolve(pmo, row).status_code == 409
     seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
-    replacement = ledger.settlement_create_invoice(
-        actor, invoice_data(project, batch, "80.00", "replacement")
-    )
+    replacement = seed_invoice(actor, invoice_data(project, batch, "80.00", "replacement"))
     receipt_row = SettlementReceipt.objects.get(pk=receipt["id"])
     seed_allocation(
         actor,
@@ -205,6 +222,11 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     assert response.status_code == 200, response.content
     assert post(pmo, path, refund).status_code == 200
     assert row.resolutions.count() == 1
+    from modules.annotation.models.cash_journal import CashJournalEntry
+
+    cash = CashJournalEntry.objects.get(source_kind="QUOTATION_REFUND")
+    assert cash.expense == Decimal("20.00")
+    assert row.resolutions.get().facts["cash_entry_id"] == cash.pk
     assert (
         ledger.settlement_receipts(actor, project_id=project.pk)["items"][0]["unallocated_amount"]
         == "0.00"
@@ -343,6 +365,9 @@ def test_transfer_creates_usable_same_customer_advance_and_no_fake_bank_receipt(
     assert result["amount"] == "20.00"
     assert result["unallocated_amount"] == "20.00"
     assert result["source_kind"] == "INTERNAL_TRANSFER"
+    from modules.annotation.models.cash_journal import CashJournalEntry
+
+    assert not CashJournalEntry.objects.exists()
     assert result["can_reverse"] is False
     # Current cash authority still exposes no independent receipt-reversal
     # command. These remain real denial checks, not historical fixture writes.
@@ -466,7 +491,7 @@ def correct_invoice_and_reallocate(
 ):
     seed_reversed_allocation(actor, allocation_id, reverse_payload())
     ledger.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
-    replacement = ledger.settlement_create_invoice(actor, invoice_data(project, batch, target, key))
+    replacement = seed_invoice(actor, invoice_data(project, batch, target, key))
     receipt = SettlementReceipt.objects.get(pk=receipt_id)
     seed_allocation(
         actor,
@@ -507,9 +532,7 @@ def test_shared_receipt_refund_is_attributed_only_to_its_own_batch():
         status="ACCEPTED",
         recorded_by=actor,
     )
-    invoice_b = ledger.settlement_create_invoice(
-        actor, invoice_data(project, batch_b, "100.00", "second")
-    )
+    invoice_b = seed_invoice(actor, invoice_data(project, batch_b, "100.00", "second"))
     receipt = seed_receipt(
         actor,
         dict(
@@ -836,11 +859,7 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
     assert SettlementInvoice.objects.get(pk=invoice["id"]).amount == Decimal("100.00")
     response = post(pmo, f"{BASE}/settlement/invoices/{invoice['id']}/reverse", reverse_payload())
     assert response.status_code == 200, response.content
-    response = post(
-        pmo, f"{BASE}/settlement/invoices", invoice_data(project, batch, "50.00", "split-reissue")
-    )
-    assert response.status_code == 200, response.content
-    replacement = response.json()
+    replacement = seed_invoice(actor, invoice_data(project, batch, "50.00", "split-reissue"))
     seed_allocation(
         actor,
         receipt["id"],
@@ -863,11 +882,7 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
         status="ACCEPTED",
         recorded_by=actor,
     )
-    response = post(
-        pmo, f"{BASE}/settlement/invoices", invoice_data(project, batch_b, "100.00", "advance-b")
-    )
-    assert response.status_code == 200, response.content
-    invoice_b = response.json()
+    invoice_b = seed_invoice(actor, invoice_data(project, batch_b, "100.00", "advance-b"))
     seed_allocation(
         actor,
         receipt["id"],

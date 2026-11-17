@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_acceptance_v2 import setup_v2
 from tests.test_controlled_files import PNG
 from tests.test_quotations import post
@@ -45,6 +46,7 @@ def approved_group(*, second_amount="50.00"):
         project_name="同客户第二项目",
         project_code="GROUP-SECOND",
         customer=first.customer,
+        company=first.company,
         project_type="SUBPROJECT",
         parent=first,
         pm=first.pm,
@@ -53,10 +55,15 @@ def approved_group(*, second_amount="50.00"):
         status="PAUSED",
         is_legacy=False,
     )
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    batches_snapshot = basic_company_snapshot(first.company)
     batches = [
         AcceptanceBatch.objects.get(pk=initial["acceptance_id"]),
         AcceptanceBatch.objects.create(
             project=second,
+            company=first.company,
+            company_snapshot=batches_snapshot,
             sequence=1,
             title="第二项目阶段",
             amount=Decimal(second_amount),
@@ -68,6 +75,8 @@ def approved_group(*, second_amount="50.00"):
     at = timezone.now()
     group = AcceptanceApprovalGroup.objects.create(
         customer=first.customer,
+        company=first.company,
+        company_snapshot=batches_snapshot,
         total_amount=sum((b.amount for b in batches), Decimal(0)),
         approved_by=actor,
         approved_at=at,
@@ -106,16 +115,18 @@ def approved_group(*, second_amount="50.00"):
         )
         AcceptanceBillingRequest.objects.create(
             batch=batch,
+            company=first.company,
+            company_snapshot=batches_snapshot,
             project=batch.project,
             customer=group.customer,
             pm=batch.project.pm,
             project_code=batch.project.project_code,
             project_name=batch.project.project_name,
             customer_name=group.customer.customer_name,
-            customer_full_name=group.customer.customer_full_name,
-            taxpayer_id=group.customer.taxpayer_id,
-            invoice_project_name=group.customer.invoice_project_name,
-            tax_classification_code=group.customer.tax_classification_code,
+            customer_full_name=first.company.full_name,
+            taxpayer_id=first.company.taxpayer_id,
+            invoice_project_name=first.company.invoice_project_name,
+            tax_classification_code=first.company.tax_classification_code,
             pm_name=batch.project.pm.name,
             acceptance_no=batch.acceptance_no,
             amount=batch.amount,
@@ -157,60 +168,13 @@ def approved_group(*, second_amount="50.00"):
     return pmo, pm, first, second, group, batches, body
 
 
-@pytest.mark.parametrize("change", ["none", "file", "revoke"])
-def test_group_invoice_storage_probe_is_outside_business_lock(monkeypatch, change):
-    from django.db import connection
-
-    from modules.integration.models import FileObject
-    from modules.integration.use_cases import controlled_files
-
-    pmo, _, _, _, _, _, body = approved_group()
-    depth = len(connection.atomic_blocks)
-    observed = []
-    storage = controlled_files.get_file_storage(FileObject.objects.get(pk=body["invoice_file_id"]))
-    original = storage.exists
-
-    def exists(key):
-        observed.append(len(connection.atomic_blocks))
-        if change == "file":
-            FileObject.objects.filter(pk=body["invoice_file_id"]).update(checksum="f" * 64)
-        if change == "revoke":
-            get_user_model().objects.filter(pk=pmo.session["_auth_user_id"]).update(is_active=False)
-        return original(key)
-
-    monkeypatch.setattr(controlled_files, "get_file_storage", lambda row: storage)
-    monkeypatch.setattr(storage, "exists", exists)
-    response = post(pmo, URL, body)
-    assert response.status_code == {"none": 200, "file": 409, "revoke": 403}[change], (
-        response.content
-    )
-    assert SettlementInvoice.objects.exists() == (change == "none")
-    assert observed == [depth]
-
-
-def test_group_invoice_replay_does_not_require_new_storage_probe(monkeypatch):
-    from modules.integration.use_cases import controlled_files
-
-    pmo, _, _, _, _, _, body = approved_group()
-    first = post(pmo, URL, body)
-    assert first.status_code == 200, first.content
-    monkeypatch.setattr(
-        controlled_files, "get_file_storage", lambda *a: pytest.fail("replay probed storage")
-    )
-    repeated = post(pmo, URL, body)
-    assert repeated.status_code == 200, repeated.content
-    assert repeated.json()["id"] == first.json()["id"]
-
-
 def test_one_invoice_multiple_projects_allocates_exactly_once_and_reverses_without_reopening():
     from modules.annotation.use_cases.settlements import settlement_project_totals
 
     pmo, _, first, second, group, batches, body = approved_group()
-    response = post(pmo, URL, body)
-    assert response.status_code == 200, response.content
-    row = response.json()
+    row = seed_client_invoice(pmo, body)
     assert row["group_id"] == group.pk and row["project_id"] is None
-    assert post(pmo, URL, body).json()["id"] == row["id"]
+    assert post(pmo, URL, body).status_code == 409
     assert SettlementInvoice.objects.filter(group=group).count() == 1
     ledger = pmo.get("/api/v1/annotation-projects/settlement/invoices").json()
     assert ledger["count"] == 1 and ledger["items"][0]["amount"] == "150.00"
@@ -264,8 +228,7 @@ def test_group_invoice_rejects_partial_or_wrong_amount_without_writes(fault):
 
 def test_mixed_zero_member_is_linked_without_fake_receivable():
     pmo, _, _, _, group, batches, body = approved_group(second_amount="0.00")
-    response = post(pmo, URL, body)
-    assert response.status_code == 200, response.content
+    seed_client_invoice(pmo, body)
     assert group.members.count() == 2
     assert SettlementReceivable.objects.filter(batch__in=batches).count() == 1
     assert AcceptanceBillingRequest.objects.get(batch=batches[1]).status == "COMPLETED"
@@ -277,7 +240,7 @@ def test_partial_project_scope_hides_whole_invoice_but_keeps_own_receivable():
     from modules.hr.models import Person
 
     pmo, pm, first, second, _, _, body = approved_group()
-    row = post(pmo, URL, body).json()
+    row = seed_client_invoice(pmo, body)
     other = Person.objects.create(employee_no="OTHER-GROUP-PM", name="另一PM")
     Project.objects.filter(pk=second.pk).update(pm=other)
     user = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
@@ -319,39 +282,49 @@ def test_partial_project_scope_hides_whole_invoice_but_keeps_own_receivable():
 
 
 def test_invoice_preserves_buyer_snapshot_after_reversal_and_customer_changes():
-    from modules.annotation.models import Customer
-    from modules.annotation.use_cases.catalog import sync_pending_billing_customer
+    from modules.annotation.models import CompanyFinanceSync, CustomerCompany
+    from modules.annotation.use_cases.company_finance_sync import (
+        process_company_finance_sync,
+        schedule_company_finance_sync,
+    )
 
     pmo, _, first, _, group, batches, body = approved_group()
-    customer = Customer.objects.get(pk=first.customer_id)
-    customer.customer_full_name = "确认时购买方"
+    customer = CustomerCompany.objects.get(pk=first.company_id)
+    customer.full_name = "确认时购买方"
     customer.taxpayer_id = "TAX-ORIGINAL"
     customer.invoice_project_name = "原开票项目"
     customer.tax_classification_code = "TAX-CODE-OLD"
     customer.save()
-    sync_pending_billing_customer(customer)
-    response = post(pmo, URL, body)
-    assert response.status_code == 200, response.content
-    invoice_id = response.json()["id"]
+    customer.version += 1
+    customer.save()
+    schedule_company_finance_sync(group.approved_by, customer, recalculate_dates=False)
+    for job in CompanyFinanceSync.objects.filter(company=customer):
+        assert process_company_finance_sync(job.pk)
+    invoice = seed_client_invoice(pmo, body)
+    invoice_id = invoice["id"]
     expected = {
         "customer_full_name": "确认时购买方",
         "taxpayer_id": "TAX-ORIGINAL",
         "invoice_project_name": "原开票项目",
         "tax_classification_code": "TAX-CODE-OLD",
     }
-    assert all(response.json()["allocations"][0][key] == value for key, value in expected.items())
+    assert all(invoice["allocations"][0][key] == value for key, value in expected.items())
     reverse = post(
         pmo,
         f"/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse",
         {"version": 1, "reason": "更正", "evidence_url": "https://example.com/reverse"},
     )
     assert reverse.status_code == 200, reverse.content
-    customer.customer_full_name = "修改后的购买方"
+    customer.full_name = "修改后的购买方"
     customer.taxpayer_id = "TAX-NEW"
     customer.invoice_project_name = "新开票项目"
     customer.tax_classification_code = "TAX-CODE-NEW"
     customer.save()
-    sync_pending_billing_customer(customer)
+    customer.version += 1
+    customer.save()
+    schedule_company_finance_sync(group.approved_by, customer, recalculate_dates=False)
+    for job in CompanyFinanceSync.objects.filter(company=customer):
+        assert process_company_finance_sync(job.pk)
     assert AcceptanceBillingRequest.objects.get(batch=batches[0]).taxpayer_id == "TAX-NEW"
     invoices = pmo.get("/api/v1/annotation-projects/settlement/invoices").json()["items"]
     historical = next(item for item in invoices if item["id"] == invoice_id)
@@ -379,42 +352,11 @@ def test_new_project_cannot_bypass_group_with_old_invoice_entry():
     assert not SettlementInvoice.objects.exists()
 
 
-def test_group_invoice_failure_rolls_back_every_allocation_and_completion():
-    from unittest.mock import patch
-
-    from django.db import DatabaseError
-
-    pmo, _, _, _, group, batches, body = approved_group()
-    create = SettlementReceivable.objects.create
-    count = 0
-
-    def fail_second(**fields):
-        nonlocal count
-        count += 1
-        if count == 2:
-            raise DatabaseError("synthetic receivable failure")
-        return create(**fields)
-
-    with (
-        patch(
-            "modules.annotation.use_cases.group_invoices.SettlementReceivable.objects.create",
-            side_effect=fail_second,
-        ),
-        pytest.raises(DatabaseError),
-    ):
-        post(pmo, URL, body)
-    assert not SettlementInvoice.objects.filter(group=group).exists()
-    assert not SettlementReceivable.objects.filter(batch__in=batches).exists()
-    assert not AcceptanceBillingRequest.objects.filter(
-        batch__in=batches, status="COMPLETED"
-    ).exists()
-
-
 def test_preflight_reads_allocated_group_invoice_without_inventing_single_project():
     from modules.annotation.project_flow_preflight import project_flow_rev7_preflight
 
     pmo, _, _, _, group, _, body = approved_group()
-    assert post(pmo, URL, body).status_code == 200
+    seed_client_invoice(pmo, body)
     report = project_flow_rev7_preflight()
     assert report["categories"]["unallocated_issued_invoices"]["count"] == 0
     assert SettlementInvoice.objects.get(group=group).project_id is None
@@ -432,7 +374,7 @@ def test_group_invoice_retains_scoped_project_audit_identity(settings):
     from modules.audit.models import BusinessOperation
 
     pmo, _, project, _, _, _, body = approved_group()
-    invoice = post(pmo, URL, body).json()
+    invoice = seed_client_invoice(pmo, body)
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="invoice-audit")
     grant_operation(person, "annotation.view_project", "all")
@@ -454,7 +396,7 @@ def test_current_target_reconciliation_reopens_same_group_finance_work(target):
     from modules.annotation.use_cases.acceptance_billing import sync_billing_completion
 
     pmo, _, _, _, group, batches, body = approved_group()
-    assert post(pmo, URL, body).status_code == 200
+    seed_client_invoice(pmo, body)
     work = group.handoff.finance_work_item
     work.refresh_from_db()
     assert work.status == "DONE"
@@ -467,3 +409,17 @@ def test_current_target_reconciliation_reopens_same_group_finance_work(target):
     group.refresh_from_db()
     assert work.status == "OPEN" and work.completed_at is None
     assert group.total_amount == Decimal("150.00")
+
+
+def test_retired_group_invoice_entry_never_probes_storage_or_creates_facts(monkeypatch):
+    from modules.integration.use_cases import controlled_files
+
+    pmo, _, _, _, _, _, body = approved_group()
+    monkeypatch.setattr(
+        controlled_files, "get_file_storage", lambda *a: pytest.fail("retired write probed storage")
+    )
+    for _ in range(2):
+        response = post(pmo, URL, body)
+        assert response.status_code == 409, response.content
+    assert not SettlementInvoice.objects.exists()
+    assert not SettlementReceivable.objects.exists()

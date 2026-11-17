@@ -1,7 +1,8 @@
 import { legacyCapabilities, requirementFixture } from "../../test/fixtures";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { RequirementCreate, RequirementDetail, RequirementsList } from "./RequirementsPage";
+import { RequirementDetail, RequirementsList } from "./RequirementsPage";
+import RequirementCreate from "../../pages/requirement-create";
 import BusinessPages from "./BusinessPages";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -46,6 +47,7 @@ const rows = [
 ];
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/requirements");
   vi.resetAllMocks();
   get.mockResolvedValue({
     data: { count: rows.length, items: rows },
@@ -56,7 +58,7 @@ beforeEach(() => {
 it.each(["/requirements/available", "/requirements/2"])("routes PMO initiation through the assigned-PM flow from %s", async path => {
   const navigate = vi.fn();
   const available = { ...requirementFixture, ...rows[1], can_claim: false };
-  get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/pm-options")
+  get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/customer-options") ? { count: 0, items: [] } : url.endsWith("/pm-options")
     ? { count: 1, items: [{ id: 42, label: "负责PM · E42" }] }
     : url.endsWith("/requirements") ? { count: 1, items: [available] } : available, response: new Response() }));
   post.mockResolvedValue({ data: { id: 91 }, response: new Response() });
@@ -106,12 +108,12 @@ it("shows claiming before approval and opens the related application", async () 
   expect(navigate).toHaveBeenCalledWith("/applications/91");
 });
 
-it("offers an optional deadline with an Ant Design date and time picker", async () => {
+it("offers an optional deadline with the Ant Design date and time picker", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
-  const deadline = screen.getByLabelText("需求截止时间");
-  expect(deadline.closest(".ant-picker")).toBeInTheDocument();
-  expect(deadline.closest(".ant-form-item")).not.toHaveClass("ant-form-item-required");
+  const field = document.querySelector('[data-field-key="expires_at"]')!;
+  expect(field.querySelector('.ant-picker')).toBeInTheDocument();
+  expect(field.querySelector('[aria-required="true"]')).not.toBeInTheDocument();
 });
 
 it("confirms manual unpublish with a required trimmed reason and refreshes the state", async () => {
@@ -124,7 +126,7 @@ it("confirms manual unpublish with a required trimmed reason and refreshes the s
   render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "下架需求" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText(/下架后无法再承接/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/下架后不可承接/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "确认下架" }));
   expect(await within(dialog).findByText("请填写下架原因")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -370,7 +372,7 @@ it("shows why an administrator without an internal person link cannot start an a
       }}
     />,
   );
-  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(await screen.findByText("无法发起立项，请核对权限和人员关联。")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -378,7 +380,7 @@ it("shows why an administrator without an internal person link cannot start an a
 it("does not diagnose a missing identity when a linked actor cannot claim", async () => {
   get.mockResolvedValue({ data: { ...requirementFixture, ...rows[1], can_claim: false }, response: new Response() });
   render(<BusinessPages path="/requirements/2" navigate={vi.fn()} userId={7} capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", person_id: 5, operations: { "annotation.view_available_requirements": true } }} />);
-  expect(await screen.findByText("当前账号不满足发起立项申请的条件，请联系管理员核对权限和人员关联。")).toBeInTheDocument();
+  expect(await screen.findByText("无法发起立项，请核对权限和人员关联。")).toBeInTheDocument();
   expect(screen.queryByText(/尚未关联有效的内部人员/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
 });
@@ -416,10 +418,10 @@ it("creates a requirement without optional pricing and preserves recognized sour
   render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
 
   const source = "需求ID：REQ-2026-001\n项目名称：语音标注\n客户：原文客户\n业务类型：标注\n需求人数：12人\n人员画像：需有语音经验";
-  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), {
     target: { value: source },
   });
-  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+  fireEvent.click(screen.getByRole("button", { name: "识别填充" }));
 
   expect(await screen.findByDisplayValue("语音标注")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "需求 ID" })).toHaveValue("REQ-2026-001");
@@ -453,12 +455,12 @@ it("shows an identified customer's label even when it is outside the first optio
     response: new Response(),
   }));
   render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
-  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), { target: { value: "客户：后页客户" } });
-  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), { target: { value: "客户：后页客户" } });
+  fireEvent.click(screen.getByRole("button", { name: "识别填充" }));
   expect(await screen.findByText("KH000027 · 后页客户")).toBeInTheDocument();
-  const select = screen.getByRole("combobox", { name: "客户" }).closest(".ant-select")!;
-  fireEvent.mouseDown(select.querySelector(".ant-select-clear")!);
-  fireEvent.click(select.querySelector(".ant-select-clear")!);
+  const select = document.querySelector('[data-field-key="customer_id"] .ant-select')!;
+  fireEvent.mouseOver(select);
+  fireEvent.click(select.querySelector('.ant-select-clear')!);
   expect(screen.queryByText("KH000027 · 后页客户")).not.toBeInTheDocument();
 });
 
@@ -477,20 +479,20 @@ it("keeps hand-entered fields and does not choose an ambiguous customer", async 
   fireEvent.change(screen.getByRole("textbox", { name: "需求名称" }), {
     target: { value: "人工确认名称" },
   });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "计价方式" }));
-  fireEvent.click(screen.getByText("包天", { selector: ".ant-select-item-option-content" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '计价方式' }));
+  fireEvent.click(await screen.findByText("包天", { exact: true, selector: ".ant-select-item-option-content" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), {
     target: {
       value: "项目名称：识别名称\n客户：同名客户\n业务类型：标注\n计价方式：计件",
     },
   });
-  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+  fireEvent.click(screen.getByRole("button", { name: "识别填充" }));
 
   expect(screen.getByDisplayValue("人工确认名称")).toBeInTheDocument();
   expect(await screen.findByDisplayValue("标注")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "计价方式" }).closest(".ant-select")).toHaveTextContent("包天");
+  expect(document.querySelector('[data-field-key="pricing_method"] .ant-select')!).toHaveTextContent("包天");
   fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
-  await waitFor(() => expect(screen.getByText("请选择客户")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getAllByText("请选择客户").length).toBeGreaterThan(0));
   expect(post).not.toHaveBeenCalled();
 }, 60000);
 
@@ -500,12 +502,12 @@ it("does not treat an option without a customer-name separator as an exact match
     response: new Response(),
   });
   render(<RequirementCreate navigate={vi.fn()} canViewList canViewCreatedRecord />);
-  fireEvent.change(screen.getByRole("textbox", { name: "原始需求文字" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), {
     target: { value: "客户：原文客户" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "识别并填充" }));
+  fireEvent.click(screen.getByRole("button", { name: "识别填充" }));
 
-  expect(await screen.findByText(/客户未能唯一匹配/)).toBeInTheDocument();
+  expect(await screen.findByText(/请手动选择客户/)).toBeInTheDocument();
 }, 60000);
 
 const availableDetail = {
@@ -630,7 +632,7 @@ it("shows a claim conflict and keeps the PM on requirement detail", async () => 
   expect(navigate).not.toHaveBeenCalled();
 });
 
-it("preserves PMO editing and submit validation on requirement detail", async () => {
+it("preserves PMO editing without a separate submit step", async () => {
   get.mockResolvedValue({
     data: { ...availableDetail, status: "INCOMPLETE", can_edit: true, can_submit: true, can_claim: false },
     response: new Response(),
@@ -640,7 +642,7 @@ it("preserves PMO editing and submit validation on requirement detail", async ()
   fireEvent.click(await screen.findByRole("tab", { name: "原始需求" }));
   expect(await screen.findByText("只给 PMO 的客户原文")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "编辑需求" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "提交校验" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "提交校验" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "刷新需求" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "发起立项申请" })).not.toBeInTheDocument();
 });

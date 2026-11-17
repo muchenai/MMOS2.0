@@ -34,8 +34,20 @@ from .recruitment import (
     RecruitmentDemandProfile,
     RecruitmentProfile,
 )
+from .recruitment_requests import (
+    RecruitmentAssignmentBatch,
+    RecruitmentDelivery,
+    RecruitmentRequest,
+    RecruitmentRequestEvent,
+    RecruitmentRequestRevision,
+)
 
 __all__ = [
+    "RecruitmentRequest",
+    "RecruitmentRequestRevision",
+    "RecruitmentRequestEvent",
+    "RecruitmentAssignmentBatch",
+    "RecruitmentDelivery",
     "DirectoryPersonImportReceipt",
     "RecruitmentDemand",
     "RecruitmentDemandPerson",

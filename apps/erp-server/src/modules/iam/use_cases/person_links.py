@@ -10,6 +10,7 @@ from modules.hr.models import Person
 from modules.organization.services import lock_structure_mutation
 
 from ..models import FeishuIdentity, LoginGrant, User, UserPersonLink
+from ..read_scope import memoized_read
 
 
 def require_link_admin(actor):
@@ -21,6 +22,7 @@ def require_link_admin(actor):
         raise PermissionDenied
 
 
+@memoized_read
 def active_person_id(actor):
     if not actor.is_active:
         return None
@@ -35,6 +37,22 @@ def active_person_id(actor):
         )
         .values_list("person_id", flat=True)
         .first()
+    )
+
+
+def active_person_ids(actors):
+    """Exact active_person_id semantics in one call-local read for a set of users."""
+
+    ids = {actor.pk for actor in actors if actor.is_active}
+    return dict(
+        UserPersonLink.objects.filter(
+            user_id__in=ids,
+            person__status="ACTIVE",
+            person__person_type="INTERNAL",
+            person__employee_no=F("user__logingrant__employee_no"),
+            user__logingrant__is_active=True,
+            user__logingrant__tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+        ).values_list("user_id", "person_id")
     )
 
 

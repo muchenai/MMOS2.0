@@ -12,14 +12,9 @@ from tests.test_cli_finance_preview import income_params
 from tests.test_finance_1030_cash import debts as debts
 from tests.test_finance_1030_cash import finance as finance
 from tests.test_finance_1030_cash import payload
-from tests.test_rev7_group_invoices import approved_group
 from tests.test_rev7_group_invoices import configure as configure
 
 from modules.annotation import services
-from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest, Customer
-from modules.annotation.models.acceptance import AcceptanceEvent
-from modules.annotation.models.acceptance_groups import AcceptanceApprovalMember
-from modules.integration.models import FileObject
 from modules.organization.services import lock_structure_mutation
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -66,58 +61,17 @@ def concurrent_change(actor, command, params, mutation):
     return after
 
 
-@pytest.mark.parametrize("change", ["terms", "target", "member", "fingerprint", "purpose", "owner"])
-def test_locked_group_preview_observes_related_concurrent_changes(change):
-    client, _, project, _, group, batches, body = approved_group()
-    actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
-    body.pop("idempotency_key")
-
-    def mutate():
-        if change == "terms":
-            Customer.objects.filter(pk=project.customer_id).update(payment_terms_days=77)
-        elif change == "target":
-            AcceptanceBillingRequest.objects.filter(batch=batches[0]).update(
-                current_target_amount=1
-            )
-        elif change == "member":
-            batch = AcceptanceBatch.objects.create(
-                project=project,
-                sequence=99,
-                title="新分项",
-                delivery_scope="范围",
-                amount=0,
-                workflow_version=2,
-                status="ACCEPTED",
-                recorded_by=actor,
-            )
-            event = AcceptanceEvent.objects.create(batch=batch, action="APPROVE", recorded_by=actor)
-            AcceptanceApprovalMember.objects.create(
-                group=group, batch=batch, amount=0, snapshot={}, source_event=event
-            )
-        else:
-            updates = {
-                "fingerprint": {"checksum": "b" * 64},
-                "purpose": {"purpose": "ACCEPTANCE"},
-                "owner": {"project_id": batches[1].project_id},
-            }[change]
-            FileObject.objects.filter(pk=body["invoice_file_id"]).update(**updates)
-
-    concurrent_change(actor, "settlement.group-invoice.create", body, mutate)
+@pytest.mark.parametrize("lock", [False, True])
+def test_retired_group_preview_rejected_before_locking(lock, finance):
+    with transaction.atomic(), pytest.raises(HttpError) as caught:
+        services.cli_sensitive_preview(finance, "settlement.group-invoice.create", {}, lock=lock)
+    assert caught.value.status_code == 409
 
 
-def test_zero_becoming_positive_is_rejected_under_locks():
-    client, _, _, _, group, batches, _ = approved_group(second_amount="0")
-    actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
-    AcceptanceBillingRequest.objects.filter(batch__in=batches).update(current_target_amount=0)
-    result = concurrent_change(
-        actor,
-        "settlement.group.complete-zero",
-        {"group_id": group.pk, "reason": "无需开票"},
-        lambda: AcceptanceBillingRequest.objects.filter(batch=batches[0]).update(
-            current_target_amount=1
-        ),
-    )
-    assert result == 409
+def test_retired_zero_group_preview_rejected_under_locks(finance):
+    with transaction.atomic(), pytest.raises(HttpError) as caught:
+        services.cli_sensitive_preview(finance, "settlement.group.complete-zero", {}, lock=True)
+    assert caught.value.status_code == 409
 
 
 def test_concurrent_payment_consumes_preview_balance(finance, debts):
