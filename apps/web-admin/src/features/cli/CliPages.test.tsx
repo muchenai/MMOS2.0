@@ -1,0 +1,146 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CliAuthorizePage } from './CliAuthorizePage';
+import { CliDevicesPage } from './CliDevicesPage';
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: api }));
+const device = {
+  id: 'f365e6ba-1800-4ec0-a9d2-0d5cb69400a1', device_name: '工作电脑',
+  verification_code: 'A1B2C3', scopes: ['project:read', 'quotation:read'],
+  status: 'PENDING', expires_at: '2099-01-01T00:00:00Z',
+  object_scope: 'all_visible_objects', instance_id: 'mmos-test',
+};
+const result = (data: unknown) => ({ data: { ok: true, data }, response: { ok: true } });
+const user = { display_name: '张经理', employee_no: 'EMP001' };
+beforeEach(() => { vi.resetAllMocks(); api.GET.mockResolvedValue(result(device)); });
+
+describe('CLI authorization', () => {
+  it('allows all reviewed M1b read scopes after explicit acknowledgement', async () => {
+    const scopes = ['project:read', 'quotation:read', 'requirement:read', 'application:read',
+      'trial:read', 'acceptance:read', 'settlement:read', 'approval:read', 'file:read'];
+    api.GET.mockResolvedValue(result({ ...device, scopes }));
+    api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    await screen.findByText('A1B2C3');
+    fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+    expect(screen.getByRole('button', { name: '允许授权' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+      '/api/v1/iam/cli/device-requests/{device_id}/consent',
+      expect.objectContaining({ body: { approved: true, scopes } }),
+    ));
+  });
+  it('requires explicit code acknowledgement and submits only selected scopes', async () => {
+    api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    expect(await screen.findByText('A1B2C3')).toBeInTheDocument();
+    expect(screen.getByText('mmos-test')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '允许授权' })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('读取报价'));
+    fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+    fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+      '/api/v1/iam/cli/device-requests/{device_id}/consent',
+      expect.objectContaining({ body: { approved: true, scopes: ['project:read'] } }),
+    ));
+    expect(await screen.findByText('已授权，请返回终端继续。')).toBeInTheDocument();
+  });
+  it('can deny without acknowledging the code', async () => {
+    api.POST.mockResolvedValue(result({ ...device, status: 'DENIED' }));
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^拒\s*绝$/ }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+      '/api/v1/iam/cli/device-requests/{device_id}/consent',
+      expect.objectContaining({ body: { approved: false, scopes: [] } }),
+    ));
+    expect(await screen.findByText('已拒绝此授权请求。')).toBeInTheDocument();
+  });
+  it('does not allow an expired request', async () => {
+    api.GET.mockResolvedValue(result({ ...device, expires_at: '2000-01-01T00:00:00Z' }));
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    expect(await screen.findByText('请求已过期，请在终端重新登录。')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '允许授权' })).not.toBeInTheDocument();
+  });
+  it('shows a failure without reporting successful consent', async () => {
+    api.POST.mockResolvedValue({ error: { error: { code: 'FORBIDDEN' } }, response: { ok: false } });
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    await screen.findByText('A1B2C3');
+    fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+    fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+    expect(await screen.findByText(/操作失败：FORBIDDEN/)).toBeInTheDocument();
+    expect(screen.queryByText('已授权，请返回终端继续。')).not.toBeInTheDocument();
+  });
+  it('rejects malformed request IDs before requesting', async () => {
+    render(<CliAuthorizePage user={user} requestId="invalid" />);
+    expect(await screen.findByText('授权链接无效，请从终端重新发起登录。')).toBeInTheDocument();
+    expect(api.GET).not.toHaveBeenCalled();
+  });
+});
+
+describe('CLI device management', () => {
+  const grant = { id: device.id, device_name: '工作电脑', scopes: ['project:read'], expires_at: device.expires_at, revoked_at: null };
+
+  it('disables revocation and repeated refresh until the pending GET completes', async () => {
+    let finishRefresh!: (value: ReturnType<typeof result>) => void;
+    api.GET.mockResolvedValueOnce(result({ items: [grant] }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+    render(<CliDevicesPage />);
+    const revoke = await screen.findByRole('button', { name: '撤销 工作电脑' });
+    await waitFor(() => expect(revoke).toBeEnabled());
+    const refresh = screen.getByRole('button', { name: /^刷\s*新$/ });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
+    expect(refresh).toBeDisabled();
+    expect(revoke).toBeDisabled();
+    expect(screen.getByRole('button', { name: '撤销全部' })).toBeDisabled();
+    fireEvent.click(refresh);
+    fireEvent.click(revoke);
+    expect(api.GET).toHaveBeenCalledTimes(2);
+    expect(api.POST).not.toHaveBeenCalled();
+    await act(async () => finishRefresh(result({ items: [grant] })));
+    expect(refresh).toBeEnabled();
+    expect(revoke).toBeEnabled();
+  });
+
+  it('blocks an already-open revoke-all confirmation during refresh', async () => {
+    let finishRefresh!: (value: ReturnType<typeof result>) => void;
+    api.GET.mockResolvedValueOnce(result({ items: [grant] }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+    api.POST.mockResolvedValue(result({ revoked: true }));
+    render(<CliDevicesPage />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '撤销全部' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '撤销全部' }));
+    await screen.findByText('撤销所有 CLI 委托？');
+    const confirmation = screen.getAllByRole('button', { name: '撤销全部' }).at(-1)!;
+    fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
+    await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
+    fireEvent.click(confirmation);
+    expect(api.POST).not.toHaveBeenCalled();
+    await act(async () => finishRefresh(result({ items: [grant] })));
+    fireEvent.click(screen.getByRole('button', { name: '撤销 工作电脑' }));
+    expect(await screen.findByText('已撤销')).toBeInTheDocument();
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim revocation on a server failure', async () => {
+    api.GET.mockResolvedValue(result({ items: [{ id: device.id, device_name: '工作电脑',
+      scopes: ['project:read'], expires_at: device.expires_at, revoked_at: null }] }));
+    api.POST.mockResolvedValue({ error: { error: { code: 'REQUEST_FAILED' } }, response: { ok: false } });
+    render(<CliDevicesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '撤销 工作电脑' }));
+    expect(await screen.findByText(/撤销失败/)).toBeInTheDocument();
+    expect(screen.getByText('有效')).toBeInTheDocument();
+  });
+});
+
+it('describes requested write and submit capabilities before allowing consent', async () => {
+  api.GET.mockResolvedValue(result({ ...device, scopes: ['requirement:read', 'requirement:write', 'requirement:submit'] }));
+  render(<CliAuthorizePage user={user} requestId={device.id} />);
+  await screen.findByText('A1B2C3');
+  expect(screen.getByLabelText('创建和修改需求、承接需求')).toBeInTheDocument();
+  expect(screen.getByLabelText('提交需求')).toBeInTheDocument();
+  expect(screen.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+  expect(screen.getByRole('button', { name: '允许授权' })).toBeEnabled();
+});

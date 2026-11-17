@@ -703,12 +703,7 @@ def _requirement_application(actor, requirement_id, payload, person, *, pmo=Fals
     return _application_result(application, actor)
 
 
-@transaction.atomic
-def review_application(actor, application_id, data, *, task_id=None):
-    lock_structure_mutation()
-    application = get_object_or_404(
-        ProjectInitiationRequest.objects.select_for_update(), pk=application_id
-    )
+def validate_application_review(actor, application, data, *, task_id=None):
     if application.project_type == "SUBPROJECT":
         raise HttpError(409, "子项目须使用专用审核入口")
     payload = validated(ApplicationReview, data)
@@ -738,6 +733,16 @@ def review_application(actor, application_id, data, *, task_id=None):
     round_number = len(application.details.get("submissions", []))
     if round_number < 1:
         raise HttpError(409, "申请缺少有效提交快照")
+    return payload, round_number
+
+
+@transaction.atomic
+def review_application(actor, application_id, data, *, task_id=None):
+    lock_structure_mutation()
+    application = get_object_or_404(
+        ProjectInitiationRequest.objects.select_for_update(), pk=application_id
+    )
+    payload, round_number = validate_application_review(actor, application, data, task_id=task_id)
     decision = "APPROVED" if payload["decision"] == "APPROVE" else "RETURNED"
     decided_at = timezone.now()
     review = {
@@ -1224,17 +1229,14 @@ def _withdraw_locked(actor, application, data):
     return _application_result(application, actor)
 
 
-@transaction.atomic
-def direct_initiate_application(actor, application_id, data):
-    lock_structure_mutation()
-    application = _application_for_actor(actor, application_id, lock=True)
+def validate_direct_initiation(actor, application, data, *, lock=True):
     if ordinary_review_required(application):
         raise PermissionDenied
     if application.details.get("initiation_entry") == "PM" and not pmo_initiation_allowed(actor):
         raise PermissionDenied
     if application.details.get("initiation_entry") == "PMO":
         require_pmo_initiator(actor)
-        selected_pm(application.responsible_pm_id)
+        selected_pm(application.responsible_pm_id, lock=lock)
     require_application_operation(actor, application, "direct_create_project")
     basis = project_direct_eligibility(actor)
     if application.actor_id != actor.pk or not basis:
@@ -1246,7 +1248,7 @@ def direct_initiate_application(actor, application_id, data):
         "SUBMITTED",
     }:
         raise HttpError(409, "申请已更新或当前不可直接立项")
-    role_snapshots(application.snapshot, existing=application.snapshot)
+    role_snapshots(application.snapshot, existing=application.snapshot, lock=lock)
     from .customer_contacts import validate_application_customer_fields
 
     validate_application_customer_fields(
@@ -1261,6 +1263,14 @@ def direct_initiate_application(actor, application_id, data):
         ApplicationUpdate,
         {"version": application.version, "start_date": application.snapshot.get("start_date")},
     )
+    return basis
+
+
+@transaction.atomic
+def direct_initiate_application(actor, application_id, data):
+    lock_structure_mutation()
+    application = _application_for_actor(actor, application_id, lock=True)
+    basis = validate_direct_initiation(actor, application, data)
     at = timezone.now()
     approval_services.finish_project_task(
         application_id=application.pk, actor_id=actor.pk, status="CANCELLED", at=at

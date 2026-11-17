@@ -214,3 +214,25 @@ def archive_contract_attachment_task(attachment_id):
 @shared_task(max_retries=0)
 def recover_contract_attachments_task():
     return services.recover_contract_attachments()
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def execute_cli_file_cleanup(receipt_id):
+    return services.execute_cli_file_cleanup(receipt_id)
+
+
+@shared_task(max_retries=0)
+def discover_cli_file_cleanup_candidates():
+    return services.discover_cli_file_cleanup_candidates()
+
+
+@shared_task(max_retries=0)
+def recover_cli_file_cleanup():
+    return services.recover_cli_file_cleanup()
+
+
+@shared_task(ignore_result=True, max_retries=0, soft_time_limit=150, time_limit=180)
+def sync_onboarding_offer_sources_task():
+    from .services import sync_onboarding_offer_sources
+
+    return sync_onboarding_offer_sources()

@@ -143,6 +143,22 @@ def cash_create_entry(actor, data, *, source_kind="MANUAL", _inherited_reference
     return serialize_entry(entry, history=True, actor=actor)
 
 
+def validate_append(entry, data):
+    if entry.version != data["version"] or entry.status != "ACTIVE" or entry.is_opening:
+        raise HttpError(409, "日记账已变更或不能追加关联，请刷新后重试")
+    from ..banking.transfers import entry_transfer, entry_transfer_intent
+
+    if entry_transfer(entry) or entry_transfer_intent(entry):
+        raise HttpError(409, "内部转账不能关联经营业务")
+    allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
+    _date_and_total(
+        data,
+        amount=max(
+            (entry.income or entry.expense) - allocated - returned_unallocated_cash(entry), ZERO
+        ),
+    )
+
+
 @finance_read("cash", refresh=True)
 @transaction.atomic
 def cash_append_allocations(actor, entry_id, data):
@@ -163,19 +179,7 @@ def cash_append_allocations(actor, entry_id, data):
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
         return serialize_entry(entry, history=True, actor=actor)
-    if entry.version != data["version"] or entry.status != "ACTIVE" or entry.is_opening:
-        raise HttpError(409, "日记账已变更或不能追加关联，请刷新后重试")
-    from ..banking.transfers import entry_transfer, entry_transfer_intent
-
-    if entry_transfer(entry) or entry_transfer_intent(entry):
-        raise HttpError(409, "内部转账不能关联经营业务")
-    allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
-    _date_and_total(
-        data,
-        amount=max(
-            (entry.income or entry.expense) - allocated - returned_unallocated_cash(entry), ZERO
-        ),
-    )
+    validate_append(entry, data)
     before = {"version": entry.version, "status": entry.status}
     write_links(actor, entry, targets)
     entry.version += 1

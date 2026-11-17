@@ -17,6 +17,18 @@ it("loads assignment context without requesting over 100 people", async () => {
   await waitFor(() => expect(get.mock.calls.some(([path, request]) => String(path) === "/api/v1/hr/people" && request?.params?.query?.limit > 100)).toBe(false));
 });
 
+it("shows the last day of the old assignment as the end date", async () => {
+  get.mockResolvedValue(ok({ items: [
+    { assignment_id: 1, effective_from: "2026-11-01", effective_to: "2026-11-20" },
+    { assignment_id: 2, effective_from: "2026-11-20", effective_to: null },
+  ] }));
+  render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory canChange={false} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  expect(await screen.findByText("2026-11-19")).toBeInTheDocument();
+  expect(screen.getByText("2026-11-20")).toBeInTheDocument();
+  expect(screen.getByText("当前")).toBeInTheDocument();
+});
+
 it("previews before confirming and preserves the exact command on a failed confirmation retry", async () => {
   get.mockClear();
   post.mockReset();

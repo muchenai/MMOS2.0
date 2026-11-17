@@ -48,6 +48,9 @@ class OrganizationOut(StrictSchema):
     sort_order: int = 0
     remarks: str = ""
     manager_user_id: int | None = None
+    manager_display_name: str | None = Field(
+        default=None, validation_alias="manager_user.logingrant.display_name"
+    )
     organization_id: int
     organization_code: str
     organization_type: str

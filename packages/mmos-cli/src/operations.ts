@@ -1,0 +1,48 @@
+import { commandSpec, invocationPayload, type Parsed } from './commands.js';
+import type { Session } from './auth/session.js';
+import { CliError, type Envelope } from './runtime/output.js';
+
+const base = '/api/v1/assistant';
+export function requireEnabled(commandId: string): void {
+  const spec = commandSpec(commandId);
+  if (spec.availability === 'not_enabled') throw new CliError('COMMAND_NOT_ENABLED', 5, `${spec.reason_code}: ${spec.reason}`);
+}
+export function requireConfirmation(commandId: string): void {
+  requireEnabled(commandId);
+  if (commandSpec(commandId).confirmation_mode === 'session') throw new CliError('CONFIRMATION_REQUIRED', 10,
+    `请先运行 operation plan --command-id ${commandId} --data @payload.json，再 operation get --id UUID，在返回的 confirmation_url 完成 Session 确认，然后 operation execute --id UUID --idempotency-key KEY。Session 确认不证明真人在场。禁止 --yes 跳过。`);
+}
+export async function operation(command: Parsed, session: Session): Promise<Envelope> {
+  const action = command.path[1];
+  if (action === 'result') {
+    if (command.flags['command-id'] === 'file.upload') return session.request(`${base}/files/uploads/lookup`, { idempotency_key: command.flags['idempotency-key'] });
+    return session.request(`${base}/executions/lookup`, { command_id: command.flags['command-id'], idempotency_key: command.flags['idempotency-key'] });
+  }
+  if (action === 'plan') {
+    const spec = commandSpec(command.id!);
+    requireEnabled(spec.command_id);
+    if (spec.confirmation_mode !== 'session') throw new CliError('PLAN_NOT_SUPPORTED');
+    const response = await session.request(`${base}/plans`, { command_id: spec.command_id, operation_revision: spec.operation_revision, params: command.params });
+    process.exitCode = 10;
+    return response;
+  }
+  const path = `${base}/plans/${command.flags.id}`;
+  if (action === 'get') return session.request(path);
+  // Reading the plan has no business side effect. A read failure remains a read failure.
+  const plan = await session.request<{command_id: string}>(path);
+  if (!plan.data || typeof plan.data.command_id !== 'string') throw new CliError('PROTOCOL_MISMATCH', 6);
+  const commandId = commandSpec(plan.data.command_id).command_id;
+  const key = String(command.flags['idempotency-key']);
+  invocationPayload({ ...command, id: commandId }, {});
+  return session.request(`${path}/execute`, { idempotency_key: key }, { executionContext: { commandId, idempotencyKey: key } });
+}
+export async function reviewCommand(command: Parsed, session: Session): Promise<string> {
+  const spec = commandSpec('approval.get');
+  const response = await session.request<{id:number;type:string}>(`${base}/commands/approval.get/invoke`, {params:{id:command.params.task_id},operation_revision:spec.operation_revision});
+  const kinds: Record<string,string> = { PROJECT_INITIATION:'application', PROJECT_QUOTATION:'quotation', PROJECT_ACCEPTANCE:'acceptance' };
+  const task = response.data;
+  const kind = task && kinds[task.type];
+  if (!kind || task?.id !== command.params.task_id) throw new CliError('UNSUPPORTED_APPROVAL_TYPE');
+  const id = `approval.${kind}.${command.flags.decision}`;
+  return commandSpec(id).command_id;
+}

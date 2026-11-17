@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from django.db.models import Q
 
+from .authentication import cli_bearer as cli_bearer
+
 
 @dataclass(frozen=True)
 class DirectoryAccountCommand:

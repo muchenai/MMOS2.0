@@ -7,6 +7,7 @@ from modules.hr.models import Person
 
 from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
+from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor
 
 ROLE_LABELS = {
@@ -46,6 +47,7 @@ def project_personnel(actor, project_id):
                 "identity_status": None,
                 "roles": [],
                 "sources": [],
+                "current_member": False,
                 "work_types": [],
                 "first_work_date": None,
                 "last_work_date": None,
@@ -90,14 +92,24 @@ def project_personnel(actor, project_id):
         .select_related("person__position", "external_subject", "secondment_request")
         .order_by("pk")
     )
+    if project.status in TERMINAL_PROJECT_STATUSES:
+        members = members.none()
     for member in members:
         secondment = getattr(member, "secondment_request", None)
         if secondment is not None and secondment.status != "APPROVED":
             continue
         if member.person_id:
-            internal(member.person, member.project_role, "项目成员")
+            if (
+                member.person.status == "ACTIVE"
+                and member.person.employment_status != Person.EmploymentStatus.LEFT
+            ):
+                internal(member.person, member.project_role, "项目成员")["current_member"] = True
         elif member.external_subject_id:
-            external(member.external_subject, member.project_role, "项目成员")
+            row = external(member.external_subject, member.project_role, "项目成员")
+            row["current_member"] = (
+                member.external_subject.is_active
+                and member.external_subject.identity_status != "MERGED"
+            )
     participation = (
         ProjectOutputParticipation.objects.filter(project=project)
         .select_related("person__position", "external_subject")

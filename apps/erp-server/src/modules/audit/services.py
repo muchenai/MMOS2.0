@@ -1,5 +1,6 @@
 from django.core.exceptions import PermissionDenied
 
+from .context import cli_audit_context as cli_audit_context
 from .models import AuditEvent, BusinessOperation
 
 
@@ -18,6 +19,16 @@ def security_event_page(actor, *, page=1):
 
 
 SECURITY_ACTIONS = {
+    "cli_pairing_created",
+    "cli_consent",
+    "cli_tokens_issued",
+    "cli_cancelled",
+    "cli_refresh_reused",
+    "cli_refreshed",
+    "cli_revoked",
+    "cli_command",
+    "cli_plan_created",
+    "cli_plan_confirmed",
     "login_started",
     "login_succeeded",
     "login_failed",
@@ -30,6 +41,39 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "onboarding_material_intake": {"candidate_id", "offer_source_id"},
+    "onboarding_material_receipt": {"candidate_id", "onboarding_id", "match_status", "match_issue"},
+    "employment_contract_export": {"onboarding_ids", "document_versions", "missing_count"},
+    "employment_contract": {
+        "revision",
+        "term_type",
+        "starts_on",
+        "ends_on",
+        "termination_effective_on",
+        "person_id",
+        "has_original",
+        "has_task",
+        "changed_fields",
+        "contract_number",
+        "contract_type",
+        "contract_form",
+        "affiliation",
+        "signed_at",
+        "original_digest",
+        "launch_reference",
+        "provider_evidence_id",
+        "provider_confirmed_at",
+    },
+    "candidate": {
+        "source_record_id",
+        "training_day",
+        "training_outcome",
+        "training_project_id",
+        "training_department_id",
+        "onboarding_id",
+        "subsidy_days",
+        "subsidy_amount",
+    },
     "recruitment_request": {
         "actor_name",
         "version",
@@ -503,6 +547,32 @@ BUSINESS_ACTIONS = {
     "feishu_directory.import_finished",
     "feishu_directory.import_confirmed",
     "directory_person.applied",
+    "candidate.sample_supplemented",
+    "candidate.training_passed",
+    "candidate.training_onboarding_linked",
+    "candidate.training_assessed",
+    "candidate.training_corrected",
+    "candidate.training_scope_assigned",
+    "onboarding.material_match_changed",
+    "onboarding.material_link_issued",
+    "onboarding.material_submitted",
+    "candidate.local_number_verified",
+    "onboarding.local_account_result",
+    "onboarding.local_activation_check",
+    "onboarding.local_hiring_confirmed",
+    "onboarding.local_materials_verified",
+    "onboarding.local_contract_receipt",
+    "onboarding.direct_signature_applied",
+    "onboarding.local_exit_requested",
+    "onboarding.local_contract_launch",
+    "employment_contract.terms_recorded",
+    "employment_contract.historical_added",
+    "employment_contract.historical_updated",
+    "employment_contract.direct_task_recovered",
+    "employment_contract.direct_retry_approved",
+    "employment_contract.originals_exported",
+    "employment_contract.termination_recorded",
+    "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
     "feishu_directory.requested",
@@ -524,6 +594,8 @@ BUSINESS_ACTIONS = {
     "quotation.review",
     "project.quotation_workflow_upgraded",
     "file.uploaded",
+    "file.cli_cleanup_confirmed",
+    "file.cli_deleted",
     "file.downloaded",
     "file.previewed",
     "file.info_read",
@@ -679,6 +751,9 @@ def record_business_operation(
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
+        ("onboarding.material_match_changed", "onboarding_material_receipt"),
+        ("onboarding.material_submitted", "onboarding_material_intake"),
+        ("onboarding.direct_signature_applied", "pending_onboarding"),
         ("hr.recruitment_request.ended", "recruitment_request"),
         ("project.output_recovery", "project"),
         ("project.external_member_inactivity_ended", "project_member"),
@@ -691,7 +766,10 @@ def record_business_operation(
     allowed = BUSINESS_FIELDS.get(object_type, set())
     if action not in BUSINESS_ACTIONS or not (set(before) | set(after)) <= allowed:
         raise ValueError("Unapproved business audit fields or action")
+    from .context import cli_audit_fields
+
     return BusinessOperation.objects.create(
+        **cli_audit_fields(),
         actor=actor,
         action=action,
         object_type=object_type,
@@ -711,7 +789,18 @@ def business_operations_for_object(*, actor, object_type, object_id):
     )
 
 
-def record_security_event(action, outcome="ok", *, actor=None, target_user=None, request_id=None):
+def record_security_event(
+    action,
+    outcome="ok",
+    *,
+    actor=None,
+    target_user=None,
+    request_id=None,
+    command_id=None,
+    execution_id=None,
+    grant_id=None,
+    client_source=None,
+):
     if action not in SECURITY_ACTIONS:
         raise ValueError("Unknown security action")
     return AuditEvent.objects.create(
@@ -720,6 +809,10 @@ def record_security_event(action, outcome="ok", *, actor=None, target_user=None,
         actor=actor,
         target_user=target_user,
         request_id=request_id,
+        command_id=command_id,
+        execution_id=execution_id,
+        grant_id=grant_id,
+        client_source=client_source,
     )
 
 
@@ -1077,6 +1170,17 @@ BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"}
 BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
 
 BUSINESS_FIELDS["pending_onboarding"] = {
+    "employment_status",
+    "contract_id",
+    "state",
+    "account_cleanup",
+    "subsidy_amount",
+    "activation_check",
+    "hiring_confirmed",
+    "materials_verified",
+    "contract_launch_status",
+    "contract_status",
+    "account_status",
     "onboarding_id",
     "work_location_id",
     "version",

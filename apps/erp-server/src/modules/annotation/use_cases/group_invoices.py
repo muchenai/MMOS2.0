@@ -1,5 +1,6 @@
 """One invoice header per approved group; project totals derive from allocations."""
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -11,6 +12,7 @@ from ninja.errors import HttpError
 from modules.iam.services import require_finance_workspace
 from modules.organization.services import lock_structure_mutation
 
+from ..invoice_money import invoice_detail_values
 from ..models import AcceptanceBatch, AcceptanceBillingRequest
 from ..models.acceptance_groups import (
     AcceptanceApprovalGroup,
@@ -18,7 +20,7 @@ from ..models.acceptance_groups import (
     AcceptanceGroupHandoff,
 )
 from ..models.settlement import (
-    ReceiptAllocation,
+    InvoiceAllocation,
     SettlementInvoice,
 )
 from .access import project_for_actor, visible_projects
@@ -129,6 +131,74 @@ def sync_group_invoice_work(group_id):
     item.save(update_fields=fields)
 
 
+def validate_group_invoice(group, handoff, batches, requests, payload):
+    """Shared database-only checks for preview and the invoice write."""
+    if handoff.status != "READY":
+        raise HttpError(409, "验收组尚未完成财务交接")
+    if set(requests) != set(batches) or any(
+        batch.status != "ACCEPTED" for batch in batches.values()
+    ):
+        raise HttpError(409, "验收或开票事项不完整")
+    targets = {
+        key: row.current_target_amount if row.current_target_amount is not None else row.amount
+        for key, row in requests.items()
+    }
+    if any(value < 0 for value in targets.values()):
+        raise HttpError(409, "验收组应开票金额异常，请先核对")
+    positive = {key: value for key, value in targets.items() if value > 0}
+    lines = payload["allocations"]
+    if not positive or sum(targets.values(), ZERO) != payload["amount"]:
+        raise HttpError(422, "票面金额须等于验收组当前应开票合计；零金额组请选择无需开票")
+    if len({line["batch_id"] for line in lines}) != len(lines) or {
+        line["batch_id"] for line in lines
+    } != set(positive):
+        raise HttpError(422, "须完整关联验收组全部正金额分项，不可重复或遗漏")
+    if any(line["amount"] != positive[line["batch_id"]] for line in lines):
+        raise HttpError(422, "每条分项须等于该验收当前应开票金额")
+    if sum((line["amount"] for line in lines), ZERO) != payload["amount"]:
+        raise HttpError(422, "发票分配合计必须等于票面金额")
+    buyer_fields = (
+        "customer_full_name",
+        "taxpayer_id",
+        "invoice_project_name",
+        "tax_classification_code",
+    )
+    buyer_snapshots = {}
+    for line in lines:
+        billing = requests[line["batch_id"]]
+        buyer_snapshots[line["batch_id"]] = {
+            key: line[key].strip() if line.get(key) is not None else getattr(billing, key).strip()
+            for key in buyer_fields
+        }
+        for key in ("customer_full_name", "taxpayer_id"):
+            if not buyer_snapshots[line["batch_id"]][key]:
+                raise HttpError(422, "请补录购买方名称和税号后确认开票")
+    buyers = {
+        (snapshot["customer_full_name"], snapshot["taxpayer_id"])
+        for snapshot in buyer_snapshots.values()
+    }
+    if len(buyers) != 1:
+        raise HttpError(422, "同一张发票的购买方名称和税号须一致")
+    if SettlementInvoice.objects.filter(group=group, status="ISSUED").exists():
+        raise HttpError(409, "本验收组已开票")
+    if SettlementInvoice.objects.filter(invoice_no=payload["invoice_no"]).exists():
+        raise HttpError(409, "发票号码已登记")
+    if InvoiceAllocation.objects.filter(batch_id__in=batches, invoice__status="ISSUED").exists():
+        raise HttpError(409, "组内验收已有生效发票，请先核对或更正")
+    if not group.customer.status == "ACTIVE":
+        raise HttpError(409, "客户已停用，不能再生成新的开票业务")
+    terms = group.customer.payment_terms_days
+    try:
+        due_date = payload["issued_on"] + timedelta(days=terms) if terms is not None else None
+    except OverflowError:
+        raise HttpError(422, "客户账期超出日期范围，请核对客户资料") from None
+    try:
+        details = invoice_detail_values(payload)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from None
+    return targets, buyer_snapshots, details, due_date
+
+
 def create_group_invoice(actor, data):
     from .settlements import _actor
 
@@ -154,10 +224,6 @@ def reverse_group_invoice(actor, invoice_id, data):
         aliases={"evidence_url": "reversal_evidence_url"},
     )
     row = SettlementInvoice.objects.select_for_update().get(pk=pointer.pk)
-    if ReceiptAllocation.objects.filter(
-        receivable__invoice_allocation__invoice=row, status="POSTED", receipt__status="POSTED"
-    ).exists():
-        raise HttpError(409, "请先冲销关联回款分配")
     _reverse_document(actor, row, data)
     for batch in batches.values():
         sync_billing_completion(batch)

@@ -367,6 +367,7 @@ function LoadedMasterDataPage({
   onLinkFilters: (value: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>) => void;
 }) {
   const [edit, setEdit] = useState<Row | null | undefined>();
+  const [searchInput, setSearchInput] = useState(search);
   const [category, setCategory] = useState<"data" | "status">("data");
   const [selected, setSelected] = useState<number[]>([]);
   const [preview, setPreview] = useState(false);
@@ -430,7 +431,8 @@ function LoadedMasterDataPage({
         <Input.Search
           aria-label={`搜索${title}`}
           placeholder={kind === "customers" ? "搜索客户编号、名称、全称或税号" : `搜索${title}编号或名称`}
-          defaultValue={search}
+          value={searchInput}
+          onChange={event => setSearchInput(event.target.value)}
           onSearch={onSearch}
         />
         {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}
@@ -460,7 +462,7 @@ function LoadedMasterDataPage({
             aria-label="筛选在职状态" placeholder="在职状态" allowClear style={{ minWidth: 130 }}
             value={peopleFilters.employment_status}
             onChange={value => onPeopleFilters({ ...peopleFilters, employment_status: value })}
-            options={[{ value: "EMPLOYED", label: "在职" }, { value: "LEAVING", label: "离职中" }, { value: "LEFT", label: "离职" }]}
+            options={[{ value: "PENDING_ONBOARDING", label: "待入职" }, { value: "EMPLOYED", label: "在职" }, { value: "LEAVING", label: "离职中" }, { value: "LEFT", label: "离职" }]}
           />
           <Select<PeopleFilters["probation_status"]>
             aria-label="筛选人员阶段" placeholder="人员阶段" allowClear style={{ minWidth: 130 }}
@@ -473,6 +475,7 @@ function LoadedMasterDataPage({
             value={[peopleFilters.hire_from ? dayjs(peopleFilters.hire_from) : null, peopleFilters.hire_to ? dayjs(peopleFilters.hire_to) : null]}
             onChange={dates => onPeopleFilters({ ...peopleFilters, hire_from: dates?.[0]?.format("YYYY-MM-DD"), hire_to: dates?.[1]?.format("YYYY-MM-DD") })}
           />
+          <Button onClick={() => { setSearchInput(""); onSearch(""); onPeopleFilters({}); }}>重置筛选</Button>
         </>}
       </FilterPanel>
       <Table<Row>
@@ -493,11 +496,23 @@ function LoadedMasterDataPage({
         }}
         columns={[
           ...(kind === "customers" ? [{ title: "客户 ID", dataIndex: "id" }] : []),
-          { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code", render: (value: string) => <CodeValue value={value} /> },
+          { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
+            ...(standardPeople ? { fixed: "left" as const, width: 145 } : {}),
+            render: (value: string) => <CodeValue value={value} /> },
           {
             title: kind === "people" ? (standardPeople ? "员工姓名" : "姓名") : "客户名称",
             dataIndex: "name",
-            render: (value: string, row: Row) => kind === "customers" && navigate ? <a href={withFinanceReturnTo(`/finance/customers/${row.id}`)} onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(withFinanceReturnTo(`/finance/customers/${row.id}`)); } }}>{value}</a> : value,
+            ...(standardPeople ? { fixed: "left" as const, width: 130 } : {}),
+            render: (value: string, row: Row) => {
+              if (!navigate || (kind === "people" && (!standardPeople || !canReadPersonDetail(capabilities)))) return value;
+              const href = kind === "customers" ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`;
+              return <a href={href} onClick={event => {
+                if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  navigate(href);
+                }
+              }}>{value}</a>;
+            },
           },
           ...(kind === "people"
             ? [

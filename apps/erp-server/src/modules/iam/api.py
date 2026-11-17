@@ -21,6 +21,7 @@ from .authorization_schemas import (
     AuthorizationSaved,
     AuthorizationState,
 )
+from .cli_api import router as cli_router
 from .diagnosis_schemas import (
     DiagnosisObjectType,
     PermissionDiagnosisInput,
@@ -275,3 +276,6 @@ def authorization_events(
     limit: Annotated[int, Field(ge=1, le=100)] = 50,
 ):
     return services.authorization_events(request.auth, search, offset, limit)
+
+
+router.add_router("cli", cli_router)

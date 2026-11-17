@@ -8,7 +8,7 @@ from erp_server.business import NonEmpty, StrictSchema
 
 
 class WorkLocationInput(StrictSchema):
-    """MMOS-12地点字段；额外字段拒收，来源字段不开放人工改写。"""
+    """校验人工维护的地点字段，来源字段由系统保留。"""
 
     # NonEmpty拒绝空名称；StrictSchema统一去掉文字前后的空格。
     name: NonEmpty = Field(max_length=128)
@@ -21,7 +21,7 @@ class WorkLocationInput(StrictSchema):
 
     @model_validator(mode="after")
     def check_dates(self):
-        # 2.8.0：时间段必须完整，起止日可相同；永久模式不接受日期。
+        # 时间段须填写起止日期，同一天也有效。永久模式无需日期。
         if self.validity_mode == "DATE_RANGE":
             if (
                 self.valid_from is None

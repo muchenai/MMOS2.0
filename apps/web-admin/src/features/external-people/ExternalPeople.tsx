@@ -16,6 +16,7 @@ const dates = [
 export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => void }) {
   const [projectId, setProjectId] = useState<number | undefined>(() =>
     Number(new URLSearchParams(window.location.search).get("project_id")) || undefined);
+  const [searchInput, setSearchInput] = useState("");
   const [projectSearch, setProjectSearch] = useState("");
   const [pickerOpened, setPickerOpened] = useState(false);
   const projects = useResource(useCallback(async (signal: AbortSignal) =>
@@ -26,7 +27,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
     { ...query, ...(projectId ? { project_id: projectId } : {}) }, signal,
   ), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   return <EntityListPage title="外部人员库" description="查看当前在项的外部人员，或切换到参与历史。" filters={<FilterPanel>
-    <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
+    <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} value={searchInput} allowClear onChange={event => setSearchInput(event.target.value)} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
     <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={query.current_only ? "当前在项" : "参与历史"}
       onChange={value => setQuery(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />
     <Select aria-label="筛选项目" placeholder="全部项目" allowClear showSearch filterOption={false}
@@ -35,7 +36,16 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
       options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))}
       labelRender={({ value, label }) => label ?? `项目 #${value}`}
       onChange={value => { setProjectId(value); setQuery(previous => ({ ...previous, offset: 0 })); }} />
+    <Button onClick={() => {
+      setSearchInput("");
+      setProjectId(undefined);
+      setProjectSearch("");
+      setQuery(previous => ({ ...previous, search: "", offset: 0 }));
+    }}>重置筛选</Button>
     <Button onClick={state.reload} loading={state.loading}>刷新名单</Button>
+    {state.data && !state.loading && !state.error && <Typography.Text type="secondary">
+      {query.current_only ? "当前在项" : "参与历史"} · 共 {state.data.count} 人
+    </Typography.Text>}
   </FilterPanel>}>
     {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"
       action={<Button onClick={state.reload}>重试</Button>} />}

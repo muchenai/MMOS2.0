@@ -1,6 +1,9 @@
 """外部集成公开入口；既有 OAuth 适配契约显式导出。"""
 
 from .adapters import trial_resource_capabilities
+from .cli import cli_download as cli_download
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
@@ -1003,11 +1006,73 @@ __all__ += [
 ]
 
 
+def cli_upload_file(actor, **data):
+    from .use_cases.cli_files import cli_upload_file as execute
+
+    return execute(actor, **data)
+
+
+def cli_upload_result(actor, idempotency_key):
+    from .use_cases.cli_files import cli_upload_result as execute
+
+    return execute(actor, idempotency_key)
+
+
+__all__ += ["cli_upload_file", "cli_upload_result"]
+
+
+def discover_cli_file_cleanup_candidates(**options):
+    from .use_cases.cli_files import discover_cli_file_cleanup_candidates as execute
+
+    return execute(**options)
+
+
+def my_cli_file_cleanup_candidates(actor):
+    from .use_cases.cli_files import my_cli_file_cleanup_candidates as execute
+
+    return execute(actor)
+
+
 def system_runtime_status(actor):
     from .use_cases.runtime_status import system_runtime_status as execute
 
     return execute(actor)
 
+
+def confirm_cli_file_cleanup(actor, file_id):
+    from .use_cases.cli_files import confirm_cli_file_cleanup as execute
+
+    return execute(actor, file_id)
+
+
+def execute_cli_file_cleanup(receipt_id):
+    from .use_cases.cli_files import execute_cli_file_cleanup as execute
+
+    return execute(receipt_id)
+
+
+def recover_cli_file_cleanup(**options):
+    from .use_cases.cli_files import recover_cli_file_cleanup as execute
+
+    return execute(**options)
+
+
+__all__ += [
+    "discover_cli_file_cleanup_candidates",
+    "my_cli_file_cleanup_candidates",
+    "confirm_cli_file_cleanup",
+    "execute_cli_file_cleanup",
+    "recover_cli_file_cleanup",
+]
+
+
+def inspect_file_reference(actor, file_id, **options):
+    from .use_cases.controlled_files import inspect_file_reference as execute
+
+    return execute(actor, file_id, **options)
+
+
+__all__ += ["inspect_file_reference"]
 
 __all__ += ["system_runtime_status"]
 
@@ -1065,3 +1130,42 @@ def finance_offset_source_ids(actor):
     from .use_cases.finance_payment_targets import finance_offset_source_ids as execute
 
     return execute(actor)
+
+
+def get_direct_contract_provider():
+    from django.conf import settings
+    from django.utils.module_loading import import_string
+
+    factory = getattr(settings, "FADADA_ONBOARDING_PROVIDER_FACTORY", "")
+    return import_string(factory)() if factory else None
+
+
+def validate_direct_contract_pdf(data: bytes) -> bool:
+    from django.core.files.base import ContentFile
+    from ninja.errors import HttpError
+
+    from .use_cases.file_validation import validate_upload
+
+    try:
+        validate_upload(ContentFile(data, name="contract.pdf"))
+    except HttpError:
+        return False
+    return True
+
+
+def onboarding_directory_app_id(tenant_key):
+    from .use_cases.onboarding_activation import onboarding_directory_app
+
+    return onboarding_directory_app(tenant_key).app_id
+
+
+def read_onboarding_account_activation(**identity):
+    from .use_cases.onboarding_activation import read_onboarding_account_activation as execute
+
+    return execute(**identity)
+
+
+def sync_onboarding_offer_sources(*, check_only=False):
+    from .use_cases.onboarding_offer_sync import sync_onboarding_offer_sources as execute
+
+    return execute(check_only=check_only)

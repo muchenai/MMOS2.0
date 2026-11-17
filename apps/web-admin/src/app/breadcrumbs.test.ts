@@ -155,6 +155,11 @@ it("places position costs under finance", () => {
   expect(buildBreadcrumbs("/position-costs", "MMOS", [{ key: "finance-management", label: "财务", children: [{ key: "/position-costs", label: "岗位成本" }] }]).map(item => item.label)).toEqual(["MMOS", "财务", "岗位成本"]);
 });
 
+it('labels employee CLI routes independently of business permissions', () => {
+  expect(buildBreadcrumbs('/cli/authorize', 'MMOS', []).at(-1)?.label).toBe('CLI 设备授权');
+  expect(buildBreadcrumbs('/cli/devices', 'MMOS', []).at(-1)?.label).toBe('我的 CLI 委托');
+});
+
 it("uses the granted runtime status label for its breadcrumb", () => {
   expect(buildBreadcrumbs("/system-status", "MMOS", [{ key: "/system-status", label: "运行状态" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "运行状态" }]);
 });

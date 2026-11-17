@@ -1,4 +1,4 @@
-"""仅验证MMOS-12已确认时间语义，不访问数据库或飞书。"""
+"""验证外部人员在项判定的日期边界。"""
 
 from datetime import UTC, date, datetime, timedelta, timezone
 

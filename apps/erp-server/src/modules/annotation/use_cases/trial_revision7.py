@@ -141,20 +141,21 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         advance_trial_review(trial.pk)
         trial.project = project
         return _trial_result(trial, actor)
-    _check_trial_version(trial, payload["version"])
+    if completing:
+        _check_trial_version(trial, payload["version"])
+    else:
+        from .trials import validate_trial_result
+
+        validate_trial_result(project, trial, payload)
     from .output_binding import effective_output
     from .trial_output import binding_snapshot
 
     config = effective_output(project)
-    if not completing and not config:
-        raise HttpError(409, "请先保存并校验试标产出来源")
     if completing:
         if trial.status != "RETROSPECTIVE" or project.status != "RETROSPECTIVE":
             raise HttpError(409, "当前试标没有待补全的失败复盘")
         result = "FAILURE"
     else:
-        if trial.status != "IN_PROGRESS" or trial.result or project.status != "TRIAL":
-            raise HttpError(409, "当前项目不能登记试标结果")
         result = payload["result"]
     before = {"status": trial.status, "result": trial.result, "version": trial.version}
     if result == "FAILURE":

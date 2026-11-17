@@ -1,0 +1,87 @@
+from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
+
+from ninja import Schema
+from pydantic import Field
+
+from .candidate_sample_schemas import LocalContractExecution, LocalRegistrationOption
+
+
+class HistoricalContractInput(Schema):
+    person_id: int = Field(gt=0)
+    request_key: UUID
+    contract_type: str = Field(default="", max_length=100)
+    contract_number: str = Field(default="", max_length=128)
+    contract_form: str = Field(default="", max_length=100)
+    affiliation: str = Field(default="", max_length=200)
+    term_type: Literal["fixed", "open_ended"] | None = None
+    starts_on: date | None = None
+    ends_on: date | None = None
+    signed_at: datetime | None = None
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class HistoricalContractUpdateInput(Schema):
+    expected_revision: int = Field(ge=0)
+    contract_type: str = Field(max_length=100)
+    contract_number: str = Field(max_length=128)
+    contract_form: str = Field(max_length=100)
+    affiliation: str = Field(max_length=200)
+    term_type: Literal["fixed", "open_ended"] | None = None
+    starts_on: date | None = None
+    ends_on: date | None = None
+    signed_at: datetime | None = None
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class HistoricalContractRow(Schema):
+    id: int
+    person_name: str
+    employee_no: str | None
+    contract_number: str | None
+    contract_type: str
+    contract_form: str
+    affiliation: str
+    signed_at: datetime | None
+    execution: LocalContractExecution
+    has_original: bool
+    can_view_original: bool
+    can_download_original: bool
+    revision: int = 0
+    can_edit: bool = False
+    can_replace_original: bool = False
+
+
+class HistoricalContractPage(Schema):
+    items: list[HistoricalContractRow]
+    count: int
+    can_add: bool
+
+
+class HistoricalContractCreated(Schema):
+    id: int
+
+
+class HistoricalContractPersonOption(LocalRegistrationOption):
+    pass
+
+
+class HistoricalFieldChange(Schema):
+    field: str
+    before: str | None
+    after: str | None
+
+
+class HistoricalContractChange(Schema):
+    id: int
+    actor_id: int | None
+    created_at: datetime
+    revision: int | None
+    reason: str
+    changes: list[HistoricalFieldChange]
+
+
+class HistoricalContractChangePage(Schema):
+    items: list[HistoricalContractChange]
+    count: int

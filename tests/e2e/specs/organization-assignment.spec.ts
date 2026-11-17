@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 test("company position form uses one fixed company and never sends a department", async ({ page }) => {
@@ -36,6 +37,9 @@ test("company position form uses one fixed company and never sends a department"
 });
 
 async function authorizeHr(page: Page) {
+  await page.route("**/api/v1/annotation-projects/notifications/unread-count", (route) =>
+    route.fulfill({ json: { count: 0 } }),
+  );
   await page.route("**/api/v1/approvals/todos/count", (route) =>
     route.fulfill({ json: { count: 0 } }),
   );
@@ -210,4 +214,185 @@ test("old Feishu preview confirmation fails closed during the upgrade", async ({
   await expect(dialog.getByRole("button", { name: /确认.*导入/ })).toHaveCount(0);
   expect(confirmations).toBe(0);
   await expect(dialog).toBeVisible();
+});
+
+test("historical contract preview hides downloads for a viewer", async ({ page }) => {
+  await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
+    permissions_mode: "GRANULAR",
+    operations: { "hr.view_people": true, "hr.view_employmentcontract": true },
+  } }));
+  await page.route(url => url.pathname === "/api/v1/hr/historical-contracts", route => route.fulfill({ json: {
+    count: 1, can_add: false,
+    items: [{
+      id: 15, person_name: "历史员工", execution: { state: "expired" },
+      has_original: true, can_view_original: true, can_download_original: false,
+    }],
+  } }));
+
+  await page.goto("/hr/contracts");
+  const drawer = page.getByRole("dialog", { name: "历史合同" });
+  await expect(drawer.getByText("历史员工")).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "查看原件" }))
+    .toHaveAttribute("href", "/api/v1/hr/historical-contracts/15/pdf?download=false");
+  await expect(drawer.getByRole("link", { name: "下载原件" })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "补录合同" })).toHaveCount(0);
+});
+
+test("recruiting staff can issue a material link from a verified Offer without a candidate", async ({ page }) => {
+  await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
+    permissions_mode: "GRANULAR", operations: { "hr.issue_onboarding_material_links": true },
+  } }));
+  await page.route(url => url.pathname === "/api/v1/hr/onboarding-materials/offer-sources", route => route.fulfill({ json: [
+    { id: 7, source_key: "offer:synthetic-007", submitted_at: null },
+  ] }));
+  await page.route("**/api/v1/hr/onboarding-materials/offer-sources/7/link", route => route.fulfill({ json: {
+    path: "/onboarding-materials/#synthetic-token", expires_at: "2026-11-23T09:00:00Z",
+  } }));
+
+  await page.goto("/hr/onboarding-materials");
+  await expect(page.getByRole("cell", { name: "offer:synthetic-007" })).toBeVisible();
+  await page.getByRole("button", { name: "生成资料链接" }).click();
+  await expect(page.getByText("资料链接 · offer:synthetic-007")).toBeVisible();
+  await expect(page.getByText(/onboarding-materials\/#synthetic-token/)).toBeVisible();
+});
+
+test("HR reviews an unmatched Offer submission without opening the candidate list", async ({ page }) => {
+  await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
+    permissions_mode: "GRANULAR", operations: { "hr.review_onboarding_materials": true },
+  } }));
+  await page.route(url => url.pathname === "/api/v1/hr/onboarding-materials/submissions", route => route.fulfill({ json: {
+    count: 1, items: [{
+      id: 15, source_key: "offer:before-candidate", recruitment_number: "",
+      match_status: "REVIEW", match_issue: "missing_number", submitted_at: "2026-11-16T09:00:00Z",
+    }],
+  } }));
+  await page.route("**/api/v1/hr/onboarding-materials/15/", route => route.fulfill({ json: {
+    recruitment_number: "", match_status: "待核对", match_issue: "missing_number",
+    submitted_at: "2026-11-16T09:00:00Z", fields: [{ label: "姓名", value: "未入库应聘者" }], attachments: [],
+  } }));
+  let retries = 0;
+  await page.route("**/api/v1/hr/onboarding-materials/15/retry-match", route => {
+    ++retries;
+    return route.fulfill({ json: true });
+  });
+
+  await page.goto("/hr/onboarding-materials");
+  await expect(page.getByText("招聘来源暂未提供编号")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "发放填写链接" })).toHaveCount(0);
+  await page.getByRole("button", { name: "查看资料" }).click();
+  const dialog = page.getByRole("dialog", { name: "入职资料" });
+  await expect(dialog.getByText("未入库应聘者")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "重新核对关联" }).click();
+  await expect(page.getByText("已重新核对，请查看最新关联状态")).toBeVisible();
+  expect(retries).toBe(1);
+});
+
+test("onboarding applicant can replace one invalid attachment without reselecting other files", async ({ page }) => {
+  const scriptPath = new URL("../../../apps/erp-server/src/modules/hr/static/hr/material_intake.js", import.meta.url);
+  const script = await readFile(scriptPath, "utf8");
+  const posted: Buffer[] = [];
+  await page.route("**/material-upload-script.js", route =>
+    route.fulfill({ contentType: "application/javascript", body: script }));
+  await page.route("**/onboarding-materials/", async route => {
+    if (route.request().method() === "POST") {
+      posted.push(route.request().postDataBuffer() ?? Buffer.alloc(0));
+      const result = posted.length === 1
+        ? { submitted: false, error: "", fields: { bank_file: [{ message: "请上传有效 PDF。" }] } }
+        : { submitted: true, error: "", fields: {} };
+      await route.fulfill({ status: posted.length === 1 ? 422 : 200, json: result });
+      return;
+    }
+    const body = posted.length === 2 ? '<p role="status">你的入职资料已提交。</p>' : `
+      <script defer src="/material-upload-script.js"></script>
+      <form id="materials" method="post" enctype="multipart/form-data">
+        <select name="identity_type"><option>中国大陆居民</option></select>
+        <select name="has_previous_name"><option value="0">没有</option></select>
+        <p><input name="entered_on"></p><p><input name="leaves_on"></p><p><input name="previous_name"></p>
+        <label>证件附件<input type="file" required name="identity_file"></label>
+        <label>学历证明附件<input type="file" required name="education_file"></label>
+        <label>银行卡附件<input type="file" required name="bank_file"></label>
+        <div id="material-feedback" role="alert" tabindex="-1" hidden></div>
+        <button type="submit">提交资料</button>
+      </form>`;
+    await route.fulfill({
+      contentType: "text/html; charset=utf-8", body, headers: {
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'",
+      },
+    });
+  });
+  await page.goto("/onboarding-materials/");
+  const file = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("synthetic") });
+  await page.getByLabel("证件附件").setInputFiles(file("identity.pdf"));
+  await page.getByLabel("学历证明附件").setInputFiles(file("degree.pdf"));
+  await page.getByLabel("银行卡附件").setInputFiles(file("invalid.pdf"));
+  await page.getByRole("button", { name: "提交资料" }).click();
+  await expect(page.getByRole("alert")).toContainText("请上传有效 PDF。");
+  await expect(page.getByLabel("证件附件")).toHaveValue(/identity.pdf$/);
+  await expect(page.getByLabel("学历证明附件")).toHaveValue(/degree.pdf$/);
+  await page.getByLabel("银行卡附件").setInputFiles(file("bank.pdf"));
+  await page.getByRole("button", { name: "提交资料" }).click();
+  await expect(page.getByRole("status")).toHaveText("你的入职资料已提交。");
+  for (const name of ["identity.pdf", "degree.pdf", "bank.pdf"]) {
+    expect(posted[1].toString()).toContain(`filename="${name}"`);
+  }
+});
+
+test("historical contract change history shows old and new field values", async ({ page }) => {
+  await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
+    permissions_mode: "GRANULAR",
+    operations: { "hr.view_people": true, "hr.view_employmentcontract": true },
+  } }));
+  await page.route(url => url.pathname === "/api/v1/hr/historical-contracts", route => route.fulfill({ json: {
+    count: 1, can_add: false, items: [{
+      id: 15, person_name: "历史员工", execution: { state: "expired" }, has_original: false,
+      can_edit: true, revision: 1,
+    }],
+  } }));
+  await page.route(url => url.pathname === "/api/v1/hr/historical-contracts/15/changes", route => route.fulfill({ json: {
+    count: 1, items: [{
+      id: 1, actor_id: 7, revision: 1, reason: "核对原件", created_at: "2026-11-16T09:00:00Z",
+      changes: [{ field: "contract_number", before: "H-OLD", after: "H-NEW" }],
+    }],
+  } }));
+
+  await page.goto("/hr/contracts");
+  await page.getByRole("button", { name: "更正记录" }).click();
+  const history = page.getByRole("dialog", { name: "历史合同更正记录" });
+  await expect(history.getByText(/H-OLD.*H-NEW/)).toBeVisible();
+  await expect(history.getByText("核对原件")).toBeVisible();
+});
+
+test("operator can request verification of non-creation without entering a task ID", async ({ page }) => {
+  await authorizeHr(page);
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
+    permissions_mode: "GRANULAR", operations: { "hr.view_onboarding_cases": true },
+  } }));
+  let queued = false;
+  await page.route(url => url.pathname === "/api/v1/hr/onboarding-contract-samples", route => route.fulfill({ json: [{
+    id: 9, onboarding_id: 3, person_name: "待核对员工", contract_status: "unknown",
+    launch_status: queued ? "retry_ready" : "needs_review",
+    recovery_reference: queued ? null : "request-original",
+    can_verify_retry: !queued,
+  }] }));
+  await page.route("**/api/v1/hr/onboarding-contract-samples/3/verify-retry", route => {
+    expect(route.request().postDataJSON()).toEqual({
+      reference: "request-original", reason: "按供应方反馈核对",
+    });
+    queued = true;
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/hr/contracts");
+  await page.getByRole("button", { name: "查看详情" }).click();
+  await page.getByRole("button", { name: "核验未创建并续办" }).click();
+  const confirmation = page.getByRole("dialog", { name: "核验未创建并续办" });
+  await expect(confirmation.getByText("request-original")).toBeVisible();
+  await expect(confirmation.getByLabel("法大大任务编号")).toHaveCount(0);
+  await confirmation.getByLabel("核对依据").fill("按供应方反馈核对");
+  await confirmation.getByRole("button", { name: "核验并安排续办" }).click();
+  await expect(page.getByRole("cell", { name: "待重新发起", exact: true })).toBeVisible();
 });

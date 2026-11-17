@@ -3,6 +3,8 @@ from django.db import transaction
 from modules.approval.models import ApprovalAction, ApprovalInstance, ApprovalTask
 from modules.approval.types import NormalizedApproval
 
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .dispatcher import process_approval
 from .use_cases.business_tasks import (
     current_business_task,
@@ -308,4 +310,24 @@ __all__ += [
     "quotation_task_assignment_metadata",
     "preview_quotation_reassignment",
     "save_quotation_reassignment",
+]
+
+from .cli_sensitive import (  # noqa: E402
+    execute as cli_sensitive_execute,
+)
+from .cli_sensitive import (  # noqa: E402
+    prepare as cli_sensitive_prepare,
+)
+from .cli_sensitive import (  # noqa: E402
+    preview as cli_sensitive_preview,
+)
+from .cli_sensitive import (  # noqa: E402
+    result as cli_sensitive_result,
+)
+
+__all__ += [
+    "cli_sensitive_preview",
+    "cli_sensitive_prepare",
+    "cli_sensitive_execute",
+    "cli_sensitive_result",
 ]

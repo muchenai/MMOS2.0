@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+import { Alert, Button, Checkbox, Descriptions, Space, Typography } from 'antd';
+import { ObjectDetailPage, PageState } from '@mmos/ui';
+import { erpApi } from '../../shared/api/client';
+import { formatDateTime } from '../../shared/presentation/dateTime';
+import { cliFailure, scopeLabels, type DeviceInfo } from './presentation';
+
+interface Props { user: { display_name: string; employee_no: string }; requestId: string }
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function CliAuthorizePage({ user, requestId }: Props) {
+  const validId = uuid.test(requestId);
+  const [device, setDevice] = useState<DeviceInfo>();
+  const [scopes, setScopes] = useState<string[]>([]);
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!validId) return;
+    const controller = new AbortController();
+    void erpApi.GET('/api/v1/iam/cli/device-requests/{device_id}/consent', {
+      params: { path: { device_id: requestId } }, signal: controller.signal,
+    }).then(({ data, error: failure, response }) => {
+      if (controller.signal.aborted) return;
+      if (!response.ok || !data?.ok || !data.data) throw new Error(cliFailure(failure ?? data));
+      setDevice(data.data); setScopes(data.data.scopes); setError(''); setChecked(false);
+    }).catch(() => { if (!controller.signal.aborted) setError('无法读取授权请求，请检查登录状态后重试。'); });
+    return () => controller.abort();
+  }, [requestId, validId, retry]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const expired = device && Date.parse(device.expires_at) <= now;
+  const pending = device?.status === 'PENDING' && !expired;
+  const knownScopes = device?.scopes.every(scope => scope in scopeLabels) ?? false;
+  async function decide(approved: boolean) {
+    setBusy(true); setError('');
+    try {
+      const { data, error: failure, response } = await erpApi.POST('/api/v1/iam/cli/device-requests/{device_id}/consent', {
+        params: { path: { device_id: requestId } }, body: { approved, scopes: approved ? scopes : [] },
+      });
+      if (!response.ok || !data?.ok || !data.data) throw new Error(cliFailure(failure ?? data));
+      setDevice(data.data);
+    } catch (cause) { setError(`操作失败：${cause instanceof Error ? cause.message : 'REQUEST_FAILED'}。请刷新核实请求状态。`); }
+    finally { setBusy(false); }
+  }
+  return <ObjectDetailPage title="CLI 设备授权" description="核对终端申请的操作能力，并通过你的员工身份委托访问 MMOS。">
+    <Space orientation="vertical" size={20} style={{ width: '100%' }}>
+      {!validId ? <Alert type="error" title="授权链接无效，请从终端重新发起登录。" /> : <>
+        {error && <Alert type="error" title={error} action={<Button onClick={() => setRetry(value => value + 1)} disabled={busy}>重新读取</Button>} />}
+        {!device && !error && <PageState state="loading" />}
+        {device && <>
+          <Descriptions column={1} bordered items={[
+            { key: 'employee', label: '授权员工', children: `${user.display_name}（${user.employee_no}）` },
+            { key: 'instance', label: 'MMOS 实例', children: device.instance_id },
+            { key: 'device', label: '终端名称（申请方提供）', children: device.device_name },
+            { key: 'code', label: '核对终端确认码', children: <Typography.Text code strong>{device.verification_code}</Typography.Text> },
+            { key: 'expires', label: '请求截止时间', children: formatDateTime(device.expires_at) },
+          ]} />
+          <Alert type="info" title="授权范围：你当前可见的全部对象" description="所选操作始终受你的实时业务权限限制；对象权限变化时同步生效，不按单个项目隔离。委托最长 8 小时，到期需重新授权。" />
+          {device.scopes.some(scope => !scope.endsWith(':read')) && <Alert type="warning" title="写入授权可创建、修改或提交业务数据，请逐项核对所选能力。" />}
+          {pending ? <>
+            {!knownScopes && <Alert type="error" title="请求包含当前页面不支持的权限，请拒绝并升级客户端。" />}
+            <Checkbox.Group options={device.scopes.map(scope => ({ label: scopeLabels[scope] ?? scope, value: scope }))}
+              value={scopes} onChange={setScopes} disabled={busy} />
+            <Checkbox checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy}>我已核对终端中的确认码一致</Checkbox>
+            <Space wrap>
+              <Button type="primary" disabled={!checked || scopes.length === 0 || !knownScopes} loading={busy} onClick={() => void decide(true)}>允许授权</Button>
+              <Button disabled={busy} onClick={() => void decide(false)}>拒绝</Button>
+            </Space>
+          </> : <Alert type={device.status === 'APPROVED' || device.status === 'CLAIMED' ? 'success' : 'info'}
+            title={device.status === 'APPROVED' || device.status === 'CLAIMED' ? '已授权，请返回终端继续。' : device.status === 'DENIED' ? '已拒绝此授权请求。' : expired || device.status === 'EXPIRED' ? '请求已过期，请在终端重新登录。' : '此请求已结束，请返回终端核实。'} />}
+        </>}
+      </>}
+      <Typography.Link href="/cli/devices">管理我的 CLI 委托</Typography.Link>
+    </Space>
+  </ObjectDetailPage>;
+}

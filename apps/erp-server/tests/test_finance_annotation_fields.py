@@ -94,6 +94,8 @@ def test_customer_tax_search_and_hidden_patch_cannot_leak_or_write(settings):
 
 
 def test_cash_history_reuses_amount_permissions_and_nested_write_is_atomic(settings):
+    from tests.test_finance_1030_cash import default_cash_account
+
     ctx = create_settlement_context(settings)
     _, due, *_ = facts(ctx)
     grant(
@@ -107,8 +109,9 @@ def test_cash_history_reuses_amount_permissions_and_nested_write_is_atomic(setti
         "create_settlement_receipt",
         "allocate_settlement_receipt",
     )
-    finance_grants(ctx, "cash", "receivable", "receipt", "invoice")
-    row = services.cash_create_entry(ctx.actor, cash_data(due))
+    finance_grants(ctx, "cash", "bank", "receivable", "receipt", "invoice")
+    params = cash_data(due, bank_account_id=default_cash_account().pk)
+    row = services.cash_create_entry(ctx.actor, params)
     grant_operation(ctx.person, "iam.fin_cash_allocation_amount_view", effect="deny")
     output = services.cash_entry(ctx.actor, row["id"])
     assert output["allocations"][0]["amount"] is None
@@ -116,7 +119,7 @@ def test_cash_history_reuses_amount_permissions_and_nested_write_is_atomic(setti
     assert output["summary"] is None
     before = (CashJournalEntry.objects.count(), CashJournalRevision.objects.count())
     with pytest.raises(PermissionDenied):
-        services.cash_create_entry(ctx.actor, cash_data(due, idempotency_key="hidden-write"))
+        services.cash_create_entry(ctx.actor, {**params, "idempotency_key": "hidden-write"})
     assert (CashJournalEntry.objects.count(), CashJournalRevision.objects.count()) == before
 
 

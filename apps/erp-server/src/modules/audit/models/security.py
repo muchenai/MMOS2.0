@@ -20,6 +20,10 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=64)
     outcome = models.CharField(max_length=64)
     request_id = models.UUIDField(null=True)
+    command_id = models.CharField(max_length=100, null=True)
+    execution_id = models.UUIDField(null=True)
+    grant_id = models.UUIDField(null=True)
+    client_source = models.CharField(max_length=16, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

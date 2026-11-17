@@ -8,6 +8,7 @@ from pathlib import Path
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export the Django Ninja OpenAPI schema")
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--cli-output", type=Path)
     return parser.parse_args()
 
 
@@ -31,6 +32,16 @@ def main() -> None:
         encoding="utf-8",
         newline="\n",
     )
+    if args.cli_output:
+        from modules.assistant.services import command_manifest
+
+        cli_output = args.cli_output.resolve()
+        cli_output.parent.mkdir(parents=True, exist_ok=True)
+        cli_output.write_text(
+            json.dumps(command_manifest(), ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     print(f"OpenAPI schema exported to {output_path}")
 
 

@@ -14,6 +14,8 @@ from .attendance_queries import (
     monthly_attendance_rows,
 )
 from .attendance_roster import monthly_attendance_roster
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .project_flow_preflight import project_flow_rev7_preflight
 from .subproject_queries import (
     subproject_field_options,
@@ -1889,6 +1891,52 @@ def authorize_contract_attachment(*args, **kwargs):
     from .use_cases.contracts import authorize_contract_attachment as execute
 
     return execute(*args, **kwargs)
+
+
+def cli_write(actor, command_id, params):
+    from .cli_writes import write
+
+    return write(actor, command_id, params)
+
+
+def cli_write_result(actor, command_id, reference):
+    kind = "application" if command_id == "requirement.claim" else command_id.split(".")[0]
+    readers = {
+        "requirement": requirement_detail,
+        "application": application_detail,
+        "quotation": quotation_detail,
+        "acceptance": acceptance_detail,
+        "project": project_detail,
+    }
+    from .cli import with_effective_actions
+
+    return with_effective_actions(kind, readers[kind](actor, reference["id"]))
+
+
+from .cli_sensitive import authorize_plan as cli_sensitive_authorize_plan  # noqa: E402, F401
+from .cli_sensitive import execute as cli_sensitive_execute  # noqa: E402, F401
+from .cli_sensitive import prepare as cli_sensitive_prepare  # noqa: E402, F401
+from .cli_sensitive import preview as cli_sensitive_preview  # noqa: E402, F401
+from .cli_sensitive import result as cli_sensitive_result  # noqa: E402, F401
+from .use_cases.cli_approval_preview import preview as cli_approval_preview  # noqa: E402
+
+__all__ += ["cli_approval_preview"]
+
+
+def settlement_create_invoice_prepared(actor, data, *, prepared):
+    return settlement_create_invoice(actor, data)
+
+
+def create_group_invoice_prepared(actor, data, *, prepared):
+    return create_group_invoice(actor, data)
+
+
+__all__ += ["settlement_create_invoice_prepared", "create_group_invoice_prepared"]
+
+from .cli_finance import execute_prepared as cli_finance_execute_prepared  # noqa: E402, F401
+from .cli_finance import prepare as cli_finance_prepare  # noqa: E402, F401
+
+__all__ += ["cli_finance_prepare", "cli_finance_execute_prepared"]
 
 
 def runtime_job_summary(actor):

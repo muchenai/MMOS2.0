@@ -1,0 +1,21 @@
+---
+name: mmos-project
+description: Read MMOS requirements, applications, projects and trials.
+---
+
+Use requirement list/get/available and application list/get/summary for the corresponding visibility ranges. Use trial get with --project-id. Use project +brief --id for independently authorized project, trial, quotation, acceptance and settlement sections. Read each status and read_at. Multiple queries have no shared snapshot. SUBPROJECT trial is not_applicable and must never trigger creation of missing ordinary stages.
+
+Start with `mmos-cli schema` and `mmos-cli schema ID`, then query before deciding. Use exact IDs from responses. Do not guess business fields, enum values, required versions or missing records. Stop on version/state conflict and re-read. For registered M2 writes, use an explicit idempotency key and query `mmos-cli operation result --command-id ID --idempotency-key KEY` after uncertainty. NOT_OBSERVED does not prove no execution. An explicit resend must preserve the identical request and key. Never generate a replacement key automatically. Follow server-required ERP Session confirmation for sensitive actions. Login defaults to read scopes. Request write or submit scopes explicitly with `auth login --scopes requirement:read,requirement:write` and review them in the ERP Session.
+
+Delegation covers every object currently visible to the employee for each granted operation. Permissions and object scope are rechecked on every call. Handle 403 without widening scopes automatically. Inspect pagination has_more, truncated, pages_read and next_offset. `--page-all --max-pages 10` remains bounded. Exit 12 carries usable partial or truncated results.
+
+M2 supports requirement create/update/submit/claim, application update/submit/withdraw and project update. Use requirement options for customer IDs and labels. Application writes support ordinary projects. PATCH transmits explicitly supplied fields, including null and false. Query the schema and preserve the current version.
+
+Upload a project file using `mmos-cli file upload --project-id ID --purpose PURPOSE --file PATH --idempotency-key KEY` after explicitly authorizing `file:write`. Read `schema file.upload` for the current purpose list. Uploads stream multipart and return a minimal file receipt. Recover uncertainty with `file upload-result --idempotency-key KEY`, preserving the original bytes, filename, parameters and key. NOT_OBSERVED does not prove the request never ran. Read `mmos-shared` for size/time limits and Session-confirmed cleanup of the employee's unreferenced CLI uploads.
+
+
+For Session-confirmed operations, run `mmos-cli operation plan --command-id ID --data @payload.json` (exit 10), then `mmos-cli operation get --id UUID`. Review the server-provided impact and confirmation_url in the ERP Session, confirm explicitly, and run `mmos-cli operation execute --id UUID --idempotency-key KEY`. Session confirmation does not prove a human is present. There is no `--yes` bypass. Confirmation only marks the plan confirmed. Execution is a separate explicit request. The default TTL is five minutes and confirmation does not extend it.
+
+Preserve the original command ID, plan ID and idempotency key after `EXECUTION_OUTCOME_UNKNOWN` (exit 6). Query `mmos-cli operation result --command-id ID --idempotency-key KEY` directly, including after the plan is expired or consumed, or after reauthorizing with a replacement grant. NOT_OBSERVED does not prove no execution. Only explicitly resend the original plan/request and key. Never automatically retry or replace the key. Do not save credentials or business payloads in recovery files. Read schema availability, reason_code, Chinese reason and each independent scope. Handle not_enabled without execution. Request necessary scopes explicitly.
+
+Sensitive operations include requirement.unpublish, application.direct-initiate, project.reassign/void and trial.result. trial.result uses trial_id. Legacy project delivery establish/start/final-review/reopen/settle/close/update-plan require flow_revision<7. pause/resume support legacy and rev7 with live permissions. confirm-operating requires rev7 and the current PM. stage-deliver/final-deliver are not_enabled and use the ERP approval workflow. Preserve object versions and inspect downstream impact.

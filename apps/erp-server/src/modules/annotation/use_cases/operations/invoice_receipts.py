@@ -23,6 +23,37 @@ from .cash_queries import _authorize
 ZERO = Decimal("0.00")
 
 
+def validate_cumulative_receipt(invoice, receivables, data):
+    """Apply existing cumulative rules and calculate new-money deltas only."""
+    if invoice.version != data["version"]:
+        raise HttpError(409, "发票回款已变更，请刷新后重试")
+    existing = {row.pk: _received(row) for row in receivables}
+    cumulative = data["cumulative_amount"]
+    previous = sum(existing.values(), ZERO)
+    if cumulative < previous:
+        raise HttpError(409, "回款调减规则尚待后续交付，当前只能登记新增实际回款")
+    if cumulative > invoice.amount:
+        raise HttpError(422, "累计回款不得超过发票应收金额")
+    lines = data["allocations"]
+    if len({line["receivable_id"] for line in lines}) != len(lines):
+        raise HttpError(422, "不能重复选择同一验收应收")
+    allocation_totals = {line["receivable_id"]: line["amount"] for line in lines}
+    if not set(allocation_totals).issubset(existing):
+        raise HttpError(422, "回款分项必须属于当前发票")
+    if sum(allocation_totals.values(), ZERO) != cumulative:
+        raise HttpError(422, "各验收累计分配合计必须等于整票累计回款")
+    delta_lines = []
+    for row in receivables:
+        requested = allocation_totals.get(row.pk, ZERO)
+        if requested < existing[row.pk]:
+            raise HttpError(409, "本期不开放减少或转移已保存的验收回款分配")
+        if requested > row.amount:
+            raise HttpError(422, "验收累计分配不得超过本条应收金额")
+        if requested > existing[row.pk]:
+            delta_lines.append({"receivable_id": row.pk, "amount": requested - existing[row.pk]})
+    return previous, delta_lines
+
+
 @transaction.atomic
 def register_invoice_receipt(actor, invoice_id, data):
     lock_structure_mutation()
@@ -65,32 +96,8 @@ def register_invoice_receipt(actor, invoice_id, data):
     replay = command_replay(actor, data["idempotency_key"], digest)
     if replay:
         return settlement_invoice_detail(actor, invoice_id)
-    if invoice.version != data["version"]:
-        raise HttpError(409, "发票回款已变更，请刷新后重试")
-    existing = {row.pk: _received(row) for row in receivables}
+    previous, delta_lines = validate_cumulative_receipt(invoice, receivables, data)
     cumulative = data["cumulative_amount"]
-    previous = sum(existing.values(), ZERO)
-    if cumulative < previous:
-        raise HttpError(409, "回款调减规则尚待后续交付，当前只能登记新增实际回款")
-    if cumulative > invoice.amount:
-        raise HttpError(422, "累计回款不得超过发票应收金额")
-    lines = data["allocations"]
-    if len({line["receivable_id"] for line in lines}) != len(lines):
-        raise HttpError(422, "不能重复选择同一验收应收")
-    allocation_totals = {line["receivable_id"]: line["amount"] for line in lines}
-    if not set(allocation_totals).issubset(existing):
-        raise HttpError(422, "回款分项必须属于当前发票")
-    if sum(allocation_totals.values(), ZERO) != cumulative:
-        raise HttpError(422, "各验收累计分配合计必须等于整票累计回款")
-    delta_lines = []
-    for row in receivables:
-        requested = allocation_totals.get(row.pk, ZERO)
-        if requested < existing[row.pk]:
-            raise HttpError(409, "本期不开放减少或转移已保存的验收回款分配")
-        if requested > row.amount:
-            raise HttpError(422, "验收累计分配不得超过本条应收金额")
-        if requested > existing[row.pk]:
-            delta_lines.append({"receivable_id": row.pk, "amount": requested - existing[row.pk]})
     entry_id = None
     if cumulative > previous:
         cash_key = (

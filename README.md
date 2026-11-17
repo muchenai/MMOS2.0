@@ -2,6 +2,12 @@
 
 供公司内部使用的经营管理 ERP。当前采用 React 管理端、Django 模块化单体、PostgreSQL、Redis、Celery 和 Docker Compose，优先保证单人开发时的可理解性、数据正确性、权限和审计。
 
+## CLI 当前实施状态
+
+2026-11-13，M0/M1 查询与员工委托、M2 普通写入/文件协议、M3 敏感计划与 ERP Session 确认已接入当前开发工作区，Task1–4 至 `db9011d7`，Task5 待独立审阅提交。M3 有 32 个 available 和 6 个明确 not_enabled 操作。Session 确认不证明真人在场，确认后由 CLI 独立执行，未知结果按原 command/key 查询回执。共享环境部署与人工验收待完成，远端 CI 未运行。逐命令版本、scope、停用原因、用户本人先行流程和测试员清单见 [CLI M3 使用与验收](docs/runbooks/mmos-cli-m3.md)。
+
+2026-10-15 设计基线 `835652212ecf39f080e494ea5b1b3aef5824f2ce` 的 Assistant 空壳调查及 2026-11-11 仅设计修订保留在设计文档，作为历史证据。
+
 ## 业务规划与当前交付
 
 MMOS-12 工作地点初版新增人事维护清单、有效期检查和独立权限；尚未接入旧人员地点及飞书来源，也未部署业务环境。范围、验收及迁移边界见[初版交接说明](docs/runbooks/mmos-12-initial.md)。
@@ -24,7 +30,7 @@ MMOS-12 工作地点初版新增人事维护清单、有效期检查和独立权
 - 标注类型项目：项目、成员、批次、工作分配、产量、工时、质检、返工和交付验收。
 - 薪资管理：数据采集、试算、核算、复核、锁定和历史记录。
 - 轻量审批：仅固定流程，不建设 BPMN、流程设计器、复杂会签/或签和表达式引擎。
-- Assistant / Agent：后续提供查询和受控操作，始终复用 ERP 的身份、权限、数据范围、领域服务和审计。
+- Assistant / Agent：CLI 已接入查询和受控操作，复用 ERP 的身份、权限、数据范围、领域服务和审计。各业务完成度见 CLI 状态矩阵。
 
 明确不建设银行代发、个税申报、社保公积金申报、财务凭证或完整财务系统。
 
@@ -235,6 +241,10 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
 范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
 
+### MMOS CLI（M0、M1b 与 M2）
+
+仓库内独立包 `packages/mmos-cli` 提供员工授权的经营查询及普通项目草稿、修改与提交。当前登记 44 项操作、19 个 scope，默认登录申请 9 个只读 scope，写入须显式申请并经员工 Session 授权。文件通过流式 multipart 上传，结果未知时凭原键查询专用回执。本人 CLI 新上传文件就绪满 24 小时且无业务引用后进入候选，经 `/cli/files` 的当前 Session 明确确认，再由后台清理并保留状态与审计记录。凭据和命令入口由现有 IAM/Assistant 模块承载，支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
+
 ## 组织管理本地初代
 
 部门排序、备注、经理账号、岗位部门和有效期、带保护的删除、部门初始化及停用权限处理的过程记录，见[组织管理开发记录](docs/runbooks/mmos-12-initial.md)。新增组织迁移0014至0017、HR0021（可空地点引用，不回填旧文字）；升级前在配置好连接的后端环境运行 `python manage.py check_organization_foundation` 和 `python manage.py audit_organization_stop_policy`，核对重名、旧岗位与旧停用资料，再完整执行迁移。真实SSO、来源映射和人员地点关联仍待接入验收。
@@ -246,3 +256,25 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 管理端统一使用 Ant Design；旧 HiUI 接入已移除。
 
 创建需求保留单步校验，页面已改用 Ant Design；历史改造见[交付说明](docs/superpowers/specs/2026-11-12-requirement-single-create-hiui.md)。部署前须应用 annotation.0127 迁移。
+
+
+### 飞书招聘 Offer 与入职资料表
+
+使用 HR 飞书应用对指定招聘视图执行只读同步。环境变量 `FEISHU_ONBOARDING_OFFER_SOURCE` 填写 JSON 对象，字段包括 `tenant_key`、`base_id`、`table_id`、`view_id`、`recruitment_number_field_id` 和 `issuer_employee_no_field_id`。使用已确认的招聘视图，视图仅纳入可发放资料链接的 Offer。两个字段均使用文本类型，保留编号前导零。发放人按允许租户内预开通的飞书员工编号识别。HR 应用须能读取该视图及核验所属租户。
+
+部署后先在 ERP 容器内运行只读预检。预检只输出记录数和无法解析发放人的数量。
+
+```sh
+docker compose -f deploy/compose/compose.yaml exec erp-server python manage.py sync_onboarding_offer_sources --check-only
+```
+
+预检通过后去掉 `--check-only` 可执行首次同步。只要已配置来源并启动 Celery Beat 和工作进程，系统每 30 分钟检查一次来源。拉取或租户校验失败时保留上次成功数据。完整读取后，已移出来源视图的 Offer 停止发放，未提交的旧链接失效，已提交资料保留。
+
+在 IAM 分别授予「发放Offer入职资料链接」和「核对已提交的入职资料」。前者只可对自己负责的来源发放链接。后者可进入入职资料表的「已提交资料」，查阅关联异常、资料详情，并在可信来源修正后重新核对关联。`ONBOARDING_MATERIALS_ENABLED=true` 可用于暂不读取外部来源时继续查阅已保存的资料。
+
+
+### 法大大任务结果不明后的续办
+
+入职合同的首次请求结果不明时，以原请求编号核对。如果法大大已生成任务，请使用「核对已有签署任务」关联原任务。如果正式应用能确认请求已经终结且没有生成任务，签署集成的 `FADADA_ONBOARDING_PROVIDER_FACTORY` 实现可提供 `confirm_non_creation(reference)`，返回 `DirectContractNonCreationEvidence`。证据须绑定原请求和人员，并带有可核对的事件编号及确认时间。普通查询空结果、暂时找不到任务、超时及缺失凭据均应返回未确认。
+
+授权人事可在入职合同详情使用「核验未创建并续办」。系统保存核验依据，并在重新核对签署条件后，使用新的请求编号续办同一份合同。实际供应方证据来源及返回语义须在公司法大大应用联调时确认。

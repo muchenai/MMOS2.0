@@ -1,4 +1,4 @@
-"""MMOS-12：2.8.1第17项的外部名单无产出判定，不修改身份或项目历史。"""
+"""按有效产出日期判断外部人员是否仍在项，保留身份与项目历史。"""
 
 from dataclasses import dataclass
 from datetime import date, datetime

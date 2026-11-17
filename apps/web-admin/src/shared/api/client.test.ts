@@ -74,4 +74,23 @@ describe("generated ERP API client", () => {
     await client.GET("/api/v1/iam/session");
     expect(expired).toHaveBeenCalledOnce();
   });
+
+  it("sends CSRF for CLI cleanup and revokes frontend identity on an expired Session", async () => {
+    document.cookie = 'erp_csrftoken=cleanup-csrf; path=/';
+    const fetch = vi.fn(async () => new Response('{}', { status: 401 }));
+    vi.stubGlobal('fetch', fetch);
+    const expired = vi.fn();
+    window.addEventListener('erp:auth-expired', expired);
+    try {
+      await erpApi.POST('/api/v1/integrations/cli-files/{file_id}/confirm', { baseUrl: 'https://erp.test', fetch, params: { path: { file_id: 42 } } });
+      const request = (fetch.mock.calls[0] as unknown as [Request])[0];
+      expect(request.headers.get('X-CSRFToken')).toBe('cleanup-csrf');
+      expect(request.credentials).toBe('include');
+      expect(request.headers.has('Authorization')).toBe(false);
+      expect(expired).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener('erp:auth-expired', expired);
+      document.cookie = 'erp_csrftoken=; max-age=0; path=/';
+    }
+  });
 });

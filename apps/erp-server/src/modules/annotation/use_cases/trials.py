@@ -449,6 +449,32 @@ def _audit_trial(actor, trial, *, action, before, reason=""):
     )
 
 
+def validate_trial_result(project, trial, payload):
+    """Pure result rules and effective evidence, shared by all result callers."""
+    _check_trial_version(trial, payload["version"])
+    if trial.status != TrialStatus.IN_PROGRESS or trial.result:
+        raise HttpError(409, "试标结果已经登记")
+    if project.status != ProjectStatus.TRIAL:
+        raise HttpError(409, "项目不在试标中")
+    if project.flow_revision == 7:
+        from .output_binding import effective_output
+
+        if not effective_output(project):
+            raise HttpError(409, "请先保存并校验试标产出来源")
+        if payload["result"] == TrialResult.FAILURE:
+            reason = payload.get("failure_reason", trial.failure_reason)
+            if not reason or not reason.strip():
+                raise HttpError(422, "请填写试标失败原因")
+            check_url(payload.get("material_url", trial.material_url))
+    else:
+        if (
+            payload["result"] == TrialResult.FAILURE
+            and not payload["retrospective_content"].strip()
+        ):
+            raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
+        _result_material(payload)
+
+
 @transaction.atomic
 def record_trial_result(actor, trial_id, data):
     lock_structure_mutation()
@@ -466,13 +492,7 @@ def record_trial_result(actor, trial_id, data):
         from .trial_revision7 import save_trial_result
 
         return save_trial_result(actor, project, trial, payload)
-    if payload["result"] == TrialResult.FAILURE and not payload["retrospective_content"].strip():
-        raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
-    _check_trial_version(trial, payload["version"])
-    if trial.status != TrialStatus.IN_PROGRESS or trial.result:
-        raise HttpError(409, "试标结果已经登记")
-    if project.status != ProjectStatus.TRIAL:
-        raise HttpError(409, "项目不在试标中")
+    validate_trial_result(project, trial, payload)
     material = _result_material(payload)
     occurred_at = timezone.now()
     before = {"status": trial.status, "result": trial.result, "version": trial.version}

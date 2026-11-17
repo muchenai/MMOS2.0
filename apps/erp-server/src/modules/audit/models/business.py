@@ -18,6 +18,11 @@ class BusinessOperation(models.Model):
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)
     reason = models.CharField(max_length=1000, blank=True)
+    request_id = models.UUIDField(null=True)
+    command_id = models.CharField(max_length=100, blank=True)
+    execution_id = models.UUIDField(null=True)
+    grant_id = models.UUIDField(null=True)
+    client_source = models.CharField(max_length=16, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     objects = ImmutableEvents.as_manager()
 

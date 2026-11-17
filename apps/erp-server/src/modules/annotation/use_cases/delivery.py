@@ -428,18 +428,11 @@ def _delivery_result(actor, project):
     )
 
 
-@transaction.atomic
-def project_delivery_action(actor, project_id, data):
-    data = validated(DeliveryAction, data)
-    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
-    if actor is None:
-        raise PermissionDenied
-    project = project_for_actor(actor, project_id, lock=True)
+def validate_delivery_action(actor, project, data):
+    """Pure legacy authorization and transition rules shared by Web and CLI."""
     action = data["action"]
-    if project.flow_revision >= 7:
-        from .project_maintenance import record_project_maintenance
-
-        return record_project_maintenance(actor, project_id, data)
+    if action not in DELIVERY_PERMISSION_CODES or project.flow_revision >= 7:
+        raise HttpError(409, "当前版本不支持此交付动作")
     if action in {"PAUSE", "RESUME"} and not data["reason"].strip():
         data["reason"] = "项目暂停" if action == "PAUSE" else "项目恢复"
     if business_permissions_enabled():
@@ -463,23 +456,9 @@ def project_delivery_action(actor, project_id, data):
         plan = data["project_plan"].strip()
         if not plan:
             raise HttpError(422, "请填写执行计划")
-        previous_plan = execution_plan(project)
-        before = project_snapshot(project) | {"evidence": {"execution_plan": previous_plan}}
-        if plan == previous_plan:
+        if plan == execution_plan(project):
             raise HttpError(409, "执行计划没有变化")
-        project.execution_plan = plan
-        project.version += 1
-        project.save(update_fields=["execution_plan", "version", "updated_at"])
-        record_business_operation(
-            actor=actor,
-            action="project.delivery",
-            object_type="project",
-            object_id=project.pk,
-            before=before,
-            after=project_snapshot(project) | {"evidence": {"execution_plan": plan}},
-            reason=data["reason"],
-        )
-        return _delivery_result(actor, project)
+        return None
     batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
     if action == "ESTABLISH":
         for key in ("internal_approval_url", "customer_confirmation_url"):
@@ -534,6 +513,39 @@ def project_delivery_action(actor, project_id, data):
         if totals.settlement_cash != totals.settlement_received:
             raise HttpError(409, "仍有到账款未分配，请完成分配或更正")
         target = PS.CLOSED
+    return target
+
+
+@transaction.atomic
+def project_delivery_action(actor, project_id, data):
+    data = validated(DeliveryAction, data)
+    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
+    if actor is None:
+        raise PermissionDenied
+    project = project_for_actor(actor, project_id, lock=True)
+    action = data["action"]
+    if project.flow_revision >= 7:
+        from .project_maintenance import record_project_maintenance
+
+        return record_project_maintenance(actor, project_id, data)
+    target = validate_delivery_action(actor, project, data)
+    if action == "UPDATE_PLAN":
+        plan = data["project_plan"].strip()
+        previous_plan = execution_plan(project)
+        before = project_snapshot(project) | {"evidence": {"execution_plan": previous_plan}}
+        project.execution_plan = plan
+        project.version += 1
+        project.save(update_fields=["execution_plan", "version", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action="project.delivery",
+            object_type="project",
+            object_id=project.pk,
+            before=before,
+            after=project_snapshot(project) | {"evidence": {"execution_plan": plan}},
+            reason=data["reason"],
+        )
+        return _delivery_result(actor, project)
     _transition(
         actor,
         project,
