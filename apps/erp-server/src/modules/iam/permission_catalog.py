@@ -253,6 +253,45 @@ BUSINESS_CATALOG = {
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
+    "hr.view_onboarding_candidates": PermissionDefinition(
+        "查看候选人培训记录", "onboarding_candidate", "view", ("all",), "integrated"
+    ),
+    "hr.assess_onboarding_candidates": PermissionDefinition(
+        "评定候选人培训", "onboarding_candidate", "assess", ("all",), "integrated"
+    ),
+    "hr.manage_onboarding_candidate_scope": PermissionDefinition(
+        "核对候选人及培训归属", "onboarding_candidate", "manage", ("all",), "integrated"
+    ),
+    "hr.correct_onboarding_training": PermissionDefinition(
+        "更正培训结果及补贴", "onboarding_candidate", "correct", ("all",), "integrated"
+    ),
+    "hr.view_onboarding_cases": PermissionDefinition(
+        "查看入职办理", "onboarding_case", "view", ("all",), "integrated"
+    ),
+    "hr.manage_onboarding_cases": PermissionDefinition(
+        "办理入职", "onboarding_case", "manage", ("all",), "integrated"
+    ),
+    "hr.view_employmentcontract": PermissionDefinition(
+        "查看历史合同", "employment_contract", "view", ("all",), "integrated"
+    ),
+    "hr.add_employmentcontract": PermissionDefinition(
+        "补录历史合同", "employment_contract", "add", ("all",), "integrated"
+    ),
+    "hr.change_employmentcontract": PermissionDefinition(
+        "维护人员合同", "employment_contract", "change", ("all",), "integrated"
+    ),
+    "hr.view_employmentcontract_original": PermissionDefinition(
+        "查看人员合同原件", "employment_contract", "view_original", ("all",), "integrated"
+    ),
+    "hr.export_employmentcontracts": PermissionDefinition(
+        "下载或导出人员合同原件", "employment_contract", "export", ("all",), "integrated"
+    ),
+    "hr.issue_onboarding_material_links": PermissionDefinition(
+        "发放Offer入职资料链接", "onboarding_material", "issue_link", ("all",), "integrated"
+    ),
+    "hr.review_onboarding_materials": PermissionDefinition(
+        "核对已提交的入职资料", "onboarding_material", "review", ("all",), "integrated"
+    ),
     "hr.edit_person": PermissionDefinition(
         "编辑人员资料",
         "person",

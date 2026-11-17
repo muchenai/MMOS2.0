@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
-import { Alert, Button, Modal, Table } from 'antd';
+import { Alert, Modal, Table } from 'antd';
 import { erpApi } from '../../shared/api/client';
-import { api, result } from '../projects/api';
+import { api, ApiError, result } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 
@@ -18,7 +18,8 @@ export function InitialDepartmentsDialog({ onClose, onSaved, onDenied }: {
   }, []));
   const mutation = useMutation(onDenied);
   const blocked = !preview.data || preview.loading || !!preview.error || !!mutation.error || preview.data.plan.items.some(item => item.action === 'REVIEW_REQUIRED');
-  return <Modal open width={720} title="预览初始部门方案" okText="确认建立" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ disabled: blocked }}
+  return <Modal open width={720} title="预览初始部门方案" okText="确认建立" cancelText="暂不建立" confirmLoading={mutation.pending} okButtonProps={{ disabled: blocked }}
+    cancelButtonProps={{ disabled: mutation.pending }}
     onCancel={() => { if (!mutation.pending) onClose(); }} onOk={() => {
       if (blocked || !preview.data || mutation.pending) return;
       void mutation.run(() => result(erpApi.POST('/api/v1/organization/structure/department-initialization', {
@@ -26,11 +27,12 @@ export function InitialDepartmentsDialog({ onClose, onSaved, onDenied }: {
       })), onSaved);
     }}>
     <Alert type="info" title="同名部门需核对；已有资料不覆盖。" />
-    {!preview.data ? <ResourceState error={preview.error} reload={preview.reload} /> : <Table rowKey={row => `${row.parent_name ?? ''}/${row.name}`} pagination={false} size="small" dataSource={preview.data.plan.items} columns={[
+    {preview.error instanceof ApiError && preview.error.status === 409 && preview.error.message.includes("公司归属")
+      ? <Alert type="warning" title="公司归属尚未确认" description="请先核对公司配置，再预览初始部门方案。" />
+      : !preview.data ? <ResourceState error={preview.error} reload={preview.reload} /> : <Table rowKey={row => `${row.parent_name ?? ''}/${row.name}`} pagination={false} size="small" dataSource={preview.data.plan.items} columns={[
       { title: '部门', dataIndex: 'name' }, { title: '上级', dataIndex: 'parent_name', render: value => value ?? '一级部门' },
       { title: '处理', dataIndex: 'action', render: (value: string) => ({ CREATE: '新建', KEEP: '保留已有初始化记录', REVIEW_REQUIRED: '存在冲突，需核对' }[value]) },
     ]} />}
     {mutation.error && <Alert type="error" title={mutation.error.message} description="请关闭并重新预览，核对变化后再执行。" />}
-    <Button disabled={mutation.pending} onClick={onClose} style={{ marginTop: 12 }}>暂不建立</Button>
   </Modal>;
 }

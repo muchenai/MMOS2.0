@@ -256,3 +256,25 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 管理端统一使用 Ant Design；旧 HiUI 接入已移除。
 
 创建需求保留单步校验，页面已改用 Ant Design；历史改造见[交付说明](docs/superpowers/specs/2026-11-12-requirement-single-create-hiui.md)。部署前须应用 annotation.0127 迁移。
+
+
+### 飞书招聘 Offer 与入职资料表
+
+使用 HR 飞书应用对指定招聘视图执行只读同步。环境变量 `FEISHU_ONBOARDING_OFFER_SOURCE` 填写 JSON 对象，字段包括 `tenant_key`、`base_id`、`table_id`、`view_id`、`recruitment_number_field_id` 和 `issuer_employee_no_field_id`。使用已确认的招聘视图，视图仅纳入可发放资料链接的 Offer。两个字段均使用文本类型，保留编号前导零。发放人按允许租户内预开通的飞书员工编号识别。HR 应用须能读取该视图及核验所属租户。
+
+部署后先在 ERP 容器内运行只读预检。预检只输出记录数和无法解析发放人的数量。
+
+```sh
+docker compose -f deploy/compose/compose.yaml exec erp-server python manage.py sync_onboarding_offer_sources --check-only
+```
+
+预检通过后去掉 `--check-only` 可执行首次同步。只要已配置来源并启动 Celery Beat 和工作进程，系统每 30 分钟检查一次来源。拉取或租户校验失败时保留上次成功数据。完整读取后，已移出来源视图的 Offer 停止发放，未提交的旧链接失效，已提交资料保留。
+
+在 IAM 分别授予「发放Offer入职资料链接」和「核对已提交的入职资料」。前者只可对自己负责的来源发放链接。后者可进入入职资料表的「已提交资料」，查阅关联异常、资料详情，并在可信来源修正后重新核对关联。`ONBOARDING_MATERIALS_ENABLED=true` 可用于暂不读取外部来源时继续查阅已保存的资料。
+
+
+### 法大大任务结果不明后的续办
+
+入职合同的首次请求结果不明时，以原请求编号核对。如果法大大已生成任务，请使用「核对已有签署任务」关联原任务。如果正式应用能确认请求已经终结且没有生成任务，签署集成的 `FADADA_ONBOARDING_PROVIDER_FACTORY` 实现可提供 `confirm_non_creation(reference)`，返回 `DirectContractNonCreationEvidence`。证据须绑定原请求和人员，并带有可核对的事件编号及确认时间。普通查询空结果、暂时找不到任务、超时及缺失凭据均应返回未确认。
+
+授权人事可在入职合同详情使用「核验未创建并续办」。系统保存核验依据，并在重新核对签署条件后，使用新的请求编号续办同一份合同。实际供应方证据来源及返回语义须在公司法大大应用联调时确认。

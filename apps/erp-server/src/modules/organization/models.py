@@ -385,7 +385,7 @@ class CompanyCalendarRefreshRun(models.Model):
 
 
 class WorkLocation(models.Model):
-    """MMOS-12：人事维护统一地点；保留稳定编号，不按旧文本自动匹配人员。"""
+    """维护人事统一地点清单，使用稳定编号关联人员。"""
 
     class Status(models.TextChoices):
         IN_USE = "IN_USE", "在用"
@@ -412,7 +412,7 @@ class WorkLocation(models.Model):
     # 时间段含开始和结束当天；永久模式下两个日期都留空。
     valid_from = models.DateField(null=True, blank=True)
     valid_until = models.DateField(null=True, blank=True)
-    # MMOS-12 待接入：只保留来源值，不自动搬迁人员或改写历史。
+    # 保留原始地点来源，供后续核对。
     source_code = models.CharField(max_length=128, blank=True)
     source_changed_location = models.CharField(max_length=1000, blank=True)
     # 每次修改递增，旧页面携带旧版本提交时会被拒绝。

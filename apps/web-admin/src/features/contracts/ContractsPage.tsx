@@ -2,16 +2,201 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Drawer, Input, Space, } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Select, Space, Table as AntTable } from 'antd';
 import { EntityListPage, FilterPanel, PageState } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
-import { useResource } from '../projects/useResource';
+import { useMutation, useResource } from '../projects/useResource';
 import { contractsApi } from './api';
 import { ContractDetail } from './ContractDetail';
 import { ContractSyncPanel } from './ContractSyncPanel';
+import { hrApi, onboardingContractPdfPath, type LocalOnboardingContractRow } from '../hr/api';
+import { ContractTermsDialog } from './ContractTermsDialog';
+import { HistoricalContractsDrawer } from './HistoricalContractsDrawer';
+import { executionLabels } from './contractExecution';
 import './contracts.css';
+
+const signingLabels = { unknown: "待确认", unsigned: "签署中", signed: "已签署" };
+const launchLabels = { launched: "已发起", needs_review: "待核对", retry_ready: "待重新发起" };
+const archiveLabels = { pending: "待归档", archived: "已归档", needs_review: "归档待核对" };
+const executionIssues = {
+  signature_unknown: "签署结果尚未核实",
+  term_type_missing: "缺少已核验的期限类型",
+  start_date_missing: "缺少合同开始日期",
+  end_date_missing: "缺少固定期限的截止日期",
+  term_conflict: "期限类型与起止日期存在冲突",
+};
+const contractSignedTime = new Intl.DateTimeFormat("zh-CN", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai",
+});
+
+function archiveLabel(row: LocalOnboardingContractRow) {
+  return row.archive_status ? archiveLabels[row.archive_status] : row.contract_status === "signed" ? "待归档" : "—";
+}
+
+export function OnboardingContracts({ navigate, canReadHistory = false }: { navigate: (path: string) => void; canReadHistory?: boolean }) {
+  const state = useResource(hrApi.localOnboardingContracts, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<LocalOnboardingContractRow["contract_status"]>();
+  const [detailId, setDetailId] = useState<number>();
+  const [exportSelection, setExportSelection] = useState<number[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const exporting = useMutation();
+  const [recoveryAction, setRecoveryAction] = useState<"existing" | "retry">();
+  const [termAction, setTermAction] = useState<"terms" | "termination">();
+  const [executionStatus, setExecutionStatus] = useState<NonNullable<LocalOnboardingContractRow["execution"]>["state"]>();
+  const detail = state.data?.find(row => row.onboarding_id === detailId);
+  const query = search.trim().toLowerCase();
+  const rows = state.data?.filter(row =>
+    (!query || [row.person_name, row.recruitment_number, row.task_id]
+      .some(value => value?.toLowerCase().includes(query))) &&
+    (!status || row.contract_status === status) &&
+    (!executionStatus || row.execution?.state === executionStatus));
+  const canExport = rows?.some(row => row.can_export_original);
+  const selectedForExport = (rows ?? []).filter(row =>
+    row.can_export_original && exportSelection.includes(row.onboarding_id),
+  ).map(row => row.onboarding_id);
+  function downloadExport(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "employment-contracts.zip";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return <EntityListPage title="人员合同管理" description="本地入职合同"
+    actions={<Space>
+      {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
+      {canExport && <Button loading={exporting.pending}
+        disabled={!selectedForExport.length || selectedForExport.length > 30 || state.loading}
+        onClick={() => void exporting.run(() => hrApi.exportOnboardingContracts(selectedForExport), downloadExport)}>
+        导出所选原件
+      </Button>}
+      <Button aria-label="刷新入职合同" onClick={state.reload}>刷新</Button>
+    </Space>}
+    filters={<FilterPanel onClear={query || status || executionStatus ? () => {
+      setSearch(""); setStatus(undefined); setExecutionStatus(undefined);
+    } : undefined}>
+      <Input aria-label="搜索姓名、招聘编号或签署任务编号" placeholder="姓名、招聘编号或签署任务编号" allowClear value={search}
+        onChange={event => setSearch(event.target.value)} />
+      <Select aria-label="筛选签署状态" placeholder="签署状态" allowClear value={status}
+        style={{ width: 140 }} onChange={setStatus}
+        options={Object.entries(signingLabels).map(([value, label]) => ({ value, label }))} />
+      <Select aria-label="筛选执行状态" placeholder="执行状态" allowClear value={executionStatus}
+        style={{ width: 140 }} onChange={setExecutionStatus}
+        options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
+    </FilterPanel>}>
+    {exporting.error && <Alert type="error" title={exporting.error.message} />}
+    {selectedForExport.length > 30 && <Alert type="warning" title="每次可导出最多 30 份合同。" />}
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> :
+      <AntTable<LocalOnboardingContractRow> rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
+        rowSelection={canExport ? {
+          selectedRowKeys: selectedForExport,
+          onChange: keys => setExportSelection(keys.map(Number)),
+          getCheckboxProps: row => ({ disabled: !row.can_export_original }),
+        } : undefined}
+        locale={{ emptyText: query || status || executionStatus ? "没有符合条件的入职合同" : "暂无入职合同" }} columns={[
+          { title: "姓名", dataIndex: "person_name", render: value => value || "—" },
+          { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "—" },
+          { title: "发起状态", render: (_, row) => launchLabels[row.launch_status] },
+          { title: "签署状态", render: (_, row) => signingLabels[row.contract_status] },
+          { title: "执行状态", render: (_, row) => row.execution ? executionLabels[row.execution.state] : "—" },
+          { title: "原件归档", render: (_, row) => archiveLabel(row) },
+          { title: "操作", width: 112, render: (_, row) =>
+            <Button type="link" onClick={() => setDetailId(row.onboarding_id)}>查看详情</Button> },
+        ]} />}
+    {detail && <Modal open title="入职合同详情" onCancel={() => { setTermAction(undefined); setRecoveryAction(undefined); setDetailId(undefined); }}
+      footer={<Space wrap>
+        <Button onClick={() => navigate(`/hr/onboarding/${detail.onboarding_id}`)}>查看入职办理</Button>
+        {detail.recovery_reference && <Button disabled={state.loading} onClick={() => setRecoveryAction("existing")}>核对已有签署任务</Button>}
+        {detail.recovery_reference && detail.can_verify_retry &&
+          <Button disabled={state.loading} onClick={() => setRecoveryAction("retry")}>核验未创建并续办</Button>}
+        {detail.can_record_terms && detail.execution &&
+          <Button disabled={state.loading} onClick={() => setTermAction("terms")}>核对合同期限</Button>}
+        {detail.can_record_terms && detail.execution?.term_type && !detail.execution.termination_effective_on &&
+          <Button disabled={state.loading} onClick={() => setTermAction("termination")}>登记提前终止</Button>}
+        {detail.can_view_original && <Button type="primary"
+          href={onboardingContractPdfPath(detail.onboarding_id)} target="_blank" rel="noopener noreferrer">查看合同原件</Button>}
+      </Space>}>
+      <Descriptions column={1} items={[
+        { key: "recruitment", label: "招聘编号", children: detail.recruitment_number || "—" },
+        { key: "onboarding", label: "入职清单编号", children: detail.onboarding_id },
+        { key: "task", label: "签署任务编号", children: detail.task_id || "待核对" },
+        { key: "launch", label: "发起状态", children: launchLabels[detail.launch_status] },
+        { key: "signing", label: "签署状态", children: signingLabels[detail.contract_status] },
+        ...(detail.contract_number ? [{
+          key: "contractNumber", label: "电子合同编号", children: detail.contract_number,
+        }] : []),
+        ...(detail.signed_at ? [{
+          key: "signedTime", label: "签署完成时间", children: contractSignedTime.format(new Date(detail.signed_at)),
+        }] : []),
+        ...(detail.execution ? [
+          { key: "execution", label: "执行状态", children: executionLabels[detail.execution.state] },
+          ...(detail.execution.issue ? [{
+            key: "issue", label: "待核对项", children: executionIssues[detail.execution.issue],
+          }] : []),
+          ...(detail.execution.termination_effective_on ? [{
+            key: "termination", label: "终止生效日期", children: detail.execution.termination_effective_on,
+          }] : []),
+          ...(detail.execution.term_type ? [
+            { key: "term", label: "期限类型", children: detail.execution.term_type === "fixed" ? "固定期限" : "无固定期限" },
+            { key: "starts", label: "开始日期", children: detail.execution.starts_on ?? "—" },
+            { key: "ends", label: "截止日期", children: detail.execution.ends_on ?? "—" },
+          ] : []),
+        ] : []),
+        { key: "archive", label: "原件归档", children: archiveLabel(detail) },
+        ...(detail.launch_status === "needs_review" ? [{
+          key: "next", label: "下一步", children: "先核对签署任务是否已生成，确认前请勿重复发起。",
+        }] : []),
+      ]} />
+      {detail.archive_status === "needs_review" && <Alert type="warning" showIcon
+        title="合同已签署，原件暂不可查看" description="请核对文件获取和归档结果。已确认的签署状态会保留。" />}
+    </Modal>}
+    {canReadHistory && historyOpen && <HistoricalContractsDrawer close={() => setHistoryOpen(false)} />}
+    {recoveryAction && detail?.recovery_reference &&
+      <ContractRecoveryDialog key={recoveryAction} action={recoveryAction} onboardingId={detail.onboarding_id} reference={detail.recovery_reference}
+        close={() => setRecoveryAction(undefined)} saved={() => { setRecoveryAction(undefined); state.reload(); }} />}
+    {termAction && detail?.can_record_terms && detail.execution &&
+      <ContractTermsDialog onboardingId={detail.onboarding_id} execution={detail.execution}
+        termination={termAction === "termination"}
+        close={() => setTermAction(undefined)}
+        saved={() => { setTermAction(undefined); state.reload(); }} />}
+  </EntityListPage>;
+}
+
+function ContractRecoveryDialog({ action, onboardingId, reference, close, saved }: {
+  action: "existing" | "retry"; onboardingId: number; reference: string; close: () => void; saved: () => void;
+}) {
+  const [taskId, setTaskId] = useState("");
+  const [reason, setReason] = useState("");
+  const recovery = useMutation();
+  const retry = action === "retry";
+  return <Modal open title={retry ? "核验未创建并续办" : "核对已有签署任务"}
+    okText={retry ? "核验并安排续办" : "核验并关联"}
+    confirmLoading={recovery.pending} okButtonProps={{ disabled: (!retry && !taskId.trim()) || !reason.trim() }}
+    onCancel={() => { if (!recovery.pending) close(); }}
+    onOk={() => void recovery.run(() => retry
+      ? hrApi.verifyOnboardingContractRetry(onboardingId, reference, reason.trim())
+      : hrApi.recoverOnboardingContractTask(onboardingId, taskId.trim(), reason.trim()), saved)}>
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      <Alert type="info" title={retry
+        ? "仅在法大大确认原请求未创建任务后安排重新发起。"
+        : "请按原发起请求编号在法大大核对已生成的签署任务。"}
+        description={reference} />
+      {recovery.error && <Alert type="error" title={recovery.error.message} />}
+      {!retry && <>
+        <label htmlFor="recovery-task-id">法大大任务编号</label>
+        <Input id="recovery-task-id" maxLength={128} value={taskId} onChange={event => setTaskId(event.target.value)} />
+      </>}
+      <label htmlFor="recovery-reason">核对依据</label>
+      <Input.TextArea id="recovery-reason" maxLength={200} value={reason} onChange={event => setReason(event.target.value)} />
+    </Space>
+  </Modal>;
+}
 
 export default function ContractsPage({ capabilities }: { capabilities: Capabilities }) {
   const [syncOpen, setSyncOpen] = useState(false);

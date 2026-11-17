@@ -65,9 +65,11 @@ export function buildNavigation({
 
   if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
   if (finance && canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", ...(canGroupFinanceApprovals(capabilities) ? { children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) } : {}) });
-  if (can("hr.view_people")) {
-    hrItems.push({ key: "/people", label: "人员主库" });
-  }
+  if (can("hr.view_onboarding_candidates")) hrItems.push({ key: "/hr/candidates", label: "候选人库" });
+  if (can("hr.view_onboarding_cases")) hrItems.push({ key: "/hr/onboarding", label: "入职清单" });
+  if (can("hr.issue_onboarding_material_links") || can("hr.review_onboarding_materials")) hrItems.push({ key: "/hr/onboarding-materials", label: "入职资料表" });
+  if (can("hr.view_onboarding_cases") || can("hr.view_employmentcontract")) hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
+  if (can("hr.view_people")) hrItems.push({ key: "/people", label: "人员主库" });
   if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
   if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
   if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
@@ -125,6 +127,7 @@ const navigationIcons = {
   "/finance/banking": BankOutlined,
   "/finance/approvals": AuditOutlined,
   "/workbench/cash": FileTextOutlined,
+  "/hr/candidates": TeamOutlined,
   "/people": TeamOutlined,
   "/external-people": TeamOutlined,
   "/organization": ApartmentOutlined,

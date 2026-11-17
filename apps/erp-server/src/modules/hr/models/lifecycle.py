@@ -27,11 +27,16 @@ class EmploymentContract(models.Model):
     id = models.BigAutoField(primary_key=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
+    next_followup_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "employment_contract"
+        permissions = [
+            ("view_employmentcontract_original", "查看人员合同原件及其敏感内容"),
+            ("export_employmentcontracts", "导出人员合同原件"),
+        ]
 
     def __str__(self):
         return f"EmploymentContract:{self.pk}"

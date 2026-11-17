@@ -178,6 +178,13 @@ class RecruitmentProfile(models.Model):
 
 class Candidate(models.Model):
     id = models.BigAutoField(primary_key=True)
+    source_key = models.CharField(max_length=255, null=True, blank=True, unique=True)
+    training_project = models.ForeignKey(
+        "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
+    )
+    training_department = models.ForeignKey(
+        "organization.Organization", null=True, blank=True, on_delete=models.PROTECT
+    )
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -185,6 +192,21 @@ class Candidate(models.Model):
 
     class Meta:
         db_table = "candidate"
+        permissions = [
+            ("correct_candidate_training", "更正候选人培训结果及补贴"),
+            ("manage_candidate_training_scope", "管理候选人培训及归属"),
+            ("view_onboarding_candidates", "查看候选人培训记录"),
+            ("assess_onboarding_candidates", "评定候选人培训"),
+            ("manage_onboarding_candidate_scope", "核对候选人及培训归属"),
+            ("correct_onboarding_training", "更正培训结果及补贴"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(training_project__isnull=True)
+                | models.Q(training_department__isnull=True),
+                name="hr_candidate_training_single_scope",
+            ),
+        ]
 
     def __str__(self):
         return f"Candidate:{self.pk}"
@@ -199,6 +221,7 @@ class PendingOnboarding(models.Model):
         "organization.WorkLocation", null=True, blank=True, on_delete=models.PROTECT
     )
     work_location_version = models.PositiveIntegerField(default=0)
+    next_contract_launch_at = models.DateTimeField(null=True, blank=True, db_index=True)
     work_location_applied_at = models.DateTimeField(null=True, blank=True, editable=False)
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -206,9 +229,81 @@ class PendingOnboarding(models.Model):
 
     class Meta:
         db_table = "pending_onboarding"
+        permissions = [
+            ("view_onboarding_cases", "查看入职办理"),
+            ("manage_onboarding_cases", "办理入职"),
+        ]
 
     def __str__(self):
         return f"PendingOnboarding:{self.pk}"
+
+
+class OnboardingMaterialReceipt(models.Model):
+    class MatchStatus(models.TextChoices):
+        PENDING = "PENDING", "待匹配"
+        MATCHED = "MATCHED", "已匹配"
+        REVIEW = "REVIEW", "待核对"
+
+    source_submission_key = models.CharField(max_length=255, unique=True)
+    recruitment_number = models.CharField(max_length=128, blank=True, db_index=True)
+    candidate = models.ForeignKey("hr.Candidate", null=True, on_delete=models.PROTECT)
+    onboarding = models.ForeignKey("hr.PendingOnboarding", null=True, on_delete=models.PROTECT)
+    bound_person = models.ForeignKey(
+        "hr.Person", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    match_status = models.CharField(max_length=16, choices=MatchStatus, default=MatchStatus.PENDING)
+    match_issue = models.CharField(max_length=32, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"OnboardingMaterialReceipt:{self.pk}"
+
+
+class OnboardingMaterialOfferSource(models.Model):
+    source_key = models.CharField(max_length=255, unique=True)
+    recruitment_number = models.CharField(max_length=128, blank=True, db_index=True)
+    issuer = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        permissions = [("issue_onboarding_material_links", "发放Offer入职资料链接")]
+
+    def __str__(self):
+        return f"OnboardingMaterialOfferSource:{self.pk}"
+
+
+class OnboardingMaterialIntake(models.Model):
+    candidate = models.ForeignKey("hr.Candidate", null=True, on_delete=models.PROTECT)
+    offer_source = models.ForeignKey(
+        OnboardingMaterialOfferSource, null=True, on_delete=models.PROTECT
+    )
+    recruitment_number = models.CharField(max_length=128)
+    token_digest = models.CharField(max_length=64, unique=True)
+    issued_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    expires_at = models.DateTimeField()
+    receipt = models.OneToOneField(
+        "hr.OnboardingMaterialReceipt", null=True, blank=True, on_delete=models.PROTECT
+    )
+    materials = models.JSONField(default=dict, blank=True)
+    attachment_paths = models.JSONField(default=dict, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        permissions = [("review_onboarding_materials", "核对已提交的入职资料")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(candidate__isnull=False, offer_source__isnull=True)
+                    | models.Q(candidate__isnull=True, offer_source__isnull=False)
+                ),
+                name="hr_material_intake_one_source",
+            )
+        ]
+
+    def __str__(self):
+        return f"OnboardingMaterialIntake:{self.pk}"
 
 
 class CandidateApplication(models.Model):

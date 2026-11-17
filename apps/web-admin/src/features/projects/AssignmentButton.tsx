@@ -1,3 +1,4 @@
+import { formatAssignmentEndDate } from "../../shared/presentation/dateTime";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table } from "antd";
 import { api, ApiError, type Schema } from "./api";
@@ -70,7 +71,7 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
       </Space>
     </Form>)}
     {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 760 }}
-      columns={[{ title: "生效日期", dataIndex: "effective_from" }, { title: "结束日期", dataIndex: "effective_to", render: (value: string | null) => value ?? "当前" },
+      columns={[{ title: "生效日期", dataIndex: "effective_from" }, { title: "结束日期", dataIndex: "effective_to", render: formatAssignmentEndDate },
         { title: "公司", dataIndex: "company_name_snapshot", render: snapshot }, { title: "部门", dataIndex: "department_name_snapshot", render: snapshot },
         { title: "职位", dataIndex: "position_name_snapshot", render: snapshot }, { title: "主管", dataIndex: "manager_name_snapshot", render: snapshot }, { title: "原因", dataIndex: "change_reason" }]} />)}
   </Modal>;

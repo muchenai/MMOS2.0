@@ -1,4 +1,4 @@
-"""MMOS-12真实Django HTTP测试；合成身份仅存在于独立测试库。"""
+"""通过 Django HTTP 接口验证工作地点维护，使用测试库中的模拟身份。"""
 
 from uuid import uuid4
 

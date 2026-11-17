@@ -513,3 +513,14 @@ def company_existing_department_valid(department_id, company_id, context):
     from .use_cases.company_qualification import existing_department_valid
 
     return existing_department_valid(department_id, company_id, context)
+
+
+def active_users_by_feishu_employee_number(tenant_key, employee_numbers):
+    """Resolve only the pre-provisioned company tenant and exact employee numbers."""
+    grants = LoginGrant.objects.filter(
+        tenant_key=tenant_key,
+        employee_no__in=employee_numbers,
+        is_active=True,
+        user__is_active=True,
+    ).select_related("user")
+    return {grant.employee_no: grant.user for grant in grants}

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { legacyCapabilities } from '../../test/fixtures';
-import ContractsPage from './ContractsPage';
+import ContractsPage, { OnboardingContracts } from './ContractsPage';
 import { ContractDetail } from './ContractDetail';
 import { contractsApi } from './api';
 import { ApiError } from '../projects/api';
@@ -14,6 +14,139 @@ vi.mock('../../shared/api/client', () => ({
 }));
 vi.mock('@mmos/api-client', () => ({ createErpApiClient: () => ({ GET: get }) }));
 beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); });
+
+it('opens the matching onboarding record from a refreshed local contract', async () => {
+  const navigate = vi.fn();
+  const contract = { id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', person_name: '合同测试人员', task_id: 'demo-contract-42', launch_status: 'launched' };
+  get.mockResolvedValue({ data: [{ ...contract, contract_status: 'unknown' }], response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={navigate} /></AppProviders>);
+  expect(await screen.findByText('待确认')).toBeInTheDocument();
+  const search = screen.getByRole('textbox', { name: '搜索姓名、招聘编号或签署任务编号' });
+  fireEvent.change(search, { target: { value: '未知人员' } });
+  expect(screen.queryByText('DEMO-042')).not.toBeInTheDocument();
+  for (const value of ['合同测试人员', 'demo-contract-42']) {
+    fireEvent.change(search, { target: { value } });
+    expect(screen.getByText('DEMO-042')).toBeInTheDocument();
+  }
+  get.mockResolvedValue({ data: [{ ...contract, contract_status: 'signed' }], response: new Response() });
+  fireEvent.click(screen.getByRole('button', { name: '刷新入职合同' }));
+  expect(await screen.findByText('已签署')).toBeInTheDocument();
+  expect(screen.getByText('待归档')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '查看入职办理' }));
+  expect(navigate).toHaveBeenCalledWith('/hr/onboarding/42');
+  expect(get.mock.calls.map(([path]) => path)).toEqual(Array(2).fill('/api/v1/hr/onboarding-contract-samples'));
+});
+
+it('shows the original PDF link only when the server grants access', async () => {
+  const contract = {
+    id: 12, onboarding_id: 42, person_name: '归档人员', launch_status: 'launched',
+    contract_status: 'signed', archive_status: 'archived',
+  };
+  get.mockResolvedValue({ data: [{ ...contract, can_view_original: false }], response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  expect(within(screen.getByRole('dialog')).queryByRole('link', { name: '查看合同原件' })).not.toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
+  get.mockResolvedValue({ data: [{ ...contract, can_view_original: true }], response: new Response() });
+  fireEvent.click(screen.getByRole('button', { name: '刷新入职合同' }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  expect(await screen.findByRole('link', { name: '查看合同原件' }))
+    .toHaveAttribute('href', '/api/v1/hr/onboarding-contract-samples/42/pdf');
+});
+
+it('gates the historical contract entry and keeps original download separate from preview', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === '/api/v1/hr/historical-contracts' ? {
+      count: 1, can_add: false, items: [{
+        id: 15, person_name: '历史合同人员', execution: { state: 'expired' },
+        has_original: true, can_view_original: true, can_download_original: false,
+      }],
+    } : [], response: new Response(),
+  }));
+  const view = render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
+  expect(screen.queryByRole('button', { name: '历史合同' })).not.toBeInTheDocument();
+  view.rerender(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+  expect(await screen.findByRole('link', { name: '查看原件' }))
+    .toHaveAttribute('href', '/api/v1/hr/historical-contracts/15/pdf?download=false');
+  expect(screen.queryByRole('link', { name: '下载原件' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '补录合同' })).not.toBeInTheDocument();
+});
+
+it('supplements the same historical contract with its current revision', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === '/api/v1/hr/historical-contracts' ? {
+      count: 1, can_add: false, items: [{
+        id: 15, person_name: '历史合同人员', execution: { state: 'needs_review' },
+        contract_number: 'H-15', has_original: false, can_edit: true, revision: 2,
+        can_replace_original: true,
+      }],
+    } : [], response: new Response(),
+  }));
+  post.mockResolvedValue({ data: { id: 15 }, response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+  fireEvent.click(await screen.findByRole('button', { name: '补齐或更正' }));
+  const form = within((await screen.findByText('补齐或更正历史合同', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
+  expect(form.getByLabelText('合同编号')).toHaveValue('H-15');
+  fireEvent.change(form.getByLabelText('合同类型'), { target: { value: '劳动合同' } });
+  fireEvent.change(form.getByLabelText('更正依据'), { target: { value: '按原件复核' } });
+  fireEvent.click(form.getByRole('button', { name: '保存更正' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/{contract_id}/update', expect.objectContaining({
+    params: { path: { contract_id: 15 } },
+    body: expect.objectContaining({ contract_number: 'H-15', expected_revision: 2, contract_type: '劳动合同', reason: '按原件复核' }),
+  })));
+});
+
+it('recovers the existing provider task from the original reference', async () => {
+  get.mockResolvedValue({ data: [{
+    id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', person_name: '待核对人员',
+    contract_status: 'unknown', launch_status: 'needs_review', recovery_reference: 'request-reference',
+  }], response: new Response() });
+  post.mockResolvedValue({ data: true, response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(screen.getByRole('button', { name: '核对已有签署任务' }));
+  const dialog = within((await screen.findByText('核对已有签署任务', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
+  expect(dialog.getByText('request-reference')).toBeInTheDocument();
+  fireEvent.change(dialog.getByLabelText('法大大任务编号'), { target: { value: 'task-42' } });
+  fireEvent.change(dialog.getByLabelText('核对依据'), { target: { value: '已按原发起记录核对' } });
+  fireEvent.click(dialog.getByRole('button', { name: '核验并关联' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/onboarding-contract-samples/{onboarding_id}/recover-task', {
+    params: { path: { onboarding_id: 42 } }, body: { task_id: 'task-42', reason: '已按原发起记录核对' },
+  }));
+});
+
+it('saves verified contract terms with the displayed revision', async () => {
+  get.mockResolvedValue({ data: [{
+    id: 12, onboarding_id: 42, person_name: '期限核对人员', launch_status: 'launched',
+    contract_status: 'signed', archive_status: 'archived', can_record_terms: true,
+    execution: {
+      state: 'needs_review', term_type: null, starts_on: null, ends_on: null,
+      revision: 3, issue: 'term_type_missing',
+    },
+  }], response: new Response() });
+  post.mockResolvedValue({ data: true, response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('执行待核对')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
+  fireEvent.click(screen.getByRole('button', { name: '核对合同期限' }));
+  const form = within((await screen.findByText('核对合同期限', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
+  fireEvent.change(form.getByLabelText('开始日期'), { target: { value: '2026-11-10' } });
+  fireEvent.change(form.getByLabelText('截止日期'), { target: { value: '2026-11-30' } });
+  expect(form.getByRole('button', { name: '保存期限' })).toBeDisabled();
+  fireEvent.change(form.getByLabelText('原件核对依据'), { target: { value: '已核对归档原件' } });
+  fireEvent.click(form.getByRole('button', { name: '保存期限' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/onboarding-contract-samples/{onboarding_id}/terms', {
+    params: { path: { onboarding_id: 42 } },
+    body: {
+      term_type: 'fixed', starts_on: '2026-11-10', ends_on: '2026-11-30',
+      expected_revision: 3, reason: '已核对归档原件',
+    },
+  }));
+});
 
 it('omits a retained status filter when that field is revoked', async () => {
   get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });

@@ -63,7 +63,7 @@ class PersonOut(PersonInput):
     person_type: str
     employee_no: str | None
     status: str
-    employment_status: Literal["EMPLOYED", "LEAVING", "LEFT"] | None = None
+    employment_status: Literal["PENDING_ONBOARDING", "EMPLOYED", "LEAVING", "LEFT"] | None = None
     probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] = "UNKNOWN"
     organization_id: int | None
     position_id: int | None

@@ -145,6 +145,13 @@ CHANGE_DEPENDENT = (
     "annotation.correct_trial_result",
 ) + NEW_MANAGER_ACTIONS
 DJANGO_ACTIONS = {
+    "hr.view_onboardingmaterialintake": ("hr.review_onboarding_materials",),
+    "hr.issue_onboarding_material_links": ("hr.issue_onboarding_material_links",),
+    "hr.view_employmentcontract": ("hr.view_employmentcontract",),
+    "hr.add_employmentcontract": ("hr.add_employmentcontract",),
+    "hr.change_employmentcontract": ("hr.change_employmentcontract",),
+    "hr.view_employmentcontract_original": ("hr.view_employmentcontract_original",),
+    "hr.export_employmentcontracts": ("hr.export_employmentcontracts",),
     "iam.manage_person_links": ("iam.manage_person_links",),
     "iam.view_permission_management": ("iam.view_permission_management",),
     "audit.view_auditevent": ("audit.view_auditevent",),
@@ -154,6 +161,11 @@ DJANGO_ACTIONS = {
         "hr.create_person",
         "hr.edit_person",
         "hr.set_person_status",
+        "hr.view_onboarding_candidates",
+        "hr.assess_onboarding_candidates",
+        "hr.manage_onboarding_candidate_scope",
+        "hr.view_onboarding_cases",
+        "hr.manage_onboarding_cases",
     ),
     "hr.manage_assignment": (
         "hr.view_assignment_history",

@@ -24,6 +24,9 @@ const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ de
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
+const LocalOnboardingPage = lazy(() => import('../hr/LocalOnboardingPage').then(module => ({ default: module.LocalOnboardingPage })));
+const OfferMaterialsPage = lazy(() => import('../hr/OfferMaterialsPage').then(module => ({ default: module.OfferMaterialsPage })));
+const CandidateListPage = lazy(() => import('../hr/CandidateListPage').then(module => ({ default: module.CandidateListPage })));
 const ExternalPeoplePage = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPeoplePage })));
 const ExternalPersonDetail = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPersonDetail })));
 const ApprovalSectionPage = lazy(() => import('../hr/ApprovalSectionPage').then(module => ({ default: module.ApprovalSectionPage })));
@@ -76,6 +79,19 @@ function BusinessRoute({
     if (externalPerson) return <ExternalPersonDetail key={path} id={Number(externalPerson[1])} navigate={navigate} manageEnabled={["verify_external_person", "merge_external_people", "split_external_person"].some(code => can("annotation." + code))} />;
   }
   if (path === "/projects/historical-import") return <HistoricalProjectImport navigate={navigate} />;
+  const onboarding = /^\/hr\/onboarding(?:\/(\d+))?$/.exec(path);
+  if (onboarding && can("hr.view_onboarding_cases")) {
+    return <LocalOnboardingPage key={path} initialId={onboarding[1] ? Number(onboarding[1]) : undefined}
+      onCloseInitial={() => navigate("/hr/onboarding")} />;
+  }
+  if (path === "/hr/onboarding-materials") {
+    const canIssue = can("hr.issue_onboarding_material_links");
+    const canReview = can("hr.review_onboarding_materials");
+    if (canIssue || canReview) return <OfferMaterialsPage canIssue={canIssue} canReview={canReview} />;
+  }
+  if (path === "/hr/candidates" && can("hr.view_onboarding_candidates")) return <CandidateListPage
+    canImportCandidates={can("hr.manage_onboarding_candidate_scope")}
+    canViewExternalPeople={can("annotation.view_project") && can("annotation.view_external_people")} />;
   if (path === "/people" && can("hr.view_people"))
     return <MasterDataPage key={`people:${new URLSearchParams(window.location.search).get('identity_links') === '1'}`} kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   const person = /^\/people\/(\d+)$/.exec(path);
