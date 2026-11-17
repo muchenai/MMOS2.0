@@ -39,9 +39,9 @@ def _pairs(pairs):
     return result
 
 
-class ContractClient:
-    def __init__(self, source, *, transport=None):
-        self.app = business_app("finance")
+class BitableViewReader:
+    def __init__(self, source, *, app_profile, transport=None):
+        self.app = business_app(app_profile)
         if not self.app.app_id or not self.app.app_secret or self.app.app_id != source.app_id:
             raise ContractClientError("contract_app_invalid")
         self.tenant = _identifier(source.tenant_key)
@@ -146,11 +146,19 @@ class ContractClient:
             seen.add(token)
         raise ContractClientError("contract_source_limit")
 
+    def fields(self):
+        return [field for page in self._pages("fields") for field in page]
+
+    def record_pages(self, names):
+        return self._pages("records", names)
+
+
+class ContractClient(BitableViewReader):
+    def __init__(self, source, *, transport=None):
+        super().__init__(source, app_profile="finance", transport=transport)
+
     def metadata(self, mapping):
-        fields = []
-        for page in self._pages("fields"):
-            fields.extend(page)
-        return validate_metadata(mapping, fields)
+        return validate_metadata(mapping, self.fields())
 
     @sensitive_variables()
     def download_attachment(self, token, field_id, record_id, *, max_bytes):
@@ -191,7 +199,7 @@ class ContractClient:
     def records(self, mapping, schema):
         mapping = validate_contract_mapping(mapping)
         names = [schema[fid]["name"] for fid in mapping.values()]
-        for page in self._pages("records", names):
+        for page in self.record_pages(names):
             projected = []
             for item in page:
                 if type(item) is not dict:

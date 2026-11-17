@@ -18,6 +18,7 @@ it("requires a department and validity when creating a position and shows compan
   post.mockResolvedValue(ok({ position_id: 1 }));
   render(<AppProviders><OrganizationPage capabilities={{ ...EMPTY_CAPABILITIES, permissions_mode: "GRANULAR", operations: { "organization.view_departments": true, "organization.view_positions": true, "organization.create_position": true } }} /></AppProviders>);
   expect(await screen.findByRole("tree")).toHaveTextContent("研发部");
+  fireEvent.click(screen.getByRole("tab", { name: "职位" }));
   fireEvent.click(screen.getByRole("button", { name: "新建职位" }));
   const dialog = screen.getByRole("dialog");
   expect(await within(dialog).findByText("重庆沐晨人工智能科技有限公司")).toBeInTheDocument();

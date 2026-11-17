@@ -15,6 +15,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .apps import approval_app
 from .event_verifier import VerificationError, parse_approval_notification
+from .onboarding_contact_event import dispatch_onboarding_contact_change
 
 logger = logging.getLogger(__name__)
 _channel_body = ContextVar("feishu_approval_channel_body", default=None)
@@ -100,9 +101,12 @@ class _SdkOnlyDispatcher:
         # Validate original bytes before the SDK JSON decoder can discard duplicate
         # object keys. This is SDK protocol glue, never a public HTTP receive route.
         if self._parser is None:
+            app_id = approval_app().app_id
+            if dispatch_onboarding_contact_change(body, app_id):
+                return None
             parse_approval_notification(
                 body,
-                app_id=approval_app().app_id,
+                app_id=app_id,
                 allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
                 now=time.time(),
             )

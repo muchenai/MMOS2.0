@@ -1,4 +1,4 @@
-"""Shared date rules for department positions and work locations (MMOS 2.8.0)."""
+"""校验岗位与工作地点的有效期。"""
 
 from datetime import date
 from enum import StrEnum

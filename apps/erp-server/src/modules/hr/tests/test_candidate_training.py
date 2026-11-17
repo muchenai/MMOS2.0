@@ -1,0 +1,829 @@
+from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.annotation.models import Customer, Project
+from modules.audit.models import BusinessOperation
+from modules.hr import services
+from modules.hr.candidate_sample_schemas import LocalOnboardingRegistrationInput
+from modules.hr.models import (
+    Candidate,
+    EmploymentContract,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+    Person,
+)
+from modules.hr.onboarding_policy import ContractSigningEvidence
+from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
+from modules.hr.use_cases.local_onboarding_account import apply_local_contract_evidence
+from modules.iam.models import LoginGrant, UserPersonLink
+from modules.organization.models import CompanyCalendarDay, Organization, Position, WorkLocation
+
+
+@pytest.mark.django_db
+def test_local_workflows_are_disabled_without_sample_configuration(settings):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = False
+    with pytest.raises(HttpError) as error:
+        services.simulate_local_contract_launch(None, 1, action="launch")
+    assert error.value.status_code == 404
+    with pytest.raises(HttpError) as error:
+        services.simulate_local_contract_receipt(None, 1, signed=True)
+    assert error.value.status_code == 404
+
+
+@pytest.mark.django_db
+def test_part_time_sample_can_receive_missing_number_without_entering_training(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="part-time-number-test")
+    services.confirm_candidate_samples(actor, ["sample-23"], recruitment_number="DEMO-PT")
+    row = services.local_training_candidates(actor)[0]
+    assert row["recruitment_number"] == "DEMO-PT"
+    assert row["number_verified"]
+    assert not row["can_edit"]
+    with pytest.raises(HttpError, match="岗位核对或分流"):
+        services.record_local_training_pass(actor, row["id"], day=1)
+
+
+@pytest.mark.django_db
+def test_local_candidate_can_fill_missing_recruitment_number(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="candidate-number-test")
+    candidate = Candidate.objects.create(source_key="local-candidate-sample:missing-number")
+    Candidate.objects.create(
+        source_key="local-candidate-sample:existing-number",
+        details={"recruitment_number": "DEMO-USED"},
+    )
+    verify = services.verify_local_recruitment_number
+    with pytest.raises(HttpError, match="招聘编号重复"):
+        verify(actor, candidate.pk, recruitment_number="DEMO-USED")
+    verify(actor, candidate.pk, recruitment_number=" DEMO-NEW ")
+    candidate.refresh_from_db()
+    assert candidate.details["recruitment_number"] == "DEMO-NEW"
+    assert candidate.details["recruitment_link"] == "ready"
+    with pytest.raises(HttpError, match="已有招聘编号"):
+        verify(actor, candidate.pk, recruitment_number="DEMO-OTHER")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("day", "outcome", "data", "amount"),
+    [
+        (1, "eliminated", {"subsidy_days": "0.8"}, 64),
+        (2, "eliminated", {"subsidy_days": "1.8"}, 144),
+        (2, "reserve", {"reserve_requirement": "等待项目安排"}, None),
+    ],
+)
+def test_local_training_assessment_does_not_create_onboarding(
+    settings, django_user_model, day, outcome, data, amount
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="local-assessment-test")
+    candidate = Candidate.objects.create(
+        source_key="local-feishu-copy:tblsIL8VdEDP5xVA:rec-assessment"
+    )
+    if day == 2:
+        services.record_local_training_pass(actor, candidate.pk, day=1)
+    submit = services.record_local_training_pass
+    result = submit(actor, candidate.pk, day=day, outcome=outcome, **data)
+    assert submit(actor, candidate.pk, day=day, outcome=outcome, **data) == result
+    assert result.get("subsidy_amount") == amount
+    row = services.local_training_candidates(actor)[0]
+    assert row["day_one_outcome" if day == 1 else "day_two_outcome"] == outcome
+    assert row["reserve_requirement"] == data.get("reserve_requirement")
+    with pytest.raises(HttpError):
+        submit(actor, candidate.pk, day=2)
+    assert not PendingOnboarding.objects.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("issue", ["number_missing", "number_duplicate"])
+def test_number_issue_preserves_second_day_result(settings, django_user_model, issue):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="training-number-issue")
+    number = "TRAIN-NUMBER-ISSUE"
+    matching_details = {"recruitment_number": number, "recruitment_link": "ready"}
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}number-issue",
+        details=matching_details if issue == "number_duplicate" else {},
+    )
+    if issue == "number_duplicate":
+        duplicate = Candidate.objects.create(source_key="another-source", details=matching_details)
+
+    services.record_local_training_pass(actor, candidate.pk, day=1)
+    saved = services.record_local_training_pass(actor, candidate.pk, day=2)
+    assert saved["onboarding_link_issue"] == issue
+    assert not PendingOnboarding.objects.exists()
+    candidate.refresh_from_db()
+    assert candidate.details["local_training"]["day_2"] == saved
+
+    if issue == "number_duplicate":
+        duplicate.status = "INACTIVE"
+        duplicate.save(update_fields=["status"])
+    services.verify_local_recruitment_number(actor, candidate.pk, recruitment_number=number)
+    recovered = services.record_local_training_pass(actor, candidate.pk, day=2)
+    assert recovered["passed_at"] == saved["passed_at"]
+    assert recovered["onboarding_id"] is not None
+    assert PendingOnboarding.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="local-training-test")
+    candidate = Candidate.objects.create(
+        source_key="local-feishu-copy:tblsIL8VdEDP5xVA:rec-training",
+        details={
+            "recruitment_number": "DEMO-TRAINING",
+            "recruitment_link": "incomplete",
+            "project": "培训演示项目",
+        },
+    )
+
+    with pytest.raises(HttpError):
+        services.record_local_training_pass(actor, candidate.pk, day=2)
+    assert services.record_local_training_pass(actor, candidate.pk, day=1)["onboarding_id"] is None
+    saved = services.record_local_training_pass(actor, candidate.pk, day=2)
+    assert saved["onboarding_id"] is None
+    assert saved["onboarding_link_issue"] == "number_unverified"
+    assert not PendingOnboarding.objects.exists()
+
+    services.verify_local_recruitment_number(actor, candidate.pk)
+    row = services.local_training_candidates(actor)[0]
+    assert row["number_verified"] is True
+    assert row["onboarding_id"] is not None
+    result = services.record_local_training_pass(actor, candidate.pk, day=2)
+    assert result["onboarding_link_issue"] is None
+    assert result["passed_at"] == saved["passed_at"]
+    assert result["passed_date"] == saved["passed_date"]
+    assert services.record_local_training_pass(actor, candidate.pk, day=2) == result
+    assert PendingOnboarding.objects.count() == 1
+    assert PendingOnboarding.objects.get(pk=result["onboarding_id"]).details == {
+        "local_training_candidate_id": candidate.pk,
+        "recruitment_number": "DEMO-TRAINING",
+        "training_passed_date": result["passed_date"],
+        "local_account": {"status": "pending"},
+    }
+
+    onboarding_id = result["onboarding_id"]
+    with pytest.raises(HttpError):
+        services.record_local_account_result(
+            actor, onboarding_id, account_id="demo", activated=True
+        )
+    with pytest.raises(HttpError, match="企业飞书账号未激活"):
+        services.simulate_local_contract_launch(actor, onboarding_id, action="launch")
+    created = services.record_local_account_result(actor, onboarding_id, account_id="demo")
+    assert created["status"] == "created"
+    assert services.record_local_account_result(actor, onboarding_id, account_id="demo") == created
+    with pytest.raises(HttpError):
+        services.record_local_account_result(actor, onboarding_id, account_id="different")
+    activated = services.record_local_account_result(
+        actor, onboarding_id, account_id="demo", activated=True
+    )
+    assert activated["status"] == "activated"
+    assert activated["created_at"] == created["created_at"]
+    assert (
+        services.record_local_account_result(actor, onboarding_id, account_id="demo") == activated
+    )
+
+    assert services.list_local_onboarding_accounts(actor) == [
+        {
+            "id": onboarding_id,
+            "candidate_id": candidate.pk,
+            "recruitment_number": "DEMO-TRAINING",
+            "person_name": None,
+            "employee_no": None,
+            "project": "培训演示项目",
+            "hiring_confirmed": False,
+            "registration_completed": False,
+            "training_passed_date": result["passed_date"],
+            "account": activated,
+            "contract_status": "unknown",
+            "recruitment_link_verified": False,
+            "registration_blockers": (
+                "hiring_intent",
+                "personal_data",
+                "identity",
+                "department",
+                "position",
+                "work_location",
+                "manager",
+            ),
+            "contract_launch": {
+                "status": "pending",
+                "task_id": None,
+                "missing": ["合同资料未准备"],
+            },
+            "training_terminated_at": None,
+            "training_account_followup_required": False,
+            "can_request_exit": True,
+            "can_simulate": True,
+        }
+    ]
+
+    with pytest.raises(HttpError, match="合同资料未准备"):
+        services.simulate_local_contract_launch(actor, onboarding_id, action="launch")
+    services.simulate_local_contract_launch(actor, onboarding_id, action="prepare")
+    launched = services.simulate_local_contract_launch(actor, onboarding_id, action="launch")
+    assert launched == {
+        "status": "launched",
+        "task_id": f"demo-contract-{onboarding_id}",
+        "missing": [],
+    }
+    assert (
+        services.simulate_local_contract_launch(actor, onboarding_id, action="launch") == launched
+    )
+    contract = EmploymentContract.objects.get()
+    assert contract.details["task_id"] == launched["task_id"]
+    assert contract.details["onboarding_id"] == onboarding_id
+    assert contract.details["signing_status"] == "unknown"
+
+    timed_out = PendingOnboarding.objects.get(pk=onboarding_id)
+    timed_out.pk = None
+    # 即使招聘编号相同，另一份办理也不能写入这份合同。
+    timed_out.save(force_insert=True)
+    with pytest.raises(HttpError, match="合同任务与本次入职办理的关联待核对"):
+        services.simulate_local_contract_receipt(actor, timed_out.pk, signed=True)
+    contract.refresh_from_db()
+    assert contract.details["signing_status"] == "unknown"
+
+    timed_out.details = {**timed_out.details, "local_contract_launch": {"sample_data_ready": True}}
+    timed_out.save(update_fields=["details"])
+    timeout = services.simulate_local_contract_launch(actor, timed_out.pk, action="timeout")
+    assert timeout == {"status": "needs_review", "task_id": None, "missing": []}
+    assert services.simulate_local_contract_launch(actor, timed_out.pk, action="launch") == timeout
+    with pytest.raises(HttpError, match="合同发起结果待核对"):
+        services.simulate_local_contract_receipt(actor, timed_out.pk, signed=True)
+
+    def sync_sample(task_id, flow_status, recruitment_number="DEMO-TRAINING"):
+        fields = {"沐晨法大大任务ID": task_id, "沐晨流程状态": flow_status}
+        return apply_local_contract_evidence(
+            actor,
+            onboarding_id,
+            evidence=ContractSigningEvidence(
+                task_id=fields["沐晨法大大任务ID"],
+                flow_status=fields["沐晨流程状态"],
+                recruitment_number=recruitment_number,
+            ),
+        )
+
+    task_id = launched["task_id"]
+    for wrong_task, wrong_number in [
+        ("", "DEMO-TRAINING"),
+        (f"demo-contract-{timed_out.pk}", "DEMO-TRAINING"),
+        (task_id, "OTHER-RECRUITMENT"),
+    ]:
+        assert sync_sample(wrong_task, "已完成", wrong_number) == {"contract_status": "unknown"}
+    contract.refresh_from_db()
+    assert contract.details["signing_status"] == "unknown"
+    assert sync_sample(task_id, "签署中") == {"contract_status": "unsigned"}
+    assert sync_sample(task_id, "已完成") == {"contract_status": "signed"}
+    contract.refresh_from_db()
+    assert contract.details["signing_status"] == "signed"
+    signed_at = contract.updated_at
+    assert sync_sample(task_id, "签署中") == {"contract_status": "signed"}
+    assert sync_sample(task_id, "已完成") == {"contract_status": "signed"}
+    contract.refresh_from_db()
+    assert contract.updated_at == signed_at
+    assert EmploymentContract.objects.count() == 1
+    rows = {row["id"]: row for row in services.list_local_onboarding_accounts(actor)}
+    assert rows[onboarding_id]["contract_status"] == "signed"
+    assert rows[timed_out.pk]["contract_status"] == "unknown"
+    assert services.list_local_onboarding_contracts(actor) == [
+        {
+            "id": None,
+            "onboarding_id": timed_out.pk,
+            "person_name": None,
+            "recruitment_number": "DEMO-TRAINING",
+            "task_id": None,
+            "launch_status": "needs_review",
+            "contract_status": "unknown",
+            "can_export_original": True,
+            "execution": {
+                "term_type": None,
+                "starts_on": None,
+                "ends_on": None,
+                "termination_effective_on": None,
+                "revision": 0,
+                "state": "needs_review",
+                "issue": "signature_unknown",
+            },
+        },
+        {
+            "id": contract.pk,
+            "onboarding_id": onboarding_id,
+            "person_name": None,
+            "recruitment_number": "DEMO-TRAINING",
+            "task_id": launched["task_id"],
+            "launch_status": "launched",
+            "contract_status": "signed",
+            "can_export_original": True,
+            "execution": {
+                "term_type": None,
+                "starts_on": None,
+                "ends_on": None,
+                "termination_effective_on": None,
+                "revision": 0,
+                "state": "needs_review",
+                "issue": "term_type_missing",
+            },
+        },
+    ]
+    for _ in range(2):
+        services.simulate_local_onboarding_account(actor, onboarding_id, stage="confirm_hiring")
+    rows = {row["id"]: row for row in services.list_local_onboarding_accounts(actor)}
+    assert "hiring_intent" not in rows[onboarding_id]["registration_blockers"]
+    assert "personal_data" in rows[onboarding_id]["registration_blockers"]
+    for _ in range(2):
+        services.simulate_local_onboarding_account(actor, onboarding_id, stage="verify_materials")
+    rows = {row["id"]: row for row in services.list_local_onboarding_accounts(actor)}
+    assert rows[onboarding_id]["recruitment_link_verified"] is True
+    assert rows[onboarding_id]["registration_blockers"] == (
+        "personal_data",
+        "identity",
+        "department",
+        "position",
+        "work_location",
+        "manager",
+    )
+    assert rows[onboarding_id]["registration_completed"] is False
+    assert PendingOnboarding.objects.get(pk=onboarding_id).person_id is None
+
+    settings.DEBUG = True
+    company = Organization.objects.create(
+        organization_code="ONBOARDING-TEST",
+        organization_name="测试公司",
+        organization_type="COMPANY",
+    )
+    department = Organization.objects.create(
+        organization_code="ONBOARDING-DEP", organization_name="测试部门", company=company
+    )
+    position = Position.objects.create(
+        position_code="ONBOARDING-POS",
+        position_name="测试岗位",
+        company=company,
+        department=department,
+    )
+    manager = Person.objects.create(name="测试经理", company=company, employment_status="EMPLOYED")
+    location = WorkLocation.objects.create(
+        code="ONBOARDING-LOC",
+        name="测试地点",
+        status="IN_USE",
+        validity_mode="ALWAYS_ENABLED",
+        creation_key=uuid4(),
+        created_by=actor,
+    )
+    options = services.local_registration_options
+    assert [
+        row["id"] for row in options(actor, onboarding_id, kind="departments", search="测试部门")
+    ] == [department.pk]
+    assert [
+        row["id"]
+        for row in options(actor, onboarding_id, kind="positions", department_id=department.pk)
+    ] == [position.pk]
+    assert [
+        row["id"]
+        for row in options(actor, onboarding_id, kind="managers", department_id=department.pk)
+    ] == [manager.pk]
+    assert [
+        row["id"] for row in options(actor, onboarding_id, kind="work_locations", search="测试地点")
+    ] == [location.pk]
+    assert not options(actor, onboarding_id, kind="positions")
+
+    payload = LocalOnboardingRegistrationInput(
+        employee_no="MCE99999001",
+        name="本地入职测试",
+        department_id=department.pk,
+        position_id=position.pk,
+        work_location_id=location.pk,
+        manager_id=manager.pk,
+        materials_confirmed=True,
+        identity_confirmed=True,
+    )
+    register = services.register_local_onboarding_person
+    with pytest.raises(HttpError):
+        register(actor, timed_out.pk, payload)
+    assert not Person.objects.filter(employee_no=payload.employee_no).exists()
+    onboarding = PendingOnboarding.objects.get(pk=onboarding_id)
+    onboarding.details = {**onboarding.details, "local_contract_status": "unsigned"}
+    onboarding.save(update_fields=["details"])
+    result = register(actor, onboarding_id, payload)
+    assert register(actor, onboarding_id, payload) == result
+    person = Person.objects.get(pk=result["person_id"])
+    assert person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
+    assert person.work_location_ref_id == location.pk
+    assert Person.objects.filter(employee_no=payload.employee_no).count() == 1
+    onboarding.refresh_from_db()
+    assert onboarding.person_id == person.pk
+    assert not next(
+        row for row in services.list_local_onboarding_accounts(actor) if row["id"] == onboarding_id
+    )["registration_blockers"]
+    services.simulate_local_contract_receipt(actor, onboarding_id, signed=True)
+    person.refresh_from_db()
+    assert person.employment_status == Person.EmploymentStatus.EMPLOYED
+    person.employment_status = Person.EmploymentStatus.LEFT
+    person.save(update_fields=["employment_status"])
+    services.simulate_local_contract_receipt(actor, onboarding_id, signed=True)
+    person.refresh_from_db()
+    assert person.employment_status == Person.EmploymentStatus.LEFT
+
+    from django.contrib.auth.models import Permission
+
+    restricted = django_user_model.objects.create_user(username="onboarding-outside-scope")
+    restricted.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="hr",
+            codename__in=["view_pendingonboarding", "change_pendingonboarding"],
+        )
+    )
+    assert all(
+        row["id"] != onboarding_id for row in services.list_local_onboarding_accounts(restricted)
+    )
+    with pytest.raises(HttpError, match="未找到本地入职清单"):
+        services.simulate_local_contract_receipt(restricted, onboarding_id, signed=True)
+
+
+@pytest.mark.django_db
+def test_local_activation_timeout_is_retained_after_late_activation(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="local-timeout-test")
+    candidate = Candidate.objects.create(
+        source_key="local-feishu-copy:tblsIL8VdEDP5xVA:rec-timeout"
+    )
+    onboarding = PendingOnboarding.objects.create(
+        details={"local_training_candidate_id": candidate.pk}
+    )
+    check = services.simulate_local_onboarding_account
+    assert check(actor, onboarding.pk, stage="check_timeout")["activation_check"] == "review"
+    check(actor, onboarding.pk, stage="create")
+    assert check(actor, onboarding.pk, stage="check_timeout")["activation_check"] == "continue"
+
+    onboarding.refresh_from_db()
+    onboarding.details["local_account"]["created_at"] = (
+        timezone.now() - timedelta(hours=73)
+    ).isoformat()
+    onboarding.save(update_fields=["details"])
+    abandoned = check(actor, onboarding.pk, stage="check_timeout")
+    assert abandoned["activation_check"] == "abandoned"
+    assert check(actor, onboarding.pk, stage="check_timeout") == abandoned
+
+    activated = check(actor, onboarding.pk, stage="activate")
+    assert activated["status"] == "activated"
+    assert activated["abandoned_at"] == abandoned["abandoned_at"]
+    blockers = services.list_local_onboarding_accounts(actor)[0]["registration_blockers"]
+    assert "abandoned" in blockers
+    with pytest.raises(HttpError, match="已判定放弃入职"):
+        check(actor, onboarding.pk, stage="confirm_hiring")
+    assert "account_activation" not in blockers
+    assert check(actor, onboarding.pk, stage="check_timeout") == activated
+
+
+@pytest.mark.django_db
+def test_hr_training_correction_terminates_unregistered_case_and_audits_subsidy(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="training-correction-hr")
+    reviewer = django_user_model.objects.create_user(username="training-reviewer")
+    reviewer.user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="change_candidate")
+    )
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}correction",
+        details={"recruitment_number": "TRAIN-001", "recruitment_link": "ready"},
+    )
+    submit = services.record_local_training_pass
+    submit(hr, candidate.pk, day=1)
+    passed = submit(hr, candidate.pk, day=2)
+    case = PendingOnboarding.objects.get(pk=passed["onboarding_id"])
+    case.details = {**case.details, "local_account": {"status": "created"}}
+    case.save(update_fields=["details"])
+    correction = {
+        "day": 2,
+        "outcome": "eliminated",
+        "subsidy_days": "0.8",
+        "correction_reason": "复核原始评定",
+    }
+    with pytest.raises(PermissionDenied):
+        submit(reviewer, candidate.pk, **correction)
+    with pytest.raises(HttpError) as error:
+        submit(hr, candidate.pk, **{**correction, "correction_reason": " "})
+    assert error.value.status_code == 422
+
+    member = Person.objects.create(name="Reviewed person")
+    case.person = member
+    case.save(update_fields=["person"])
+    with pytest.raises(HttpError) as error:
+        submit(hr, candidate.pk, **correction)
+    assert error.value.status_code == 409
+    case.person = None
+    case.save(update_fields=["person"])
+
+    corrected = submit(hr, candidate.pk, **correction)
+    assert submit(hr, candidate.pk, **correction) == corrected
+    assert corrected["subsidy_amount"] == 64
+    assert corrected["onboarding_id"] == case.pk
+    case.refresh_from_db()
+    assert case.status == "TERMINATED"
+    assert case.details["training_account_followup_required"] is True
+    listed = services.list_local_onboarding_accounts(hr)[0]
+    assert listed["training_terminated_at"]
+    assert listed["can_simulate"] is False
+    assert PendingOnboarding.objects.count() == 1
+
+    audit = BusinessOperation.objects.get(
+        action="candidate.training_corrected", object_id=candidate.pk
+    )
+    assert audit.reason == correction["correction_reason"]
+    assert audit.before["training_outcome"] == "passed"
+    assert audit.after["training_outcome"] == "eliminated"
+    assert audit.after["subsidy_days"] == "0.8"
+    submit(hr, candidate.pk, **{**correction, "subsidy_days": "1.8"})
+    audit = BusinessOperation.objects.filter(action="candidate.training_corrected").latest("pk")
+    assert audit.before["subsidy_amount"] == 64
+    assert audit.after["subsidy_amount"] == 144
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("submission_first", [True, False])
+def test_verified_onboarding_material_matches_regardless_of_arrival_order(
+    settings, django_user_model, submission_first
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="materials-hr")
+    receive = services.receive_verified_onboarding_material
+    number = "TRAIN-MATERIAL-01"
+    submission = {"source_submission_key": "offer-form:submission-1", "recruitment_number": number}
+    if submission_first:
+        receipt = receive(**submission)
+        assert receipt.match_status == "PENDING"
+        assert receipt.candidate_id is None
+        assert not Candidate.objects.exists()
+        assert not PendingOnboarding.objects.exists()
+
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}materials",
+        details={"recruitment_number": number},
+    )
+    services.verify_local_recruitment_number(actor, candidate.pk)
+    if submission_first:
+        receipt.refresh_from_db()
+        assert receipt.candidate_id == candidate.pk
+        assert receipt.onboarding_id is None
+
+    services.record_local_training_pass(actor, candidate.pk, day=1)
+    training = services.record_local_training_pass(actor, candidate.pk, day=2)
+    receipt = receive(**submission)
+    assert receipt.match_status == "MATCHED"
+    assert receipt.candidate_id == candidate.pk
+    assert receipt.onboarding_id == training["onboarding_id"]
+    assert OnboardingMaterialReceipt.objects.count() == 1
+
+    conflict = receive(**{**submission, "source_submission_key": "offer-form:submission-2"})
+    receipt.refresh_from_db()
+    for row in (receipt, conflict):
+        assert row.match_status == "REVIEW"
+        assert row.match_issue == "multiple_submissions"
+        assert row.onboarding_id is None
+    assert BusinessOperation.objects.filter(
+        action="onboarding.material_match_changed", object_id=receipt.pk
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_onboarding_material_retains_missing_and_ambiguous_numbers_for_review():
+    receive = services.receive_verified_onboarding_material
+    missing = receive(source_submission_key="offer-form:missing", recruitment_number=None)
+    assert missing.match_issue == "missing_number"
+    for suffix in ("a", "b"):
+        Candidate.objects.create(
+            source_key=f"{COPY_SOURCE_PREFIX}{suffix}",
+            details={"recruitment_number": "DUP-01", "recruitment_link": "ready"},
+        )
+    ambiguous = receive(source_submission_key="offer-form:duplicate", recruitment_number="DUP-01")
+    assert ambiguous.match_status == "REVIEW"
+    assert ambiguous.match_issue == "duplicate_recruitment_number"
+    assert ambiguous.candidate_id is None
+    with pytest.raises(ValueError, match="different recruitment number"):
+        receive(source_submission_key="offer-form:duplicate", recruitment_number="OTHER")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("calendar_flags", "expected_day"),
+    [
+        ((False, False, True), "2026-11-09"),
+        ((True,), "2026-11-07"),
+        ((False, False, False, True), "2026-11-10"),
+        ((None, False, True), None),
+    ],
+)
+def test_training_uses_company_calendar_without_delaying_early_approval(
+    settings, django_user_model, monkeypatch, calendar_flags, expected_day
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="training-calendar-hr")
+    company = Organization.objects.create(
+        organization_code="TRAIN-CALENDAR",
+        organization_name="Training company",
+        organization_type="COMPANY",
+    )
+    first_day = date(2026, 11, 6)
+    for offset, flag in enumerate(calendar_flags, start=1):
+        if flag is not None:
+            CompanyCalendarDay.objects.create(
+                company=company,
+                day=first_day + timedelta(days=offset),
+                is_working_day=flag,
+                updated_by=actor,
+            )
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}calendar",
+        details={
+            "arrival_date": first_day.isoformat(),
+            "recruitment_number": "TRAIN-CALENDAR",
+            "recruitment_link": "ready",
+        },
+    )
+    assessed_at = datetime(2026, 11, 5, 17, tzinfo=UTC)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: assessed_at)
+    services.record_local_training_pass(actor, candidate.pk, day=1)
+
+    if expected_day:
+        CompanyCalendarDay.objects.filter(company=company, day=expected_day).update(
+            is_working_day=False
+        )
+    second = services.record_local_training_pass(actor, candidate.pk, day=2)
+    row = services.local_training_candidates(actor)[0]
+    assert row["training_schedule"] == {
+        "day_one": "2026-11-06",
+        **({"day_two": expected_day} if expected_day else {"issue": "calendar_incomplete"}),
+    }
+    assert row["last_assessed_at"] == assessed_at.isoformat()
+    assert row["training_passed_date"] == "2026-11-06"
+    assert second["onboarding_id"] == row["onboarding_id"]
+    assert (
+        PendingOnboarding.objects.get(pk=second["onboarding_id"]).details["training_passed_date"]
+        == "2026-11-06"
+    )
+
+
+@pytest.mark.django_db
+def test_training_project_and_department_scope_is_enforced_on_read_and_write(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["training-tenant"]
+    hr = django_user_model.objects.create_superuser(username="training-scope-hr")
+    company = Organization.objects.create(
+        organization_code="TRAIN-SCOPE",
+        organization_name="Company",
+        organization_type="COMPANY",
+    )
+    permissions = list(
+        Permission.objects.filter(
+            content_type__app_label="hr",
+            codename__in=[
+                "view_candidate",
+                "change_candidate",
+                "view_pendingonboarding",
+                "change_pendingonboarding",
+            ],
+        )
+    )
+
+    def operator(code):
+        user = django_user_model.objects.create_user(username=code)
+        user.user_permissions.add(*permissions)
+        person = Person.objects.create(
+            name=code,
+            employee_no=code,
+            company=company,
+            employment_status="EMPLOYED",
+        )
+        LoginGrant.objects.create(
+            user=user,
+            tenant_key="training-tenant",
+            employee_no=code,
+            display_name=code,
+        )
+        UserPersonLink.objects.create(user=user, person=person, created_by=hr)
+        return user, person
+
+    pm, pm_person = operator("TRAIN-PM")
+    dept_manager, _ = operator("TRAIN-DEPT-MGR")
+    customer = Customer.objects.create(customer_code="TRAIN-CUSTOMER", customer_name="Customer")
+    project = Project.objects.create(
+        project_code="TRAIN-PROJ",
+        project_name="Same display name",
+        customer=customer,
+        status="OPERATING",
+        pm=pm_person,
+    )
+    department = Organization.objects.create(
+        organization_code="TRAIN-DEPT",
+        organization_name="Same display name",
+        organization_type="DEPARTMENT",
+        company=company,
+        parent=company,
+        manager_user=dept_manager,
+    )
+    candidates = [
+        Candidate.objects.create(
+            source_key=f"{COPY_SOURCE_PREFIX}scope-{index}",
+            details={"project": "Same display name"},
+        )
+        for index in range(3)
+    ]
+    assert services.training_scope_options(hr, kind="project", search="TRAIN-PROJ") == [
+        {"id": project.pk, "label": "Same display name · TRAIN-PROJ"}
+    ]
+    for candidate, kind, pk in (
+        (candidates[0], "project", project.pk),
+        (candidates[1], "department", department.pk),
+    ):
+        services.assign_training_scope(hr, candidate.pk, kind=kind, target_id=pk, reason="Verified")
+    assert {row["id"] for row in services.local_training_candidates(hr)} == {
+        c.pk for c in candidates
+    }
+    onboardings = {
+        candidate.pk: PendingOnboarding.objects.create(
+            details={"local_training_candidate_id": str(candidate.pk)}
+        )
+        for candidate in candidates
+    }
+    for actor, own, other in (
+        (pm, candidates[0], candidates[1]),
+        (dept_manager, candidates[1], candidates[0]),
+    ):
+        assert [row["id"] for row in services.list_local_onboarding_accounts(actor)] == [
+            onboardings[own.pk].pk
+        ]
+        with pytest.raises((HttpError, PermissionDenied)):
+            services.record_local_account_result(actor, onboardings[other.pk].pk, account_id="x")
+        rows = services.local_training_candidates(actor)
+        assert [row["id"] for row in rows] == [own.pk]
+        assert rows[0]["can_edit"] is True
+        assert rows[0]["can_verify_number"] is False
+        with pytest.raises(PermissionDenied):
+            services.assign_training_scope(
+                actor, own.pk, kind="project", target_id=project.pk, reason="Denied"
+            )
+        with pytest.raises(PermissionDenied):
+            services.record_local_training_pass(actor, other.pk, day=1)
+        with pytest.raises(PermissionDenied):
+            services.verify_local_recruitment_number(actor, own.pk)
+        services.record_local_training_pass(actor, own.pk, day=1)
+    Project.objects.filter(pk=project.pk).update(status="CLOSED")
+    assert services.local_training_candidates(pm)[0]["can_edit"] is False
+    with pytest.raises(PermissionDenied):
+        services.record_local_training_pass(
+            pm, candidates[0].pk, day=2, outcome="reserve", reserve_requirement="Wait"
+        )
+
+    Organization.objects.filter(pk=department.pk).update(manager_user=None)
+    assert services.local_training_candidates(dept_manager) == []
+    with pytest.raises(PermissionDenied):
+        services.record_local_training_pass(dept_manager, candidates[1].pk, day=1)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("activated", "state", "cleanup", "subsidy", "onboarding_status"),
+    [
+        (False, "terminated", "pending", 160, "TERMINATED"),
+        (True, "requires_approval", "awaiting_approval", None, "ACTIVE"),
+    ],
+)
+def test_hr_exit_stops_onboarding_without_faking_approval(
+    settings, django_user_model, activated, state, cleanup, subsidy, onboarding_status
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="exit-hr")
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}exit",
+        details={"recruitment_number": "TRAIN-EXIT", "recruitment_link": "ready"},
+    )
+    services.record_local_training_pass(hr, candidate.pk, day=1)
+    case_id = services.record_local_training_pass(hr, candidate.pk, day=2)["onboarding_id"]
+    services.simulate_local_onboarding_account(hr, case_id, stage="create")
+    if activated:
+        services.simulate_local_onboarding_account(hr, case_id, stage="activate")
+    result = services.request_local_onboarding_exit(hr, case_id, reason="Confirmed")
+    assert (result["state"], result["account_cleanup"], result["subsidy_amount"]) == (
+        state,
+        cleanup,
+        subsidy,
+    )
+    assert services.request_local_onboarding_exit(hr, case_id, reason="Confirmed") == result
+    assert PendingOnboarding.objects.get(pk=case_id).status == onboarding_status
+    assert services.list_local_onboarding_accounts(hr)[0]["can_simulate"] is False
+    with pytest.raises(HttpError):
+        services.simulate_local_onboarding_account(hr, case_id, stage="confirm_hiring")
+    assert BusinessOperation.objects.filter(action="onboarding.local_exit_requested").count() == 1

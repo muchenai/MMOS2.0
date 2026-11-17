@@ -7,7 +7,7 @@ import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { AssignmentButton } from '../projects/AssignmentButton';
 import { EnumTag } from '../../shared/presentation/EnumTag';
-import { formatDateTime } from '../../shared/presentation/dateTime';
+import { formatAssignmentEndDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi } from './api';
 import { ApprovalListPage } from './ApprovalListPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
@@ -21,7 +21,7 @@ import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 function AssignmentHistory({ personId }: { personId: number }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.assignmentHistory(personId, signal), [personId]), { refreshOnPermissionsChanged: true });
   return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 760 }} columns={[
-    { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: value => value ?? '当前' },
+    { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: formatAssignmentEndDate },
     ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '工作地点', dataIndex: 'work_location_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '—' })),
   ]} />;
 }

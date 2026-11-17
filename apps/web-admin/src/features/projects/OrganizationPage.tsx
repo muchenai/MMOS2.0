@@ -3,7 +3,7 @@ import { FoundationEditor, StructureDeleteDialog } from '../organization-foundat
 import { WorkLocationsPage } from '../work-locations/WorkLocationsPage';
 import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tabs, Tree } from "antd";
-import { EntityListPage } from "@mmos/ui";
+import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
 import { ResourceState } from "./ResourceState";
@@ -31,6 +31,8 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     return { departments, positions };
   }, [viewDepartments, viewPositions]), { refreshOnPermissionsChanged: true });
   const [initializing, setInitializing] = useState(false);
+  const [departmentSearch, setDepartmentSearch] = useState("");
+  const [positionSearch, setPositionSearch] = useState("");
   if (initializing && (!state.data || !can("create_department"))) setInitializing(false);
   const [editor, setEditor] = useState<Editor>();
   const [deleting, setDeleting] = useState<{ kind: 'department' | 'position'; id: number; name: string; version: number }>();
@@ -46,6 +48,8 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
   if (editor && (!editorAllowed || !state.data)) setEditor(undefined);
   const departments = state.data?.departments ?? [];
   const positions = state.data?.positions ?? [];
+  const matches = (query: string, ...values: string[]) =>
+    values.some(value => value.toLowerCase().includes(query.trim().toLowerCase()));
   const open = (value: Editor) => setEditor(value);
   const departmentActions = (_: unknown, row: Department) => <Space wrap>
     {can("edit_department") && <Button onClick={() => open({ kind: "department", row, category: "data" })}>编辑部门</Button>}
@@ -60,22 +64,39 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
   </Space>;
   return <EntityListPage title="组织与职位维护" actions={<Space wrap>
     <Button aria-label="刷新组织列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
-    {viewDepartments && can("create_department") && <Button onClick={() => setInitializing(true)}>初始部门方案</Button>}
-    {viewDepartments && can("create_department") && <Button type="primary" onClick={() => open({ kind: "department", category: "data" })}>新建部门</Button>}
-    {viewPositions && can("create_position") && <Button onClick={() => open({ kind: "position", category: "data" })}>新建职位</Button>}
   </Space>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs items={[
       ...(viewDepartments ? [{ key: "departments", label: "部门", children: <>
+        <FilterPanel>
+          <Input aria-label="搜索部门" placeholder="部门名称或编号" allowClear value={departmentSearch} onChange={event => {
+            setDepartmentSearch(event.target.value);
+            setSelectedDepartment(undefined);
+          }} />
+          {(selectedDepartment !== undefined || departmentSearch) && <Button onClick={() => {
+            setSelectedDepartment(undefined);
+            setDepartmentSearch("");
+          }}>查看全部部门</Button>}
+          {can("create_department") && <Button type="primary" onClick={() => open({ kind: "department", category: "data" })}>新建部门</Button>}
+          {can("create_department") && <Button onClick={() => setInitializing(true)}>初始部门方案</Button>}
+        </FilterPanel>
         <Tree aria-label="部门树" treeData={treeData(departments)} defaultExpandAll selectedKeys={selectedDepartment ? [selectedDepartment] : []} onSelect={(keys) => setSelectedDepartment(Number(keys[0]) || undefined)} />
-        <Table scroll={{ x: 1000 }} rowKey="organization_id" dataSource={selectedDepartment ? departments.filter((row) => row.organization_id === selectedDepartment) : departments} pagination={false} columns={[
+        <Table scroll={{ x: 1000 }} rowKey="organization_id" dataSource={departments.filter(row =>
+          (!selectedDepartment || row.organization_id === selectedDepartment) &&
+          matches(departmentSearch, row.organization_code, row.organization_name))} pagination={false} columns={[
           { title: "部门编码", dataIndex: "organization_code", render: (value: string) => <CodeValue value={value} /> }, { title: "部门名称", dataIndex: "organization_name" },
           { title: "排序", dataIndex: "sort_order" }, { title: "备注", dataIndex: "remarks" },
-          { title: "经理账号", dataIndex: "manager_user_id", render: (id: number | null) => id ? `账号ID ${id}` : "未配置" },
+          { title: "经理账号", render: (_: unknown, row: Department) =>
+            row.manager_display_name || (row.manager_user_id ? "已配置，姓名待核对" : "未配置") },
           { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: departmentActions },
         ]} />
       </> }] : []),
       ...(viewPositions ? [{ key: "positions", label: "职位", children: <>
-        <Table scroll={{ x: 1200 }} rowKey="position_id" dataSource={positions} columns={[
+        <FilterPanel>
+          <Input aria-label="搜索职位" placeholder="职位名称或编号" allowClear value={positionSearch} onChange={event => setPositionSearch(event.target.value)} />
+          {can("create_position") && <Button type="primary" onClick={() => open({ kind: "position", category: "data" })}>新建职位</Button>}
+        </FilterPanel>
+        <Table scroll={{ x: 1200 }} rowKey="position_id" dataSource={positions.filter(row =>
+          matches(positionSearch, row.position_code, row.position_name))} columns={[
           { title: "职位编码", dataIndex: "position_code", render: (value: string) => <CodeValue value={value} /> }, { title: "职位名称", dataIndex: "position_name" },
           { title: "所属部门", dataIndex: "department_name", render: (name: string | null) => name ?? "部门待核对" },
           { title: "有效性", dataIndex: "validity_mode", render: (value: string) => ({ DATE_RANGE: "时间段", ALWAYS_ENABLED: "永久启用", ALWAYS_DISABLED: "永久停用" }[value] ?? "待核对") },
@@ -87,7 +108,8 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
       ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} /> }] : []),
     ]} />}
     {initializing && state.data && <InitialDepartmentsDialog onClose={() => setInitializing(false)} onSaved={() => { setInitializing(false); state.reload(); }} onDenied={error => { setInitializing(false); state.deny(error); }} />}
-    {deleting && state.data && <StructureDeleteDialog {...deleting} onClose={() => setDeleting(undefined)} onSaved={() => { setDeleting(undefined); state.reload(); }} onDenied={error => { setDeleting(undefined); state.deny(error); }} />}
+    {deleting && state.data && <StructureDeleteDialog {...deleting} canSetStatus={can(`set_${deleting.kind}_status`)}
+      onClose={() => setDeleting(undefined)} onSaved={() => { setDeleting(undefined); state.reload(); }} onDenied={error => { setDeleting(undefined); state.deny(error); }} />}
     {editor && state.data && editor.category === 'data' && <FoundationEditor key={`${editor.kind}-${editor.row ? editor.kind === 'department' ? editor.row.organization_id : editor.row.position_id : 'new'}`}
       kind={editor.kind} department={editor.kind === 'department' ? editor.row : undefined} position={editor.kind === 'position' ? editor.row : undefined} selectedDepartment={selectedDepartment}
       canSetStatus={can(editor.kind === 'department' ? 'set_department_status' : 'set_position_status')}

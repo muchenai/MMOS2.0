@@ -10,6 +10,7 @@ class Person(models.Model):
         REGULAR = "REGULAR", "已转正"
 
     class EmploymentStatus(models.TextChoices):
+        PENDING_ONBOARDING = "PENDING_ONBOARDING", "待入职"
         EMPLOYED = "EMPLOYED", "在职"
         LEAVING = "LEAVING", "离职中"
         LEFT = "LEFT", "已离职"
@@ -48,7 +49,7 @@ class Person(models.Model):
     hire_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     employment_status = models.CharField(
-        max_length=16, choices=EmploymentStatus.choices, null=True, blank=True, default=None
+        max_length=18, choices=EmploymentStatus.choices, null=True, blank=True, default=None
     )
     probation_status = models.CharField(
         max_length=16, choices=ProbationStatus.choices, default=ProbationStatus.UNKNOWN
@@ -83,7 +84,7 @@ class Person(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(employment_status__in=["EMPLOYED", "LEAVING", "LEFT"])
+                    Q(employment_status__in=["PENDING_ONBOARDING", "EMPLOYED", "LEAVING", "LEFT"])
                     | Q(employment_status__isnull=True)
                 ),
                 name="person_employment_status_allowed",

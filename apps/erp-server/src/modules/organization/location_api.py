@@ -12,7 +12,7 @@ from .location_schemas import (
     WorkLocationUpdate,
 )
 
-# MMOS-12：路由只转换DTO并调用本模块公开服务；权限和事务不放在API层。
+# 路由转换请求数据，由地点服务检查权限并管理事务。
 router = Router(tags=["organization"])
 
 

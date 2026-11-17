@@ -1,9 +1,10 @@
-"""MMOS-12工作地点维护；不按名称自动合并旧人员地点或改写任职。"""
+"""维护工作地点清单，历史地点文本须经核对后关联。"""
 
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -16,7 +17,7 @@ from ..models import WorkLocation
 from .resource_validation import check_version, operation_guard
 from .resource_validity import ValidityMode, resource_is_selectable
 
-# MMOS-12 待接入：入职清单通过公开服务读取可用地点；旧文本须经预检确认后关联。
+# 入职办理通过地点服务校验选项，旧地点文本须经核对后关联。
 FIELDS = ("name", "address", "status", "validity_mode", "valid_from", "valid_until")
 
 
@@ -186,6 +187,28 @@ def work_location_for_business(actor, location_id, *, business_day):
         "version": row.version,
         "business_day": business_day,
     }
+
+
+def selectable_work_location_options(*, business_day, search):
+    """Return only names and IDs to an already-authorized business caller."""
+    rows = (
+        WorkLocation.objects.filter(
+            deleted_at__isnull=True,
+            status=WorkLocation.Status.IN_USE,
+            name__icontains=search,
+        )
+        .filter(
+            Q(validity_mode=ValidityMode.ALWAYS_ENABLED)
+            | Q(
+                validity_mode=ValidityMode.DATE_RANGE,
+                valid_from__lte=business_day,
+                valid_until__gte=business_day,
+            )
+        )
+        .order_by("name", "pk")
+        .values_list("pk", "name")[:50]
+    )
+    return [{"id": pk, "label": name} for pk, name in rows]
 
 
 def selectable_work_location(location_id, *, business_day):

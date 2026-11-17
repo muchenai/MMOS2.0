@@ -1,0 +1,119 @@
+.onboarding-account {
+  border: 1px solid var(--ant-color-border-secondary, #d9e4f2);
+  border-radius: 8px;
+}
+
+.onboarding-account__toggle {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: var(--ant-color-fill-quaternary, #f5f8fc);
+  cursor: pointer;
+}
+
+.onboarding-account__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.onboarding-account__toggle:hover,
+.onboarding-account__toggle:focus-visible {
+  background: var(--ant-color-primary-bg, #e6f4ff);
+}
+
+.onboarding-account__toggle:focus-visible {
+  outline: 2px solid var(--ant-color-primary, #1677ff);
+  outline-offset: 2px;
+}
+
+.onboarding-account__heading,
+.onboarding-account__action {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding-account__action {
+  color: var(--ant-color-primary, #1677ff);
+}
+
+.onboarding-account__collapse,
+.onboarding-account[open] .onboarding-account__expand {
+  display: none;
+}
+
+.onboarding-account[open] .onboarding-account__collapse {
+  display: inline;
+}
+
+.onboarding-account[open] .onboarding-account__toggle {
+  border-radius: 7px 7px 0 0;
+}
+
+.onboarding-account[open] .onboarding-account__chevron {
+  transform: rotate(90deg);
+}
+
+.onboarding-account__body {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--ant-color-border-secondary, #d9e4f2);
+}
+
+.onboarding-dialog {
+  display: grid;
+  gap: 12px;
+}
+
+.onboarding-dialog__next.ant-alert-with-description {
+  padding: 12px 14px;
+}
+
+.onboarding-dialog__next-content,
+.onboarding-dialog__checks {
+  display: grid;
+  gap: 8px;
+}
+
+.onboarding-dialog__summary,
+.onboarding-dialog__panel {
+  padding: 12px 14px;
+  border: 1px solid var(--ant-color-border-secondary, #d9e4f2);
+  border-radius: 8px;
+  background: var(--ant-color-bg-container, #fff);
+}
+
+.onboarding-dialog__panel {
+  display: grid;
+  gap: 10px;
+}
+
+.onboarding-dialog__heading {
+  margin: 0;
+  color: var(--ant-color-text-heading, #14213a);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.onboarding-dialog__check {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.onboarding-dialog__check .ant-tag {
+  margin-inline-end: 0;
+}
+
+@media (max-width: 480px) {
+  .onboarding-dialog__check {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

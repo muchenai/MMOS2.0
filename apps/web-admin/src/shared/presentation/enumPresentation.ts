@@ -65,6 +65,7 @@ const catalog = {
   customer: { ACTIVE: success("启用"), INACTIVE: neutral("停用") },
   organization: { ACTIVE: success("启用"), INACTIVE: neutral("停用") },
   employment: {
+    PENDING_ONBOARDING: neutral("待入职"),
     EMPLOYED: success("在职"), LEAVING: attention("离职中"),
     LEFT: neutral("已离职"),
   },

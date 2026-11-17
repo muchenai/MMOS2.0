@@ -1,0 +1,179 @@
+import { useCallback, useState } from "react";
+import { Alert, Button, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { formatDateTime } from "../../shared/presentation/dateTime";
+import { hrApi, type HistoricalContractDraft, type HistoricalContractRow } from "../hr/api";
+import { ResourceState } from "../projects/ResourceState";
+import { useMutation, useResource } from "../projects/useResource";
+import { executionLabels } from "./contractExecution";
+
+const pageSize = 25;
+
+export function HistoricalContractsDrawer({ close }: { close: () => void }) {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<number>();
+  const [historyId, setHistoryId] = useState<number>();
+  const load = useCallback(
+    (signal: AbortSignal) => hrApi.historicalContracts(search.trim(), (page - 1) * pageSize, signal),
+    [search, page],
+  );
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
+
+  const editing = state.data?.items.find(row => row.id === editingId && row.can_edit);
+  const history = state.data?.items.find(row => row.id === historyId && row.can_edit);
+
+  return <Drawer open title="历史合同" size="large" onClose={close}
+    extra={state.data?.can_add && <Button type="primary" onClick={() => setAdding(true)}>补录合同</Button>}>
+    <Input.Search aria-label="搜索姓名或员工编号" placeholder="姓名或员工编号" allowClear
+      onSearch={value => { setPage(1); setSearch(value); }} />
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      <Table rowKey="id" size="small" pagination={false} loading={state.loading}
+        dataSource={state.data?.items ?? []} columns={[
+          { title: "姓名", dataIndex: "person_name" },
+          { title: "员工编号", dataIndex: "employee_no", render: value => value || "—" },
+          { title: "合同编号", dataIndex: "contract_number", render: value => value || "待核对" },
+          { title: "类型", dataIndex: "contract_type", render: value => value || "待核对" },
+          { title: "执行状态", render: (_, row) => <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>
+            {executionLabels[row.execution.state]}
+          </Tag> },
+          { title: "原件", render: (_, row) => row.can_view_original
+            ? <Space>
+              <Button type="link" target="_blank" rel="noopener noreferrer" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf?download=false"}>查看原件</Button>
+              {row.can_download_original && <Button type="link" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf"}>下载原件</Button>}
+            </Space>
+            : row.has_original ? "已归档" : "待补齐" },
+          ...(state.data?.items.some(row => row.can_edit) ? [{
+            title: "操作", render: (_: unknown, row: HistoricalContractRow) => row.can_edit &&
+              <Space size={0} wrap>
+                <Button type="link" onClick={() => setEditingId(row.id)}>补齐或更正</Button>
+                {(row.revision ?? 0) > 0 && <Button type="link" onClick={() => setHistoryId(row.id)}>更正记录</Button>}
+              </Space>,
+          }] : []),
+        ]} />
+      <Pagination current={page} pageSize={pageSize} total={state.data?.count ?? 0}
+        showSizeChanger={false} onChange={setPage} />
+    </>}
+    {adding && state.data?.can_add && <HistoricalContractForm close={() => setAdding(false)}
+      saved={() => { setAdding(false); setPage(1); state.reload(); }} />}
+    {editing && <HistoricalContractForm key={editing.id} editing={editing} close={() => setEditingId(undefined)}
+      saved={() => { setEditingId(undefined); state.reload(); }} />}
+    {history && <HistoricalChangesDialog key={history.id} contractId={history.id} close={() => setHistoryId(undefined)} />}
+  </Drawer>;
+}
+
+const changeLabels: Record<string, string> = {
+  contract_number: "合同编号", contract_type: "合同类型", contract_form: "合同形式",
+  affiliation: "归属", signed_at: "实际签署时间", term_type: "期限类型", starts_on: "开始日期",
+  ends_on: "截止日期", original_digest: "原件版本摘要",
+};
+
+function changeValue(field: string, value: string | null) {
+  if (!value) return "未填写";
+  if (field === "signed_at") return formatDateTime(value);
+  if (field === "term_type") return value === "fixed" ? "固定期限" : "无固定期限";
+  return value;
+}
+
+function HistoricalChangesDialog({ contractId, close }: { contractId: number; close: () => void }) {
+  const [page, setPage] = useState(1);
+  const load = useCallback((signal: AbortSignal) =>
+    hrApi.historicalContractChanges(contractId, (page - 1) * pageSize, signal), [contractId, page]);
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  return <Modal open title="历史合同更正记录" footer={null} width={800} onCancel={close}>
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []}
+        pagination={false} columns={[
+          { title: "更正时间", dataIndex: "created_at", render: formatDateTime },
+          { title: "操作人编号", dataIndex: "actor_id" },
+          { title: "版本", dataIndex: "revision" },
+          { title: "更正依据", dataIndex: "reason" },
+          { title: "更正内容", render: (_, row) => row.changes.length
+            ? <ul>{row.changes.map(change => <li key={change.field} style={{ overflowWrap: "anywhere" }}>
+              {changeLabels[change.field] ?? change.field}{" "}{changeValue(change.field, change.before)} → {changeValue(change.field, change.after)}
+            </li>)}</ul>
+            : "暂无可查看的字段前后值" },
+        ]} />
+      {(state.data?.count ?? 0) > pageSize && <Pagination current={page} pageSize={pageSize}
+        total={state.data?.count ?? 0} showSizeChanger={false} onChange={setPage} />}
+    </>}
+  </Modal>;
+}
+
+type Values = Omit<HistoricalContractDraft, "request_key">;
+
+function HistoricalContractForm({ close, saved, editing }: {
+  close: () => void; saved: () => void; editing?: HistoricalContractRow;
+}) {
+  const [search, setSearch] = useState("");
+  const [file, setFile] = useState<File>();
+  const [requestKey] = useState(() => crypto.randomUUID());
+  const [form] = Form.useForm<Values>();
+  const termType = Form.useWatch("term_type", form);
+  const loadPeople = useCallback((signal: AbortSignal) =>
+    editing ? Promise.resolve([]) : hrApi.historicalContractPeople(search, signal), [search, editing]);
+  const initialSignedTime = editing?.signed_at ? formatDateTime(editing.signed_at).replace(" ", "T") : "";
+  const people = useResource(loadPeople, { refreshOnPermissionsChanged: true });
+  const saving = useMutation(people.deny);
+  function submit(values: Values) {
+    const signedAt = values.signed_at
+      ? values.signed_at === initialSignedTime ? editing?.signed_at : values.signed_at + ":00+08:00"
+      : null;
+    const fields = {
+      contract_type: values.contract_type ?? "",
+      contract_number: values.contract_number ?? "",
+      contract_form: values.contract_form ?? "",
+      affiliation: values.affiliation ?? "",
+      term_type: values.term_type ?? null,
+      starts_on: values.starts_on || null,
+      ends_on: termType === "open_ended" ? null : values.ends_on || null,
+      signed_at: signedAt,
+      reason: values.reason,
+    };
+    void saving.run(() => editing
+      ? hrApi.updateHistoricalContract(editing.id, { ...fields, expected_revision: editing.revision ?? 0 }, file)
+      : hrApi.addHistoricalContract({ ...fields, person_id: values.person_id, request_key: requestKey }, file), saved);
+  }
+
+  return <Modal open title={editing ? "补齐或更正历史合同" : "补录历史合同"} okText={editing ? "保存更正" : "保存补录"}
+    confirmLoading={saving.pending} onCancel={() => { if (!saving.pending) close(); }} onOk={() => form.submit()}>
+    {saving.error && <Alert type="error" title={saving.error.message} />}
+    {people.error && <Alert type="error" title="无法读取人员列表" />}
+    <Form form={form} layout="vertical" disabled={saving.pending} onFinish={submit}
+      initialValues={editing && {
+        contract_type: editing.contract_type, contract_number: editing.contract_number,
+        contract_form: editing.contract_form, affiliation: editing.affiliation,
+        term_type: editing.execution.term_type, starts_on: editing.execution.starts_on ?? "",
+        ends_on: editing.execution.ends_on ?? "", signed_at: initialSignedTime,
+      }}>
+      {editing ? <Form.Item label="关联人员">{editing.person_name}</Form.Item> : <Form.Item label="关联人员" name="person_id" rules={[{ required: true, message: "请选择人员" }]}>
+        <Select aria-label="关联人员" showSearch={{ filterOption: false, onSearch: setSearch }}
+          placeholder="搜索姓名或员工编号" loading={people.loading}
+          options={people.data?.map(item => ({ value: item.id, label: item.label }))} />
+      </Form.Item>}
+      <Form.Item label="合同类型" name="contract_type"><Input maxLength={100} /></Form.Item>
+      <Form.Item label="合同编号" name="contract_number"><Input maxLength={128} /></Form.Item>
+      <Space wrap>
+        <Form.Item label="合同形式" name="contract_form"><Input maxLength={100} /></Form.Item>
+        <Form.Item label="归属" name="affiliation"><Input maxLength={200} /></Form.Item>
+      </Space>
+      <Form.Item label="期限类型" name="term_type">
+        <Select allowClear placeholder="待核对" options={[
+          { value: "fixed", label: "固定期限" }, { value: "open_ended", label: "无固定期限" },
+        ]} />
+      </Form.Item>
+      <Space wrap>
+        <Form.Item label="开始日期" name="starts_on"><Input type="date" /></Form.Item>
+        {termType !== "open_ended" && <Form.Item label="截止日期" name="ends_on"><Input type="date" /></Form.Item>}
+      </Space>
+      <Form.Item label="实际签署时间（北京时间）" name="signed_at"><Input type="datetime-local" /></Form.Item>
+      {(!editing || editing.can_replace_original) && <Form.Item label="合同原件（PDF）" extra={editing?.has_original ? "选择新文件后，原件的历史版本会保留。" : undefined}>
+        <Input aria-label="合同原件" type="file" accept=".pdf,application/pdf"
+          onChange={event => setFile(event.target.files?.[0])} />
+      </Form.Item>}
+      <Form.Item label={editing ? "更正依据" : "来源依据"} name="reason" rules={[{ required: true, whitespace: true, message: "请填写依据" }]}>
+        <Input.TextArea maxLength={200} />
+      </Form.Item>
+    </Form>
+  </Modal>;
+}
