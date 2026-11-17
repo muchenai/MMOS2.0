@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from modules.annotation import models, services
+from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
 
 def trial(f):
@@ -39,7 +40,7 @@ def test_trial_requires_work_type_column(sync_fixture):
     trial(f)
     row = f.row()
     row = replace(row, values={k: v for k, v in row.values.items() if k != "工作类型"})
-    job = f.sync([row])
+    job = f.sync([row], headers=tuple(key for key in OUTPUT_COLUMNS if key != "工作类型"))
     assert job.status == "FAILED" and job.error_code == "missing_work_type_column"
 
 

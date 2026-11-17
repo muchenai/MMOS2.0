@@ -120,6 +120,8 @@ def resolve_project_table_source(url):
             sheets = _sheets(client, document)
             if not sheets:
                 fail("sheet_not_found")
+            if len(sheets) > 1:
+                fail("source_selection_required")
             sheet = _id(sheets[0].get("sheet_id"))
         locator = ProjectTableLocator("SHEETS", document, sheet)
     elif kind == "base":

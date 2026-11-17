@@ -6,7 +6,11 @@ from django.db.models import Sum
 
 from modules.annotation import models, services
 from modules.annotation.use_cases import output_sources
-from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+from modules.integration.dto.project_tables import (
+    OUTPUT_COLUMNS,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+)
 
 
 def split_rows(f):
@@ -115,7 +119,7 @@ def test_unverified_source_cannot_replace_split_group(sync_fixture, monkeypatch)
     f.sync(split_rows(f))
     row = split_rows(f)[0]
     snapshot = ProjectTableSnapshot(
-        tuple(row.values), (row,), True, "SOURCE", (), deletion_verified=False
+        tuple(OUTPUT_COLUMNS), (row,), True, "SOURCE", (), deletion_verified=False
     )
     monkeypatch.setattr(
         output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
@@ -179,8 +183,8 @@ def test_multiline_missing_column_preserves_old_values_instead_of_replacing_with
         ProjectTableRow("", {k: v for k, v in row.values.items() if k != "出勤工时"})
         for row in split_rows(f)
     ]
-    job = f.sync(rows)
-    assert job.status == "FAILED" and job.error_code == "row_reconciliation_unverified"
+    job = f.sync(rows, headers=tuple(key for key in OUTPUT_COLUMNS if key != "出勤工时"))
+    assert job.status == "FAILED" and job.error_code == "invalid_output_headers"
     assert totals() == {"hours": Decimal("8"), "output": Decimal("13")}
 
 
@@ -247,7 +251,7 @@ def test_date_move_outside_sync_window_requires_covering_old_and_new_dates(
     if not move_entire_group:
         rows = (split_rows(f)[0], rows[1])
     snapshot = ProjectTableSnapshot(
-        tuple(rows[0].values), rows, True, "SOURCE", (), deletion_verified=True
+        tuple(OUTPUT_COLUMNS), rows, True, "SOURCE", (), deletion_verified=True
     )
     monkeypatch.setattr(
         output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot

@@ -21024,6 +21024,13 @@ export interface components {
             can_view_person: boolean;
             /** Confirmation Status */
             confirmation_status: string;
+            /** Effective Quantity */
+            effective_quantity?: string | null;
+            /**
+             * Effective Quantity Basis
+             * @default
+             */
+            effective_quantity_basis: string;
             /** Employee No */
             employee_no: string;
             /** Id */
@@ -21053,6 +21060,8 @@ export interface components {
              * @enum {string}
              */
             record_kind: "DETAIL" | "SUMMARY";
+            /** Source Effective Quantity */
+            source_effective_quantity?: string | null;
             /** Source Record Key */
             source_record_key: string;
             /** Subproject Identifier */

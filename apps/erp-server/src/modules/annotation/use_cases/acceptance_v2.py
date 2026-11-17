@@ -238,6 +238,9 @@ def _save(actor, batch, action, before, reason="", after_extra=None):
     batch.updated_by = actor
     batch.version += 1
     batch.save()
+    from .operations.recalculation import invalidate_acceptance_output
+
+    invalidate_acceptance_output(batch, before.get("status"))
     _event(actor, batch, action, before, reason, after_extra=after_extra)
     return _write_result(actor, batch)
 

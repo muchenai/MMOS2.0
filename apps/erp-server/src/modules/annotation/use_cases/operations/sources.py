@@ -219,6 +219,9 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         if config
         else []
     )
+    from ..output_effective_quantity import apply_effective_quantities
+
+    apply_effective_quantities(facts, scope=getattr(source_reads, "output_acceptance_scope", None))
     from ..output_type_rejections import (
         TYPE_REJECTION_CODES,
         TYPE_REJECTION_STALE,
@@ -447,6 +450,14 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 fact.last_job_id,
                 fact.updated_at.isoformat(),
                 _hash(fact.raw_fields),
+            ]
+            for fact in facts
+        ],
+        "business_effective_quantities": [
+            [
+                fact.pk,
+                str(fact.effective_quantity) if fact.effective_quantity is not None else None,
+                getattr(fact, "_effective_quantity_basis", ""),
             ]
             for fact in facts
         ],

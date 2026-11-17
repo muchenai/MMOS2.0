@@ -43,6 +43,7 @@ const project: Schema["OutputProjectDetail"] = {
   active_job: null,
 };
 const row: Schema["OutputFactOut"] = {
+  effective_quantity_basis: "",
   id: 1,
   project_id: 12,
   person_key: "external:12:张三",

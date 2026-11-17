@@ -244,6 +244,9 @@ def handoff_batch(actor, batch_id):
         batch.save(
             update_fields=["status", "effective_at", "billing_error_code", "version", "updated_at"]
         )
+        from .operations.recalculation import invalidate_acceptance_output
+
+        invalidate_acceptance_output(batch, before["status"])
         AcceptanceEvent.objects.create(
             batch=batch,
             action="HANDOFF",

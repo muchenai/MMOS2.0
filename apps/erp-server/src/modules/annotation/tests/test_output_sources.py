@@ -28,7 +28,7 @@ def test_default_binding_persists_selection_across_reordering(output_fixture, mo
     saved = services.save_output_source(
         f.actor,
         f.project.pk,
-        {"version": 0, "table_url": "https://tenant.feishu.cn/sheets/book"},
+        {"version": 0, "table_url": "https://tenant.feishu.cn/sheets/book?sheet=s1"},
     )
     assert saved["table_url"] == "https://tenant.feishu.cn/sheets/book?sheet=s1"
     old_identity = saved["logical_source_id"]
@@ -52,7 +52,7 @@ def test_missing_optional_column_does_not_reject_configuration(output_fixture):
     f = output_fixture
     result = f.configure()
     assert result["status"] == "CONFIGURED"
-    assert "有效产出量" in result["missing_columns"]
+    assert result["missing_columns"] == []
     assert result["sync_ready"] is True
     assert result["version"] == 1
     assert ProjectOutputConfigurationEvent.objects.count() == 1
@@ -379,7 +379,7 @@ def test_controlled_file_configuration_tracks_file_version(output_fixture, monke
         domain.integration,
         "inspect_project_output_file",
         lambda *args, **kwargs: SimpleNamespace(
-            headers=("工号", "日期", "姓名", "项目名称"),
+            headers=domain.integration.OUTPUT_COLUMNS,
             missing_columns=("有效产出量",),
             complete=True,
             errors=(),

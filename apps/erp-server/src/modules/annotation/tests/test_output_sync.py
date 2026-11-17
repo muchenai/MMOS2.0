@@ -6,7 +6,11 @@ from ninja.errors import HttpError
 
 from modules.annotation import models, services
 from modules.annotation.use_cases import output_sources
-from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+from modules.integration.dto.project_tables import (
+    OUTPUT_COLUMNS,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+)
 
 
 def test_sync_public_service_exists():
@@ -18,18 +22,22 @@ def test_header_offset_and_blank_rows_preserve_fact_identity_and_error_row(sync_
 
     f = sync_fixture
     good = f.row()
-    headers = list(good.values)
-    first = _snapshot([headers, list(good.values.values())], "SOURCE")
+    headers = list(OUTPUT_COLUMNS)
+    first = _snapshot([headers, [good.values.get(key) for key in headers]], "SOURCE")
     assert f.sync(first.rows, headers=headers).status == "SUCCEEDED"
     fact = models.ProjectOutputFact.objects.get()
     revisions = models.ProjectOutputRevision.objects.count()
-    shifted = _snapshot([["说明"], [], headers, [], list(good.values.values())], "SOURCE")
+    shifted = _snapshot(
+        [["说明"], [], headers, [], [good.values.get(key) for key in headers]], "SOURCE"
+    )
     job = f.sync(shifted.rows, headers=headers)
     assert job.updated_count == job.deleted_count == 0
     assert models.ProjectOutputFact.objects.get().pk == fact.pk
     assert models.ProjectOutputRevision.objects.count() == revisions
     bad = f.row(产出量="invalid")
-    shifted = _snapshot([["说明"], [], headers, [], list(bad.values.values())], "SOURCE")
+    shifted = _snapshot(
+        [["说明"], [], headers, [], [bad.values.get(key) for key in headers]], "SOURCE"
+    )
     job = f.sync(shifted.rows, headers=headers)
     assert job.row_errors.get().row_index == 5
     assert models.ProjectOutputFact.objects.get().pk == fact.pk
@@ -117,13 +125,21 @@ def test_replay_is_idempotent_and_decimal(sync_fixture):
     assert services.execute_output_sync(second.pk)["updated_count"] == 0
 
 
-def test_missing_columns_preserve_values_and_present_blank_clears(sync_fixture):
+def test_missing_required_column_preserves_fact_and_present_blank_uses_output(sync_fixture):
     f = sync_fixture
     f.sync([f.row(有效产出量="8")])
-    f.sync([f.row(产出量="12")])
-    assert models.ProjectOutputFact.objects.get().effective_quantity == Decimal("8")
+    original = models.ProjectOutputFact.objects.get()
+    missing = [column for column in OUTPUT_COLUMNS if column != "有效产出量"]
+    job = f.sync([f.row(产出量="12")], headers=missing)
+    assert job.status == "FAILED"
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.output_quantity == original.output_quantity
+    assert fact.effective_quantity == original.effective_quantity
+    assert fact.normalized_fields["有效产出量"] == "8"
     f.sync([f.row(有效产出量="")])
-    assert models.ProjectOutputFact.objects.get().effective_quantity is None
+    fact.refresh_from_db()
+    assert fact.effective_quantity == fact.output_quantity
+    assert fact.normalized_fields["有效产出量"] is None
 
 
 def test_external_name_key_never_creates_hr_person(sync_fixture):
@@ -194,7 +210,7 @@ def test_permission_loss_during_read_preserves_facts(sync_fixture, monkeypatch):
     def read(*a, **kw):
         f.actor.is_active = False
         f.actor.save(update_fields=["is_active"])
-        return ProjectTableSnapshot(tuple(f.row().values), (f.row(),), True, "SOURCE", ())
+        return ProjectTableSnapshot(tuple(OUTPUT_COLUMNS), (f.row(),), True, "SOURCE", ())
 
     monkeypatch.setattr(output_sources.integration, "read_project_table_source", read)
     j = f.job()

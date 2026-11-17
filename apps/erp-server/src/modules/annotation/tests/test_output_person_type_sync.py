@@ -7,6 +7,7 @@ from modules.annotation import models
 from modules.annotation.use_cases import output_person_type_settings as settings_service
 from modules.annotation.use_cases.output_person_type_registry import registry_snapshot
 from modules.iam.models import User
+from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
 pytestmark = pytest.mark.django_db
 
@@ -348,7 +349,7 @@ def test_job_registry_is_captured_before_io_and_reused_on_retry(sync_fixture, mo
             raise integration.ProjectTableSourceError("feishu_unavailable")
         row = f.row(工号="", 姓名="重试外部A", 人员类型="Custom")
         return ProjectTableSnapshot(
-            tuple(row.values), (row,), True, "SOURCE", (), deletion_verified=True
+            tuple(OUTPUT_COLUMNS), (row,), True, "SOURCE", (), deletion_verified=True
         )
 
     monkeypatch.setattr(output_sync, "read_source", read)

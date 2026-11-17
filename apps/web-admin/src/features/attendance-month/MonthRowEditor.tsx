@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Input, Space } from "antd";
 import {
   attendanceFields,
-  emptyValues,
+  normalizeAttendanceValues,
   type AttendanceValues,
 } from "../attendance/presentation";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -28,15 +28,7 @@ export function MonthRowEditor({
   onSave: (id: number, version: number, values: AttendanceValues) => void;
 }) {
   const [revoked, setRevoked] = useState(false);
-  const [values, setValues] = useState<AttendanceValues>(() => ({
-    ...emptyValues(),
-    ...Object.fromEntries(
-      attendanceFields.map(([field]) => [
-        field,
-        row.values[field] == null ? "" : String(row.values[field]),
-      ]),
-    ),
-  }));
+  const [values, setValues] = useState<AttendanceValues>(() => normalizeAttendanceValues(row.values));
   const [validation, setValidation] = useState("");
   useEffect(() => {
     const revoke = () => setRevoked(true);

@@ -415,6 +415,9 @@ def _write_result(actor, batch, *, created=False):
 def _save(actor, batch, action, before, reason=""):
     batch.version += 1
     batch.save()
+    from .operations.recalculation import invalidate_acceptance_output
+
+    invalidate_acceptance_output(batch, before.get("status"))
     _event(actor, batch, action, before, reason)
     return _write_result(actor, batch)
 

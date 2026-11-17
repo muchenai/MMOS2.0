@@ -22,6 +22,7 @@ from .output_access import (
     output_sync_allowed,
 )
 from .output_diagnostics import ISSUES, empty_diagnostics, issue, job_error_message
+from .output_effective_quantity import apply_effective_quantities
 from .output_person_access import person_access, person_access_for_rows
 from .output_trial_scope import trial_output_filter
 
@@ -33,7 +34,8 @@ def pagination(query):
     return offset, limit
 
 
-def fact_result(row, capabilities):
+def fact_result(row, capabilities, *, acceptance_scope=None):
+    apply_effective_quantities([row], scope=acceptance_scope)
     allowed, reason, _ = person_access(row, capabilities)
     return dict(
         id=row.pk,
@@ -51,6 +53,13 @@ def fact_result(row, capabilities):
         parent_record_key=row.parent_record_key,
         confirmation_status=row.confirmation_status,
         normalized_fields=row.normalized_fields,
+        effective_quantity=str(row.effective_quantity)
+        if row.effective_quantity is not None
+        else None,
+        source_effective_quantity=str(row._source_effective_quantity)
+        if row._source_effective_quantity is not None
+        else None,
+        effective_quantity_basis=row._effective_quantity_basis,
         missing_columns=row.missing_columns,
         source_record_key=row.source_record_key,
         logical_source_id=row.logical_source_id,
@@ -113,11 +122,16 @@ def records(rows, query, *, capabilities=None):
         if query.get(key):
             rows = rows.filter(**{lookup: query[key]})
     selected = list(rows.order_by("-work_date", "-updated_at", "-pk")[offset : offset + limit])
+    from .output_effective_quantity import OutputAcceptanceScope
+
+    acceptance_scope = OutputAcceptanceScope({row.project_id for row in selected})
     if capabilities is None:
         capabilities = person_access_for_rows(selected)
     return dict(
         count=rows.count(),
-        items=[fact_result(row, capabilities) for row in selected],
+        items=[
+            fact_result(row, capabilities, acceptance_scope=acceptance_scope) for row in selected
+        ],
     )
 
 
@@ -343,7 +357,10 @@ def output_summary(actor, project_id, query):
     return summarize_output_rows(project_id, list(rows))
 
 
-def summarize_output_rows(project_id, rows, *, include_completeness=False, include_fact_ids=False):
+def summarize_output_rows(
+    project_id, rows, *, include_completeness=False, include_fact_ids=False, acceptance_scope=None
+):
+    rows = apply_effective_quantities(rows, scope=acceptance_scope)
     # Choose an explicit summary per day/subproject/work type. Never add its details a second time.
     summaries = [r for r in rows if r.record_kind == "SUMMARY"]
     # A scope has only two wildcard dimensions. Index each day so dominance and

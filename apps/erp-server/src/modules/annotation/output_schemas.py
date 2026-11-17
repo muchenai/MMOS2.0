@@ -116,6 +116,9 @@ class OutputFactOut(Schema):
     parent_record_key: str
     confirmation_status: str
     normalized_fields: dict[str, Any]
+    effective_quantity: str | None = None
+    source_effective_quantity: str | None = None
+    effective_quantity_basis: str = ""
     missing_columns: list[str]
     source_record_key: str
     logical_source_id: str

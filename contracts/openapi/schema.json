@@ -36633,6 +36633,22 @@
             "title": "Confirmation Status",
             "type": "string"
           },
+          "effective_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Quantity"
+          },
+          "effective_quantity_basis": {
+            "default": "",
+            "title": "Effective Quantity Basis",
+            "type": "string"
+          },
           "employee_no": {
             "title": "Employee No",
             "type": "string"
@@ -36688,6 +36704,17 @@
             ],
             "title": "Record Kind",
             "type": "string"
+          },
+          "source_effective_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Effective Quantity"
           },
           "source_record_key": {
             "title": "Source Record Key",

@@ -9,7 +9,11 @@ from modules.annotation import models, services
 from modules.annotation.models import Customer, Project
 from modules.annotation.use_cases import output_sources
 from modules.annotation.use_cases import output_sources as domain
-from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+from modules.integration.dto.project_tables import (
+    OUTPUT_COLUMNS,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+)
 
 
 @pytest.fixture
@@ -39,8 +43,8 @@ def output_fixture(db, monkeypatch, settings):
         domain.integration,
         "read_project_table_source",
         lambda locator, **kw: SimpleNamespace(
-            headers=("工号", "日期", "姓名", "产出量", "项目名称"),
-            missing_columns=("有效产出量",),
+            headers=tuple(OUTPUT_COLUMNS),
+            missing_columns=(),
             complete=True,
             errors=(),
         ),
@@ -83,7 +87,7 @@ def sync_fixture(output_fixture, monkeypatch):
 
     def sync(rows, *, complete=True, headers=None, scope="SOURCE"):
         if headers is None:
-            headers = tuple(dict.fromkeys(k for r in rows for k in r.values))
+            headers = tuple(OUTPUT_COLUMNS)
         snapshot = ProjectTableSnapshot(
             tuple(headers), tuple(rows), complete, scope, (), deletion_verified=True
         )

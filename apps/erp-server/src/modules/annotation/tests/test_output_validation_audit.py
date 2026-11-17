@@ -18,7 +18,14 @@ ACTION = "project.output_source_validation_failed"
     [
         ("empty_output_file", []),
         ("invalid_headers", []),
-        ("invalid_output_headers", ["日期", "工号", "人员类型"]),
+        (
+            "invalid_output_headers",
+            [
+                column
+                for column in integration.OUTPUT_COLUMNS
+                if column not in {"项目名称", "子任务名称", "备注", "质检通过量", "外部人员类型"}
+            ],
+        ),
     ],
 )
 def test_rejected_save_persists_safe_audit_and_releases_lease(

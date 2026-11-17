@@ -420,6 +420,9 @@ def execute_output_sync(job_id):
                     )
             updated = 0
             accepted_count = 0
+            from .output_effective_quantity import OutputAcceptanceScope, effective_value
+
+            acceptance_scope = OutputAcceptanceScope([current.project_id])
             from .external_output_identity import claim_legacy_source_identity_keys
             from .output_record_reconciliation import reconcile_multiline_records
 
@@ -460,6 +463,12 @@ def execute_output_sync(job_id):
                     ):
                         if column not in row.values:
                             fields[field] = getattr(fact, field)
+                fields["effective_quantity"], effective_basis = effective_value(
+                    fields.get("output_quantity"),
+                    fields.get("effective_quantity"),
+                    accepted=acceptance_scope.accepted(current.project_id, fields["work_date"]),
+                    column_missing="有效产出量" in snapshot.missing_columns,
+                )
                 before = fact.normalized_fields if fact else {}
                 changed = (
                     not fact
@@ -467,6 +476,7 @@ def execute_output_sync(job_id):
                     or fact.parent_record_key != row.parent_record_key
                     or fact.record_kind != fields["record_kind"]
                     or fact.person_type_snapshot != fields.get("person_type_snapshot", {})
+                    or fact.effective_quantity != fields["effective_quantity"]
                 )
                 if not changed:
                     fact.last_job = current
@@ -505,6 +515,10 @@ def execute_output_sync(job_id):
                     },
                     after={
                         **fields["normalized_fields"],
+                        "business_effective_quantity": str(fields["effective_quantity"])
+                        if fields["effective_quantity"] is not None
+                        else None,
+                        "effective_quantity_basis": effective_basis,
                         "person_type_snapshot": fact.person_type_snapshot,
                     },
                 )
