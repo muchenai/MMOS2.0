@@ -27,12 +27,12 @@ def test_required_customer_can_quote_without_signing(direct):
     assert ProjectQuote.objects.get(pk=row["quote_id"]).status == "SUCCEEDED"
 
 
-def test_pending_signing_blocks_startup_but_remains_independent_of_quotation():
+def test_pending_signing_does_not_block_startup_or_quotation():
     user, _, project = waiting_project(signing=True)
     submit(user, project, "MANAGEMENT")
     result = submit(user, project, "OUTPUT")
-    assert result["project_status"] == "WAITING_START"
-    assert "SIGNING" in result["missing_conditions"]
+    assert result["project_status"] == "OPERATING"
+    assert "SIGNING" not in result["missing_conditions"]
 
 
 def test_quote_submission_cannot_write_project_signing():

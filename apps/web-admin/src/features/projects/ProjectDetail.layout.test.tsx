@@ -270,7 +270,7 @@ it("opens recruitment as a peer category and removes the old nested entry", asyn
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"], sources: ["职责配置"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
   const fields = await screen.findByRole("region", { name: "按分类查看" });
@@ -292,7 +292,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
   const configuredPeople = within(people).getByRole("group", { name: "配置人员" });
-  const outputPeople = within(people).getByRole("group", { name: "项目成员" });
+  const outputPeople = within(people).getByRole("group", { name: "在项人员" });
   for (const title of ["人员编号", "姓名", "公司职位", "项目角色", "来源"])
     expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
   for (const title of ["首次参与日期", "最近参与日期"])
@@ -374,4 +374,12 @@ it("uses the project list for a direct project overview entry", async () => {
   render(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "返回项目列表" }));
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects");
+});
+
+
+it("allows independently authorized rate maintenance without legacy source permission", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { can_manage: true, can_manage_external_rates: true, can_manage_month_days: false, approved_quote: { id: 3, pricing_method: "包月", unit_price: "2300" }, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/history") ? { statuses: [], operations: [], application: null } : project, response: new Response() }));
+  render(<BusinessPages path="/projects/42/pricing" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_operating_reports": true, "annotation.manage_operating_external_rates": true } }} userId={1} navigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "新增费率" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "新增月份天数" })).not.toBeInTheDocument();
 });

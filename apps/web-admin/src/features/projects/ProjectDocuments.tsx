@@ -11,7 +11,7 @@ import { refreshTodos } from "../todos/api";
 import { ApiError, type Schema } from "./api";
 import "./project-documents.css";
 import { ProjectIncentivePlans } from "../project-incentives/ProjectIncentivePlans";
-const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价", SIGNING: "签单确认" };
+const conditions: Record<string, string> = { MANAGEMENT: "管理文档", OUTPUT: "产出表", QUOTATION: "报价" };
 
 function DocumentsEditor({ detail, onSaved, onDenied, onCancel, cancelRef }: { detail: Schema["ProjectStartupOut"]; onSaved: (detail: Schema["ProjectStartupOut"]) => void; onDenied: (error: Error) => void; onCancel: () => void; cancelRef: Ref<{ cancel: () => void }> }) {
   const [form] = Form.useForm<{ url: string }>();

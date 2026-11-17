@@ -34,6 +34,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
   const [saving, setSaving] = useState(false);
   const [customers, setCustomers] = useState<Choice[]>([]);
   const [query, setQuery] = useState('');
+  const [customerRefresh, setCustomerRefresh] = useState(0);
   const [error, setError] = useState('');
   const [recognizing, setRecognizing] = useState(false);
   const recognition = useRef(0);
@@ -50,7 +51,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
         .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '客户加载失败'); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, form]);
+  }, [query, form, customerRefresh]);
   const recognize = async () => {
     const values = form.getFieldsValue() ?? {};
     const source = String(values.source_text ?? '');
@@ -85,6 +86,13 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
     catch (cause) {
       setError(cause instanceof Error ? cause.message : '创建失败');
       if (cause instanceof ApiError) {
+        if (cause.status === 422 && cause.message === '客户已停用，请重新选择') {
+          recognition.current += 1;
+          form.setFieldValue('customer_id', undefined);
+          setCustomers([]);
+          setQuery('');
+          setCustomerRefresh(value => value + 1);
+        }
         const issues = cause.validationFields.map(issue => ({
           name: issue.name,
           errors: [['missing', 'string_too_short'].includes(issue.type)

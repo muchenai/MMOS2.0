@@ -236,7 +236,7 @@ function BusinessRoute({
     return <ProjectDetail key={path} id={Number(stageMatch[1])} section="stages" stageKey={stage.key} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
   const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing|pricing))?$/.exec(path);
   if (match?.[2] === "pricing" && !can("annotation.view_project") && (can("annotation.view_operating_reports") || can("annotation.view_operating_finance")))
-    return <ProjectPricingSettings key={path} projectId={Number(match[1])} standalone navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={capabilities.operations?.["annotation.manage_operating_sources"] === true} />;
+    return <ProjectPricingSettings key={path} projectId={Number(match[1])} standalone navigate={navigate} canViewQuote={can("annotation.view_quotation")} />;
   if (match && can("annotation.view_project"))
     return (
       <ProjectDetail

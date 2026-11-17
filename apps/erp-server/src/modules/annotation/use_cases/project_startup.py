@@ -18,7 +18,7 @@ from modules.iam.services import (
     project_has_permission,
 )
 
-from ..models import Project, ProjectQuote, ProjectSigning
+from ..models import Project, ProjectQuote
 from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectStartupLink
 from ..startup_schemas import StartupLinkInput
 from .access import check_url, check_version, project_for_actor
@@ -48,7 +48,6 @@ def _can_submit(actor, project, *, recovery=False, authorization=None):
 def _missing(project, links):
     quote = (
         ProjectQuote.objects.filter(project=project, status="SUCCEEDED", is_legacy=False)
-        .select_related("signing_file")
         .order_by("-round", "-id")
         .first()
     )
@@ -57,10 +56,6 @@ def _missing(project, links):
         missing.append("MANAGEMENT")
     if not effective_output(project):
         missing.append("OUTPUT")
-    signing = ProjectSigning.objects.filter(project=project).first()
-    required = signing.required if signing else project.customer.requires_quotation_signing
-    if required and (signing is None or signing.state != "CONFIRMED"):
-        missing.append("SIGNING")
     return missing
 
 
@@ -203,7 +198,7 @@ def evaluate_project_startup(project_id):
             project.first_started_at = timezone.now()
             project.save(update_fields=["first_started_at"])
         _transition(
-            actor, project, "OPERATING", "报价、双表及适用签单条件已满足", {"flow_revision": 7}
+            actor, project, "OPERATING", "报价、管理文档及产出配置已满足", {"flow_revision": 7}
         )
         started = True
     if event:

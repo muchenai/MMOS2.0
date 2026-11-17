@@ -735,3 +735,23 @@ it("allows correcting a duplicate requirement name without reopening the editor"
   fireEvent.click(screen.getByRole("button", { name: "保存需求" }));
   await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
 });
+
+
+it("refreshes a disabled customer after rejection without losing the entered requirement", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { count: 1, items: [{ id: 7, label: "CS · 原文客户" }] }, response: new Response() });
+  post.mockImplementation(async () => {
+    get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+    return { error: { detail: "客户已停用，请重新选择" }, response: new Response(null, { status: 422 }) };
+  });
+  render(<RequirementCreate navigate={navigate} canViewList canViewCreatedRecord />);
+  fireEvent.change(screen.getByRole("textbox", { name: "需求原文" }), { target: { value: "项目名称：语音标注\n客户：原文客户\n业务类型：标注" } });
+  fireEvent.click(screen.getByRole("button", { name: "识别填充" }));
+  await screen.findByDisplayValue("语音标注");
+  await waitFor(() => expect(document.querySelector('[data-field-key="customer_id"]')).toHaveTextContent("原文客户"));
+  fireEvent.click(screen.getByRole("button", { name: "创建需求" }));
+  await screen.findByText("客户已停用，请重新选择");
+  expect(screen.getByDisplayValue("语音标注")).toBeVisible();
+  await waitFor(() => expect(document.querySelector('[data-field-key="customer_id"]')).not.toHaveTextContent("原文客户"));
+  expect(navigate).not.toHaveBeenCalled();
+});

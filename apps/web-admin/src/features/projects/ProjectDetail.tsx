@@ -47,7 +47,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
   if (!state.data) {
     if (section === "pricing" && state.error instanceof ApiError && [403, 404].includes(state.error.status) && capabilities && (hasBusinessAccess(capabilities, "annotation.view_operating_reports") || hasBusinessAccess(capabilities, "annotation.view_operating_finance")))
-      return <ProjectPricingSettings projectId={id} standalone navigate={navigate} canViewQuote={hasBusinessAccess(capabilities, "annotation.view_quotation")} allowManage={capabilities.operations?.["annotation.manage_operating_sources"] === true} />;
+      return <ProjectPricingSettings projectId={id} standalone navigate={navigate} canViewQuote={hasBusinessAccess(capabilities, "annotation.view_quotation")} />;
     return <ResourceState error={state.error} reload={refresh} />;
   }
   const project = state.data;
@@ -78,7 +78,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const activeSection = section === "signing" || section === "startup" || section === "pricing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const categoryContent = {
     "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
-    "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true} />,
+    "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} />,
     "产量与出勤": <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
     "文档与附件": <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
   };
