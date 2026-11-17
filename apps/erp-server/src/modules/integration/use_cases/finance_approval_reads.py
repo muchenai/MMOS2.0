@@ -365,6 +365,10 @@ def _validated_snapshot(snapshot):
     ):
         raise FinanceApprovalSourceError()
     values = {key: snapshot[key] for key in fields}
+    applicant = snapshot.get("source_applicant_open_id", "")
+    if not isinstance(applicant, str) or len(applicant) > 128:
+        raise FinanceApprovalSourceError()
+    values["source_applicant_open_id"] = applicant
     values["approved_amount"] = amount
     encoded = json.dumps(values, default=str, sort_keys=True)
     if len(encoded.encode()) > 1048576:
@@ -412,6 +416,9 @@ def process_finance_approval_read_job(job_id):
     except Exception:
         error, retryable = "finance_approval_read_unavailable", True
     with transaction.atomic():
+        from modules.annotation.services import lock_finance_settlement
+
+        lock_finance_settlement()
         config, record, job = _locked_job(job_id)
         if job.worker_token != claimed.worker_token:
             return

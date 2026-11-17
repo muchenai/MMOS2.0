@@ -1050,3 +1050,18 @@ __all__ += [
     "read_recruitment_delivery",
     "send_recruitment_failure_notification",
 ]
+
+
+def finance_offset_source(actor, record_id, *, write=False, lock=False):
+    from .use_cases.finance_payment_targets import finance_offset_source as execute
+
+    return execute(actor, record_id, write=write, lock=lock)
+
+
+__all__ += ["finance_offset_source"]
+
+
+def finance_offset_source_ids(actor):
+    from .use_cases.finance_payment_targets import finance_offset_source_ids as execute
+
+    return execute(actor)

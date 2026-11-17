@@ -14,8 +14,8 @@ export const financeApprovalSection = (path: string) => path === financeApproval
 export const financeApprovalNavigationSection = (path: string) => financeApprovalSection(path) ?? financeApprovalSections.find(section => new RegExp(`^${financeApprovalBase}/${section.slug}/records/[1-9]\\d*$`).test(path));
 export const readStatusLabels: Record<string, string> = { PENDING: "待读取", READ: "已读取", FAILED: "读取失败" };
 export const hasProjectFields = (type: string | null | undefined) => type === "PROJECT_PAYMENT" || type === "EXPENSE_CLAIM";
-export const paymentStatusLabel = (status: string | null | undefined, loan = false) => {
-  const labels: Record<string, string> = loan
+export const paymentStatusLabel = (status: string | null | undefined, loan = false, expense = false) => {
+  const labels: Record<string, string> = expense ? { UNPAID: "未结清", PARTIAL: "部分结清", PAID: "已结清", OVERPAID: "超额结算", UNKNOWN: "待核对" } : loan
     ? { UNPAID: "未放款", PARTIAL: "部分放款", PAID: "已放款", OVERPAID: "超额放款", UNKNOWN: "待核对" }
     : { UNPAID: "未付款", PARTIAL: "部分付款", PAID: "已付款", OVERPAID: "超额付款", UNKNOWN: "待核对" };
   return status ? labels[status] || "待核对" : "—";

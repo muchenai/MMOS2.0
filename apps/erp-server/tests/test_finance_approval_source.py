@@ -251,3 +251,10 @@ def test_external_redirect_is_never_followed():
         client.fetch_instance("EXPENSE_CLAIM", INSTANCE)
     assert len(requests) == 1
     assert requests[0].url.host == "open.feishu.cn"
+
+
+def test_applicant_uses_top_level_open_id_and_never_name_or_user_id():
+    client, _ = client_for(source_body(open_id="ou_trusted", user_id="employee-code"))
+    assert client.fetch_instance("EXPENSE_CLAIM", INSTANCE).applicant_open_id == "ou_trusted"
+    client, _ = client_for(source_body(user_id="employee-code", user_name="张三"))
+    assert client.fetch_instance("EXPENSE_CLAIM", INSTANCE).applicant_open_id == ""

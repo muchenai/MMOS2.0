@@ -23764,6 +23764,285 @@
         "title": "ExecutionRecruitmentOut",
         "type": "object"
       },
+      "ExpenseLoanCandidate": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "disbursed_amount": {
+            "title": "Disbursed Amount",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "loan_allocation_id": {
+            "format": "uuid",
+            "title": "Loan Allocation Id",
+            "type": "string"
+          },
+          "loan_approval_id": {
+            "title": "Loan Approval Id",
+            "type": "integer"
+          },
+          "offset_amount": {
+            "title": "Offset Amount",
+            "type": "string"
+          },
+          "outstanding_amount": {
+            "title": "Outstanding Amount",
+            "type": "string"
+          },
+          "repaid_amount": {
+            "title": "Repaid Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loan_allocation_id",
+          "loan_approval_id",
+          "label",
+          "disbursed_amount",
+          "repaid_amount",
+          "offset_amount",
+          "outstanding_amount",
+          "currency"
+        ],
+        "title": "ExpenseLoanCandidate",
+        "type": "object"
+      },
+      "ExpenseLoanCandidatePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseLoanCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "ExpenseLoanCandidatePage",
+        "type": "object"
+      },
+      "ExpenseLoanOffsetCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseLoanOffsetLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "lines"
+        ],
+        "title": "ExpenseLoanOffsetCreate",
+        "type": "object"
+      },
+      "ExpenseLoanOffsetDetail": {
+        "properties": {
+          "approved_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Amount"
+          },
+          "blocked_reason": {
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "can_create": {
+            "title": "Can Create",
+            "type": "boolean"
+          },
+          "can_reverse": {
+            "title": "Can Reverse",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "expense_id": {
+            "title": "Expense Id",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseLoanOffsetItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "offset_amount": {
+            "title": "Offset Amount",
+            "type": "string"
+          },
+          "paid_amount": {
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "unsettled_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsettled Amount"
+          }
+        },
+        "required": [
+          "expense_id",
+          "approved_amount",
+          "paid_amount",
+          "offset_amount",
+          "unsettled_amount",
+          "currency",
+          "can_create",
+          "can_reverse",
+          "blocked_reason",
+          "items"
+        ],
+        "title": "ExpenseLoanOffsetDetail",
+        "type": "object"
+      },
+      "ExpenseLoanOffsetItem": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "loan_allocation_id": {
+            "format": "uuid",
+            "title": "Loan Allocation Id",
+            "type": "string"
+          },
+          "loan_approval_id": {
+            "title": "Loan Approval Id",
+            "type": "integer"
+          },
+          "reversal_reason": {
+            "title": "Reversal Reason",
+            "type": "string"
+          },
+          "reversed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversed At"
+          }
+        },
+        "required": [
+          "id",
+          "loan_allocation_id",
+          "loan_approval_id",
+          "amount",
+          "created_at",
+          "reversed_at",
+          "reversal_reason"
+        ],
+        "title": "ExpenseLoanOffsetItem",
+        "type": "object"
+      },
+      "ExpenseLoanOffsetLine": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "ge": 0,
+            "max_digits": 18,
+            "title": "Amount"
+          },
+          "loan_allocation_id": {
+            "format": "uuid",
+            "title": "Loan Allocation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loan_allocation_id",
+          "amount"
+        ],
+        "title": "ExpenseLoanOffsetLine",
+        "type": "object"
+      },
+      "ExpenseLoanOffsetReverse": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "reason"
+        ],
+        "title": "ExpenseLoanOffsetReverse",
+        "type": "object"
+      },
       "ExternalPeoplePage": {
         "properties": {
           "count": {
@@ -24776,6 +25055,39 @@
             ],
             "title": "Match Reason"
           },
+          "net_paid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Paid Amount"
+          },
+          "offset_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Amount"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
+          },
           "paid_amount": {
             "anyOf": [
               {
@@ -24869,6 +25181,17 @@
             ],
             "title": "Reason"
           },
+          "repaid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repaid Amount"
+          },
           "requested_amount": {
             "anyOf": [
               {
@@ -24890,6 +25213,17 @@
               }
             ],
             "title": "Serial Number"
+          },
+          "settlement_conflict": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Conflict"
           },
           "source_approval_code": {
             "anyOf": [
@@ -25398,6 +25732,39 @@
             ],
             "title": "Match Reason"
           },
+          "net_paid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Paid Amount"
+          },
+          "offset_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset Amount"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
+          },
           "paid_amount": {
             "anyOf": [
               {
@@ -25491,6 +25858,17 @@
             ],
             "title": "Reason"
           },
+          "repaid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repaid Amount"
+          },
           "requested_amount": {
             "anyOf": [
               {
@@ -25512,6 +25890,17 @@
               }
             ],
             "title": "Serial Number"
+          },
+          "settlement_conflict": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Conflict"
           },
           "source_approval_code": {
             "anyOf": [
@@ -73034,6 +73423,413 @@
         "summary": "Retry Customer Finance Sync",
         "tags": [
           "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/expense-loan-offsets/{expense_id}": {
+      "get": {
+        "operationId": "modules_annotation_expense_loan_offset_api_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Expense Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseLoanOffsetDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Detail",
+        "tags": [
+          "annotation-projects",
+          "expense-loan-offsets"
+        ]
+      },
+      "post": {
+        "operationId": "modules_annotation_expense_loan_offset_api_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Expense Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseLoanOffsetCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseLoanOffsetDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Create",
+        "tags": [
+          "annotation-projects",
+          "expense-loan-offsets"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/expense-loan-offsets/{expense_id}/candidates": {
+      "get": {
+        "operationId": "modules_annotation_expense_loan_offset_api_candidates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Expense Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseLoanCandidatePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Candidates",
+        "tags": [
+          "annotation-projects",
+          "expense-loan-offsets"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/expense-loan-offsets/{expense_id}/{offset_id}/reverse": {
+      "post": {
+        "operationId": "modules_annotation_expense_loan_offset_api_reverse",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expense_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Expense Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "offset_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Offset Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseLoanOffsetReverse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseLoanOffsetDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reverse",
+        "tags": [
+          "annotation-projects",
+          "expense-loan-offsets"
         ]
       }
     },

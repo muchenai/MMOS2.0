@@ -97,7 +97,22 @@ def application_out(application, access):
 
 
 def record_out(raw, access):
+    visible = all(
+        access[key]["read"] == "full"
+        for key in ("approved_amount", "paid_amount", "unpaid_amount", "currency")
+    )
+    settlement = {
+        key: raw.get(key) if visible else None
+        for key in (
+            "offset_amount",
+            "net_paid_amount",
+            "repaid_amount",
+            "outstanding_amount",
+            "settlement_conflict",
+        )
+    }
     return {
+        **settlement,
         **{key: raw[key] for key in TRANSPORT if key in raw},
         **{
             key: raw[key] if access[key]["read"] == "full" else None for key in access if key in raw

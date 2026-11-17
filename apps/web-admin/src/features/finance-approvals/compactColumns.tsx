@@ -25,9 +25,9 @@ export function compactApprovalColumns(expense: boolean, open: (id: number) => v
       <div>申请：<span>{approvalMoney(row, "requested_amount")}</span></div>
       <div>通过：<span>{approvalMoney(row, "approved_amount")}</span></div>
     </div> },
-    { title: "付款情况", width: 190, render: (_, row) => ["payment_status", "paid_amount", "unpaid_amount"].every(key => canReadField(row.field_access, key)) && row.payment_status == null && row.paid_amount == null && row.unpaid_amount == null
+    { title: expense ? "结算情况" : "付款情况", width: 190, render: (_, row) => ["payment_status", "paid_amount", "unpaid_amount"].every(key => canReadField(row.field_access, key)) && row.payment_status == null && row.paid_amount == null && row.unpaid_amount == null
       ? expense ? "尚无可核对付款结果" : "付款结果未接入"
-      : <div><div>{canReadField(row.field_access, "payment_status") ? paymentStatusLabel(row.payment_status) : "无权限"}</div><div>已付：{approvalMoney(row, "paid_amount")}</div><div className="ant-typography-secondary">未付：{approvalMoney(row, "unpaid_amount")}</div></div> },
+      : <div><div>{canReadField(row.field_access, "payment_status") ? paymentStatusLabel(row.payment_status, false, expense) : "无权限"}</div><div>已付：{approvalMoney(row, "paid_amount")}</div><div className="ant-typography-secondary">{expense ? "待结算：" : "未付："}{approvalMoney(row, "unpaid_amount")}</div></div> },
     ...(expense ? [{ title: "发票核验", width: 100, render: (_: unknown, row: FinanceApprovalRecord) => !canReadField(row.field_access, "invoice_confirmed") ? "无权限" : row.invoice_confirmed ? "已确认" : !canReadField(row.field_access, "invoice_number") ? "无权限" : row.invoice_number ? "待确认" : "待核实" }] : []),
     { title: "同步状态", width: 120, render: (_, row) => <div>
       <Tag color={row.read_status === "READ" ? "green" : row.read_status === "FAILED" ? "orange" : "default"}>{readStatusLabels[row.read_status] || "待读取"}</Tag>

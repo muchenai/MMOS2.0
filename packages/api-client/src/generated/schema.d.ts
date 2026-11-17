@@ -2381,6 +2381,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/expense-loan-offsets/{expense_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["modules_annotation_expense_loan_offset_api_detail"];
+        put?: never;
+        /** Create */
+        post: operations["modules_annotation_expense_loan_offset_api_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/expense-loan-offsets/{expense_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidates */
+        get: operations["modules_annotation_expense_loan_offset_api_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/expense-loan-offsets/{expense_id}/{offset_id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse */
+        post: operations["modules_annotation_expense_loan_offset_api_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/external-people": {
         parameters: {
             query?: never;
@@ -15867,6 +15919,105 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ExpenseLoanCandidate */
+        ExpenseLoanCandidate: {
+            /** Currency */
+            currency: string;
+            /** Disbursed Amount */
+            disbursed_amount: string;
+            /** Label */
+            label: string;
+            /**
+             * Loan Allocation Id
+             * Format: uuid
+             */
+            loan_allocation_id: string;
+            /** Loan Approval Id */
+            loan_approval_id: number;
+            /** Offset Amount */
+            offset_amount: string;
+            /** Outstanding Amount */
+            outstanding_amount: string;
+            /** Repaid Amount */
+            repaid_amount: string;
+        };
+        /** ExpenseLoanCandidatePage */
+        ExpenseLoanCandidatePage: {
+            /** Items */
+            items: components["schemas"]["ExpenseLoanCandidate"][];
+            /** Total */
+            total: number;
+        };
+        /** ExpenseLoanOffsetCreate */
+        ExpenseLoanOffsetCreate: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Lines */
+            lines: components["schemas"]["ExpenseLoanOffsetLine"][];
+        };
+        /** ExpenseLoanOffsetDetail */
+        ExpenseLoanOffsetDetail: {
+            /** Approved Amount */
+            approved_amount: string | null;
+            /** Blocked Reason */
+            blocked_reason: string;
+            /** Can Create */
+            can_create: boolean;
+            /** Can Reverse */
+            can_reverse: boolean;
+            /** Currency */
+            currency: string;
+            /** Expense Id */
+            expense_id: number;
+            /** Items */
+            items: components["schemas"]["ExpenseLoanOffsetItem"][];
+            /** Offset Amount */
+            offset_amount: string;
+            /** Paid Amount */
+            paid_amount: string;
+            /** Unsettled Amount */
+            unsettled_amount: string | null;
+        };
+        /** ExpenseLoanOffsetItem */
+        ExpenseLoanOffsetItem: {
+            /** Amount */
+            amount: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Loan Allocation Id
+             * Format: uuid
+             */
+            loan_allocation_id: string;
+            /** Loan Approval Id */
+            loan_approval_id: number;
+            /** Reversal Reason */
+            reversal_reason: string;
+            /** Reversed At */
+            reversed_at: string | null;
+        };
+        /** ExpenseLoanOffsetLine */
+        ExpenseLoanOffsetLine: {
+            /** Amount */
+            amount: number | string;
+            /**
+             * Loan Allocation Id
+             * Format: uuid
+             */
+            loan_allocation_id: string;
+        };
+        /** ExpenseLoanOffsetReverse */
+        ExpenseLoanOffsetReverse: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+        };
         /** ExternalPeoplePage */
         ExternalPeoplePage: {
             /** Count */
@@ -16248,6 +16399,12 @@ export interface components {
             last_success_at: string | null;
             /** Match Reason */
             match_reason: string | null;
+            /** Net Paid Amount */
+            net_paid_amount?: string | null;
+            /** Offset Amount */
+            offset_amount?: string | null;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
             /** Paid Amount */
             paid_amount?: string | null;
             /** Payment Difference */
@@ -16266,10 +16423,14 @@ export interface components {
             read_status: string;
             /** Reason */
             reason?: string | null;
+            /** Repaid Amount */
+            repaid_amount?: string | null;
             /** Requested Amount */
             requested_amount?: string | null;
             /** Serial Number */
             serial_number?: string | null;
+            /** Settlement Conflict */
+            settlement_conflict?: boolean | null;
             /** Source Approval Code */
             source_approval_code: string | null;
             /** Source Bound */
@@ -16412,6 +16573,12 @@ export interface components {
             last_success_at: string | null;
             /** Match Reason */
             match_reason: string | null;
+            /** Net Paid Amount */
+            net_paid_amount?: string | null;
+            /** Offset Amount */
+            offset_amount?: string | null;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
             /** Paid Amount */
             paid_amount?: string | null;
             /** Payment Difference */
@@ -16430,10 +16597,14 @@ export interface components {
             read_status: string;
             /** Reason */
             reason?: string | null;
+            /** Repaid Amount */
+            repaid_amount?: string | null;
             /** Requested Amount */
             requested_amount?: string | null;
             /** Serial Number */
             serial_number?: string | null;
+            /** Settlement Conflict */
+            settlement_conflict?: boolean | null;
             /** Source Approval Code */
             source_approval_code: string | null;
             /** Source Bound */
@@ -38167,6 +38338,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_expense_loan_offset_api_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseLoanOffsetDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_expense_loan_offset_api_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseLoanOffsetCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseLoanOffsetDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_expense_loan_offset_api_candidates: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseLoanCandidatePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_expense_loan_offset_api_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: number;
+                offset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseLoanOffsetReverse"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseLoanOffsetDetail"];
                 };
             };
             /** @description Unauthorized */

@@ -11,6 +11,7 @@ import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { canGroupFinanceApprovals, canReadFinanceApprovals } from "./access";
 import { financeApprovalApi, type FinanceApprovalDetail } from "./api";
 import { financeApprovalBase, financeApprovalSectionPath, financeApprovalSections, sourceDiagnostic } from "./presentation";
+import { ExpenseLoanOffsets } from "./ExpenseLoanOffsets";
 import { ApprovalDetailSections } from "./ApprovalDetailSections";
 import { SourceApplication } from "./SourceApplication";
 
@@ -57,6 +58,7 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
       {row.read_status === "PENDING" && <Alert showIcon type="info" title={row.last_success_at ? "本次读取尚未完成；已有成功内容继续保留。" : "本次读取尚未完成，尚无成功读取内容。"} />}
       {queued && <Alert showIcon type="info" title="读取任务已提交，请刷新查看处理结果。" />}
       <ApprovalDetailSections row={row} />
+      {row.approval_type === "EXPENSE_CLAIM" && row.field_access?.approved_amount?.read === "full" && row.field_access?.paid_amount?.read === "full" && <ExpenseLoanOffsets key={`${row.id}:${row.version}`} expenseId={row.id} onChanged={state.reload} deny={state.deny} />}
       <Space wrap><Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>{row.can_retry && canReadFinanceApprovals(capabilities) && <RetryRead key={`${row.id}:${row.version}`} record={row} onQueued={() => { setQueued(true); state.reload(); }} deny={state.deny} />}</Space>
       <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><SourceApplication application={{ ...row.application, serial_number: null, requested_amount: null, reason: !row.reason || row.reason === row.application.reason ? null : row.application.reason, payment_details: row.approval_type === "PROJECT_PAYMENT" ? [] : row.application.payment_details }} /></section>
       <section aria-label="来源附件"><Typography.Title level={4}>来源附件</Typography.Title>

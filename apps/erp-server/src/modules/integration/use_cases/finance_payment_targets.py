@@ -46,17 +46,28 @@ def finance_payment_projection(record, paid):
             "payment_status": None,
         }
     amount = record.approved_amount
-    unpaid = max(amount - paid, ZERO) if amount is not None else None
+    offset = ZERO
+    net_paid = paid
+    if record.approval_type == "EXPENSE_CLAIM":
+        from modules.annotation.services import (
+            expense_loan_offset_totals,
+            finance_approval_net_cash_totals,
+        )
+
+        offset = expense_loan_offset_totals([record.pk]).get(record.pk, ZERO)
+        net_paid = finance_approval_net_cash_totals([record.pk]).get(record.pk, ZERO)
+    unpaid = max(amount - net_paid - offset, ZERO) if amount is not None else None
     difference = paid - amount if amount is not None else None
+    settled = net_paid + offset
     status = (
         "UNKNOWN"
         if amount is None
         else "OVERPAID"
-        if paid > amount
+        if settled > amount
         else "PAID"
-        if paid == amount
+        if settled == amount
         else "PARTIAL"
-        if paid > ZERO
+        if settled > ZERO
         else "UNPAID"
     )
     return {
@@ -118,8 +129,31 @@ def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
         row.conclusion != "APPROVED" or row.approved_amount is None or row.approved_amount <= ZERO
     ):
         raise HttpError(409, "项目付款必须已有明确人民币批准金额和通过结论")
+    if row.approval_type == "EXPENSE_CLAIM" and (
+        row.conclusion != "APPROVED" or row.approved_amount is None
+    ):
+        raise HttpError(409, "报销付款须有明确批准金额和通过结论")
     paid = finance_payment_totals([row.pk]).get(row.pk, ZERO)
-    return _target_out(row, paid)
+    result = _target_out(row, paid)
+    if row.approval_type == "EXPENSE_CLAIM":
+        from modules.annotation.services import (
+            expense_loan_offset_totals,
+            finance_approval_net_cash_totals,
+        )
+
+        offset = expense_loan_offset_totals([row.pk]).get(row.pk, ZERO)
+        net = finance_approval_net_cash_totals([row.pk]).get(row.pk, ZERO)
+        from modules.annotation.services import expense_loan_offset_conflict
+
+        if offset and expense_loan_offset_conflict(actor, row.pk):
+            raise HttpError(409, "审批来源与有效抵扣冲突，请先核对抵扣")
+        if offset and (
+            row.conclusion != "APPROVED"
+            or row.approved_amount is None
+            or row.approved_amount < net + offset
+        ):
+            raise HttpError(409, "审批金额或状态与有效抵扣冲突，请先核对抵扣")
+    return result
 
 
 def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
@@ -209,3 +243,130 @@ def finance_payment_target(actor, record_id, *, lock=False):
 
     value = finance_payment_target_for_cash_write(actor, record_id, lock=lock)
     return _project_target(value, finance_field_access(actor, "finance_approval"))
+
+
+def finance_offset_source(actor, record_id, *, write=False, lock=False):
+    """Trusted scoped source facts; read permits reconciliation after source invalidation."""
+    actor = actor_for_finance(actor)
+    from modules.iam.services import require_finance_fields, require_finance_workspace
+
+    require_finance_workspace(actor)
+    require_finance_fields(
+        actor,
+        "finance_approval",
+        (
+            "approved_amount",
+            "currency",
+            "conclusion",
+            "paid_amount",
+            "unpaid_amount",
+            "approval_type",
+            "source_instance_code",
+        ),
+        action="view",
+    )
+    rows = finance_record_rows(actor)
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    row = get_object_or_404(rows, pk=record_id)
+    reason = ""
+    if row.approval_type not in {"EXPENSE_CLAIM", "LOAN_REQUEST"}:
+        reason = "仅报销与借款审批支持抵扣"
+    elif (
+        row.last_success_at is None
+        or row.read_at is None
+        or not valid_record_source(row, row.config)
+    ):
+        reason = "审批来源无效，请重新读取"
+    elif row.conclusion != "APPROVED" or row.approved_amount is None or row.approved_amount <= ZERO:
+        reason = "审批须有明确批准金额和通过结论"
+    elif row.currency != "CNY":
+        reason = "仅人民币审批支持抵扣"
+    elif (
+        not row.source_applicant_open_id
+        or not row.tenant_key
+        or not row.app_id
+        or not row.config_id
+        or not row.config.company_id
+    ):
+        reason = "缺少可信申请人身份或公司信息，请重新读取审批"
+    if write and reason:
+        raise HttpError(409, reason)
+    from modules.annotation.services import finance_approval_net_cash_totals
+
+    return {
+        "id": row.pk,
+        "version": row.version,
+        "approval_type": row.approval_type,
+        "approved_amount": row.approved_amount,
+        "currency": row.currency,
+        "source_instance_code": row.source_instance_code,
+        "paid_amount": finance_approval_net_cash_totals([row.pk]).get(row.pk, ZERO),
+        "employee_key": f"{row.tenant_key}:{row.app_id}:{row.source_applicant_open_id}"
+        if row.source_applicant_open_id
+        else "",
+        "company_key": str(row.config.company_id) if row.config_id else "",
+        "blocked_reason": reason,
+    }
+
+
+def finance_settlement_projection(record, paid, *, actor=None):
+    from modules.annotation.services import (
+        expense_loan_offset_totals,
+        finance_approval_loan_offset_totals,
+        finance_approval_net_cash_totals,
+    )
+
+    keys = (
+        "offset_amount",
+        "net_paid_amount",
+        "repaid_amount",
+        "outstanding_amount",
+        "settlement_conflict",
+    )
+    if (
+        record.approval_type not in {"EXPENSE_CLAIM", "LOAN_REQUEST"}
+        or record.currency != "CNY"
+        or record.last_success_at is None
+    ):
+        return dict.fromkeys(keys)
+    net = finance_approval_net_cash_totals([record.pk]).get(record.pk, ZERO)
+    loan = record.approval_type == "LOAN_REQUEST"
+    offsets = finance_approval_loan_offset_totals if loan else expense_loan_offset_totals
+    offset = offsets([record.pk]).get(record.pk, ZERO)
+    remaining = (
+        net - offset
+        if loan
+        else (record.approved_amount - net - offset if record.approved_amount is not None else None)
+    )
+    conflict = False
+    if offset and actor is not None:
+        from django.core.exceptions import PermissionDenied
+        from django.http import Http404
+
+        from modules.annotation.services import expense_loan_offset_conflict
+
+        try:
+            conflict = bool(expense_loan_offset_conflict(actor, record.pk))
+        except (PermissionDenied, Http404):
+            conflict = True
+    return dict(
+        offset_amount=format(offset, ".2f"),
+        net_paid_amount=format(net, ".2f"),
+        repaid_amount=format(paid - net, ".2f"),
+        outstanding_amount=format(max(remaining, ZERO), ".2f") if remaining is not None else None,
+        settlement_conflict=bool(
+            offset
+            and (
+                conflict or record.conclusion != "APPROVED" or remaining is None or remaining < ZERO
+            )
+        ),
+    )
+
+
+def finance_offset_source_ids(actor):
+    """Scoped read-only IDs for annotation's real loan-allocation candidates."""
+    actor = actor_for_finance(actor)
+    return (
+        finance_record_rows(actor).filter(approval_type="LOAN_REQUEST").values_list("pk", flat=True)
+    )

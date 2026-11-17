@@ -149,6 +149,9 @@ class FeishuFinanceApprovalClient:
         serial = data.get("serial_number")
         if serial is not None and (not isinstance(serial, str) or len(serial) > 128):
             raise FinanceApprovalSourceError()
+        applicant = data.get("open_id", "")
+        if not isinstance(applicant, str) or len(applicant) > 128:
+            raise FinanceApprovalSourceError()
         return FinanceApprovalSource(
             app_id=self._app.app_id,
             approval_type=approval_type,
@@ -158,4 +161,5 @@ class FeishuFinanceApprovalClient:
             reverted=data["reverted"],
             form_json=form,
             serial_number=serial,
+            applicant_open_id=applicant,
         )

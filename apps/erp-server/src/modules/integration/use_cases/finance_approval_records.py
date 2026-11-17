@@ -8,7 +8,11 @@ from django.shortcuts import get_object_or_404
 from ..models import FinanceApprovalReadJob, FinanceApprovalRecord
 from .finance_approval_access import actor_for_finance, finance_configs, finance_record_rows
 from .finance_approval_projection import application_out, original_allowed, record_out
-from .finance_payment_targets import finance_payment_projection, finance_payment_totals
+from .finance_payment_targets import (
+    finance_payment_projection,
+    finance_payment_totals,
+    finance_settlement_projection,
+)
 
 _FIELDS = (
     "id",
@@ -68,7 +72,7 @@ def _can_retry(actor):
         return False
 
 
-def finance_record_out(record, *, can_retry=False, paid=None):
+def finance_record_out(record, *, can_retry=False, paid=None, actor=None):
     if paid is None:
         from decimal import Decimal
 
@@ -92,6 +96,7 @@ def finance_record_out(record, *, can_retry=False, paid=None):
         if record.approved_amount is not None
         else None,
         **finance_payment_projection(record, paid),
+        **finance_settlement_projection(record, paid, actor=actor),
         "cost_status": None,
     }
 
@@ -169,6 +174,7 @@ def finance_approval_records(
             record_out(
                 finance_record_out(
                     row,
+                    actor=actor,
                     paid=totals.get(row.pk, 0),
                     can_retry=can_retry
                     and row.config_id in readable_configs
@@ -221,7 +227,7 @@ def finance_approval_detail(actor, record_id):
     )
     access = finance_field_access(actor, "finance_approval")
     originals_allowed = original_allowed(row, access)
-    return record_out(finance_record_out(row, can_retry=can_retry), access) | {
+    return record_out(finance_record_out(row, can_retry=can_retry, actor=actor), access) | {
         "application": application_out(row.application, access),
         "attachments": [
             {**_attachment_out(item, record_id=row.pk, index=index), "field_access": access}

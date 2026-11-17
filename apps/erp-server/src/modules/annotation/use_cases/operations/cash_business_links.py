@@ -226,10 +226,10 @@ def write_links(actor, entry, targets):
         if amount <= ZERO:
             raise HttpError(422, "关联金额必须大于零")
         if isinstance(target, dict):
-            if target["approval_type"] == "PROJECT_PAYMENT" and amount > Decimal(
+            if target["approval_type"] in {"PROJECT_PAYMENT", "EXPENSE_CLAIM"} and amount > Decimal(
                 target["unpaid_amount"]
             ):
-                raise HttpError(409, "项目实际付款不得超过审批剩余可付金额")
+                raise HttpError(409, "实际付款不得超过审批剩余可付金额")
             CashJournalAllocation.objects.create(
                 entry=entry,
                 finance_approval_id=target["id"],
@@ -290,5 +290,37 @@ def finance_approval_cash_totals(record_ids):
             entry__expense__gt=0,
         )
         .values("finance_approval_id")
+        .annotate(total=Sum("amount"))
+    }
+
+
+def finance_approval_net_cash_totals(record_ids):
+    totals = finance_approval_cash_totals(record_ids)
+    returns = (
+        CashJournalAllocation.objects.filter(
+            finance_approval_id__in=record_ids,
+            return_of__isnull=False,
+            entry__status="ACTIVE",
+            entry__inclusion_state="POSTED",
+            entry__income__gt=0,
+        )
+        .values("finance_approval_id")
+        .annotate(total=Sum("amount"))
+    )
+    for row in returns:
+        key = row["finance_approval_id"]
+        totals[key] = totals.get(key, ZERO) - row["total"]
+    return totals
+
+
+def finance_approval_loan_offset_totals(record_ids):
+    from ...models.expense_loan_offset import ExpenseLoanOffset
+
+    return {
+        row["loan_allocation__finance_approval_id"]: row["total"]
+        for row in ExpenseLoanOffset.objects.filter(
+            loan_allocation__finance_approval_id__in=record_ids, reversed_at__isnull=True
+        )
+        .values("loan_allocation__finance_approval_id")
         .annotate(total=Sum("amount"))
     }

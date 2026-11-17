@@ -293,6 +293,7 @@ def normalize_finance_approval_source(source, mapping):
         mapping.get("project_name_widget_id"),
     )
     return {
+        "source_applicant_open_id": source.applicant_open_id,
         "conclusion": "REVERTED" if source.reverted else source.status,
         "approved_amount": amount if source.status == "APPROVED" and not source.reverted else None,
         "currency": currency,

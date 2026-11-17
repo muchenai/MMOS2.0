@@ -74,6 +74,7 @@ from .execution import (
     ProjectMember,
     ProjectWorkRecord,
 )
+from .expense_loan_offset import ExpenseLoanOffset
 from .historical_imports import HistoricalProjectImportBatch
 from .legacy_finance import (
     CollectionAllocation,
@@ -365,3 +366,6 @@ __all__ += [
     "BankTransfer",
     "BankTransferIntent",
 ]
+
+
+__all__ += ["ExpenseLoanOffset"]

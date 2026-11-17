@@ -22,3 +22,4 @@ class FinanceApprovalSource:
     reverted: bool
     form_json: str = field(repr=False)
     serial_number: str | None = None
+    applicant_open_id: str = ""

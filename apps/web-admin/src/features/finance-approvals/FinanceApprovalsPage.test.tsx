@@ -110,7 +110,7 @@ it.each([['project-payment', 8], ['expense-claim', 9]] as const)('compacts %s wh
   await screen.findByText('202611030104');
   expect(screen.getAllByRole('columnheader')).toHaveLength(count);
   expect(screen.getByRole('columnheader', { name: '审批金额' })).toBeInTheDocument();
-  expect(screen.getByRole('columnheader', { name: '付款情况' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: slug === 'expense-claim' ? '结算情况' : '付款情况' })).toBeInTheDocument();
   expect(screen.queryByRole('columnheader', { name: '本次失败原因' })).not.toBeInTheDocument();
   expect(screen.getByText('120.50 CNY')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看同步失败原因' }));
@@ -472,4 +472,21 @@ it("keeps the approval back action available on an unreadable record and restore
   page("/finance/approvals/records/7");
   fireEvent.click(await screen.findByRole("button", { name: "返回审批列表" }));
   expect(navigate).toHaveBeenCalledWith(source);
+});
+it('separates loan cash, repayment, offset and outstanding balances', async () => {
+  const { ApprovalDetailSections } = await import('./ApprovalDetailSections');
+  render(<AppProviders><ApprovalDetailSections row={{ ...detail, approval_type: 'LOAN_REQUEST', paid_amount: '100.00', net_paid_amount: '100.00', repaid_amount: '20.00', offset_amount: '30.00', outstanding_amount: '50.00' }} /></AppProviders>);
+  expect(screen.getByText('已还款金额')).toBeVisible();
+  expect(screen.getByText('抵扣金额')).toBeVisible();
+  expect(screen.getByText('未结清金额')).toBeVisible();
+  expect(screen.getByText('20.00 CNY')).toBeVisible();
+  expect(screen.getByText('30.00 CNY')).toBeVisible();
+  expect(screen.getByText('50.00 CNY')).toBeVisible();
+});
+it('calls fully offset expenses settled without claiming a cash payment', async () => {
+  const { ApprovalDetailSections } = await import('./ApprovalDetailSections');
+  render(<AppProviders><ApprovalDetailSections row={{ ...detail, approval_type: 'EXPENSE_CLAIM', paid_amount: '0.00', unpaid_amount: '0.00', offset_amount: '120.50', payment_status: 'PAID' }} /></AppProviders>);
+  expect(screen.getByText('结算状态')).toBeVisible();
+  expect(screen.getByText('已结清')).toBeVisible();
+  expect(screen.queryByText('已付款')).not.toBeInTheDocument();
 });

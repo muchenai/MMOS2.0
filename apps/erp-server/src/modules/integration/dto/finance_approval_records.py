@@ -83,6 +83,11 @@ class FinanceApprovalRecordOut(Schema):
     unpaid_amount: str | None = None
     payment_difference: str | None = None
     payment_status: str | None = None
+    offset_amount: str | None = None
+    net_paid_amount: str | None = None
+    repaid_amount: str | None = None
+    outstanding_amount: str | None = None
+    settlement_conflict: bool | None = None
     cost_status: None = None
 
 

@@ -1027,3 +1027,27 @@ def test_split_return_replacement_rejected_on_retries(config, finance, approval_
     assert saved.status == "ACTIVE" and saved.original_entry_id == original["id"]
     assert CashJournalAllocation.objects.get(entry=saved).return_of_id == source_line.pk
     assert CashJournalEntry.objects.count() == 2
+
+
+def test_loan_offset_reserves_return_capacity_and_blocks_correction(finance, monkeypatch):
+    from decimal import Decimal
+
+    from modules.annotation.use_cases.operations.cash_adjustments import remaining_return
+
+    row = services.cash_create_entry(finance, miscellaneous())
+    entry = CashJournalEntry.objects.get(pk=row["id"])
+    monkeypatch.setattr(services, "loan_allocation_offset_totals", lambda ids: {1: Decimal("40")})
+    assert remaining_return(entry) == Decimal("10")
+    with pytest.raises(HttpError, match="抵扣"):
+        services.cash_correct_entry(
+            finance,
+            entry.pk,
+            dict(
+                version=entry.version,
+                reason="fix",
+                evidence_reference="bank",
+                idempotency_key="offset-correction",
+            ),
+        )
+    entry.refresh_from_db()
+    assert entry.status == "ACTIVE"

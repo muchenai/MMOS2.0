@@ -251,3 +251,46 @@ def test_granular_company_isolation_prevents_cross_company_payment_target(config
     assert not services.list_finance_payment_targets(actor)["items"]
     with pytest.raises(Http404):
         services.finance_payment_target(actor, local.pk)
+
+
+def test_offset_source_requires_trusted_applicant(config, actor):
+    row = record(config)
+    with pytest.raises(HttpError, match="身份"):
+        services.finance_offset_source(actor, row.pk, write=True)
+    row.source_applicant_open_id = "ou_verified"
+    row.save()
+    result = services.finance_offset_source(actor, row.pk)
+    assert result["employee_key"] == f"{TENANT}:{APP}:ou_verified"
+    assert result["company_key"] == str(config.company_id)
+
+
+def test_expense_remaining_accounts_for_offset_without_fake_paid(config, actor, monkeypatch):
+    from modules.annotation import services as annotation
+
+    row = record(config)
+    cash(actor, row)
+    monkeypatch.setattr(
+        annotation, "expense_loan_offset_totals", lambda ids: {row.pk: Decimal("50")}, raising=False
+    )
+    result = services.finance_payment_target(actor, row.pk)
+    assert result["paid_amount"] == "30.00"
+    assert result["unpaid_amount"] == "20.00"
+
+
+def test_unknown_expense_amount_rejected_before_cash_cap(config, actor):
+    row = record(config, approved_amount=None, conclusion="PENDING")
+    with pytest.raises(HttpError, match="批准金额"):
+        services.finance_payment_target_for_cash_write(actor, row.pk)
+
+
+def test_fully_offset_expense_is_settled_without_fake_cash(config, actor, monkeypatch):
+    from modules.annotation import services as annotation
+
+    row = record(config)
+    monkeypatch.setattr(
+        annotation, "expense_loan_offset_totals", lambda ids: {row.pk: Decimal("100")}
+    )
+    detail = services.finance_approval_detail(actor, row.pk)
+    assert detail["payment_status"] == "PAID"
+    assert detail["paid_amount"] == "0.00"
+    assert detail["unpaid_amount"] == "0.00"

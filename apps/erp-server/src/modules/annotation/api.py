@@ -16,6 +16,7 @@ from .customer_companies_api import router as customer_companies_router
 from .customer_contacts_api import router as customer_contacts_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
+from .expense_loan_offset_api import router as expense_loan_offset_router
 from .external_people_api import router as external_people_router
 from .historical_import_schemas import (
     HistoricalProjectImportCapabilities,
@@ -615,3 +616,6 @@ from .billing_application_api import router as billing_application_router  # noq
 
 router.add_router("", billing_application_router)
 router.add_router("", customer_companies_router)
+
+
+router.add_router("", expense_loan_offset_router)

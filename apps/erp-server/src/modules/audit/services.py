@@ -1132,3 +1132,7 @@ BUSINESS_ACTIONS.update(
         "bank_import.source_downloaded",
     }
 )
+
+
+BUSINESS_FIELDS["expense_loan_offset"] = {"reversed", "line_count"}
+BUSINESS_ACTIONS.update({"expense_loan_offset.create", "expense_loan_offset.reverse"})

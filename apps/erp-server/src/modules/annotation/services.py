@@ -2180,3 +2180,71 @@ def attendance_month_effective_targets(*args, **kwargs):
     from .attendance_month_queries import month_effective_targets
 
     return month_effective_targets(*args, **kwargs)
+
+
+def finance_approval_net_cash_totals(record_ids):
+    from .use_cases.operations.cash_business_links import (
+        finance_approval_net_cash_totals as execute,
+    )
+
+    return execute(record_ids)
+
+
+def lock_finance_settlement():
+    """Serialize source refresh and cash/offset commands in the shared lock order."""
+    from modules.organization.services import lock_structure_mutation
+
+    from .use_cases.operations.cash_balance import lock_cash_book
+
+    lock_structure_mutation()
+    lock_cash_book()
+
+
+def finance_approval_loan_offset_totals(record_ids):
+    from .use_cases.operations.cash_business_links import (
+        finance_approval_loan_offset_totals as execute,
+    )
+
+    return execute(record_ids)
+
+
+def expense_loan_offset_totals(record_ids):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_totals as execute
+
+    return execute(record_ids)
+
+
+def loan_allocation_offset_totals(record_ids):
+    from .use_cases.operations.expense_loan_offsets import loan_allocation_offset_totals as execute
+
+    return execute(record_ids)
+
+
+def expense_loan_offset_detail(actor, expense_id):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_detail as execute
+
+    return execute(actor, expense_id)
+
+
+def expense_loan_offset_candidates(actor, expense_id, offset=0, limit=50):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_candidates as execute
+
+    return execute(actor, expense_id, offset=offset, limit=limit)
+
+
+def expense_loan_offset_create(actor, expense_id, data):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_create as execute
+
+    return execute(actor, expense_id, data)
+
+
+def expense_loan_offset_reverse(actor, expense_id, offset_id, data):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_reverse as execute
+
+    return execute(actor, expense_id, offset_id, data)
+
+
+def expense_loan_offset_conflict(actor, record_id):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_conflict as execute
+
+    return execute(actor, record_id)

@@ -35,6 +35,7 @@ class FinanceApprovalRecord(models.Model):
     )
     app_id = models.CharField(max_length=64, null=True, blank=True)
     tenant_key = models.CharField(max_length=128, null=True, blank=True)
+    source_applicant_open_id = models.CharField(max_length=128, blank=True, default="")
     version = models.PositiveIntegerField(default=1)
     read_generation = models.PositiveBigIntegerField(default=0)
     last_attempt_at = models.DateTimeField(null=True, blank=True)
