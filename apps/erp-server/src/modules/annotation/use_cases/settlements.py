@@ -179,11 +179,13 @@ def _editable(actor, row, permission_code, *, authorization=None):
     )
 
 
-def _invoice_out(actor, row, *, authorization=None, lines=None, paid=None, names=None):
+def _invoice_out(
+    actor, row, *, authorization=None, lines=None, paid=None, names=None, company_facts=None
+):
     from .company_history import historical_company_display
     from .group_invoices import can_reverse_group_invoice
 
-    company_id, company_snapshot = historical_company_display(row)
+    company_id, company_snapshot = historical_company_display(row, facts=company_facts)
 
     authorization = authorization or ProjectReadAuthorization(actor)
     if lines is None:
@@ -424,6 +426,9 @@ def _read_settlement_invoices(
         ).distinct()
     count = rows.count()
     page = list(rows[offset : offset + limit])
+    from .acceptance_company import CompanyReadFacts
+
+    company_facts = CompanyReadFacts(page)
     names = user_display_names(row.confirmed_by_id for row in page)
     return {
         "count": count,
@@ -435,6 +440,7 @@ def _read_settlement_invoices(
                 lines=row.list_allocations,
                 paid=row.has_posted_payment,
                 names=names,
+                company_facts=company_facts,
             )
             for row in page
         ],

@@ -104,10 +104,12 @@ def require_invoice_company(record, project=None):
     return company
 
 
-def resolved_company_facts(record):
+def resolved_company_facts(record, *, facts=None):
     """Display reviewed attribution without rewriting original approval evidence."""
     from .company_history import resolved_attribution
 
+    if facts is not None:
+        return facts.resolve(record)
     if record.company_id is not None:
         return record.company, record.company_snapshot
     attribution = resolved_attribution(record)

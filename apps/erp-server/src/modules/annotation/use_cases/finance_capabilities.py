@@ -17,6 +17,7 @@ def finance_capabilities(actor, result, *, scopes=None):
         resource: finance_field_access(actor, resource, context=context)
         for resource in (
             "customer",
+            "invoice",
             "cash",
             "cash_overview",
             "cash_balance",

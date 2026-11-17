@@ -311,7 +311,7 @@ def _read_billing_requests(
                 QuotationAdjustment.objects.filter(batch_id=OuterRef("batch_id"), status="OPEN")
             )
         )
-        .select_related("batch", "project", "customer")
+        .select_related("batch", "project", "customer", "company")
     )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
@@ -338,6 +338,9 @@ def _read_billing_requests(
         raise HttpError(422, "分页参数不合法")
     count = rows.count()
     page = list(rows.order_by("-pk")[offset : offset + limit])
+    from .acceptance_company import CompanyReadFacts
+
+    company_facts = CompanyReadFacts(page)
     batch_ids = [row.batch_id for row in page]
     invoiced = dict(
         InvoiceAllocation.objects.filter(batch_id__in=batch_ids, invoice__status="ISSUED")
@@ -367,6 +370,7 @@ def _read_billing_requests(
                 actor,
                 authorization=authorization,
                 include_invoice_facts=billing_request_id is not None,
+                company_facts=company_facts,
                 amounts=(
                     invoiced.get(row.batch_id, Decimal("0.00")),
                     received.get(row.batch_id, Decimal("0.00")),
@@ -378,12 +382,12 @@ def _read_billing_requests(
 
 
 def billing_request_out(
-    row, actor, *, authorization=None, amounts=None, include_invoice_facts=False
+    row, actor, *, authorization=None, amounts=None, include_invoice_facts=False, company_facts=None
 ):
     from .acceptance_company import resolved_company_facts
     from .settlement_access import operation_allowed
 
-    company, _ = resolved_company_facts(row)
+    company, _ = resolved_company_facts(row, facts=company_facts)
     invoice_status, receipt_status = batch_finance_status(
         row.batch, row, amounts=amounts, adjustment_pending=getattr(row, "adjustment_pending", None)
     )

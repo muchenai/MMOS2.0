@@ -702,11 +702,11 @@ def attributed_company_filter(model, company, *, prefix=""):
     )
 
 
-def historical_company_display(record):
+def historical_company_display(record, *, facts=None):
     original = getattr(record, "company_snapshot", {})
     if record.company_id is not None:
         return record.company_id, original
-    attribution = resolved_attribution(record)
+    attribution = facts.attribution(record) if facts is not None else resolved_attribution(record)
     if attribution:
         return attribution.company_id, attribution.company_snapshot | original
     return None, original

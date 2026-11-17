@@ -377,11 +377,13 @@ class FinanceProjection:
         ).values_list("application_id", "batch__project__pm_id"):
             self.application_owners.setdefault(application_id, set()).add(owner_id)
         batch_ids = {row["batch_id"] for row in rows if row.get("batch_id")}
-        self.batch_projects.update(
-            AcceptanceBatch.objects.filter(pk__in=batch_ids).values_list("pk", "project_id")
-        )
-        projects = {row["project_id"] for row in rows if row.get("project_id")} | set(
-            self.batch_projects.values()
+        for batch_id, project_id, owner_id in AcceptanceBatch.objects.filter(
+            pk__in=batch_ids
+        ).values_list("pk", "project_id", "project__pm_id"):
+            self.batch_projects[batch_id] = project_id
+            self.project_owners[project_id] = owner_id
+        projects = {row["project_id"] for row in rows if row.get("project_id")} - set(
+            self.project_owners
         )
         self.project_owners.update(
             Project.objects.filter(pk__in=projects).values_list("pk", "pm_id")
@@ -611,6 +613,11 @@ class FinanceProjection:
             "can_retry",
         ):
             if key in row:
+                # Field permissions can only further restrict a domain action.
+                # A denied domain action needs no secondary field lookups.
+                if not row[key]:
+                    output[key] = False
+                    continue
                 required = {
                     "can_cancel": ("reason",),
                     "can_return": ("reason",),
