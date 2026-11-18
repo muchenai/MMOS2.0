@@ -64,6 +64,17 @@ beforeEach(() => {
   previewMocks.detail.mockResolvedValue({ ...report, id: null, project_name: '未交项目', first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, warnings: [] });
 });
 
+it('keeps a separate query bar and fixed header for each report list', async () => {
+  render(<WeeklyReportList navigate={vi.fn()} />);
+  for (const [list, searchLabel] of [['详细周报', '搜索周报项目'], ['未提交项目周报', '搜索未提交周报']]) {
+    const section = screen.getByRole('region', { name: list });
+    const header = await within(section).findByRole('columnheader', { name: '业务周' });
+    expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+    const queryBar = within(section).getByLabelText(searchLabel).closest('[data-sticky-layer]');
+    expect(queryBar?.parentElement).toBe(section);
+  }
+});
+
 it('preserves blank inputs and exact numeric strings on submit', async () => {
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   expect(screen.getByLabelText('人工核定计费量（选填）')).toHaveValue('');
@@ -139,6 +150,9 @@ it('shows five detail groups and unknown values without granting write actions t
 it('keeps the overview compact and opens source issues and cumulative finance on demand', async () => {
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('tab', { name: '周报概览' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByText(/业务周：/).closest('[data-sticky-layer]')).toContainElement(screen.getByText('已确认'));
+  expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
+  expect(screen.getByLabelText('本周经营指标').closest('[data-sticky-layer]')).toBeNull();
   expect(screen.queryByRole('heading', { name: '产值明细' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: '操作记录' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '待核对 1 项' }));

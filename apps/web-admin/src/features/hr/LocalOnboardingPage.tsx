@@ -263,7 +263,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     {state.data && !state.error && <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
-    <Table<LocalOnboardingRow> rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
+    <Table<LocalOnboardingRow> sticky scroll={{ x: 1080 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
       dataSource={visibleRows} locale={{ emptyText: hasFilters ? "没有符合条件的入职记录" : "暂无入职记录" }} columns={[
         { title: "姓名", dataIndex: "person_name", render: value => value || "—" },
         { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "—" },

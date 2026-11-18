@@ -1,5 +1,6 @@
 .banking-page { min-width: 0; }
 .banking-toolbar, .banking-status { margin-bottom: 16px; }
+.bank-account-filters.ant-space { display: flex; }
 .banking-toolbar .ant-input-search { width: 260px; }
 .banking-import-steps { margin-bottom: 24px; }
 .banking-import-rows .ant-select { min-width: 130px; }

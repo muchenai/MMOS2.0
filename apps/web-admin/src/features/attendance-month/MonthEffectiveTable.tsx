@@ -89,6 +89,7 @@ export function MonthEffectiveTable({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          sticky
           className="oa-scroll-table"
           size="small"
           rowKey="id"

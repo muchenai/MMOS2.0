@@ -189,25 +189,6 @@ body {
   border-radius: var(--mmos-radius-card);
   min-width: 0;
 }
-.erp-workspace > .erp-filter-panel {
-  position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 62px);
-  z-index: 7;
-  background: var(--mmos-atmosphere-filter);
-  box-shadow: 0 1px 0 var(--mmos-divider);
-}
-.erp-workspace > .ant-tabs > .ant-tabs-nav {
-  position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 52px);
-  z-index: 7;
-  background: var(--mmos-surface);
-}
-.erp-workspace > .erp-table-region .ant-table-thead > tr > th {
-  top: calc(var(--mmos-header-height, 64px) + 56px);
-}
-.erp-workspace:has(> .erp-filter-panel) > .erp-table-region .ant-table-thead > tr > th {
-  top: calc(var(--mmos-header-height, 64px) + 116px);
-}
 .erp-table-region {
   overflow-x: auto;
   box-shadow: var(--mmos-atmosphere-surfaceShadow);
@@ -222,12 +203,22 @@ body {
 }
 .erp-table-region .erp-table-region { border: 0; padding: 0; box-shadow: none; background: transparent; }
 .erp-table-region .ant-table-cell { vertical-align: top; }
-.erp-table-region .ant-table-thead > tr > th {
-  position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 64px);
-  z-index: 3;
-  background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+/* Ant's synchronized header stays in the page scroll context. The table
+   body retains horizontal scrolling and owns its column widths. */
+.erp-workspace[data-sticky-stack] > .erp-table-region { overflow: visible; }
+[data-sticky-stack] .ant-table-wrapper:has(.ant-table-sticky-holder) { isolation: isolate; min-width: 0; }
+[data-sticky-stack] .ant-table-header.ant-table-sticky-holder {
+  top: var(--mmos-sticky-table-top, 0px) !important;
 }
+[data-sticky-stack] [data-sticky-layer="pinned"] {
+  position: sticky;
+  top: var(--mmos-sticky-top);
+  z-index: 7;
+  background-color: var(--mmos-surface);
+}
+[data-sticky-stack] [data-sticky-layer="flow"],
+[data-sticky-stack] .erp-page-header:not([data-sticky-layer]),
+[data-sticky-stack] .erp-detail-header:not([data-sticky-layer]) { position: static; }
 .erp-page-header > * { min-width: 0; }
 .erp-page-header > .ant-space { flex-wrap: wrap; }
 .erp-page-header .ant-space { max-width: 100%; flex-wrap: wrap; }

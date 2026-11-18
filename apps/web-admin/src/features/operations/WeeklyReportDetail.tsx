@@ -1,7 +1,7 @@
 import { amountAllowed } from './amountVisibility';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
-import { DetailPageHeader } from '@mmos/ui';
+import { DetailPageHeader, useStickyStack } from '@mmos/ui';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useMutation } from '../projects/useResource';
@@ -19,6 +19,7 @@ const financeStatuses: Record<string, string> = { NOT_APPLICABLE: '不适用', U
 const pricingNames: Record<string, string> = { 计件: '计件', 包时: '包时', 包天: '包天', 包月: '包月', PIECEWORK: '计件', HOURLY: '包时', DAILY: '包天', MONTHLY: '包月' };
 const timestamp = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
 const display = (value: string | null | undefined) => value === null || value === undefined || value === '' ? '—' : value;
+const reportLayers = [':scope > .weekly-report-header', '.weekly-report-tabs > .ant-tabs-nav'];
 function returnPath() {
   try {
     const raw: unknown = JSON.parse(sessionStorage.getItem('mmos:operating-report-return') ?? '{}');
@@ -30,6 +31,8 @@ function returnPath() {
 export default function WeeklyReportDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useWeeklyResource(useCallback((signal: AbortSignal) => reportApi.detail(id, signal), [id]));
   const { data, reload } = state;
+  const root = useRef<HTMLElement>(null);
+  useStickyStack(root, data ? reportLayers : undefined);
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState('overview');
   const [commentDirty, setCommentDirty] = useState(false);
@@ -49,26 +52,27 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }));
   const sourceIssues = [...new Map([...(detail?.issues ?? report.issues), ...(report.scope_issues ?? [])].map(issue => [issue.code, issue])).values()];
   const pending = report.calculated_version !== report.input_version;
-  return <article className="weekly-report-detail weekly-report-workspace">
+  return <article ref={root} className="weekly-report-detail weekly-report-workspace">
     <WeeklyRefreshWarning error={state.error} />
-    <div className="weekly-report-header">
-      <DetailPageHeader
-        title={report.project_name}
-        back={{ label: '返回周报列表', onClick: () => navigate(returnPath()) }}
-        status={<Space wrap>
-          <span>提交 <Tag>已确认</Tag></span>
-          <span>计算 <Tag color={report.calculation_status === 'FAILED' ? 'error' : undefined}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></span>
-          <span>数据 <WeeklyQuality report={report} issues={report.issues} /></span>
-        </Space>}
-        description={<>
-          <span>经营周报</span>
-          <div className="weekly-report-meta"><span>{report.project_code}</span><span>PM：{report.pm_name || '未指定'}</span><span>业务周：{report.week_start} 至 {report.week_end}</span></div>
-        </>}
-        actions={<Space wrap>
-          <Button disabled={commentDirty} onClick={state.reload}>刷新</Button>
-          {report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}
-        </Space>}
-      />
+    <DetailPageHeader
+      className="weekly-report-header"
+      title={report.project_name}
+      back={{ label: '返回周报列表', onClick: () => navigate(returnPath()) }}
+      status={<Space wrap>
+        <span>提交 <Tag>已确认</Tag></span>
+        <span>计算 <Tag color={report.calculation_status === 'FAILED' ? 'error' : undefined}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></span>
+        <span>数据 <WeeklyQuality report={report} issues={report.issues} /></span>
+      </Space>}
+      description={<>
+        <span>经营周报</span>
+        <div className="weekly-report-meta"><span>{report.project_code}</span><span>PM：{report.pm_name || '未指定'}</span><span>业务周：{report.week_start} 至 {report.week_end}</span></div>
+      </>}
+      actions={<Space wrap>
+        <Button disabled={commentDirty} onClick={state.reload}>刷新</Button>
+        {report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}
+      </Space>}
+    />
+    <div className="weekly-report-summary">
       {(sourceIssues.length > 0 || commentDirty) && <div className="weekly-report-status">
         {sourceIssues.length > 0 && <Button type="link" onClick={() => setTab('sources')}>待核对 {sourceIssues.length} 项</Button>}
         {commentDirty && <span className="weekly-note">批注尚未保存</span>}
@@ -125,7 +129,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
     <section className="weekly-report-section"><h3>操作记录</h3><Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
       { key: 'first', label: '首次提交', children: timestamp(report.first_submitted_at) }, { key: 'updated', label: '最近修改', children: timestamp(report.updated_at) },
       { key: 'computed', label: '成功计算时间', children: timestamp(report.computed_at) },
-    ]} /><Table rowKey="id" dataSource={report.audit} size="small" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 560 }} columns={[
+    ]} /><Table sticky rowKey="id" dataSource={report.audit} size="small" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 560 }} columns={[
       { title: '时间', dataIndex: 'created_at', render: timestamp }, { title: '实际操作者', dataIndex: 'actor_name' },
       { title: '操作', dataIndex: 'action', render: value => ({ created: '首次提交', updated: '修改周补充', commented: '保存批注' }[value as 'created' | 'updated' | 'commented'] ?? value) },
       { title: '结果', key: 'outcome', render: () => '成功' },

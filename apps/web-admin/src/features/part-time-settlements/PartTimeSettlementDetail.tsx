@@ -63,7 +63,7 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
         { key: 'cash', label: '银行流水', children: <SettlementBankPayments row={row} capabilities={capabilities} onChanged={state.reload} /> },
         { key: 'approval', label: '审批资料', children: <div className="payment-tab-sections">
           <section aria-label="原申请内容"><h2>原申请内容</h2>
-            <SourceApplication application={row.application} />
+            <SourceApplication sticky application={row.application} />
             <Descriptions size="small" colon={false} column={{xs: 1, md: 2}} items={[
               { key: 'reason', label: '付款事由', children: row.reason || '—' },
               { key: 'project_code', label: '项目编号', children: row.project_code || '—' },
@@ -74,7 +74,7 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
             {row.cost_error_code && <Alert type="error" title={row.cost_error_code} />}
           </section>
           {row.attachments.some(item => canOpenOriginal(item.field_access, 'attachments')) && <section aria-label="来源附件">
-            <h2>来源附件</h2><Table size="small" rowKey="occurrence_key" pagination={false} scroll={{x: 620}}
+            <h2>来源附件</h2><Table sticky size="small" rowKey="occurrence_key" pagination={false} scroll={{x: 620}}
               dataSource={row.attachments.filter(item => canOpenOriginal(item.field_access, 'attachments'))} columns={[
                 { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
                 { title: '来源字段', dataIndex: 'source_field_id' }, { title: '来源引用', dataIndex: 'source_reference' },
@@ -91,7 +91,7 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
             </Space></div>
             {row.failure_reason && <Alert type="error" title={sourceDiagnostic(row.failure_reason)} />}
             {mutation.error && <Alert type="error" title={mutation.error.message} />}
-            <ApprovalReadHistory row={row} />
+            <ApprovalReadHistory sticky row={row} />
           </section>
         </div> },
       ]} />

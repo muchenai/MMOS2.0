@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Flex, Input, Popconfirm, Segmented, Space } from 'antd';
+import { useStickyStack } from '@mmos/ui';
 import type { Capabilities } from '../projects/api';
 import { ApiError } from '../projects/api';
 import { canOperate } from '../projects/permissions';
@@ -12,7 +13,11 @@ import { SyncSteps } from './SyncSteps';
 import { AccountConfirmation } from './AccountConfirmation';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 
+const batchLayers = [":scope > .ant-flex > .sync-batch-filters, :scope > .ant-flex > details[open] > .sync-batch-filters"];
+
 export function SyncBatchDetail({ batch, config, capabilities, error, retry, refreshing = false, onClose, onChanged, onDenied, navigate }: { batch?: SyncSchema['DirectoryBatchOut'] | null; config?: SyncSchema['SyncConfigurationOut']; capabilities: Capabilities; error?: Error; retry: () => void; refreshing?: boolean; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void; navigate: (path: string) => void }) {
+  const batchSection = useRef<HTMLElement>(null);
+  useStickyStack(batchSection, batch ? batchLayers : undefined);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [preflight, setPreflight] = useState<SyncSchema['DirectoryPreflightOut']>();
@@ -57,7 +62,7 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, ref
     confirm_permission_missing: '缺少确认权限', domain_permission_missing: '缺少资料写入权限', import_disabled: '资料导入未启用',
   };
   const list = <>
-    <Space wrap>
+    <Space wrap className="sync-batch-filters" style={{ width: '100%' }}>
       {(batch.summary?.CONFLICT || batch.summary?.FAILED || filter !== 'ALL') ? <Segmented aria-label="明细筛选" value={filter} onChange={value => { setSelectedFilter(value as typeof filter); setPage(1); }}
         options={[{ label: '全部', value: 'ALL' }, ...(batch.summary?.CONFLICT || filter === 'CONFLICT' ? [{ label: `冲突 ${batch.summary?.CONFLICT ?? 0}`, value: 'CONFLICT' }] : []),
           ...(batch.summary?.FAILED || filter === 'FAILED' ? [{ label: `失败 ${batch.summary?.FAILED ?? 0}`, value: 'FAILED' }] : [])]} /> : null}
@@ -67,7 +72,7 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, ref
       <SyncItemTable items={currentItems.items} total={currentItems.total} page={page} loading={mutation.pending}
         review={review && !conflict} onPage={setPage} decide={decide} navigate={navigate} />}
   </>;
-  return <section aria-label="同步流程"><Flex vertical gap="middle">
+  return <section ref={batchSection} aria-label="同步流程"><Flex vertical gap="middle">
     <SyncSteps current={step} failed={failed} />
     <Space wrap>{config && <strong>{config.company_name} · {config.tenant_name || config.tenant_key}</strong>}
       <EnumTag domain="directoryBatch" value={batch.status} />

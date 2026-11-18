@@ -1,6 +1,9 @@
 .cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; }
 .cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.cash-journal-page > .cash-journal-records { overflow: visible; }
 .cash-journal-records > .cash-filters { margin-bottom: 16px; }
+.cash-journal-records > .cash-filters:empty { display: none; }
+.cash-journal-inclusion.ant-select { min-width: 160px; }
 .cash-journal-toolbar h5.ant-typography { margin: 0; }
 .cash-journal-toolbar .ant-btn { min-width: 88px; }
 .cash-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 18px 20px; border: 1px solid #e3e9f2; border-radius: 10px; background: #fff; }
@@ -66,6 +69,17 @@
   .cash-filter-actions .ant-btn { flex: 1; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .operations-workbench .cash-kpi { transition: none; } }
+@container cash-overview (max-width: 600px) {
+  .cash-journal-records > .cash-filters:not(:empty) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+  }
+  .cash-journal-records .cash-filter-field { gap: 4px; }
+  .cash-journal-records .cash-filter-actions { margin: 0; padding: 0; border: 0; }
+  .cash-journal-records .cash-filter-actions .ant-select { width: 100%; min-width: 0; }
+}
 /* Finance dashboard: balance, analysis, then evidence. Scope stays local. */
 .cash-overview { gap: 20px; }
 .cash-analysis-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }

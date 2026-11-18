@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   targets: vi.fn(),
   summary: vi.fn(),
   effective: vi.fn(),
+  effectiveTargets: vi.fn(),
   create: vi.fn(),
   scopes: vi.fn(),
   history: vi.fn(),
@@ -46,6 +47,20 @@ beforeEach(() => {
   api.targets.mockResolvedValue({ items: [], total: 0 });
   api.summary.mockResolvedValue({ items: [], total: 0, scope: "OWNER" });
   api.history.mockResolvedValue({ items: [], total: 0 });
+});
+it("switches the month detail filters and table header with the active month tab", async () => {
+  api.months.mockResolvedValue({ items: [{ id: 11, totals: null }], total: 1 });
+  api.effective.mockResolvedValue({ items: [], total: 0 });
+  api.effectiveTargets.mockResolvedValue({ items: [], total: 0 });
+  render(<AppProviders><AttendanceMonthWorkspace capabilities={caps} navigate={vi.fn()} /></AppProviders>);
+  const search = await screen.findByLabelText("搜索出勤明细");
+  expect(screen.getByLabelText("出勤月份").closest("[data-sticky-layer]")).toContainElement(screen.getByLabelText("归属 PM"));
+  expect(screen.getByRole("tablist").closest("[data-sticky-layer]")).toContainElement(screen.getByLabelText("月表内容"));
+  expect(search.closest("[data-sticky-layer]")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "提交历史" }));
+  const heading = await screen.findByRole("columnheader", { name: "提交编号" });
+  expect(heading.closest(".ant-table-sticky-holder")).toBeInTheDocument();
+  expect(search).not.toBeInTheDocument();
 });
 it("opens scope configuration independently without requesting month read or submit data", async () => {
   api.scopes.mockResolvedValue({ items: [], total: 0 });

@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, Typography } from 'antd';
+import { useStickyStack } from '@mmos/ui';
 import type { Capabilities, Schema } from '../projects/api';
 import { canOperate } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -20,24 +21,28 @@ export function ApprovalExecutionMappings(props: Props) {
   return <MappingList key={options.map(option => option.value).join(',')} {...props} options={options} />;
 }
 
+const mappingLayers = [':scope > .approval-mapping-filters'];
+
 function MappingList({ configId, configVersion, capabilities, onSaved, onDenied, options }: Props & { options: typeof choices }) {
+  const list = useRef<HTMLDivElement>(null);
+  useStickyStack(list, mappingLayers);
   const [kind, setKind] = useState<Kind>(options[0].value);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const rows = useResource(useCallback((signal: AbortSignal) => syncApi.approvalMappings(configId, kind, signal, (page - 1) * 20, q), [configId, kind, q, page]), { refreshOnPermissionsChanged: true });
   const canWrite = canOperate(capabilities, options.find(option => option.value === kind)?.writePermission ?? '');
-  return <>
+  return <div ref={list}>
     <Typography.Title level={3}>审批选项映射</Typography.Title>
-    <Space wrap><Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => { setKind(value); setPage(1); setQ(''); }} /><Input.Search key={kind} aria-label="搜索审批选项映射" placeholder="搜索审批选项原文" onSearch={value => { setQ(value); setPage(1); }} /></Space>
+    <Space wrap className="approval-mapping-filters" style={{ width: '100%' }}><Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => { setKind(value); setPage(1); setQ(''); }} /><Input.Search key={kind} aria-label="搜索审批选项映射" placeholder="搜索审批选项原文" onSearch={value => { setQ(value); setPage(1); }} /></Space>
     {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <LoadedMappings key={`${configId}:${kind}:${q}:${page}:${canWrite}`} canWrite={canWrite} configId={configId} configVersion={configVersion} kind={kind} data={rows.data} page={page} onPage={setPage} onSaved={() => { rows.reload(); onSaved(); }} onDenied={error => { rows.deny(error); onDenied(error); }} />}
-  </>;
+  </div>;
 }
 
 function LoadedMappings({ configId, configVersion, canWrite, kind, data, page, onPage, onSaved, onDenied }: { configId: number; configVersion: number; canWrite: boolean; kind: Kind; data: Awaited<ReturnType<typeof syncApi.approvalMappings>>; page: number; onPage: (page: number) => void; onSaved: () => void; onDenied: (error: Error) => void }) {
   const [editing, setEditing] = useState<Schema['MappingOut'] | null | undefined>();
   return <>
     {canWrite && <Button style={{ marginTop: 12 }} onClick={() => setEditing(null)}>新建明确映射</Button>}
-    <Table rowKey="id" dataSource={data.items} scroll={{ x: 640 }} pagination={{ current: page, pageSize: 20, total: data.total, showSizeChanger: false, onChange: onPage }} columns={[
+    <Table sticky rowKey="id" dataSource={data.items} scroll={{ x: 640 }} pagination={{ current: page, pageSize: 20, total: data.total, showSizeChanger: false, onChange: onPage }} columns={[
       { title: '审批选项原文', dataIndex: 'external_value' }, { title: '主库目标', dataIndex: 'target_name' }, { title: '映射版本', dataIndex: 'version' },
       { title: '操作', render: (_, row) => canWrite && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> },
     ]} />

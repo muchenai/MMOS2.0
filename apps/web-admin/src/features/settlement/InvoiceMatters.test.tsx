@@ -49,7 +49,7 @@ it("suppresses hidden bookmarked financial filters and values without permission
   window.history.replaceState(null, "", "/invoices?matter_search=secret&matter_status=PENDING");
   get.mockResolvedValue({ data: { count: 1, items: [{ ...rows[0], field_access: {} }], field_access: {} }, response: new Response() });
   render(<AppProviders><InvoiceLedger canManage capabilities={{ ...caps, finance_fields: { invoice: {} } }} /></AppProviders>);
-  await screen.findByRole("table");
+  await screen.findByRole("columnheader", { name: "事项" });
   expect(screen.queryByRole("searchbox", { name: "搜索开票事项" })).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "开票事项状态" })).not.toBeInTheDocument();
   expect(screen.queryByText("新申请客户")).not.toBeInTheDocument();
@@ -60,7 +60,7 @@ it.each(["hidden", "masked"] as const)("does not offer or send amount-derived st
   window.history.replaceState(null, "", "/invoices?matter_status=PROCESSING");
   const restricted = { ...access, amount: { ...access.amount, read } };
   render(<AppProviders><InvoiceLedger canManage capabilities={{ ...caps, finance_fields: { invoice: restricted } }} /></AppProviders>);
-  await screen.findByRole("table");
+  await screen.findByRole("columnheader", { name: "事项" });
   expect(screen.queryByRole("combobox", { name: "开票事项状态" })).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/finance/invoice-matters", expect.objectContaining({ params: { query: expect.objectContaining({ status: undefined }) } }));
 });

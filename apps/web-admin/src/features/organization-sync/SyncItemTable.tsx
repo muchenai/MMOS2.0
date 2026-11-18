@@ -12,7 +12,7 @@ export function SyncItemTable({ items, total, page, loading, review, onPage, dec
   const problems: Record<string, string> = { employee_no_missing: '缺少工号', employee_no_duplicate: '工号重复',
     identity_conflict: '身份冲突', person_mapping_required: '人员待关联', department_mapping_required: '部门待关联',
     position_mapping_required: '职位待关联' };
-  return <Table bordered rowKey="id" dataSource={[...items].sort((a, b) => priority(a) - priority(b))} loading={loading} scroll={{ x: 640 }} expandable={{ rowExpandable: row => !!row.before_values || !!row.proposed_values, expandedRowRender: row => <Descriptions bordered size="small" column={2} items={(['name', 'employee_no', 'department_id', 'position_id', 'parent_id'] as const).flatMap(key => [
+  return <Table sticky bordered rowKey="id" dataSource={[...items].sort((a, b) => priority(a) - priority(b))} loading={loading} scroll={{ x: 640 }} expandable={{ rowExpandable: row => !!row.before_values || !!row.proposed_values, expandedRowRender: row => <Descriptions bordered size="small" column={2} items={(['name', 'employee_no', 'department_id', 'position_id', 'parent_id'] as const).flatMap(key => [
       { key: `before:${key}`, label: `原${({ name: '名称', employee_no: '员工编号', department_id: '部门 ID', position_id: '职位 ID', parent_id: '上级 ID' })[key]}`, children: row.before_values?.[key] ?? '—' },
       { key: `after:${key}`, label: `拟变更${({ name: '名称', employee_no: '员工编号', department_id: '部门 ID', position_id: '职位 ID', parent_id: '上级 ID' })[key]}`, children: row.proposed_values?.[key] ?? '—' },
     ])} /> }} pagination={{ showTotal: count => `共 ${count} 项`, current: page, pageSize: 20, total, showSizeChanger: false, onChange: onPage }} columns={[

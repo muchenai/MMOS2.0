@@ -54,8 +54,13 @@ it('shows missing separately from valid zero and exposes exact hourly precision'
 it('opens change history by stable position ID', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [], total: 0, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
   mount(); await screen.findByText('测试岗位');
+  expect(screen.getByRole('tab', { name: '适用标准' }).closest('[data-sticky-layer]')).toBeInTheDocument();
+  expect(screen.getByLabelText('搜索岗位').closest('[data-sticky-layer]')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '岗位名称' }).closest('.ant-table-sticky-holder')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: expect.objectContaining({ position_id: 21 }) } })));
+  expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
+  expect((await screen.findByRole('columnheader', { name: '调整月份' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
 });
 it('separately gates batch and CSV actions', () => {
   render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);

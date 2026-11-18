@@ -1,7 +1,7 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tabs } from "antd";
-import { CommercialWorkbench, ProjectNameCell, clickableRow } from "@mmos/ui";
+import { CommercialWorkbench, ProjectNameCell, clickableRow, useStickyStack } from "@mmos/ui";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
@@ -29,7 +29,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
   const [selectedId, setSelectedId] = useState<number>();
   const selected = items.find((row) => row.acceptance_id === selectedId);
   if (selectedId !== undefined && !selected) setSelectedId(undefined);
-  return <><Table<Acceptance> tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1320 : 1600 }} columns={[
+  return <><Table<Acceptance> sticky={!projectScoped} tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1320 : 1600 }} columns={[
     ...(!projectScoped ? [{ title: "项目", width: 280, render: (_: unknown, row: Acceptance) => <ProjectNameCell name={row.project_name} subtitle={row.project_code} icon={<FileTextOutlined />} onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)} /> }] : []),
     { title: "验收编号 / 批次", width: 210, ellipsis: true, render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", width: 180, ellipsis: true, dataIndex: "title" },
@@ -94,13 +94,17 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   </CommercialWorkbench>;
 }
 
+const reviewTabLayer = [":scope > .ant-tabs > .ant-tabs-nav"];
+
 export function AcceptancePage(props: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
   const [active, setActive] = useState(() => { const value = new URLSearchParams(window.location.search).get("billing_tab"); return value && ["review", "candidates", "applications"].includes(value) ? value : "review"; });
   const manage = props.capabilities?.operations?.["annotation.manage_billing_applications"] === true;
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, reviewTabLayer);
   if (!manage) return <AcceptanceReviewList {...props} />;
-  return <Tabs activeKey={active} onChange={key => { setActive(key); updateFinanceQuery({ billing_tab: key }); }} destroyOnHidden items={[
+  return <div ref={root}><Tabs activeKey={active} onChange={key => { setActive(key); updateFinanceQuery({ billing_tab: key }); }} destroyOnHidden items={[
     { key: "review", label: "验收审核", children: <AcceptanceReviewList {...props} /> },
     { key: "candidates", label: "待安排开票", children: <BillingCandidates allowed={manage} navigate={props.navigate} /> },
     { key: "applications", label: "PMO 开票申请", children: <BillingApplications navigate={props.navigate} /> },
-  ]} />;
+  ]} /></div>;
 }

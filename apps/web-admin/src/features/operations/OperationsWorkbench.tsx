@@ -1,8 +1,8 @@
 import { financeAllowed } from "../../shared/finance/fieldAccess";
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, DatePicker, Select, Tabs, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { PageState } from '@mmos/ui';
+import { PageState, useStickyStack } from '@mmos/ui';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -14,11 +14,11 @@ import WeeklyReportPreview from './WeeklyReportPreview';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import { CashOverview } from './CashOverview';
 import { CashJournalPage } from './CashJournalPage';
-import { lazy, Suspense } from 'react';
 import type { Schema } from '../projects/api';
 import './operations.css';
 
 const OperatingSourcesPage = lazy(() => import('./OperatingSourcesPage').then(module => ({ default: module.OperatingSourcesPage })));
+const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav'];
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 function locationPeriod(params: URLSearchParams) {
   const savedKind = params.get('kind');
@@ -31,6 +31,8 @@ function locationPeriod(params: URLSearchParams) {
 }
 
 export default function OperationsWorkbench({ path, navigate }: { path: string; navigate: (url: string) => void }) {
+  const root = useRef<HTMLElement>(null);
+  useStickyStack(root, primaryLayers);
   // Preserve the mounted resource owners while rechecking capabilities: a scoped
   // 403 must not reset their terminal denial or chart selections through remount.
   const state = useResource(useCallback((signal: AbortSignal) => dashboardApi.capabilities(signal), []), { preserveDataOnReload: true });
@@ -49,7 +51,7 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
   const preview = /^\/workbench\/projects\/(\d+)\/weeks\/(\d{4}-\d{2}-\d{2})$/.exec(path);
   if (preview) return caps.can_view ? <WeeklyReportPreview projectId={Number(preview[1])} weekStart={preview[2]} navigate={go} /> : <PageState state="forbidden" />;
   if (!caps.can_view && !caps.can_view_cash && !caps.can_view_cash_balance && !caps.can_view_bank_accounts) return <PageState state="forbidden" />;
-  return <section className="operations-workbench">
+  return <section ref={root} className="operations-workbench">
     <div className="operating-heading"><Typography.Title level={2}>工作台</Typography.Title></div>
     {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} /> : <Tabs className="operating-primary-tabs" items={[{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> }]} />}
   </section>;

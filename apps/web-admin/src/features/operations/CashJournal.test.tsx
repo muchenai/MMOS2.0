@@ -45,6 +45,14 @@ it.each([true, false])('filters a bank account only with full account-field perm
   }
 });
 
+it('keeps journal controls above the scrolling records', async () => {
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate navigate={vi.fn()} /></AppProviders>);
+  const column = await screen.findByRole("columnheader", { name: "实际收付日期" });
+  expect(column.closest(".ant-table-sticky-holder")).toBeInTheDocument();
+  expect(screen.getByRole("toolbar", { name: "日记账操作" })).not.toHaveAttribute("data-sticky-layer");
+  expect(screen.getByLabelText("财务开始日期").closest(".cash-filters")).toHaveAttribute("data-sticky-layer");
+});
+
 it("distinguishes hidden cash fields from authorized zero and false", async () => {
   const fields = fullFinanceAccess("cash");
   fields.income = { read: "hidden", editable: false, exportable: false };
@@ -167,8 +175,8 @@ it("places equally styled income and expense actions above the journal rows and 
   const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
   expect(within(toolbar).getByRole("button", { name: "登记收入" })).toHaveClass("ant-btn-primary");
   expect(within(toolbar).getByRole("button", { name: "登记支出" })).toHaveClass("ant-btn-primary");
-  const table = await screen.findByRole("table");
-  expect(toolbar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  const firstColumn = await screen.findByRole("columnheader", { name: "实际收付日期" });
+  expect(toolbar.compareDocumentPosition(firstColumn) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   view.rerender(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate={false} canAllocate={false} navigate={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();

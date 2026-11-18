@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Collapse, Select, Space, Table, Tag, Typography } from "antd";
+import { useStickyStack } from "@mmos/ui";
 import { ApiError, type Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -168,14 +169,18 @@ function DiagnosisSelection({ personId, operation, objectType, onDenied }: { per
   </>;
 }
 
+const diagnosisLayers = [":scope > .operation-diagnosis-filters"];
+
 export function OperationDiagnosis({ knownPeople }: { knownPeople: State["people"] }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useStickyStack(panel, diagnosisLayers);
   const [personId, setPersonId] = useState<number>();
   const [direction, setDirection] = useState<Direction>("application");
   const [operation, setOperation] = useState<Input["operation"]>("application.approve");
   const [denied, setDenied] = useState<string>();
   const onDenied = useCallback((error: unknown) => setDenied(errorMessage(error)), []);
   if (denied) return <Alert showIcon type="error" title={denied} />;
-  return <div className="operation-diagnosis">
+  return <div className="operation-diagnosis" ref={panel}>
     <div className="operation-diagnosis-filters">
       <div><Typography.Text>诊断人员</Typography.Text><PersonSelect compact label="诊断人员" value={personId} known={knownPeople} onChange={value => setPersonId(value as number)} /></div>
       <div><label htmlFor="diagnosis-direction">业务场景</label><Select id="diagnosis-direction" aria-label="诊断方向" value={direction} options={[{ value: "application", label: "立项审核" }, { value: "quotation", label: "报价提交" }, { value: "cost", label: "项目成本查看" }]} onChange={(value: Direction) => { setDirection(value); setOperation(operations[value][0].value); }} /></div>

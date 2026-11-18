@@ -478,7 +478,7 @@ function LoadedMasterDataPage({
           <Button onClick={() => { setSearchInput(""); onSearch(""); onPeopleFilters({}); }}>重置筛选</Button>
         </>}
       </FilterPanel>
-      <Table<Row>
+      <Table<Row> sticky
         key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
         rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered

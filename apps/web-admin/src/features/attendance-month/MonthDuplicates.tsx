@@ -97,6 +97,7 @@ export function MonthDuplicates({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          sticky
           size="small"
           rowKey="fingerprint"
           dataSource={state.data.items}

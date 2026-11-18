@@ -34,12 +34,12 @@ export function SettlementBankPayments({ row, capabilities, onChanged }: { row: 
         {canReadField(row.field_access, 'payment_status') && <div><dt>付款状态</dt><dd>{paymentStatusLabel(row.payment_status)}</dd></div>}
         {canReadField(row.field_access, 'payment_difference') && <div><dt>付款差额</dt><dd>{row.payment_difference ?? '—'}</dd></div>}
       </dl>}
-      <Table size="small" rowKey="id" dataSource={row.payments.filter(item => item.active)} pagination={false}
+      <Table sticky size="small" rowKey="id" dataSource={row.payments.filter(item => item.active)} pagination={false}
         scroll={{x: 620}} locale={{ emptyText: '暂无流水' }} columns={paymentColumns} />
     </section>
     <Collapse size="small" destroyOnHidden items={[{key: 'history', label: '流水历史', children: <>
-      {unlinked.length > 0 && <Table size="small" rowKey="id" dataSource={unlinked} pagination={false} scroll={{x: 620}} columns={paymentColumns} />}
-      <Table size="small" rowKey="id" dataSource={row.payment_history} pagination={false} scroll={{x: 700}} locale={{ emptyText: '暂无历史' }} columns={[
+      {unlinked.length > 0 && <Table sticky size="small" rowKey="id" dataSource={unlinked} pagination={false} scroll={{x: 620}} columns={paymentColumns} />}
+      <Table sticky size="small" rowKey="id" dataSource={row.payment_history} pagination={false} scroll={{x: 700}} locale={{ emptyText: '暂无历史' }} columns={[
         { title: '日期', dataIndex: 'date' }, { title: '账户', dataIndex: 'account' }, { title: '摘要', dataIndex: 'summary' },
         { title: '分配金额', dataIndex: 'amount', align: 'right' }, { title: '操作人', dataIndex: 'actor' },
         { title: '时间', dataIndex: 'created_at', render: formatDateTime },
