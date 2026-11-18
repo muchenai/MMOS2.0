@@ -9,7 +9,7 @@ export const syncApi = {
   configs: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/configs', { signal })),
   batches: (signal: AbortSignal, offset = 0, q = '') => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches', { signal, params: { query: { limit: 20, offset, q } } })),
   batch: (batch_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches/{batch_id}', { params: batchParams(batch_id), signal })),
-  items: (batch_id: number, signal: AbortSignal, offset = 0, q = '') => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches/{batch_id}/items', { params: { ...batchParams(batch_id), query: { limit: 20, offset, q } }, signal })),
+  items: (batch_id: number, signal: AbortSignal, offset = 0, q = '', filters: Pick<SyncSchema['SyncQuery'], 'status' | 'entity_kind'> = {}) => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches/{batch_id}/items', { params: { ...batchParams(batch_id), query: { limit: 20, offset, q, ...filters } }, signal })),
   preview: (body: SyncSchema['DirectoryPreviewInput']) => result(erpApi.POST('/api/v1/integrations/feishu/directory/batches', { body })),
   decide: (batch_id: number, item_id: number, body: SyncSchema['DirectoryItemDecisionInput']) => result(erpApi.PATCH('/api/v1/integrations/feishu/directory/batches/{batch_id}/items/{item_id}/decision', { params: { path: { batch_id, item_id } }, body })),
   preflight: (batch_id: number, body: SyncSchema['DirectoryEvidenceInput']) => result(erpApi.POST('/api/v1/integrations/feishu/directory/batches/{batch_id}/preflight', { params: batchParams(batch_id), body })),
