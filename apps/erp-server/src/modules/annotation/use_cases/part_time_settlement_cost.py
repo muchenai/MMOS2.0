@@ -110,6 +110,7 @@ def _claim(record_id, generation):
     marker, _ = PartTimeApprovalCostProcessing.objects.get_or_create(
         record_id=record_id, defaults={"generation": generation}
     )
+    previously_complete = marker.generation == generation and marker.state == "SUCCEEDED"
     if marker.generation > generation:
         return None
     if marker.generation != generation:
@@ -131,11 +132,11 @@ def _claim(record_id, generation):
     if not adopt_only:
         marker.attempts += 1
     marker.save()
-    return marker.lease, adopt_only
+    return marker.lease, adopt_only, previously_complete
 
 
 @transaction.atomic
-def _complete(record_id, generation, token):
+def _complete(record_id, generation, token, *, previously_complete):
     _lock()
     if not _owns(record_id, generation, token):
         return
@@ -155,6 +156,12 @@ def _complete(record_id, generation, token):
         lease_until=None,
         updated_at=timezone.now(),
     )
+    if not previously_complete:
+        from ..services import invalidate_operating_sources
+
+        # An adopted, formerly undated generation may have blocked every week.
+        day = fact.cost_date if fact.generation == generation else None
+        invalidate_operating_sources(fact.project_id, date_from=day, date_to=day)
 
 
 def ensure_part_time_approval_cost(record_id, *, generation):
@@ -162,11 +169,11 @@ def ensure_part_time_approval_cost(record_id, *, generation):
     claim = _claim(record_id, generation)
     if claim is None:
         return
-    token, adopt_only = claim
+    token, adopt_only, previously_complete = claim
     try:
         if not adopt_only and not _save_fact(record_id, generation, token):
             return
-        _complete(record_id, generation, token)
+        _complete(record_id, generation, token, previously_complete=previously_complete)
     except Exception as exc:
         code = (
             exc.code
@@ -175,7 +182,7 @@ def ensure_part_time_approval_cost(record_id, *, generation):
         )
         with transaction.atomic():
             _lock()
-            PartTimeApprovalCostProcessing.objects.filter(
+            changed = PartTimeApprovalCostProcessing.objects.filter(
                 record_id=record_id, generation=generation, lease=token
             ).update(
                 state="FAILED",
@@ -184,6 +191,14 @@ def ensure_part_time_approval_cost(record_id, *, generation):
                 lease_until=None,
                 updated_at=timezone.now(),
             )
+            if changed and previously_complete:
+                from ..services import invalidate_operating_sources
+
+                fact = PartTimeApprovalCost.objects.filter(record_id=record_id).first()
+                if fact:
+                    invalidate_operating_sources(
+                        fact.project_id, date_from=fact.cost_date, date_to=fact.cost_date
+                    )
 
 
 def part_time_cost_projection(record_ids):
@@ -221,13 +236,17 @@ def part_time_cost_projection(record_ids):
 @transaction.atomic
 def _queue_claim(record_id, generation):
     _lock()
-    if not FinanceApprovalRecord.objects.filter(
-        pk=record_id, approved_generation=generation
-    ).exists():
+    record = (
+        FinanceApprovalRecord.objects.filter(pk=record_id, approved_generation=generation)
+        .only("project_id", "approved_snapshot", "approval_type", "conclusion")
+        .first()
+    )
+    if record is None:
         return False
-    marker, _ = PartTimeApprovalCostProcessing.objects.get_or_create(
+    marker, created = PartTimeApprovalCostProcessing.objects.get_or_create(
         record_id=record_id, defaults={"generation": generation}
     )
+    newly_queued = created or marker.generation != generation
     if marker.generation > generation:
         return False
     if marker.generation == generation:
@@ -246,6 +265,18 @@ def _queue_claim(record_id, generation):
     marker.state, marker.lease = "QUEUED", uuid4()
     marker.lease_until = timezone.now() + CLAIM_TTL
     marker.save()
+    if (
+        newly_queued
+        and record.project_id
+        and record.approval_type == "PROJECT_PAYMENT"
+        and record.conclusion == "APPROVED"
+    ):
+        from ..services import invalidate_operating_sources
+        from .operations.approved_settlement import _approval_day
+
+        stamp = record.approved_snapshot.get("application", {}).get("source_end_time")
+        day = _approval_day(stamp)
+        invalidate_operating_sources(record.project_id, date_from=day, date_to=day)
     return True
 
 

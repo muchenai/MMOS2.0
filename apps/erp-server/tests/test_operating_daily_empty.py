@@ -42,10 +42,10 @@ def test_current_month_cross_week_counts_only_existing_output(live_week, kind):
     if kind == "custom":
         query["custom_end"] = date(2026, 10, 31)
     summary = services.operating_summary(actor, **query)
-    for key, amount in (("value", "160"), ("cost", "282"), ("profit", "-122")):
+    for key, amount in (("value", "160"), ("cost", "232"), ("profit", "-72")):
         assert summary["totals"][key]["complete"] is True
         assert summary["totals"][key]["value"] == amount
-    assert summary["totals"]["margin"]["value"] == "-0.7625"
+    assert summary["totals"]["margin"]["value"] == "-0.45"
     explanation = services.operating_explanations(actor, **query)
     assert explanation["items"][0]["affected_metrics"] == []
     assert [r["code"] for r in explanation["items"][0]["reasons"]] == ["report:unsubmitted"]

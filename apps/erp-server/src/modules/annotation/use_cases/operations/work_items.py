@@ -29,6 +29,7 @@ from ...models import (
     ProjectOutputSyncJob,
     ProjectWorkItem,
 )
+from .approved_settlement import dated_project_payments
 from .week_scope import current_source_detail_filter, project_week_scope, project_week_scopes
 
 logger = logging.getLogger(__name__)
@@ -109,8 +110,15 @@ def _ensure_unsubmitted_week(project_id, week):
             .values("id", "logical_source_id", "source_version")
             .first()
         )
+        source = "OUTPUT_FACT"
         if fact is None:
-            return 0
+            if (
+                not dated_project_payments()
+                .filter(project_id=project_id, cost_date__range=(week, week + timedelta(days=6)))
+                .exists()
+            ):
+                return 0
+            source = "PROJECT_PAYMENT"
         item, created = ProjectWorkItem.objects.get_or_create(
             source_key=f"operating:{project.pk}:{week}",
             defaults={
@@ -120,7 +128,7 @@ def _ensure_unsubmitted_week(project_id, week):
                 "title": "核对项目周经营数据",
                 "evidence": {
                     "week_start": str(week),
-                    "source": "OUTPUT_FACT",
+                    "source": source,
                     "issues": [],
                     "source_fact": fact,
                 },
@@ -138,7 +146,7 @@ def _ensure_unsubmitted_week(project_id, week):
             item.assignee_id = project.pm_id
             item.evidence = {
                 **item.evidence,
-                "source": "OUTPUT_FACT",
+                "source": source,
                 "source_fact": fact,
                 "source_absence_checked": False,
                 "reconciliation_only": False,
@@ -158,11 +166,26 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
         project__pm__isnull=False,
         work_date__lte=timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")),
     )
+    payments = dated_project_payments().filter(
+        project__is_legacy=False,
+        project__pm__isnull=False,
+        cost_date__lte=timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")),
+    )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
+        payments = payments.filter(project_id=project_id)
+    keys = (
+        _missing_week_keys(rows, "work_date")
+        .union(_missing_week_keys(payments, "cost_date"))
+        .order_by("project_id", "operating_week")
+    )
+    return sum(_ensure_unsubmitted_week(pk, week) for pk, week in keys[:limit])
+
+
+def _missing_week_keys(rows, date_field):
     week = ExpressionWrapper(
-        F("work_date")
-        - Cast(Mod(ExtractIsoWeekDay("work_date") + Value(2), Value(7)), IntegerField()),
+        F(date_field)
+        - Cast(Mod(ExtractIsoWeekDay(date_field) + Value(2), Value(7)), IntegerField()),
         output_field=DateField(),
     )
     rows = (
@@ -193,11 +216,10 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
                 )
             ),
         )
-        .order_by("project_id", "operating_week")
+        .order_by()
         .values_list("project_id", "operating_week")
-        .distinct()
     )
-    return sum(_ensure_unsubmitted_week(pk, week) for pk, week in rows[:limit])
+    return rows
 
 
 def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
@@ -582,6 +604,13 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         )
         .filter(
             ~Exists(
+                dated_project_payments().filter(
+                    project_id=OuterRef("project_id"),
+                    cost_date__gte=OuterRef("source_week"),
+                    cost_date__lte=OuterRef("source_end"),
+                )
+            ),
+            ~Exists(
                 ProjectOutputFact.objects.filter(
                     current_source_detail_filter(),
                     project_id=OuterRef("project_id"),
@@ -618,6 +647,8 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
             if _current_source_facts(project.pk, week).exists():
                 continue
             scope = project_week_scope(project, week)
+            if scope.required:
+                continue
             proof = (
                 _absence_proof_jobs(project.pk, week, min(week + timedelta(days=6), today))
                 .order_by("-pk")

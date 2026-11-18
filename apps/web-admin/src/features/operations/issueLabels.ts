@@ -12,6 +12,9 @@ const fields: Record<string, string> = {
   daily_value: '日度产值分摊', daily_cost: '日度成本分摊', daily_profit: '日度利润',
 };
 export function operatingIssueLabel(code: string) {
+  if (code === 'incomplete:approval_cost_processing') return '项目付款归集待核对';
+  if (code === 'incomplete:approval_cost_date') return '项目付款日期待核对';
+  if (code === 'incompatible:approval_cost_currency') return '项目付款币种不一致';
   if (code === 'source_state_unverified') return '产出来源尚未完成读取核对，暂不要求提交空周报';
   if (code === 'ambiguous:external_rate') return '外部人员费率存在冲突，请核对工作阶段和生效日期';
   if (code === 'output_after_pause_or_end') return '暂停或结束后仍有产出，请核对业务日期';

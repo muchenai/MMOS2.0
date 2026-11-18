@@ -13,7 +13,7 @@ from test_operating_aggregation import row
 
 def external(**changes):
     values = {
-        **asdict(row(source_kind="external", person_type="兼职")),
+        **asdict(row(source_kind="external", person_type="外包")),
         "output_quantity": D(12),
         "effective_quantity": D(9),
         "qc_passed_quantity": D(7),
@@ -61,11 +61,11 @@ def test_legacy_cost_rates_preserve_hourly_amount_without_dividing_again(legacy_
     assert result.metrics["cost"].value == 640
 
 
-@pytest.mark.parametrize("cost_method,expected", [(P.PIECEWORK, 29), (P.HOURLY, 13)])
-def test_each_external_row_uses_one_cost_basis_and_trial_fee_once(cost_method, expected):
+@pytest.mark.parametrize("cost_method,expected", [(P.PIECEWORK, 24), (P.HOURLY, 8)])
+def test_each_external_row_uses_one_cost_basis_and_ignores_legacy_fee(cost_method, expected):
     result = calculate(external(external_pricing_method=cost_method, trial_cost=D(5)))
     assert result.metrics["external_cost"].value == expected
-    assert result.metrics["external_trial_cost"].value == 5
+    assert result.metrics["external_trial_cost"].value == 0
     assert result.metrics["cost"].value == expected
 
 
@@ -138,7 +138,7 @@ def rate(
     pk,
     method=P.PIECEWORK,
     *,
-    person_type="兼职",
+    person_type="外包",
     effective_from=date(2026, 10, 1),
     work_stage="PRODUCTION",
 ):
@@ -153,7 +153,7 @@ def rate(
     )
 
 
-def select(rates, *, person_type="兼职", day=date(2026, 10, 30)):
+def select(rates, *, person_type="外包", day=date(2026, 10, 30)):
     selected, issues = engine.select_external_rate(rates, person_type, "PRODUCTION", day)
     return SimpleNamespace(rate=selected, issue=issues[0] if issues else None)
 

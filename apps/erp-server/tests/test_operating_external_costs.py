@@ -1,7 +1,6 @@
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
-from fractions import Fraction
 from types import SimpleNamespace
 
 import pytest
@@ -25,11 +24,12 @@ def calculate(rows, **changes):
     return calculate_week(rows, **args)
 
 
-def test_external_trial_reads_source_amount_not_hr_rate_or_quantity():
+@pytest.mark.parametrize("category,work", [("兼职", "标注"), ("外包", "兼职"), ("外包", "试标")])
+def test_project_paid_output_has_no_row_cost(category, work):
     item = row(
         source_kind="external",
-        person_type="兼职",
-        work_type="试标",
+        person_type=category,
+        work_type=work,
         role=None,
         hourly_cost=None,
         attendance_hours=D(8),
@@ -39,9 +39,9 @@ def test_external_trial_reads_source_amount_not_hr_rate_or_quantity():
     )
     result = calculate([item])
     assert result.metrics["value"].value == 0
-    assert result.metrics["cost"].value == 180
-    assert result.metrics["external_trial_cost"].value == 180
-    assert result.metrics["profit"].value == -180
+    assert result.metrics["cost"].value == 0
+    assert result.metrics["external_trial_cost"].value == 0
+    assert result.metrics["profit"].value == 0
     assert result.metrics["margin"].value is None
     assert not result.metrics["cost"].issues
 
@@ -57,7 +57,7 @@ def test_unquoted_formal_internal_work_is_cost_only_not_missing_sales_operands()
 def test_external_piece_cost_is_independent_of_hourly_sales_price():
     item = row(
         source_kind="external",
-        person_type="兼职",
+        person_type="外包",
         hourly_cost=None,
         external_rate=D("2.5"),
         external_pricing_method=P.PIECEWORK,
@@ -69,14 +69,14 @@ def test_external_piece_cost_is_independent_of_hourly_sales_price():
     )
     result = calculate([item], cost_only=False, pricing_method=P.HOURLY, unit_price=D("10.6"))
     assert result.metrics["value"].value == 80
-    assert result.metrics["cost"].value == 39
-    assert result.metrics["external_trial_cost"].value == 9
+    assert result.metrics["cost"].value == 30
+    assert result.metrics["external_trial_cost"].value == 0
 
 
 def test_missing_production_rate_stays_incomplete_even_if_hr_cost_is_available():
     item = row(
         source_kind="external",
-        person_type="兼职",
+        person_type="外包",
         work_type="标注",
         hourly_cost=D(25),
         external_rate=None,
@@ -107,36 +107,26 @@ def test_known_external_trial_needs_no_cost_category_hr_rate_or_billing_quantity
             )
         ]
     )
-    assert result.metrics["cost"].value == Fraction(D("180.125"))
-    assert result.metrics["external_trial_cost"].value == Fraction(D("180.125"))
-    assert result.metrics["profit"].value == -Fraction(D("180.125"))
+    assert result.metrics["cost"].value == 0
+    assert result.metrics["external_trial_cost"].value == 0
+    assert result.metrics["profit"].value == 0
     assert result.metrics["cost"].issues == ()
 
 
-@pytest.mark.parametrize(
-    "amount,expected,issues",
-    [
-        (None, 0, ()),
-        (D(0), 0, ()),
-        (MissingSourceColumn("trial_cost"), None, ("missing_column:trial_cost",)),
-        (D("NaN"), None, ("invalid:trial_cost",)),
-    ],
-)
-def test_external_trial_blank_is_zero_but_missing_column_and_invalid_are_not(
-    amount, expected, issues
-):
+@pytest.mark.parametrize("amount", [None, D(0), MissingSourceColumn("trial_cost"), D("NaN")])
+def test_legacy_trial_fee_fields_do_not_affect_cost(amount):
     result = calculate(
         [row(source_kind="external", person_type="兼职", work_type="试标", trial_cost=amount)]
     )
-    assert result.source_costs[1].value == expected
-    assert result.source_costs[1].issues == issues
-    assert result.metrics["cost"].value == expected
+    assert result.source_costs[1].value == 0
+    assert result.source_costs[1].issues == ()
+    assert result.metrics["cost"].value == 0
 
 
-def test_same_person_day_trial_amounts_sum_once_alongside_formal_fees_and_internal_costs():
+def test_same_person_day_counts_formal_rate_and_internal_trial_cost():
     trial = row(
         source_kind="external",
-        person_type="兼职",
+        person_type="外包",
         person_key="one-external",
         work_type="试标",
         trial_cost=D("180.1"),
@@ -164,19 +154,19 @@ def test_same_person_day_trial_amounts_sum_once_alongside_formal_fees_and_intern
             ),
         ]
     )
-    assert result.metrics["external_cost"].value == 305
-    assert result.metrics["external_trial_cost"].value == 255
-    assert result.metrics["trial_cost_total"].value == 280
+    assert result.metrics["external_cost"].value == 50
+    assert result.metrics["external_trial_cost"].value == 0
+    assert result.metrics["trial_cost_total"].value == 30
     assert result.metrics["internal_cost"].value == 30
-    assert result.metrics["cost"].value == 335
-    assert result.metrics["profit"].value == -335
+    assert result.metrics["cost"].value == 80
+    assert result.metrics["profit"].value == -80
     assert result.metrics["operator_count"].value == 1
 
 
-def test_split_person_day_preserves_cost_rates_and_formal_row_separate_trial_fees():
+def test_split_person_day_preserves_cost_rates_and_ignores_legacy_fees():
     first = row(
         source_kind="external",
-        person_type="兼职",
+        person_type="外包",
         person_key="external-one",
         hourly_cost=None,
         external_rate=D(25),
@@ -186,14 +176,14 @@ def test_split_person_day_preserves_cost_rates_and_formal_row_separate_trial_fee
     )
     second = replace(first, source_id=2, external_rate=D(30))
     result = calculate([first, second])
-    assert result.metrics["cost"].value == 230
+    assert result.metrics["cost"].value == 220
     assert result.metrics["operator_count"].value == 1
 
 
 def test_external_rate_conflict_is_not_hidden_by_an_arbitrary_selected_price():
     item = row(
         source_kind="external",
-        person_type="兼职",
+        person_type="外包",
         external_rate=None,
         external_pricing_method=None,
         external_rate_issues=("ambiguous:external_rate",),
