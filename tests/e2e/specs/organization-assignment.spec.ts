@@ -206,11 +206,12 @@ test("old Feishu preview confirmation fails closed during the upgrade", async ({
   });
 
   await page.goto("/directory-sync");
-  await page.getByRole("button", { name: "查看批次" }).click();
-  const dialog = page.getByRole("dialog", { name: "同步批次 #5" });
-  await expect(dialog.getByText("历史批次仅查看安全元数据，不提供旧 JSON 编辑或执行入口。")).toBeVisible();
+  await page.getByRole("button", { name: "同步记录" }).click();
+  await page.getByRole("button", { name: "查看结果" }).click();
+  const dialog = page.getByRole("region", { name: "同步流程" });
+  await expect(dialog.getByText("历史批次仅可查看")).toBeVisible();
   await expect(dialog.getByText("张三", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "检查导入准备" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "导入检查" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /确认.*导入/ })).toHaveCount(0);
   expect(confirmations).toBe(0);
   await expect(dialog).toBeVisible();

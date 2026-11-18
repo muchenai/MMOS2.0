@@ -14,7 +14,11 @@ const batch: Schema['DirectoryBatchOut'] = { id: 3, status: 'PREVIEW', mode: 'IN
 const item: Schema['SyncItemOut'] = { id: 5, batch_id: 3, entity_kind: 'PERSON', item_key: 'PERSON:test', target_id: null, target_name: null, employee_no: null, external_id: 'ou-test', action: 'IMPORT', status: 'READY', classification: 'NEW', decision: '', version: 1, expected_version: null, attempt_count: 0, error_code: '', created_at: batch.created_at, updated_at: batch.created_at, proposed_values: { name: '合成员工', employee_no: 'E001', department_id: 2, position_id: 4 }, before_values: {} };
 const capabilities = { ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true, 'integration.manage_mapping': true, 'integration.preview_sync': true, 'integration.confirm_import': true } };
 function page() { return render(<AppProviders><SyncCenterPage capabilities={capabilities} navigate={vi.fn()} /></AppProviders>); }
-async function open() { fireEvent.click(await screen.findByRole('button', { name: '查看批次' })); await screen.findByText('合成员工'); }
+async function resume(action = '继续处理') {
+  fireEvent.click(await screen.findByRole('button', { name: '同步记录' }));
+  fireEvent.click(await screen.findByRole('button', { name: action }));
+}
+async function open() { await resume(); await screen.findByText('合成员工'); }
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -68,11 +72,11 @@ it('keeps the current items page but invalidates import preparation after a new 
   page(); await open();
   fireEvent.click(screen.getByTitle('2'));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/items$/), expect.objectContaining({ params: { path: { batch_id: 3 }, query: { limit: 20, offset: 20, q: '' } }, signal: expect.any(AbortSignal) })));
-  fireEvent.click(screen.getByRole('button', { name: '检查导入准备' }));
-  expect(await screen.findByRole('button', { name: '确认业务导入' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '导入检查' }));
+  expect(await screen.findByRole('button', { name: '确认导入' })).toBeEnabled();
   current = { ...batch, version: 5 };
-  fireEvent.click(screen.getByRole('button', { name: '检查最新状态' }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '检查状态' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument());
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/items')).length).toBeGreaterThanOrEqual(3));
   expect(get.mock.calls.filter(([path]) => path.endsWith('/items')).at(-1)?.[1].params.query.offset).toBe(20);
   expect(post).toHaveBeenCalledTimes(1);
@@ -87,7 +91,7 @@ it('never offers old-version item decisions while new-version items are loading'
   get.mockReturnValue(pending);
   view.rerender(renderDetail(5));
   expect(screen.queryByRole('button', { name: '接受变更' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '检查导入准备' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '导入检查' })).toBeDisabled();
   await act(async () => { finish(ok({ items: [{ ...item, version: 2 }], total: 1 })); });
   expect(await screen.findByRole('button', { name: '接受变更' })).toBeEnabled();
 });
@@ -97,7 +101,7 @@ it('explicit status checks refresh item progress even when the batch version is 
   render(<AppProviders><SyncBatchDetail batch={{ ...batch, status: 'RUNNING' }} config={config} capabilities={capabilities} retry={retry} onClose={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} navigate={vi.fn()} /></AppProviders>);
   await screen.findByText('合成员工');
   get.mockResolvedValue(ok({ items: [{ ...item, target_name: '已更新明细', status: 'SUCCEEDED', version: 2 }], total: 1 }));
-  fireEvent.click(screen.getByRole('button', { name: '检查最新状态' }));
+  fireEvent.click(screen.getByRole('button', { name: '检查状态' }));
   expect(await screen.findByText('已更新明细')).toBeInTheDocument();
   expect(retry).toHaveBeenCalledOnce();
 });
@@ -107,17 +111,16 @@ it('clears independent account confirmation evidence on batch refresh', async ()
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [{ ...config, can_provision_accounts: true }] : path.endsWith('/batches') ? [current] : path.endsWith('/items') ? { items: [{ ...item, target_id: 7, target_name: '合成员工', employee_no: 'E007', status: 'SUCCEEDED' }], total: 1 } : { ...current })));
   post.mockResolvedValue(ok({ can_confirm: true, preview_digest: 'b'.repeat(64), items: [] }));
   render(<AppProviders><SyncCenterPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'iam.provision_directory_accounts': true } }} navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('tab', { name: '账号开通' }));
-  fireEvent.click(await screen.findByRole('button', { name: '查看账号开通' }));
+  await resume('查看结果');
   const select = await screen.findByRole('combobox', { name: '选择开通账号人员' });
   await waitFor(() => expect(select).toBeEnabled());
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText('合成员工 · E007', { selector: '.ant-select-item-option-content' }));
-  fireEvent.click(screen.getByRole('button', { name: '预览账号开通' }));
-  expect(await screen.findByRole('button', { name: '确认账号开通' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '预览账号' }));
+  expect(await screen.findByRole('button', { name: '确认开通' })).toBeEnabled();
   current = { ...current, version: 5 };
-  fireEvent.click(screen.getByRole('button', { name: '检查最新状态' }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '确认账号开通' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '检查状态' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '确认开通' })).not.toBeInTheDocument());
   expect(post).toHaveBeenCalledTimes(1);
 });
 
@@ -125,7 +128,7 @@ it('opens approval configuration without directory reads for a configure-only op
   get.mockResolvedValue(ok({ items: [] }));
   const onlyConfigure = { ...EMPTY_CAPABILITIES, operations: { 'integration.configure_hr_approvals': true } };
   render(<AppProviders><SyncCenterPage capabilities={onlyConfigure} navigate={vi.fn()} /></AppProviders>);
-  expect(await screen.findByRole('tab', { name: '人事审批自动生效' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByRole('heading', { name: '人事审批自动生效' })).toBeInTheDocument();
   expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith('/api/v1/integrations/feishu/approval-execution/configurations', expect.anything());
   expect(get.mock.calls.some(([path]) => path.includes('/directory/') || path.endsWith('/configs'))).toBe(false);
@@ -141,20 +144,18 @@ it('uses the unified center and never displays legacy JSON snapshots', async () 
   expect(screen.queryByRole('button', { name: /刷新/ })).not.toBeInTheDocument();
 });
 
-it('separates import, accounts and mapping tabs without widening account authorization', async () => {
+it('shows the ordered workflow and keeps configuration outside the steps', async () => {
   page();
-  expect(await screen.findByRole('tab', { name: '目录导入' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: '账号开通' }));
-  expect(screen.queryByRole('button', { name: '生成目录预览' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '预览账号开通' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: '映射与配置' }));
-  expect(await screen.findByRole('button', { name: '审批选项映射' })).toBeInTheDocument();
+  for (const title of ['选择来源', '核对差异', '导入资料', '开通账号']) expect(screen.getByText(title)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '预览账号' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '配置' }));
+  expect(await screen.findByRole('tab', { name: '审批映射' })).toBeInTheDocument();
 });
 
 it('generates a preview with selected configuration version and idempotency key', async () => {
   page();
-  fireEvent.click(await screen.findByRole('button', { name: '生成目录预览' }));
+  fireEvent.click(await screen.findByRole('button', { name: '生成预览' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/integrations/feishu/directory/batches', expect.objectContaining({ body: { config_id: 1, config_version: 2, idempotency_key: expect.any(String) } })));
 });
 
@@ -164,8 +165,8 @@ it('opens batch details and requests a preview on LAN HTTP without randomUUID', 
   try {
     page();
     await open();
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    fireEvent.click(screen.getByRole('button', { name: '生成目录预览' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回来源' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith(
       '/api/v1/integrations/feishu/directory/batches',
       expect.objectContaining({ body: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/) }) }),
@@ -178,24 +179,24 @@ it('opens batch details and requests a preview on LAN HTTP without randomUUID', 
 it('requires server preflight before confirming an import', async () => {
   post.mockResolvedValue(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, preparation_passed: true, execution_enabled: true, can_confirm: false, blocked_reasons: ['decisions_incomplete'] }));
   page(); await open();
-  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '检查导入准备' }));
-  expect(await screen.findByText(/decisions_incomplete/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '确认业务导入' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '导入检查' }));
+  expect(await screen.findByText('还有变更待核对')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
 });
 
 it('clears confirmation evidence after conflict and does not retry automatically', async () => {
   post.mockResolvedValue({ error: { detail: '预览基础已变化' }, response: new Response('', { status: 409 }) });
   page(); await open();
-  fireEvent.click(screen.getByRole('button', { name: '检查导入准备' }));
-  expect(await screen.findByText(/请重新生成目录预览/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '导入检查' }));
+  expect(await screen.findByText(/请重新生成预览/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledTimes(1);
 });
 
 it('uses backend paging instead of exposing all personnel at once', async () => {
   get.mockImplementation((path: string, init?: { params?: { query?: { offset?: number } } }) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [{ ...item, proposed_values: { name: init?.params?.query?.offset ? '后页员工' : '首页员工', employee_no: 'E001' } }], total: 45 } : batch)));
-  page(); fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  page(); await resume();
   await screen.findByText('首页员工');
   fireEvent.click(screen.getByTitle('3'));
   expect(await screen.findByText('后页员工')).toBeInTheDocument();
@@ -205,22 +206,22 @@ it('uses backend paging instead of exposing all personnel at once', async () => 
 it('does not expose import or account actions to read-only users', async () => {
   render(<AppProviders><SyncCenterPage capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true } }} navigate={vi.fn()} /></AppProviders>);
   await open();
-  expect(screen.queryByRole('button', { name: '检查导入准备' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '确认账号开通' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '导入检查' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认开通' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '接受变更' })).not.toBeInTheDocument();
 });
 
 it('clears batch detail when a scoped item request is denied', async () => {
   get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/items') ? { error: { detail: 'revoked' }, response: new Response('', { status: 403 }) } : ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : batch)));
   page();
-  fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  await resume();
   await screen.findByText(/当前无权访问或记录不存在/);
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('region', { name: '同步流程' })).not.toBeInTheDocument());
 });
 
 it('shows typed before and proposed values for an explicitly reviewed change', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [{ ...item, before_values: { name: '旧姓名' }, proposed_values: { name: '新姓名' } }], total: 1 } : batch)));
-  page(); fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  page(); await resume();
   fireEvent.click(await screen.findByRole('button', { name: '展开行' }));
   expect(await screen.findByText('旧姓名')).toBeInTheDocument();
   expect(await screen.findAllByText('新姓名')).not.toHaveLength(0);
@@ -231,7 +232,7 @@ it('disables preparation while a decision is still being saved', async () => {
   patch.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
   page(); await open(); fireEvent.click(screen.getByRole('button', { name: '接受变更' }));
   try {
-    expect(screen.getByRole('button', { name: /检查导入准备/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /导入检查/ })).toBeDisabled();
   } finally {
     complete?.(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, item }));
     await waitFor(() => expect(screen.getByRole('heading', { name: '飞书同步中心' })).toBeInTheDocument());
@@ -241,7 +242,7 @@ it('disables preparation while a decision is still being saved', async () => {
 it('reloads configuration and batch list when a polled import finishes', async () => {
   let current = { ...batch, status: 'RUNNING' };
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [current] : path.endsWith('/items') ? { items: [], total: 0 } : current)));
-  page(); fireEvent.click(await screen.findByRole('button', { name: '查看批次' }));
+  page(); await resume();
   await screen.findAllByText('导入中');
   const before = get.mock.calls.filter(([path]) => path.endsWith('/configs')).length;
   current = { ...batch, version: 5, status: 'SUCCEEDED' };
@@ -255,8 +256,8 @@ it('opens approval option mappings and saves explicit target with current versio
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.includes('/approval-mappings/') ? { items: [mapping], total: 1 } : path === '/api/v1/organization/departments' ? [{ organization_id: 2, organization_name: '目标部门', status: 'ACTIVE', version: 4 }] : batch)));
   put.mockResolvedValue(ok({ ...mapping, version: 4 }));
   page();
-  fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
-  fireEvent.click(await screen.findByRole('button', { name: '审批选项映射' }));
+  fireEvent.click(await screen.findByRole('button', { name: '配置' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '审批映射' }));
   fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
   expect(await screen.findByLabelText('审批选项原文')).toBeDisabled();
   const save = screen.getByRole('button', { name: '保存明确映射' });
@@ -268,27 +269,26 @@ it('opens approval option mappings and saves explicit target with current versio
 it('does not allow read-only users to create approval mappings', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : { items: [], total: 0 })));
   render(<AppProviders><SyncCenterPage capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'integration.view_sync': true } }} navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
-  fireEvent.click(await screen.findByRole('button', { name: '审批选项映射' }));
-  expect(await screen.findByText('岗位变动审批选项映射')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: '配置' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '审批映射' }));
+  expect(screen.getByRole('tab', { name: '审批映射' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.queryByRole('button', { name: '新建明确映射' })).not.toBeInTheDocument();
 });
 
 it('opens independent account preview from a successful batch without import actions', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [{ ...config, can_provision_accounts: true }] : path.endsWith('/batches') ? [{ ...batch, status: 'SUCCEEDED' }] : path.endsWith('/items') ? { items: [{ ...item, target_id: 7, target_name: '合成员工', employee_no: 'E007', status: 'SUCCEEDED' }], total: 1 } : { ...batch, status: 'SUCCEEDED' })));
   render(<AppProviders><SyncCenterPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'iam.provision_directory_accounts': true } }} navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('tab', { name: '账号开通' }));
-  fireEvent.click(await screen.findByRole('button', { name: '查看账号开通' }));
-  expect(await screen.findByRole('button', { name: '预览账号开通' })).toBeDisabled();
+  await resume('查看结果');
+  expect(await screen.findByRole('button', { name: '预览账号' })).toBeDisabled();
   expect(screen.getByRole('combobox', { name: '选择开通账号人员' })).toBeEnabled();
-  expect(screen.queryByRole('button', { name: '检查导入准备' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '确认业务导入' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '导入检查' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
 });
 
 it('discards an open mapping editor when the mapping read permission is revoked', async () => {
   let revoked = false;
   get.mockImplementation((path: string) => Promise.resolve(path.includes('/mappings/') && revoked ? { error: { detail: 'revoked' }, response: new Response('', { status: 403 }) } : ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.includes('/mappings/') ? { items: [{ id: 8, kind: 'persons', target_id: 7, target_name: '合成员工', employee_no: 'E007', external_value: 'ou-protected', external_value_type: 'OPEN_ID', version: 1, config_version: 2 }], total: 1 } : { items: [], count: 0 })));
-  page(); fireEvent.click(await screen.findByRole('tab', { name: '映射与配置' }));
+  page(); fireEvent.click(await screen.findByRole('button', { name: '配置' }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '映射类型' }));
   fireEvent.click(await screen.findByText('部门映射'));
   fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
@@ -298,4 +298,32 @@ it('discards an open mapping editor when the mapping read permission is revoked'
   await screen.findByText(/已清除页面资料/);
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(screen.queryByText('ou-protected')).not.toBeInTheDocument();
+});
+
+it('opens a partial failure on failed items and blocks account selection for an authorized operator', async () => {
+  const partial = { ...batch, status: 'PARTIAL_FAILED', summary: { FAILED: 2, SUCCEEDED: 21 } };
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith('/configs') ? [{ ...config, can_provision_accounts: true }] :
+    path.endsWith('/batches') ? [partial] : path.endsWith('/items') ? { items: [{ ...item, status: 'FAILED' }], total: 2 } : partial,
+  )));
+  render(<AppProviders><SyncCenterPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'iam.provision_directory_accounts': true } }} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '同步记录' }));
+  expect(await screen.findByText('23')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看结果' }));
+  expect(await screen.findByText('导入失败')).toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith('/items')).at(-1)?.[1].params.query.status).toBe('FAILED');
+  expect(screen.queryByRole('combobox', { name: '选择开通账号人员' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '全部' }));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/items')).at(-1)?.[1].params.query.status).toBeUndefined());
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('requires an explicit source when several configurations exist', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config, { ...config, id: 2, tenant_name: '第二通讯录' }] : [])));
+  page();
+  expect(await screen.findByRole('button', { name: '生成预览' })).toBeDisabled();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '同步来源' }));
+  fireEvent.click(await screen.findByText('测试公司 · 第二通讯录', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringMatching(/batches$/), expect.objectContaining({ body: expect.objectContaining({ config_id: 2 }) })));
 });
