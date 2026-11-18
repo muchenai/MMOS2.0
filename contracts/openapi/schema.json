@@ -33541,7 +33541,14 @@
             "$ref": "#/components/schemas/OperatingSummaryOut"
           },
           "trend": {
-            "$ref": "#/components/schemas/OperatingTrendOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingTrendOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -82686,6 +82693,20 @@
               ],
               "title": "Selected Project Ids"
             }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "amount",
+              "enum": [
+                "amount",
+                "margin"
+              ],
+              "title": "Metric",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -83011,6 +83032,16 @@
                 }
               ],
               "title": "Trend Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_trend",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Trend",
+              "type": "boolean"
             }
           },
           {

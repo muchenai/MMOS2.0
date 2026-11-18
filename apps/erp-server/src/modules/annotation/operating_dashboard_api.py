@@ -1,6 +1,7 @@
 """Operating dashboard endpoint declarations; authorization stays in services."""
 
 from datetime import date
+from typing import Literal
 
 from ninja import Router
 
@@ -96,6 +97,7 @@ def comparison(
     pm_id: int | None = None,
     mode: str = "default",
     selected_project_ids: str | None = None,
+    metric: Literal["amount", "margin"] = "amount",
 ):
     return services.operating_comparison(
         request.auth,
@@ -106,6 +108,7 @@ def comparison(
         pm_id=pm_id,
         mode=mode,
         selected_project_ids=selected_project_ids,
+        metric=metric,
     )
 
 
@@ -137,6 +140,7 @@ def dashboard_read(
     project_ids: str | None = None,
     pm_id: int | None = None,
     trend_project_ids: str | None = None,
+    include_trend: bool = True,
     granularity: str = "day",
     mode: str = "default",
     selected_project_ids: str | None = None,
@@ -151,6 +155,7 @@ def dashboard_read(
         project_ids=project_ids,
         pm_id=pm_id,
         trend_project_ids=trend_project_ids,
+        include_trend=include_trend,
         granularity=granularity,
         mode=mode,
         selected_project_ids=selected_project_ids,

@@ -20184,7 +20184,7 @@ export interface components {
             margin_comparison: components["schemas"]["OperatingComparisonOut"];
             periods: components["schemas"]["OperatingPeriodComparisonOut"];
             summary: components["schemas"]["OperatingSummaryOut"];
-            trend: components["schemas"]["OperatingTrendOut"];
+            trend: components["schemas"]["OperatingTrendOut"] | null;
         };
         /** OperatingDateRange */
         OperatingDateRange: {
@@ -43719,6 +43719,7 @@ export interface operations {
                 pm_id?: number | null;
                 mode?: string;
                 selected_project_ids?: string | null;
+                metric?: "amount" | "margin";
             };
             header?: never;
             path?: never;
@@ -43862,6 +43863,7 @@ export interface operations {
                 project_ids?: string | null;
                 pm_id?: number | null;
                 trend_project_ids?: string | null;
+                include_trend?: boolean;
                 granularity?: string;
                 mode?: string;
                 selected_project_ids?: string | null;

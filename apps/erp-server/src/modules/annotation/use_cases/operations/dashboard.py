@@ -523,7 +523,10 @@ def comparison(
     pm_id=None,
     mode="default",
     selected_project_ids=None,
+    metric="amount",
 ):
+    if metric not in {"amount", "margin"}:
+        raise HttpError(422, "不支持的对比指标")
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
     projects = _projects(actor, project_ids, pm_id, auth=auth)
@@ -534,7 +537,9 @@ def comparison(
         projects = chosen
     if mode == "custom" and len(projects) > 10:
         raise HttpError(422, "每张对比图最多选择10个项目")
-    return _authorized_comparison(actor, projects, period, mode, auth=auth)
+    return _authorized_comparison(
+        actor, projects, period, mode, auth=auth, for_margin=metric == "margin"
+    )
 
 
 def _authorized_comparison(
@@ -707,6 +712,7 @@ def dashboard_read(
     project_ids=None,
     pm_id=None,
     trend_project_ids=None,
+    include_trend=True,
     granularity="day",
     mode="default",
     selected_project_ids=None,
@@ -717,12 +723,12 @@ def dashboard_read(
     today = _today()
     period = _period(kind, selected_date, custom_end, today=today)
     windows = {key: _period(key, today=today).query_range for key in ("day", "week", "month")}
-    if granularity not in {"day", "week", "month"}:
+    if include_trend and granularity not in {"day", "week", "month"}:
         raise HttpError(422, "不支持的趋势粒度")
     auth = authorization(actor)
     authorized = _projects(actor, auth=auth)
     projects = _select_projects(authorized, project_ids, pm_id)
-    trend_projects = _select_projects(authorized, trend_project_ids)
+    trend_projects = _select_projects(authorized, trend_project_ids) if include_trend else []
     amount_projects = _comparison_projects(authorized, projects, mode, selected_project_ids)
     margin_projects = _comparison_projects(
         authorized, projects, margin_mode, margin_selected_project_ids
@@ -754,7 +760,9 @@ def dashboard_read(
         "trend": trend_projection(
             _trend(trend_projects, period, granularity, reads),
             aggregate_amount_permissions(actor, trend_projects, auth=auth),
-        ),
+        )
+        if include_trend
+        else None,
         "comparison": comparison_result,
         "margin_comparison": margin_result,
         "periods": periods_projection(
