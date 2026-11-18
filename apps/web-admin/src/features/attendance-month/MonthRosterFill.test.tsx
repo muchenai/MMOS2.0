@@ -42,12 +42,13 @@ it("rechecks roster eligibility on clock change while preserving typed values", 
   expect(screen.queryByText("部分已选人员已不可填报，请返回修改并重新核对名单。")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "预览所选人员" })).toBeDisabled();
 });
-it("fills selected people only within the chosen stable target while preserving selections across searches", async () => {
+it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while preserving selections across searches", async (targetType) => {
+  api.fill.mockClear();
   api.targets.mockResolvedValue({
     total: 1,
     items: [
       {
-        target_type: "DEPARTMENT",
+        target_type: targetType,
         target_id: 13,
         code: "D13",
         name: "交付线甲",
@@ -99,7 +100,7 @@ it("fills selected people only within the chosen stable target while preserving 
   );
   fireEvent.mouseDown(await screen.findByLabelText("填补归集对象"));
   fireEvent.click(
-    await screen.findByText("部门 · 交付线甲", {
+    await screen.findByText(`${targetType === "PROJECT" ? "项目" : "部门"} · 交付线甲`, {
       selector: ".ant-select-item-option-content",
     }),
   );
@@ -126,7 +127,7 @@ it("fills selected people only within the chosen stable target while preserving 
     expect(api.fill).toHaveBeenCalledWith(
       11,
       expect.objectContaining({
-        target_kind: "DEPARTMENT",
+        target_kind: targetType,
         target_id: 13,
         rows: [
           expect.objectContaining({ person_id: 5, attendance_days: "5" }),

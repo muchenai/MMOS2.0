@@ -5,6 +5,7 @@ import pytest
 from modules.annotation.use_cases.output_normalization import prepare
 from modules.annotation.use_cases.output_source_validation import validate_output_headers
 from modules.integration.dto.project_tables import (
+    OUTPUT_COLUMNS,
     ProjectTableRow,
     ProjectTableSnapshot,
     ProjectTableSourceError,
@@ -20,7 +21,7 @@ def project_row(value, **extra):
 
 def prepared(rows, kind="SHEETS", existing=None):
     project = SimpleNamespace(pk=1, project_code="P1", project_name="Project A")
-    snapshot = ProjectTableSnapshot(tuple(rows[0].values), tuple(rows), True, "SOURCE", ())
+    snapshot = ProjectTableSnapshot(tuple(OUTPUT_COLUMNS), tuple(rows), True, "SOURCE", ())
     return prepare(project, snapshot, kind, existing or {})
 
 
@@ -198,7 +199,7 @@ def test_rename_during_read_cannot_publish_under_stale_name(sync_fixture, monkey
     def read(*args, **kwargs):
         models.Project.objects.filter(pk=f.project.pk).update(project_name="Renamed")
         row = f.row()
-        return ProjectTableSnapshot(tuple(row.values), (row,), True, "SOURCE", ())
+        return ProjectTableSnapshot(tuple(OUTPUT_COLUMNS), (row,), True, "SOURCE", ())
 
     monkeypatch.setattr(output_sources.integration, "read_project_table_source", read)
     job = f.job()

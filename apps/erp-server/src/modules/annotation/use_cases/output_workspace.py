@@ -113,6 +113,9 @@ def output_workspace(actor, query):
         work_date__lte=end,
     ):
         facts[fact.project_id].append(fact)
+    from .output_effective_quantity import OutputAcceptanceScope
+
+    acceptance_scope = OutputAcceptanceScope(readable)
     jobs = ProjectOutputSyncJob.objects.filter(
         project__in=selected,
         logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
@@ -142,7 +145,9 @@ def output_workspace(actor, query):
         can_sync = permits(sync_scope, person, p)
         ready = bool(config and config.source_status == "CONFIGURED" and config.validated_at)
         summary = (
-            summarize_output_rows(p.pk, facts[p.pk], include_completeness=True)
+            summarize_output_rows(
+                p.pk, facts[p.pk], include_completeness=True, acceptance_scope=acceptance_scope
+            )
             if can_view
             else None
         )

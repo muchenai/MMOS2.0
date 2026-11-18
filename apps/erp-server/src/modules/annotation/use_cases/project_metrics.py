@@ -19,6 +19,7 @@ from ..models import (
 )
 from .access import project_for_actor
 from .output_access import output_project_allowed, output_sync_allowed
+from .output_effective_quantity import apply_effective_quantities
 from .output_person_types import classify_output_person, source_field_value
 from .output_trial_scope import trial_output_filter
 from .project_metric_numbers import (
@@ -60,7 +61,7 @@ def exclude_rejected_facts(rows, rejected_issues):
 
 def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
     quantity = "effective_quantity" if quantity_basis == "EFFECTIVE" else "output_quantity"
-    rows = exclude_rejected_facts(rows, rejected_issues)
+    rows = apply_effective_quantities(exclude_rejected_facts(rows, rejected_issues))
     details = [row for row in rows if row.record_kind == "DETAIL"]
     groups = {"internal": [], "external": [], "unknown": []}
     for row in details:
@@ -220,7 +221,7 @@ def project_metric_data_issues(
     if confirmation_status:
         rows = rows.filter(confirmation_status=confirmation_status)
     rejected = rejected_number_issues(project, source, start, end, confirmation_status)
-    facts = exclude_rejected_facts(rows, rejected)
+    facts = apply_effective_quantities(exclude_rejected_facts(rows, rejected))
     quantity = (
         "effective_quantity"
         if config and config.quantity_basis == "EFFECTIVE"

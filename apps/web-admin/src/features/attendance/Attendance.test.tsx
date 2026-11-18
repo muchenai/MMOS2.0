@@ -665,3 +665,13 @@ it("prefills saved effective attendance without reading the online sheet", () =>
   expect(screen.getByLabelText("合成甲 员工类型")).toHaveValue("线下");
   expect(submit).not.toHaveBeenCalled();
 });
+
+it("renders nullable historical effective values while preserving zero and eight days", () => {
+  const initial = { ...roster, can_read: true, items: roster.items.map((item, index) => ({ ...item, effective_values: index === 0 ? { [item.roles[0]]: { wage_days: "0", employee_type: "线下", attendance_days: "8", performance_amount: null, extra_amount: null, remarks: null } } : {} })) };
+  render(<AppProviders><AttendanceSubmit roster={initial} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByText("手动填写"));
+  expect(screen.getByLabelText("合成甲 工资天数")).toHaveValue("0");
+  expect(screen.getByLabelText("合成甲 出勤天数")).toHaveValue("8");
+  expect(screen.getByLabelText("合成甲 额外金额")).toHaveValue("");
+  expect(screen.getByLabelText("合成甲 备注")).toHaveValue("");
+});

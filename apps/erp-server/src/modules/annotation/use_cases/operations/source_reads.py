@@ -63,6 +63,9 @@ class ReportSourceReads:
             cutoff = min(week + timedelta(days=6), self.business_date)
             fact_dates |= Q(work_date__range=(week, cutoff))
             job_dates |= Q(date_from__lte=cutoff, date_to__gte=week)
+        from ..output_effective_quantity import OutputAcceptanceScope
+
+        self.output_acceptance_scope = OutputAcceptanceScope(ids)
         self.facts, self.jobs = defaultdict(list), defaultdict(list)
         for fact in (
             ProjectOutputFact.objects.filter(

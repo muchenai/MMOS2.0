@@ -255,6 +255,9 @@ def recover_operating_calculations():
 
 def operating_report_computation(report):
     data = {**report.result}
+    effective_stale = bool(report.result) and "business_effective_quantities" not in (
+        report.result.get("source_snapshot") or {}
+    )
     identity_stale = False
     if (
         report.calculation_status == "SUCCEEDED"
@@ -281,6 +284,13 @@ def operating_report_computation(report):
         item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
         for item in data.get("issues", [])
     ]
+    if effective_stale:
+        issues.append(
+            {
+                "code": "OUTPUT_EFFECTIVE_QUANTITY_PENDING",
+                "message": "有效产出规则尚未重新计算，显示金额为旧结果",
+            }
+        )
     if identity_stale:
         issues.append(
             {
@@ -303,7 +313,9 @@ def operating_report_computation(report):
             }
         )
     data.update(
-        calculation_status="PENDING" if identity_stale else report.calculation_status,
+        calculation_status="PENDING"
+        if identity_stale or effective_stale and report.calculation_status == "SUCCEEDED"
+        else report.calculation_status,
         computed_at=report.computed_at,
         input_version=report.desired_version,
         baseline_version=report.result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
@@ -374,3 +386,9 @@ def issue_message(code):
         "zero": "当前为零，无法计算对应比例：",
         "unit_conflict": "单位不一致，请核对：",
     }.get(parts[0], "需核对：") + detail
+
+
+def invalidate_acceptance_output(batch, before_status):
+    """Acceptance scope changes affect every cached week of the project."""
+    if "ACCEPTED" in {before_status, batch.status}:
+        invalidate_operating_sources(project_id=batch.project_id)

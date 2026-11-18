@@ -368,3 +368,77 @@ def test_invoice_allocation_growth_preserves_default_order_and_output(ctx, mode)
     invoice.refresh_from_db()
     assert item["field_access"]
     assert business_values(item) == business_values(ledger._invoice_out(ctx.actor, invoice))
+
+
+@pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
+@pytest.mark.parametrize("read", LISTS[:2], ids=["billing", "invoices"])
+@pytest.mark.parametrize("company_kind", ["direct", "historical", "missing"])
+def test_company_attribution_and_distinct_projects_have_bounded_queries(
+    ctx, mode, read, company_kind
+):
+    from modules.annotation.models import (
+        CompanyHistoricalAttribution,
+        CompanyHistoricalReview,
+        CustomerCompany,
+    )
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
+
+    authorize(ctx, mode)
+    company = CustomerCompany.objects.create(
+        customer=ctx.customer,
+        company_code="PERF",
+        short_name="Company",
+        full_name="Company Ltd",
+        taxpayer_id="PERF-TAX",
+        payment_terms_days=30,
+    )
+    snapshot = basic_company_snapshot(company)
+    for number in range(1, 6):
+        project = Project.objects.create(
+            project_code=f"PERF-{number}",
+            project_name=f"Project {number}",
+            customer=ctx.customer,
+            requirement=ctx.requirement,
+            pm=ctx.person,
+            is_legacy=False,
+            status="OPERATING",
+        )
+        request, invoice, _, _ = records(ctx, number, project=project)
+        record = request if read is billing.billing_requests else invoice
+        if company_kind == "direct":
+            type(record).objects.filter(pk=record.pk).update(
+                company=company, company_snapshot=snapshot
+            )
+        elif company_kind == "historical":
+            review = CompanyHistoricalReview.objects.create(
+                batch_key="PERF",
+                item_key=str(number),
+                manifest_digest="0" * 64,
+                source_model=record._meta.model_name,
+                source_id=record.pk,
+                reviewer=ctx.actor,
+                executor=ctx.actor,
+                reviewed_at=timezone.now(),
+                status="APPLIED",
+            )
+            CompanyHistoricalAttribution.objects.create(
+                source_model=record._meta.model_name,
+                source_id=record.pk,
+                company=company,
+                company_snapshot=snapshot,
+                review=review,
+            )
+        if number == 1:
+            with CaptureQueriesContext(connection) as first:
+                read(ctx.actor)
+            baseline = len(first)
+    with CaptureQueriesContext(connection) as queries:
+        result = read(ctx.actor)
+    assert result["count"] == 5
+    assert len(queries) <= baseline + 2
+    assert len(queries) <= 40
+    for item in result["items"]:
+        if read is billing.billing_requests:
+            assert item["payment_terms_days"] == (None if company_kind == "missing" else 30)
+        else:
+            assert item["company_id"] == (None if company_kind == "missing" else company.pk)

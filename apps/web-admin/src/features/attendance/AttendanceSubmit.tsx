@@ -16,7 +16,7 @@ import {
   AttendanceRosterForm,
   type RosterValues,
 } from "./AttendanceRosterForm";
-import { emptyValues, rowErrors } from "./presentation";
+import { normalizeAttendanceValues, rowErrors } from "./presentation";
 import { attendanceApi } from "./api";
 function SubmitForm({
   roster,
@@ -38,8 +38,7 @@ function SubmitForm({
         .map((item) => [
           item.person_key,
           {
-            ...emptyValues(),
-            ...(item.roles.length === 1 ? item.effective_values?.[item.roles[0]] : {}),
+            ...normalizeAttendanceValues(item.roles.length === 1 ? item.effective_values?.[item.roles[0]] : {}),
             role: item.roles.length === 1 ? item.roles[0] : "",
           },
         ]),

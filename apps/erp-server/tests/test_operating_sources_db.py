@@ -467,10 +467,29 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert result["output_value"] == "1000"
     assert result["total_cost"] == "480"
     assert result["profit"] == "520"
-    assert result["automatic_quantity"] == "999"
+    assert result["automatic_quantity"] == "1000"
     assert result["cost_complete"] is True
     assert sum(Decimal(row["cost"]) for row in result["daily"]) == 480
     assert len(result["source_snapshot"]["facts"]) == 1
+    from modules.annotation.models import AcceptanceBatch
+
+    batch = AcceptanceBatch.objects.create(
+        project=project,
+        sequence=1,
+        title="Accepted period",
+        delivery_scope="Work",
+        amount="100",
+        period_start=start,
+        period_end=start,
+        status="ACCEPTED",
+        recorded_by=actor,
+    )
+    accepted_result = calculate_report(report)
+    assert accepted_result["automatic_quantity"] == "999"
+    assert accepted_result["input_fingerprint"] != result["input_fingerprint"]
+    batch.status = "VOIDED"
+    batch.save(update_fields=["status"])
+    assert calculate_report(report)["automatic_quantity"] == "1000"
     report.checked_quantity = "0"
     zero_value = calculate_report(report)
     assert "zero:value" not in zero_value["issues"]

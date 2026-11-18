@@ -157,6 +157,17 @@ function Workspace({
     ),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
+  const [optionSearch, setOptionSearch] = useState("");
+  const [optionOffset, setOptionOffset] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<{ value: number; label: string }>();
+  const projectOptions = useResource(useCallback((signal: AbortSignal) =>
+    outputApi.workspace({ search: optionSearch, offset: optionOffset, limit: 20 }, signal).catch((error: unknown) => {
+      if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) setSelectedOption(undefined);
+      throw error;
+    }),
+  [optionSearch, optionOffset]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const optionRows = (projectOptions.data?.items ?? []).map(row => ({ value: row.project_id, label: `${row.project_code} · ${row.project_name}` }));
+  if (projectOptions.data && selectedOption && selectedOption.value === projectId && !optionRows.some(row => row.value === projectId)) optionRows.unshift(selectedOption);
   const runtimeHealth = state.data?.runtime_health;
   const healthIssues = outputRuntimeIssues(runtimeHealth);
   const denyState = state.deny;
@@ -170,6 +181,7 @@ function Workspace({
   });
   useEffect(() => {
     const clear = () => {
+      setSelectedOption(undefined);
       setSelected(undefined);
       setSync(undefined);
       setPicker(false);
@@ -248,14 +260,16 @@ function Workspace({
           placeholder="全部项目"
           value={projectId}
           style={{ width: 210 }}
-          optionFilterProp="label"
-          options={
-            state.data?.items.map((row) => ({
-              value: row.project_id,
-              label: `${row.project_code} · ${row.project_name}`,
-            })) || []
-          }
+          filterOption={false}
+          onSearch={(value) => { setOptionSearch(value); setOptionOffset(0); }}
+          loading={projectOptions.loading}
+          options={optionRows}
+          popupRender={menu => <>{menu}<Space>
+            <Button size="small" disabled={projectOptions.loading || optionOffset === 0} onClick={() => setOptionOffset(Math.max(0, optionOffset - 20))}>上一页</Button>
+            <Button size="small" disabled={projectOptions.loading || optionOffset + 20 >= (projectOptions.data?.count ?? 0)} onClick={() => setOptionOffset(optionOffset + 20)}>下一页</Button>
+          </Space></>}
           onChange={(value) => {
+            setSelectedOption(optionRows.find(row => row.value === value));
             setProjectId(value);
             change();
           }}

@@ -6,6 +6,7 @@ import { OutputFacts } from "./OutputFacts";
 
 const preferenceKey = "mmos.output.columns.v1";
 const row: OutputFact = {
+  effective_quantity_basis: "",
   id: 1,
   project_id: 12,
   person_key: "external:12:张三",
@@ -145,4 +146,15 @@ it("restores the page even when saving browser preferences fails", async () => {
   expect(headers()).toEqual(defaultHeaders);
   fireEvent.click(screen.getByLabelText("显示列：外部人员类型"));
   expect(screen.getByRole("columnheader", { name: "外部人员类型" })).toBeVisible();
+});
+
+
+it("shows business effective quantity separately from the original source value", async () => {
+  const businessRow = { ...row, effective_quantity: "200", source_effective_quantity: "60", effective_quantity_basis: "AWAITING_ACCEPTANCE", normalized_fields: { 产出量: "200", 有效产出量: "60" } };
+  render(<AppProviders><OutputFacts rows={[businessRow]} count={1} page={1} onPage={vi.fn()} currentSource="current" /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "全部字段" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("原始有效产出量");
+  expect(dialog).toHaveTextContent("200");
+  expect(dialog).toHaveTextContent("60");
 });

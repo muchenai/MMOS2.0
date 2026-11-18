@@ -75,9 +75,11 @@ def test_source_aliases_flow_through_preview_save_and_sync(output_fixture, monke
     f = output_fixture
     mapping = {"日期": "统计日", "工号": "员工编码", "项目名称": "项目"}
 
+    headers = [mapping.get(key, key) for key in integration.OUTPUT_COLUMNS]
+
     def read(*args, **kwargs):
         return _snapshot(
-            [["说明"], [], ["统计日", "员工编码", "项目"]],
+            [["说明"], [], headers],
             "SCHEMA",
             field_mapping=kwargs.get("field_mapping"),
         )
@@ -89,11 +91,7 @@ def test_source_aliases_flow_through_preview_save_and_sync(output_fixture, monke
         field_mapping=mapping,
         mapping_confirmed=True,
     )
-    assert services.preview_output_source(f.actor, f.project.pk, data)["actual_columns"] == [
-        "统计日",
-        "员工编码",
-        "项目",
-    ]
+    assert services.preview_output_source(f.actor, f.project.pk, data)["actual_columns"] == headers
     saved = services.save_output_source(f.actor, f.project.pk, data)
     assert saved["status"] == "CONFIGURED"
     snapshot = read_source(
@@ -105,4 +103,4 @@ def test_source_aliases_flow_through_preview_save_and_sync(output_fixture, monke
             }
         )
     )
-    assert snapshot.headers == ("统计日", "员工编码", "项目")
+    assert snapshot.headers == tuple(headers)

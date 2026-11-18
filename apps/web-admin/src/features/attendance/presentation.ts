@@ -18,6 +18,11 @@ export const emptyValues = (): AttendanceValues => ({
   extra_amount: "",
   remarks: "",
 });
+export function normalizeAttendanceValues(values?: Record<string, unknown> | null): AttendanceValues {
+  return Object.fromEntries(
+    attendanceFields.map(([field]) => [field, values?.[field] == null ? "" : String(values[field])]),
+  ) as AttendanceValues;
+}
 export const displayValue = (value: unknown) =>
   value === null || value === undefined || value === "" ? "—" : String(value);
 export const sourceLabel = (value: string) =>

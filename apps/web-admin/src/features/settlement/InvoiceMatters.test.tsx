@@ -64,3 +64,23 @@ it.each(["hidden", "masked"] as const)("does not offer or send amount-derived st
   expect(screen.queryByRole("combobox", { name: "开票事项状态" })).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/finance/invoice-matters", expect.objectContaining({ params: { query: expect.objectContaining({ status: undefined }) } }));
 });
+
+
+it.each(["合成客户", "项目甲", "YS-20261117"])("submits search %s and preserves it across pagination", async keyword => {
+  render(<AppProviders><InvoiceLedger canManage={false} capabilities={caps} /></AppProviders>);
+  const input = await screen.findByRole("searchbox", { name: "搜索开票事项" });
+  fireEvent.change(input, { target: { value: ` ${keyword} ` } });
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ search: keyword, offset: 0 }));
+  fireEvent.click(await screen.findByTitle("2"));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ search: keyword, offset: 20 }));
+});
+
+it.each(["customer_name", "project_name", "project_code", "acceptance_no"])("revoking %s hides the combined search and suppresses bookmarked filters", async field => {
+  window.history.replaceState(null, "", "/invoices?matter_search=private");
+  const view = render(<AppProviders><InvoiceLedger canManage={false} capabilities={caps} /></AppProviders>);
+  await screen.findByRole("searchbox", { name: "搜索开票事项" });
+  view.rerender(<AppProviders><InvoiceLedger canManage={false} capabilities={{ ...caps, finance_fields: { invoice: { ...access, [field]: { ...access[field as keyof typeof access], read: 'hidden' } } } }} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("searchbox", { name: "搜索开票事项" })).not.toBeInTheDocument());
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query.search).toBeUndefined());
+});

@@ -42,6 +42,8 @@ def number(row, field):
     column = COLUMNS[field]
     if column in getattr(row, "missing_columns", []):
         return None, "MISSING_COLUMN"
+    if field == "effective_quantity" and hasattr(row, "_effective_quantity_basis"):
+        return parse_number(row.effective_quantity)
     normalized, raw = getattr(row, "normalized_fields", {}), getattr(row, "raw_fields", {})
     if column in normalized or column in raw:
         return parse_number(source_field_value(row, column))

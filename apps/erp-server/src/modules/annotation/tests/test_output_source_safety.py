@@ -36,7 +36,7 @@ def test_source_save_rejects_unusable_headers_preserving_configuration(
     with pytest.raises(HttpError) as error:
         f.configure(version=1)
     assert error.value.status_code == 422
-    assert "日期" in str(error.value)
+    assert "标准产出列" in str(error.value)
     assert services.project_output_configuration(f.actor, f.project.pk) == good
     assert models.ProjectOutputConfigurationEvent.objects.count() == 1
 
@@ -49,7 +49,15 @@ def test_custom_identity_headers_can_be_previewed_then_explicitly_mapped(
         integration,
         "read_project_table_source",
         lambda *a, **kw: SimpleNamespace(
-            headers=("记录日期", "员工编码", "项目", "说明"), complete=True, errors=()
+            headers=(
+                "记录日期",
+                "员工编码",
+                "项目",
+                "说明",
+                *(c for c in integration.OUTPUT_COLUMNS if c not in {"日期", "工号", "项目名称"}),
+            ),
+            complete=True,
+            errors=(),
         ),
     )
     preview = services.preview_output_source(
@@ -57,7 +65,7 @@ def test_custom_identity_headers_can_be_previewed_then_explicitly_mapped(
         f.project.pk,
         dict(version=0, table_url="https://tenant.feishu.cn/sheets/doc?sheet=s"),
     )
-    assert preview["actual_columns"] == ["记录日期", "员工编码", "项目", "说明"]
+    assert preview["actual_columns"][:4] == ["记录日期", "员工编码", "项目", "说明"]
     result = f.configure(
         field_mapping={"日期": "记录日期", "工号": "员工编码", "项目名称": "项目"},
         mapping_confirmed=True,
@@ -72,7 +80,7 @@ def test_summary_only_source_can_be_configured(output_fixture, monkeypatch):
         integration,
         "read_project_table_source",
         lambda *a, **kw: SimpleNamespace(
-            headers=("日期", "人员类型", "产出量", "项目名称"), complete=True, errors=()
+            headers=integration.OUTPUT_COLUMNS, complete=True, errors=()
         ),
     )
     assert f.configure()["status"] == "CONFIGURED"
@@ -102,7 +110,7 @@ def test_computed_sync_updates_values_but_preserves_missing_history(sync_fixture
     f = sync_fixture
     f.sync([f.row(), f.row(**{"日期": "2026-10-11"})])
     snapshot = integration.ProjectTableSnapshot(
-        headers=tuple(f.row().values),
+        headers=integration.OUTPUT_COLUMNS,
         rows=(f.row(**{"产出量": "12", "日期": "2026/10/10"}),),
         complete=True,
         scope="SOURCE",
@@ -183,7 +191,7 @@ def test_calculated_error_values_follow_existing_field_mapping_rules(
     column = "产出量" if mapped else "人员所属"
     row = f.row(**{column: "#N/A"})
     snapshot = integration.ProjectTableSnapshot(
-        tuple(row.values),
+        tuple(dict.fromkeys((*integration.OUTPUT_COLUMNS, *row.values))),
         (row,),
         True,
         "SOURCE",
@@ -222,3 +230,26 @@ def test_formula_source_errors_provide_actionable_guidance(
     assert error.value.status_code == 422
     assert "公式" in str(error.value)
     assert code not in str(error.value)
+
+
+@pytest.mark.parametrize("omitted", [None, "子任务名称", "备注", "质检通过量", "外部人员类型"])
+def test_standard_22_columns_save_with_optional_extensions_omitted(
+    output_fixture, monkeypatch, omitted
+):
+    optional = {"子任务名称", "备注", "质检通过量", "外部人员类型"}
+    headers = tuple(
+        column
+        for column in integration.OUTPUT_COLUMNS
+        if column not in (optional if omitted is None else {omitted})
+    )
+    if omitted is None:
+        assert len(headers) == 22
+    monkeypatch.setattr(
+        integration,
+        "read_project_table_source",
+        lambda *a, **kw: SimpleNamespace(headers=headers, complete=True, errors=()),
+    )
+    saved = output_fixture.configure()
+    assert saved["status"] == "CONFIGURED"
+    assert saved["version"] == 1
+    assert saved["sync_ready"] is True
