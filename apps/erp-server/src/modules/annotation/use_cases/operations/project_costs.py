@@ -20,6 +20,7 @@ from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
 from .access import require_project
 from .amount_projection import project_cost_projection
+from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
@@ -272,6 +273,9 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "missing_week_count": missing,
         "issues": [_issue(code, contexts.get(code, ())) for code in issues],
         "computed_at": timezone.now(),
+        "approved_settlement": approved_settlement_projection(
+            actor, project, date_from=date_from, date_to=date_to
+        ),
     }
 
     return project_cost_projection(data, visibility.amount_permissions)

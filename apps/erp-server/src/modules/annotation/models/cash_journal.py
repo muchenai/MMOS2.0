@@ -77,6 +77,8 @@ class CashJournalEntry(models.Model):
 
 
 class CashJournalAllocation(models.Model):
+    is_active = models.BooleanField(default=True, db_index=True)
+
     return_of = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="cash_returns"
     )

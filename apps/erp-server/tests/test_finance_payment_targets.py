@@ -8,7 +8,9 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.test_finance_1030_cash import debts as debts
 from tests.test_finance_1030_cash import default_cash_account
+from tests.test_finance_1030_cash import finance as finance
 from tests.test_finance_approval_records import (
     APP,
     DEFINITIONS,
@@ -77,10 +79,10 @@ def cash(actor, row, *, amount="30.00", status="ACTIVE", opening=False):
     return entry
 
 
-def test_candidates_include_controlled_cny_successful_sources(config, actor):
+def test_candidates_include_controlled_cny_successful_sources(config, actor, debts):
     expense = record(config)
     record(config, "CORPORATE_PAYMENT", currency="USD")
-    project = record(config, "PROJECT_PAYMENT")
+    project = record(config, "PROJECT_PAYMENT", project=debts[0].project, project_match="MATCHED")
     record(config, "LOAN_REQUEST", last_success_at=None)
     page = services.list_finance_payment_targets(actor)
     assert [item["id"] for item in page["items"]] == [project.pk, expense.pk]

@@ -67,6 +67,11 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.employment_sync import sync_feishu_employment
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.finance_approval_history import (
+    process_part_time_history_sync,
+    recover_part_time_history_sync,
+    start_part_time_history_sync,
+)
 from .use_cases.finance_approval_reads import (
     observe_finance_approval_event,
     process_finance_approval_read_job,
@@ -78,6 +83,7 @@ from .use_cases.finance_approval_source import (
     read_finance_approval_snapshot,
     read_finance_approval_source,
 )
+from .use_cases.finance_part_time_snapshot import part_time_source_snapshot
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
     fetch_holiday_calendar,
@@ -1169,3 +1175,59 @@ def sync_onboarding_offer_sources(*, check_only=False):
     from .use_cases.onboarding_offer_sync import sync_onboarding_offer_sources as execute
 
     return execute(check_only=check_only)
+
+
+__all__ += ["part_time_source_snapshot"]
+
+__all__ += [
+    "start_part_time_history_sync",
+    "process_part_time_history_sync",
+    "recover_part_time_history_sync",
+]
+
+
+from .use_cases.finance_approval_access import (  # noqa: E402
+    part_time_settlement_records as part_time_settlement_records,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    archive_part_time_attachment as archive_part_time_attachment,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    queue_part_time_attachments as queue_part_time_attachments,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    read_part_time_attachment as read_part_time_attachment,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    recover_part_time_attachments as recover_part_time_attachments,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    retry_part_time_processing as retry_part_time_processing,
+)
+
+__all__ += [
+    "part_time_settlement_records",
+    "archive_part_time_attachment",
+    "queue_part_time_attachments",
+    "read_part_time_attachment",
+    "recover_part_time_attachments",
+    "retry_part_time_processing",
+]
+
+
+def part_time_source_projection(actor, records, *, include_jobs=False):
+    from .use_cases.finance_approval_records import part_time_source_projection as execute
+
+    return execute(actor, records, include_jobs=include_jobs)
+
+
+def part_time_settlement_attachment(actor, record_id, attachment_index):
+    from .use_cases.finance_approval_downloads import finance_approval_attachment as execute
+
+    return execute(actor, record_id, attachment_index, module=True)
+
+
+def part_time_settlement_is_finance(actor):
+    from .use_cases.finance_approval_access import part_time_settlement_is_finance as execute
+
+    return execute(actor)

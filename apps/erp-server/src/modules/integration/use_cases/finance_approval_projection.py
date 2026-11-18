@@ -32,11 +32,22 @@ def original_allowed(record, access):
     # Only configured IDs and finite canonical structures prove original content.
     if not isinstance(application, dict):
         return False
+    source_times = (
+        {"source_start_time", "source_end_time"}
+        if record.approval_type == "PROJECT_PAYMENT"
+        else set()
+    )
+    if any(
+        application.get(key) is not None
+        and (type(application[key]) is not int or application[key] < 0)
+        for key in source_times
+    ):
+        return False
     details = application.get("payment_details", [])
     if not isinstance(details, list):
         return False
     return bool(
-        not (set(application) - {*APPLICATION, "payment_details", "fields"})
+        not (set(application) - {*APPLICATION, *source_times, "payment_details", "fields"})
         and stored_content_known(record)
         and all(
             isinstance(row, dict)

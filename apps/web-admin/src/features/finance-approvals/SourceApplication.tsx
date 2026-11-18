@@ -1,4 +1,4 @@
-import { Descriptions, Typography } from "antd";
+import { Descriptions } from "antd";
 import type { Schema } from "../projects/api";
 import { canReadField } from "../../shared/finance/fieldAccess";
 import { financeTable } from "../../shared/finance/FinanceTable";
@@ -18,6 +18,5 @@ export function SourceApplication({ application }: { application: Partial<Schema
       { title: "来源行号", dataIndex: "source_line_no" }, { title: "项目名称", dataIndex: "project_name" }, { title: "项目编号", dataIndex: "project_code" },
       { title: "付款事由", dataIndex: "reason" }, { title: "来源金额（CNY）", render: (_, row) => canReadField(row.field_access, "payment_amount") ? row.amount : "无权限" },
     ]} />}
-    <Typography.Paragraph type="secondary">仅展示已登记且获授权的来源字段。</Typography.Paragraph>
   </section>;
 }

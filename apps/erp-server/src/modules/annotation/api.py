@@ -619,3 +619,7 @@ router.add_router("", customer_companies_router)
 
 
 router.add_router("", expense_loan_offset_router)
+
+from .part_time_settlement_api import router as part_time_settlement_router  # noqa: E402
+
+router.add_router("", part_time_settlement_router)

@@ -8,7 +8,11 @@ from urllib.parse import quote
 import httpx
 from django.views.decorators.debug import sensitive_variables
 
-from ..dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
+from ..dto.finance_approval_source import (
+    FinanceApprovalInstancePage,
+    FinanceApprovalSource,
+    FinanceApprovalSourceError,
+)
 from .apps import business_app
 from .oauth_client import TENANT_TOKEN_URL
 
@@ -41,6 +45,16 @@ def _load_json(value):
         return json.loads(value, object_pairs_hook=_unique_object)
     except (ValueError, UnicodeError, RecursionError):
         raise FinanceApprovalSourceError() from None
+
+
+def _timestamp(value):
+    if value is None:
+        return None
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,16}", value):
+        value = int(value)
+    if type(value) is not int or not 0 <= value < 10000000000000000:
+        raise FinanceApprovalSourceError()
+    return value
 
 
 class FeishuFinanceApprovalClient:
@@ -118,7 +132,9 @@ class FeishuFinanceApprovalClient:
             or data.get("instance_code") != instance_code
             or data.get("approval_code") != approval_code
             or not isinstance(data.get("status"), str)
-            or data.get("status") not in _STATUSES
+            or (approval_type != "PROJECT_PAYMENT" and data.get("status") not in _STATUSES)
+            or not data.get("status")
+            or len(data.get("status")) > 128
             or type(data.get("reverted")) is not bool
         ):
             raise FinanceApprovalSourceError()
@@ -162,4 +178,68 @@ class FeishuFinanceApprovalClient:
             form_json=form,
             serial_number=serial,
             applicant_open_id=applicant,
+            start_time=_timestamp(data.get("start_time")),
+            end_time=_timestamp(data.get("end_time")),
         )
+
+    @sensitive_variables()
+    def query_instances(self, approval_type, *, page_token=""):
+        code = self._definitions.get(approval_type)
+        if not code or not self._app.app_id or not self._app.app_secret:
+            raise FinanceApprovalSourceError("finance_approval_not_configured")
+        if not isinstance(page_token, str) or len(page_token) > 4096:
+            raise FinanceApprovalSourceError()
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self._transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TENANT_TOKEN_URL,
+                json={"app_id": self._app.app_id, "app_secret": self._app.app_secret},
+            ).get("tenant_access_token")
+            if (
+                not isinstance(token, str)
+                or not token
+                or len(token) > 4096
+                or not token.isascii()
+                or any(ord(c) <= 32 or ord(c) == 127 for c in token)
+            ):
+                raise FinanceApprovalSourceError()
+            params = {"page_size": 20, "user_id_type": "open_id"}
+            if page_token:
+                params["page_token"] = page_token
+            data = self._json(
+                client,
+                "POST",
+                _INSTANCE_URL + "query",
+                params=params,
+                json={"approval_code": code, "with_revoked_instance": True},
+                headers={"Authorization": f"Bearer {token}"},
+            ).get("data")
+        if not isinstance(data, dict) or type(data.get("has_more")) is not bool:
+            raise FinanceApprovalSourceError()
+        rows, cursor = data.get("instance_list"), data.get("page_token", "")
+        if (
+            not isinstance(rows, list)
+            or len(rows) > 20
+            or not isinstance(cursor, str)
+            or len(cursor) > 4096
+            or data["has_more"]
+            and (not cursor or cursor == page_token)
+        ):
+            raise FinanceApprovalSourceError()
+        codes = []
+        statuses = []
+        for row in rows:
+            if (
+                not isinstance(row, dict)
+                or not isinstance(row.get("approval"), dict)
+                or row["approval"].get("code") != code
+                or not isinstance(row.get("instance"), dict)
+            ):
+                raise FinanceApprovalSourceError()
+            codes.append(_identifier(row["instance"].get("code")))
+            status = row["instance"].get("status", "")
+            if not isinstance(status, str) or len(status) > 128:
+                raise FinanceApprovalSourceError()
+            statuses.append({"approved": "APPROVED", "pending": "PENDING"}.get(status, ""))
+        return FinanceApprovalInstancePage(tuple(codes), data["has_more"], cursor, tuple(statuses))

@@ -31,6 +31,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (currentPath === "/workbench/cash") return labels.has(currentPath) ? [root, { label: "财务" }, { label: "日记账" }] : [root, { label: "页面不存在或无权访问" }];
   if (currentPath.startsWith('/workbench')) return [root, { label: '工作台', href: '/' }, ...(currentPath === '/workbench/sources' ? [{ label: '经营数据配置' }] : currentPath.startsWith('/workbench/reports/') ? [{ label: '经营周报详情' }] : /^\/workbench\/projects\/\d+\/weeks\//.test(currentPath) ? [{ label: '未提交周报预览' }] : [])];
   if (/^\/cli\/plans\/[^/]+$/.test(currentPath)) return [root, { label: '我的账号', href: '/account' }, { label: 'CLI 计划确认' }];
+  if (/^\/finance\/part-time-settlements\/\d+$/.test(currentPath) && labels.has('/finance/part-time-settlements')) {
+    return [root, { label: '财务' }, { label: '兼职结算', href: '/finance/part-time-settlements' }, { label: '结算详情' }];
+  }
   const currentLabel = labels.get(currentPath);
   if (currentPath === '/company-calendar' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   if (currentPath === '/position-costs' && currentLabel) return [root, { label: '财务' }, { label: currentLabel }];

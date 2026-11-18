@@ -275,8 +275,8 @@ def test_loan_return_preserves_original_cash(finance):
         services.cash_refund_entry(finance, original["id"], command)
 
 
-def test_project_actual_partial_payment_and_refund_split_no_duplicate_cost(config, finance):
-    first = record(config, "PROJECT_PAYMENT")
+def test_project_actual_partial_payment_and_refund_split_no_duplicate_cost(config, finance, debts):
+    first = record(config, "PROJECT_PAYMENT", project=debts[0].project, project_match="MATCHED")
     second = record(config, "CORPORATE_PAYMENT")
     data = dict(
         business_date="2026-01-02",

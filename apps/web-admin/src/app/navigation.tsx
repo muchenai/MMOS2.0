@@ -1,3 +1,4 @@
+import { canViewSettlements } from "../features/part-time-settlements/access";
 import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
@@ -63,6 +64,7 @@ export function buildNavigation({
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
+  if (canViewSettlements(capabilities)) financeItems.push({ key: "/finance/part-time-settlements", label: "兼职结算" });
   if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
   if (finance && canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", ...(canGroupFinanceApprovals(capabilities) ? { children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) } : {}) });
   if (can("hr.view_onboarding_candidates")) hrItems.push({ key: "/hr/candidates", label: "候选人库" });

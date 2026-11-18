@@ -1,4 +1,4 @@
-"""Atomic cash facts; saved business links are append-only and idempotent."""
+"""Atomic cash facts and versioned, auditable business allocation commands."""
 
 import hashlib
 import json
@@ -14,8 +14,18 @@ from pydantic import ValidationError
 from modules.audit.services import record_business_operation
 from modules.organization.services import lock_structure_mutation
 
-from ...cash_schemas import CashAllocationAppend, CashEntryCreate
-from ...models.cash_journal import CashJournalEntry, CashJournalOperation, CashJournalRevision
+from ...cash_schemas import (
+    CashAllocationAppend,
+    CashAllocationChange,
+    CashAllocationUnlink,
+    CashEntryCreate,
+)
+from ...models.cash_journal import (
+    CashJournalAllocation,
+    CashJournalEntry,
+    CashJournalOperation,
+    CashJournalRevision,
+)
 from ..finance_projection import finance_read, require_payload
 from .cash_balance import advance_cash_book, lock_cash_book, today
 from .cash_business_links import resolve_links, write_links
@@ -150,7 +160,9 @@ def validate_append(entry, data):
 
     if entry_transfer(entry) or entry_transfer_intent(entry):
         raise HttpError(409, "内部转账不能关联经营业务")
-    allocated = entry.allocations.aggregate(total=Sum("amount"))["total"] or ZERO
+    allocated = (
+        entry.allocations.filter(is_active=True).aggregate(total=Sum("amount"))["total"] or ZERO
+    )
     _date_and_total(
         data,
         amount=max(
@@ -176,6 +188,11 @@ def cash_append_allocations(actor, entry_id, data):
         raise HttpError(409, "历史日记账的来源与业务关联尚未核对，当前仅保留查询")
     digest = command_hash({"operation": "append", "entry_id": entry_id, **data})
     targets = resolve_links(actor, data["allocations"], income=entry.income > ZERO)
+    if not entry.bank_account_id and any(
+        isinstance(target, dict) and target["approval_type"] == "PROJECT_PAYMENT"
+        for _, target in targets
+    ):
+        raise HttpError(409, "项目付款必须关联已归属银行账户的支出")
     previous = command_replay(actor, data["idempotency_key"], digest)
     if previous:
         return serialize_entry(entry, history=True, actor=actor)
@@ -202,3 +219,105 @@ def cash_update_entry(actor, entry_id, data):
 def cash_void_entry(actor, entry_id, data):
     _authorize(actor, write=True, operation="create")
     raise HttpError(409, "本期不开放日记账独立作废，请使用已确认的业务更正入口")
+
+
+@finance_read("cash", refresh=True)
+@transaction.atomic
+def cash_change_allocation(actor, entry_id, allocation_id, data):
+    return _change_allocation(actor, entry_id, allocation_id, data, unlink=False)
+
+
+@finance_read("cash", refresh=True)
+@transaction.atomic
+def cash_unlink_allocation(actor, entry_id, allocation_id, data):
+    return _change_allocation(actor, entry_id, allocation_id, data, unlink=True)
+
+
+def _change_allocation(actor, entry_id, allocation_id, supplied, *, unlink):
+    # Same global lock order as append/refund/offset writers, including replays.
+    lock_structure_mutation()
+    lock_cash_book()
+    actor = _authorize(actor, write=True, lock=True, operation="allocate")
+    require_payload(actor, "cash", supplied)
+    data = _validate(CashAllocationUnlink if unlink else CashAllocationChange, supplied)
+    entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
+    if not entry.bank_account_id:
+        raise HttpError(409, "关联更正须使用已归属银行账户的支出")
+    allocation = get_object_or_404(
+        CashJournalAllocation.objects.select_for_update(), pk=allocation_id, entry=entry
+    )
+    if not allocation.finance_approval_id or allocation.return_of_id:
+        raise HttpError(409, "仅原支出审批分配支持更正或解除")
+    old_line = dict(finance_approval_id=allocation.finance_approval_id, amount=allocation.amount)
+    require_payload(actor, "cash", {"allocations": [old_line]})
+    resolve_links(actor, [old_line], income=False)
+    lines = (
+        []
+        if unlink
+        else [dict(finance_approval_id=data["finance_approval_id"], amount=data["amount"])]
+    )
+    resolve_links(actor, lines, income=False)
+    digest = command_hash(
+        dict(
+            operation="unlink" if unlink else "change",
+            entry_id=entry_id,
+            allocation_id=str(allocation_id),
+            **data,
+        )
+    )
+    previous = command_replay(actor, data["idempotency_key"], digest)
+    if previous:
+        return serialize_entry(entry, history=True, actor=actor)
+    if (
+        not allocation.is_active
+        or entry.source_kind == "LEGACY"
+        or entry.original_entry_id
+        or entry.inclusion_state != "POSTED"
+        or entry.expense <= ZERO
+    ):
+        raise HttpError(409, "该支出或关联不能更正，请刷新后重试")
+    returned = (
+        allocation.cash_returns.filter(
+            is_active=True, entry__status="ACTIVE", entry__inclusion_state="POSTED"
+        ).aggregate(total=Sum("amount"))["total"]
+        or ZERO
+    )
+    from .expense_loan_offsets import loan_allocation_offset_totals
+
+    reserved = loan_allocation_offset_totals([allocation.pk]).get(allocation.pk, ZERO)
+    dependent = returned + reserved
+    if dependent and (
+        unlink
+        or data["finance_approval_id"] != allocation.finance_approval_id
+        or data["amount"] < dependent
+    ):
+        raise HttpError(409, "更正会破坏已有退款或抵扣引用，请先处理原引用")
+    before = {"version": entry.version, "status": entry.status}
+    allocation.is_active = False
+    allocation.save(update_fields=["is_active"])
+    validate_append(entry, dict(version=data["version"], allocations=lines))
+    # Re-resolve after release so same-target changes use the shared quota.
+    # Rollback restores the old active row if validation or persistence fails.
+    targets = resolve_links(actor, lines, income=False)
+    if dependent:
+        from .cash_business_links import validate_links
+
+        validate_links(actor, targets)
+        allocation.amount = data["amount"]
+        allocation.is_active = True
+        allocation.save(update_fields=["amount", "is_active"])
+    else:
+        write_links(actor, entry, targets)
+    entry.version += 1
+    entry.save(update_fields=["version", "updated_at"])
+    _revision(
+        entry,
+        actor,
+        "unlinked" if unlink else "changed",
+        before=before,
+        reason=data["reason"].strip(),
+    )
+    CashJournalOperation.objects.create(
+        actor=actor, idempotency_key=data["idempotency_key"], request_hash=digest, entry=entry
+    )
+    return serialize_entry(entry, history=True, actor=actor)

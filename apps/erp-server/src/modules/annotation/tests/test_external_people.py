@@ -63,6 +63,24 @@ def test_registry_rejects_missing_actor(db):
         services.external_people(None)
 
 
+def test_protected_finance_identity_blocks_project_split(registry, settings):
+    from cryptography.fernet import Fernet
+
+    from modules.annotation.use_cases.part_time_settlement_identity import resolve_identity
+
+    settings.PART_TIME_IDENTITY_ENCRYPTION_KEYS = {"test": Fernet.generate_key().decode()}
+    settings.PART_TIME_IDENTITY_ACTIVE_KEY = "test"
+    settings.PART_TIME_IDENTITY_LOOKUP_KEY = "synthetic-test-lookup-key-0000000000"
+    f = registry
+    manager(f)
+    subject = models.ExternalWorkSubject.objects.get()
+    resolve_identity(subject.display_name, "000000000000000000", complete=True, ambiguous=False)
+    with pytest.raises(HttpError, match="人员已关联付款证件"):
+        services.split_external_person(
+            f.actor, subject.pk, {"version": subject.version, "reason": "确认拆分"}
+        )
+
+
 def test_list_filters_before_count_and_detail_excludes_secrets(registry):
     f = registry
     subject = models.ExternalWorkSubject.objects.get()

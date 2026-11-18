@@ -1,0 +1,32 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { ProtectedValue } from './ProtectedValue';
+import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+it('fetches only after a click and clears plaintext on hide and permission revocation', async () => {
+  const load = vi.fn().mockResolvedValue('synthetic-document');
+  render(<ProtectedValue load={load} />);
+  expect(load).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button'));
+  expect(await screen.findByText('synthetic-document')).toBeVisible();
+  fireEvent.click(screen.getByText('隐 藏'));
+  expect(screen.queryByText('synthetic-document')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button'));
+  await screen.findByText('synthetic-document');
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  expect(screen.queryByText('synthetic-document')).not.toBeInTheDocument();
+  expect(localStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(0);
+});
+it('discards a late reveal after permission revocation and refetches on reentry', async () => {
+  let resolve!: (value: string) => void;
+  const load = vi.fn(() => new Promise<string>(done => { resolve = done; }));
+  const view = render(<ProtectedValue load={load} />);
+  fireEvent.click(screen.getByRole('button'));
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await act(async () => resolve('late-document'));
+  expect(screen.queryByText('late-document')).not.toBeInTheDocument();
+  view.unmount();
+  render(<ProtectedValue load={load} />);
+  expect(screen.queryByText('late-document')).not.toBeInTheDocument();
+  expect(load).toHaveBeenCalledTimes(1);
+});

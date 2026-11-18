@@ -321,6 +321,16 @@ def _locked_subjects(actor, subject_ids, operation):
     actor = _actor(actor)
     if not _manage(actor, operation):
         raise PermissionDenied
+    if operation in {"merge_external_people", "split_external_person"}:
+        from ..models import PartTimeIdentity, PartTimeSettlementLine
+
+        # Finance-owned identity confirmation and immutable payment evidence cannot
+        # be reassigned through project-output management permissions.
+        if (
+            PartTimeIdentity.objects.filter(subject_id__in=subject_ids).exists()
+            or PartTimeSettlementLine.objects.filter(subject_id__in=subject_ids).exists()
+        ):
+            raise HttpError(409, "人员已关联付款证件，暂不可合并或拆分")
     visible = set(_view_projects(actor).filter(pk__in=project_ids).values_list("pk", flat=True))
     if not project_ids or project_ids != visible:
         raise PermissionDenied

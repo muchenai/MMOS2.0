@@ -1,3 +1,4 @@
+import { canViewSettlements } from "../features/part-time-settlements/access";
 import { financeAllowed } from "../shared/finance/fieldAccess";
 import { lazy, type ReactNode } from "react";
 import { PageState } from "@mmos/ui";
@@ -34,6 +35,7 @@ const ProjectGroupSettings = lazy(() => import('../features/project-groups/Proje
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
+const PartTimeSettlementsPage = lazy(() => import("../features/part-time-settlements/PartTimeSettlementsPage"));
 const FinanceApprovalsPage = lazy(() => import("../features/finance-approvals/FinanceApprovalsPage"));
 const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
 const CompanyCalendarPage = lazy(() => import('../features/operations/CompanyCalendarPage').then(module => ({ default: module.CompanyCalendarPage })));
@@ -55,6 +57,10 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (/^\/finance\/part-time-settlements(?:\/|$)/.test(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewSettlements(capabilities) ? <PartTimeSettlementsPage key={`settlements:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;

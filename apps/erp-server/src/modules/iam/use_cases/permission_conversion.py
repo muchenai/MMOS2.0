@@ -225,6 +225,9 @@ MANUAL_ONLY_OPERATIONS = (
             "annotation.manage_project_customers",
             "annotation.change_project_company",
             "annotation.reconcile_customer_companies",
+            "annotation.view_part_time_settlements_all",
+            "annotation.reveal_part_time_identity",
+            "annotation.link_part_time_settlement_person",
             # These financial and contract operations have no legacy grant expansion.
             "payroll.view_position_costs",
             "payroll.view_current_position_costs",

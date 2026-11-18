@@ -26,7 +26,9 @@ def expense_loan_offset_totals(record_ids):
     return {
         r["expense_approval_id"]: r["total"]
         for r in ExpenseLoanOffset.objects.filter(
-            expense_approval_id__in=record_ids, reversed_at__isnull=True
+            expense_approval_id__in=record_ids,
+            loan_allocation__is_active=True,
+            reversed_at__isnull=True,
         )
         .values("expense_approval_id")
         .annotate(total=Sum("amount"))
@@ -37,7 +39,9 @@ def loan_allocation_offset_totals(allocation_ids):
     return {
         r["loan_allocation_id"]: r["total"]
         for r in ExpenseLoanOffset.objects.filter(
-            loan_allocation_id__in=allocation_ids, reversed_at__isnull=True
+            loan_allocation_id__in=allocation_ids,
+            loan_allocation__is_active=True,
+            reversed_at__isnull=True,
         )
         .values("loan_allocation_id")
         .annotate(total=Sum("amount"))
@@ -70,7 +74,10 @@ def _consistent(source, rows):
 def _loan_amounts(allocation):
     repaid = (
         allocation.cash_returns.filter(
-            entry__status="ACTIVE", entry__inclusion_state="POSTED", entry__is_opening=False
+            is_active=True,
+            entry__status="ACTIVE",
+            entry__inclusion_state="POSTED",
+            entry__is_opening=False,
         ).aggregate(total=Sum("amount"))["total"]
         or ZERO
     )
@@ -80,6 +87,7 @@ def _loan_amounts(allocation):
 
 def _live_loans():
     return CashJournalAllocation.objects.filter(
+        is_active=True,
         return_of__isnull=True,
         finance_approval__approval_type="LOAN_REQUEST",
         entry__original_entry__isnull=True,

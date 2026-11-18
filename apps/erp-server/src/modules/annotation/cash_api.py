@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Literal
+from uuid import UUID
 
 from ninja import Router
 
@@ -24,6 +25,8 @@ from .cash_balance_schemas import (
 )
 from .cash_schemas import (
     CashAllocationAppend,
+    CashAllocationChange,
+    CashAllocationUnlink,
     CashEntryCreate,
     CashEntryOut,
     CashEntryPage,
@@ -184,3 +187,26 @@ def reconciliation_create(request, payload: CashReconciliationInput):
 @router.get("cash-balance/reconciliations", response={200: CashReconciliationPage, **ERRORS})
 def reconciliation_history(request, offset: Offset = 0, limit: Limit = 50):
     return services.cash_reconciliations(request.auth, offset=offset, limit=limit)
+
+
+@router.patch(
+    "cash-journal/{entry_id}/allocations/{allocation_id}", response={200: CashEntryOut, **ERRORS}
+)
+def change_allocation(
+    request, entry_id: PositiveId, allocation_id: UUID, payload: CashAllocationChange
+):
+    return services.cash_change_allocation(
+        request.auth, entry_id, allocation_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "cash-journal/{entry_id}/allocations/{allocation_id}/unlink",
+    response={200: CashEntryOut, **ERRORS},
+)
+def unlink_allocation(
+    request, entry_id: PositiveId, allocation_id: UUID, payload: CashAllocationUnlink
+):
+    return services.cash_unlink_allocation(
+        request.auth, entry_id, allocation_id, payload.model_dump(exclude_unset=True)
+    )

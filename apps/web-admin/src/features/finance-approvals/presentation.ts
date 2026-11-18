@@ -43,3 +43,8 @@ export function sourceDiagnostic(reason: string | null | undefined) {
   };
   return labels[reason ?? ""] || reason || "未提供";
 }
+
+export function costStatusLabel(status: string | null | undefined) {
+  const labels: Record<string, string> = { PENDING: "待归集", SUCCEEDED: "已归集", FAILED: "归集失败" };
+  return status ? labels[status] ?? status : "未知";
+}

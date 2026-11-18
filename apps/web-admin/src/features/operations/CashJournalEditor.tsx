@@ -12,11 +12,11 @@ import { allocationTotal, cashCents, cashMoney } from "./cashMoney";
 import { cashPurposes, type CashPurpose } from "./cashPurposes";
 import { BankAccountField } from "../banking/BankAccountField";
 
-type Values = { bank_account_id?: number; business_date: string; payer: string; summary: string; amount: string; remarks: string; allocations: CashAllocationValues[]; purpose: CashPurpose; evidence_reference: string; transaction_reference: string; reference_scope: string };
-type Props = { fieldAccess?: FieldAccessMap; direction?: "income" | "expense"; entry?: CashEntry; open: boolean; onClose: () => void; onSaved: () => void; canManage: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void };
+type Values = { reason: string; bank_account_id?: number; business_date: string; payer: string; summary: string; amount: string; remarks: string; allocations: CashAllocationValues[]; purpose: CashPurpose; evidence_reference: string; transaction_reference: string; reference_scope: string };
+type Props = { allocation?: CashEntry["allocations"][number]; unlink?: boolean; approvalContext?: { id: number; label: string }; fieldAccess?: FieldAccessMap; direction?: "income" | "expense"; entry?: CashEntry; open: boolean; onClose: () => void; onSaved: () => void; canManage: boolean; canAllocate?: boolean; onDenied?: (error: Error) => void };
 
-/** An existing entry is immutable here; this form can only append business links. */
-export function CashJournalEditor({ fieldAccess, direction: selectedDirection = "income", entry, open, onClose, onSaved, canManage, canAllocate = true, onDenied }: Props) {
+/** Existing cash facts stay immutable while allocations use versioned commands. */
+export function CashJournalEditor({ allocation, unlink = false, approvalContext, fieldAccess, direction: selectedDirection = "income", entry, open, onClose, onSaved, canManage, canAllocate = true, onDenied }: Props) {
   const [form] = Form.useForm<Values>();
   const mutation = useMutation(onDenied);
   const [validation, setValidation] = useState("");
@@ -31,7 +31,7 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
   const isBusiness = !!entry || purpose === "BUSINESS";
   const amount = Form.useWatch("amount", form) as string | undefined;
   const allocations = Form.useWatch("allocations", form) as CashAllocationValues[] | undefined;
-  const available = cashCents(entry ? entry.unallocated_amount : amount);
+  const available = entry ? (cashCents(entry.unallocated_amount) ?? 0n) + (allocation ? cashCents(allocation.amount) ?? 0n : 0n) : cashCents(amount);
   const total = allocationTotal((allocations ?? []).map(line => line?.amount ?? ""));
   useLayoutEffect(() => { authority.current = canManage; return () => { authority.current = false; }; }, [canManage]);
   useEffect(() => {
@@ -51,17 +51,17 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
     if (!open || !canManage) return;
     attempt.current = undefined;
     form.resetFields();
-    form.setFieldsValue({ payer: "", summary: "", remarks: "", purpose: defaultPurpose, evidence_reference: "", transaction_reference: "", reference_scope: "", allocations: canLink ? [{} as CashAllocationValues] : [] });
-  }, [open, entry?.id, form, canManage, defaultPurpose, canLink]);
+    form.setFieldsValue({ payer: "", summary: "", remarks: "", purpose: defaultPurpose, evidence_reference: "", transaction_reference: "", reference_scope: "", allocations: canLink ? [allocation ? { target: { value: `FINANCE_APPROVAL:${allocation.finance_approval_id}`, label: allocation.business?.label ?? "财务审批" }, amount: allocation.amount ?? "" } : approvalContext && direction === "expense" ? { target: { value: `FINANCE_APPROVAL:${approvalContext.id}`, label: approvalContext.label }, amount: "" } : {} as CashAllocationValues] : [] });
+  }, [open, entry?.id, form, canManage, defaultPurpose, canLink, allocation, approvalContext, direction]);
   if (!canManage || (entry && !["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? ""))) return null;
-  const title = entry ? `追加业务关联 · 日记账 #${entry.id}` : direction === "income" ? "登记收入" : "登记支出";
+  const title = allocation ? unlink ? "解除关联" : "修改关联" : entry ? `追加业务关联 · 日记账 #${entry.id}` : direction === "income" ? "登记收入" : "登记支出";
   return <Modal
     title={title}
     open={open}
     centered
     width={760}
     destroyOnHidden
-    okText={entry ? "保存追加关联" : "保存日记账"}
+    okText={allocation ? unlink ? "解除关联" : "保存修改" : entry ? "保存追加关联" : "保存日记账"}
     cancelText="取消"
     confirmLoading={mutation.pending}
     cancelButtonProps={{ disabled: mutation.pending }}
@@ -71,11 +71,18 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
     styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}
   >
     {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} style={{ marginBottom: 16 }} />}
-    {entry && <Alert type="info" title={`可追加关联 ${entry.unallocated_amount ?? "待核对"} CNY`} description="仅分配已有金额" style={{ marginBottom: 16 }} />}
+    {entry && !allocation && <Alert type="info" title={`可追加关联 ${entry.unallocated_amount ?? "待核对"} CNY`} description="仅分配已有金额" style={{ marginBottom: 16 }} />}
     <Form form={form} layout="vertical" onFinish={values => {
       if (!authority.current) return;
       setValidation("");
-      const budget = cashCents(entry ? entry.unallocated_amount : values.amount);
+      if (entry && allocation && unlink) {
+        const body = { version: entry.version, reason: values.reason.trim() };
+        const content = JSON.stringify(body);
+        if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
+        void mutation.run(() => cashApi.unlink(entry.id, allocation.id, { ...body, idempotency_key: attempt.current!.key }), () => { onSaved(); onClose(); });
+        return;
+      }
+      const budget = entry ? (cashCents(entry.unallocated_amount) ?? 0n) + (allocation ? cashCents(allocation.amount) ?? 0n : 0n) : cashCents(values.amount);
       const business = !!entry || (values.purpose ?? defaultPurpose) === "BUSINESS";
       const rows = business ? values.allocations ?? [] : [];
       const associated = business ? allocationTotal(rows.map(line => line.amount)) : 0n;
@@ -85,6 +92,15 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
         const links = business ? cashAllocationInputs(rows) : [];
         if (new Set(rows.map(line => line.target?.value)).size !== links.length) { setValidation("同一业务请合并为一条关联"); return; }
         const extra = { ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}), ...editablePayload(access, { ...(business ? {} : { purpose: values.purpose ?? defaultPurpose }), ...(values.evidence_reference ? { evidence_reference: values.evidence_reference.trim() } : {}), ...(values.transaction_reference ? { transaction_reference: values.transaction_reference.trim(), reference_scope: values.reference_scope.trim() } : {}) }) };
+        if (entry && allocation) {
+          const target = links[0];
+          if (links.length !== 1 || !target?.finance_approval_id) { setValidation("请选择一条审批"); return; }
+          const body = { version: entry.version, finance_approval_id: target.finance_approval_id, amount: target.amount, reason: values.reason.trim() };
+          const content = JSON.stringify(body);
+          if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
+          void mutation.run(() => cashApi.change(entry.id, allocation.id, { ...body, idempotency_key: attempt.current!.key }), () => { onSaved(); onClose(); });
+          return;
+        }
         const body = entry ? { version: entry.version, allocations: links } : { business_date: values.business_date, summary: values.summary.trim(), payer: values.payer.trim(), ...editablePayload(access, { [direction]: values.amount, remarks: values.remarks }), allocations: links, ...extra };
         const content = JSON.stringify(body);
         if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
@@ -92,6 +108,7 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
         void mutation.run(() => entry ? cashApi.append(entry.id, { version: entry.version, allocations: links, idempotency_key }) : cashApi.create({ business_date: values.business_date, summary: values.summary.trim(), payer: values.payer.trim(), ...editablePayload(access, { [direction]: values.amount, remarks: values.remarks }), allocations: links, ...extra, idempotency_key }), () => { onSaved(); onClose(); });
       } catch (cause) { setValidation(cause instanceof Error ? cause.message : "关联业务无效"); }
     }}>
+      {allocation && <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true, message: "请填写更正原因" }]}><Input.TextArea maxLength={1000} disabled={mutation.pending} /></Form.Item>}
       {!entry && <>
         <BankAccountField disabled={mutation.pending} />
         {canMisc && <Form.Item name="purpose" label="资金用途" rules={[{ required: true }]}><Select disabled={mutation.pending} options={cashPurposes.filter(item => (item.direction === "both" || item.direction === direction) && (item.value !== "BUSINESS" || canLink)).map(item => ({ value: item.value, label: item.label }))} onChange={() => { form.setFieldValue("allocations", []); setValidation(""); }} /></Form.Item>}
@@ -100,8 +117,8 @@ export function CashJournalEditor({ fieldAccess, direction: selectedDirection = 
         <Form.Item name="payer" label={direction === "income" ? "付款人" : "收款人"} rules={[{ required: true, whitespace: true, message: "请填写收付款人" }]}><Input maxLength={200} disabled={mutation.pending} /></Form.Item>
         <Form.Item name="amount" label={direction === "income" ? "本次实际收入（CNY）" : "本次实际支出（CNY）"} rules={moneyRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
       </>}
-      {isBusiness && <CashBusinessAllocations direction={direction} disabled={mutation.pending} onDenied={onDenied} />}
-      {isBusiness && <Typography.Paragraph className="cash-allocation-total" role="status">本次关联：{total === null ? "待填写" : `${cashMoney(total)} CNY`}；保存后未关联：{available === null || total === null || total > available ? "待核对" : `${cashMoney(available - total)} CNY`}</Typography.Paragraph>}
+      {isBusiness && !unlink && <CashBusinessAllocations maxRows={allocation ? 1 : undefined} direction={direction} disabled={mutation.pending} onDenied={onDenied} />}
+      {isBusiness && !unlink && <Typography.Paragraph className="cash-allocation-total" role="status">本次关联：{total === null ? "待填写" : `${cashMoney(total)} CNY`}；保存后未关联：{available === null || total === null || total > available ? "待核对" : `${cashMoney(available - total)} CNY`}</Typography.Paragraph>}
       {!entry && canEditField(access, "evidence_reference") && <Form.Item name="evidence_reference" label="收付依据" rules={[{ required: !isBusiness, whitespace: true, message: "请填写实际收付依据" }]}><Input.TextArea maxLength={1000} rows={2} disabled={mutation.pending} /></Form.Item>}
       {!entry && canEditField(access, "transaction_reference") && canEditField(access, "reference_scope") && <><Form.Item name="transaction_reference" label="交易凭证号"><Input maxLength={128} disabled={mutation.pending} /></Form.Item><Form.Item name="reference_scope" label="凭证来源" dependencies={["transaction_reference"]} rules={[({ getFieldValue }) => ({ required: !!getFieldValue("transaction_reference"), whitespace: true, message: "请填写交易凭证的来源" })]}><Input maxLength={100} placeholder="例如银行回单或支付平台名称" disabled={mutation.pending} /></Form.Item></>}
       {!entry && canEditField(access, "remarks") && <Form.Item name="remarks" label="备注"><Input.TextArea maxLength={10000} rows={3} disabled={mutation.pending} /></Form.Item>}

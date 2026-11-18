@@ -1,5 +1,7 @@
 """飞书、对象存储和外部系统适配的幂等 Celery 任务入口。"""
 
+import logging
+
 from celery import shared_task
 from django.conf import settings
 
@@ -173,6 +175,28 @@ def process_finance_approval_read_task(job_id: int):
 
 @shared_task(max_retries=0)
 def recover_finance_approval_reads_task():
+    try:
+        services.recover_part_time_history_sync()
+    except Exception as exc:
+        # Report the isolated component and finite exception type, never raw source
+        # payloads/configuration/DB values from an arbitrary exception message.
+        logging.getLogger(__name__).error(
+            "part_time_history_recovery_failed", extra={"error_type": type(exc).__name__}
+        )
+    try:
+        services.recover_part_time_attachments()
+    except Exception as exc:
+        logging.getLogger(__name__).error(
+            "part_time_attachment_recovery_failed", extra={"error_type": type(exc).__name__}
+        )
+    try:
+        from modules.annotation.services import recover_part_time_approval_costs
+
+        recover_part_time_approval_costs()
+    except Exception as exc:
+        logging.getLogger(__name__).error(
+            "part_time_cost_recovery_failed", extra={"error_type": type(exc).__name__}
+        )
     return services.recover_finance_approval_reads()
 
 
@@ -236,3 +260,13 @@ def sync_onboarding_offer_sources_task():
     from .services import sync_onboarding_offer_sources
 
     return sync_onboarding_offer_sources()
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def process_part_time_history_sync_task(run_id: int):
+    return services.process_part_time_history_sync(run_id)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def archive_part_time_attachment_task(record_id, attachment_id, *, generation):
+    return services.archive_part_time_attachment(record_id, attachment_id, generation=generation)

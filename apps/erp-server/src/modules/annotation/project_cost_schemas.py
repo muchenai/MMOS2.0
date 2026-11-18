@@ -47,7 +47,18 @@ class ProjectCostLine(Schema):
     issues: list[str]
 
 
+class ApprovedSettlementCostOut(ProjectCostMetric):
+    subtotal: str | None
+    currency: str | None
+    record_count: int
+    undated_count: int
+    undated_amount: str | None
+    period_complete: bool
+    pending_count: int
+
+
 class ProjectCostProfitOut(Schema):
+    approved_settlement: ApprovedSettlementCostOut
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )

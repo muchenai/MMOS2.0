@@ -170,8 +170,22 @@ def periods_projection(data, permissions):
 
 
 def project_cost_projection(data, permissions):
+    settlement = data.get("approved_settlement")
+    if settlement is not None:
+        allowed = permissions["cost"] and settlement.get("permitted", False)
+        settlement = metric_projection(settlement, allowed)
+        if not allowed:
+            settlement.update(
+                currency=None,
+                record_count=0,
+                undated_count=0,
+                pending_count=0,
+                undated_amount=None,
+                period_complete=False,
+            )
     return {
         **data,
+        **({"approved_settlement": settlement} if settlement is not None else {}),
         "amount_permissions": permissions,
         "totals": totals_projection(data["totals"], permissions),
         "components": {

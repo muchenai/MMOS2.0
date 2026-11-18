@@ -3,7 +3,7 @@ import { financeItems } from "../../shared/finance/financeItems";
 import type { FinanceApprovalDetail } from "./api";
 import { SourceApplication } from "./SourceApplication";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { conclusionLabels, financeApprovalSections, hasProjectFields, paymentStatusLabel, projectMatchLabels, readStatusLabels } from "./presentation";
+import { conclusionLabels, costStatusLabel, financeApprovalSections, hasProjectFields, paymentStatusLabel, projectMatchLabels, readStatusLabels } from "./presentation";
 
 export function ApprovalDetailSections({ row, technical = false }: { row: FinanceApprovalDetail; technical?: boolean }) {
   const loan = row.approval_type === "LOAN_REQUEST";
@@ -27,7 +27,7 @@ export function ApprovalDetailSections({ row, technical = false }: { row: Financ
         { key: "unpaid", label: loan ? "待放款金额" : row.approval_type === "EXPENSE_CLAIM" ? "待结算金额" : "未付金额", children: row.unpaid_amount == null ? "尚无可核对付款结果" : `${row.unpaid_amount} ${row.currency}` },
         { key: "payment", label: loan ? "放款状态" : row.approval_type === "EXPENSE_CLAIM" ? "结算状态" : "付款状态", children: paymentStatusLabel(row.payment_status, loan, row.approval_type === "EXPENSE_CLAIM") },
         { key: "difference", label: loan ? "放款差额（实放－审批）" : "付款差额（实付－审批）", children: row.payment_difference == null ? "尚无可核对付款结果" : `${row.payment_difference} ${row.currency}` },
-        { key: "cost", label: "项目成本", children: "尚未接入" },
+        { key: "cost", label: "项目成本", children: costStatusLabel(row.cost_status) },
       ])?.filter(item => (hasProjectFields(row.approval_type) || !["project", "code", "match", "reason", "cost"].includes(String(item.key))) && (row.approval_type === "EXPENSE_CLAIM" || !["invoice", "invoiceConfirmed"].includes(String(item.key)))) ?? [];
   const technicalKeys = ["id", "read", "attempt", "success", "updated"];
   if (technical) return <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={items.filter(item => technicalKeys.includes(String(item.key)))} />;

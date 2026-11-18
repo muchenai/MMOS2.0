@@ -124,3 +124,18 @@ it('renders restricted cost and profit as permissions, not unknown or zero monet
   expect(screen.queryByText('含未确认数据')).not.toBeInTheDocument();
   expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
 });
+
+it('shows approved settlement independently and masks unauthorized counts and amounts', async () => {
+  get.mockResolvedValue(ok({ ...data, approved_settlement: { ...metric('1234.56'), permitted: true, subtotal: '1234.56', currency: 'CNY', record_count: 2, pending_count: 1, undated_count: 1, undated_amount: '200.00', period_complete: false } }));
+  const view = render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const settlement = await screen.findByRole('region', { name: '审批成本' });
+  expect(within(settlement).getAllByText('1,234.56')[0]).toBeVisible();
+  expect(within(settlement).getByText('日期缺失')).toBeVisible();
+  expect(screen.getByText('400.00')).toBeVisible();
+  view.unmount();
+  get.mockResolvedValue(ok({ ...data, approved_settlement: { ...metric('1234.56'), permitted: false, record_count: 999 } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await screen.findByText('1,000.00');
+  expect(screen.queryByText('1,234.56')).not.toBeInTheDocument();
+  expect(screen.queryByText('999')).not.toBeInTheDocument();
+});

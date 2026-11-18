@@ -30,7 +30,12 @@ from .files import (
     BusinessAttachment,
     FileObject,
 )
-from .finance_approval import FinanceApprovalReadJob, FinanceApprovalRecord
+from .finance_approval import (
+    FinanceApprovalHistoryItem,
+    FinanceApprovalHistoryRun,
+    FinanceApprovalReadJob,
+    FinanceApprovalRecord,
+)
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .project_incentives import (
     ProjectIncentiveAttachment,
@@ -104,3 +109,11 @@ __all__ += ["ContractAttachment"]
 
 
 __all__ += ["CliFileUpload"]
+
+__all__ += ["FinanceApprovalHistoryRun", "FinanceApprovalHistoryItem"]
+
+from .finance_approval import (  # noqa: E402
+    PartTimeAttachmentArchive as PartTimeAttachmentArchive,
+)
+
+__all__ += ["PartTimeAttachmentArchive"]

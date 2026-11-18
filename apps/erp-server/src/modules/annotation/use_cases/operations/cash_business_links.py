@@ -182,7 +182,7 @@ def resolve_links(actor, lines, *, income, lock=True):
         if bool(receivable_id) == bool(approval_id) or line.get("id"):
             raise HttpError(422, "每条关联必须选择一个有效业务对象，不能修改已保存关联")
         if (income and not receivable_id) or (not income and not approval_id):
-            raise HttpError(422, "收入只关联已开票应收，常规支出只关联三类财务审批")
+            raise HttpError(422, "收入只关联已开票应收，支出只关联有效财务审批")
         key = (bool(receivable_id), receivable_id or approval_id)
         if key in keys:
             raise HttpError(422, "同一次登记不能重复选择相同业务对象")
@@ -292,6 +292,7 @@ def finance_approval_cash_totals(record_ids):
     return {
         row["finance_approval_id"]: row["total"]
         for row in CashJournalAllocation.objects.filter(
+            is_active=True,
             finance_approval_id__in=record_ids,
             entry__status="ACTIVE",
             entry__inclusion_state="POSTED",
@@ -307,6 +308,7 @@ def finance_approval_net_cash_totals(record_ids):
     totals = finance_approval_cash_totals(record_ids)
     returns = (
         CashJournalAllocation.objects.filter(
+            is_active=True,
             finance_approval_id__in=record_ids,
             return_of__isnull=False,
             entry__status="ACTIVE",
@@ -328,7 +330,9 @@ def finance_approval_loan_offset_totals(record_ids):
     return {
         row["loan_allocation__finance_approval_id"]: row["total"]
         for row in ExpenseLoanOffset.objects.filter(
-            loan_allocation__finance_approval_id__in=record_ids, reversed_at__isnull=True
+            loan_allocation__finance_approval_id__in=record_ids,
+            loan_allocation__is_active=True,
+            reversed_at__isnull=True,
         )
         .values("loan_allocation__finance_approval_id")
         .annotate(total=Sum("amount"))

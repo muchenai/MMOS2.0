@@ -9,13 +9,13 @@ import { CashJournalPage } from "./CashJournalPage";
 import { CashDetail } from "./CashRecords";
 import { moneyRules } from "../settlement/validation";
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 vi.mock("@mmos/ui", async importOriginal => ({ ...await importOriginal<typeof import("@mmos/ui")>(), DateInput: ({ value, onChange, ...props }: { value?: string; onChange?: (value: string) => void }) => <input {...props} value={value ?? ""} onChange={event => onChange?.(event.target.value)} /> }));
 const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash"), response: new Response() });
 const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", project_name: "甲项目", invoice_id: 10, invoice_no: "INV-A", currency: "CNY", available_amount: "10000.00", approval_type: "" };
 const entry: CashEntry = { can_manage_transfer: false, can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
-beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); });
+beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); patch.mockResolvedValue(ok(entry)); });
 
 it.each([true, false])('shows bank provenance only with source field access %s', async allowed => {
   const fields = fullFinanceAccess('cash');
@@ -225,4 +225,44 @@ it("allows allocation-only users to inspect entries without offering cash creati
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate={false} canAllocate navigate={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
+});
+
+it("unlinks an expense allocation through the shared journal editor", async () => {
+  const allocation = { id: 'c83bf4f2-3789-4855-9dd6-739ce94208dd', finance_approval_id: 31, amount: '6000.00', category: 'PROJECT_PAYMENT', field_access: fullFinanceAccess('cash') };
+  render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00', allocations: [allocation] }, 'cash')} allocation={allocation} unlink onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByRole('textbox', { name: '更正原因' }), { target: { value: '分配撤回' } });
+  fireEvent.click(screen.getByRole('button', { name: '解除关联' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations/{allocation_id}/unlink', expect.objectContaining({ params: { path: { entry_id: 1, allocation_id: allocation.id } }, body: expect.objectContaining({ version: 3, reason: '分配撤回' }) })));
+});
+
+
+it("changes the existing expense allocation with the released capacity", async () => {
+  const allocation = { id: 'c83bf4f2-3789-4855-9dd6-739ce94208dd', finance_approval_id: 31, amount: '6000.00', category: 'PROJECT_PAYMENT', field_access: fullFinanceAccess('cash') };
+  render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00', allocations: [allocation] }, 'cash')} allocation={allocation} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByRole('textbox', { name: '更正原因' }), { target: { value: '分配更正' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（CNY）' }), { target: { value: '5000.00' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations/{allocation_id}', expect.objectContaining({ body: expect.objectContaining({ version: 3, finance_approval_id: 31, amount: '5000.00', reason: '分配更正' }) })));
+});
+
+it("preselects the approval context in the existing append editor", async () => {
+  render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00' }, 'cash')} approvalContext={{ id: 32, label: '合成审批' }} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  expect(screen.getByText('合成审批')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（CNY）' }), { target: { value: '1000.00' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存追加关联' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations', expect.objectContaining({ body: expect.objectContaining({ allocations: [{ finance_approval_id: 32, amount: '1000.00' }] }) })));
+});
+
+it.each([1, null])('offers allocation corrections only for bank-owned expense facts %s', async bankAccount => {
+  const allocation = { id: 'c83bf4f2-3789-4855-9dd6-739ce94208dd', finance_approval_id: 31, amount: '6000.00', category: 'PROJECT_PAYMENT' };
+  get.mockResolvedValue(ok({ ...entry, income: '0.00', expense: '10000.00', bank_account_id: bankAccount, inclusion_state: 'POSTED', allocations: [allocation] }));
+  render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('支出 ¥10000.00')).toBeInTheDocument();
+  if (bankAccount) {
+    expect(screen.getByRole('button', { name: '修改关联' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '解除关联' })).toBeInTheDocument();
+  } else {
+    expect(screen.queryByRole('button', { name: '修改关联' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '解除关联' })).not.toBeInTheDocument();
+  }
 });

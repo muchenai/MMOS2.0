@@ -97,6 +97,23 @@ class CashAllocationAppend(StrictSchema):
     allocations: list[CashAllocationInput] = Field(min_length=1, max_length=200)
 
 
+class CashAllocationUnlink(StrictSchema):
+    version: Version
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @model_validator(mode="after")
+    def nonblank(self):
+        if not self.reason.strip() or not self.idempotency_key.strip():
+            raise ValueError("更正原因与请求标识不能为空")
+        return self
+
+
+class CashAllocationChange(CashAllocationUnlink):
+    finance_approval_id: int = Field(gt=0)
+    amount: CashAmount
+
+
 class CashTargetOut(Schema):
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int

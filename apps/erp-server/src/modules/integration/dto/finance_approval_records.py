@@ -88,7 +88,7 @@ class FinanceApprovalRecordOut(Schema):
     repaid_amount: str | None = None
     outstanding_amount: str | None = None
     settlement_conflict: bool | None = None
-    cost_status: None = None
+    cost_status: str | None = None
 
 
 class FinanceApprovalConnectionOut(Schema):

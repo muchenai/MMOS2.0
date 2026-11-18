@@ -16,12 +16,12 @@ from .output_trial_scope import trial_output_filter
 
 
 @transaction.atomic
-def create_external_subject(name):
+def create_external_subject(name, *, source_system="PROJECT_OUTPUT"):
     subject = ExternalWorkSubject.objects.create(
         subject_code=f"EXT-PENDING-{uuid4().hex}",
         subject_type=ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON,
         display_name=name.strip(),
-        source_system="PROJECT_OUTPUT",
+        source_system=source_system,
     )
     subject.subject_code = f"EXT{subject.pk:010d}"
     subject.save(update_fields=["subject_code"])

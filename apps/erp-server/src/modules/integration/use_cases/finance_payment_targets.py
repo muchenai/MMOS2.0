@@ -100,6 +100,40 @@ def _target_out(row, paid):
     }
 
 
+PAYMENT_TARGET_FIELDS = (
+    "approved_amount",
+    "currency",
+    "conclusion",
+    "paid_amount",
+    "approval_type",
+)
+
+
+def finance_payment_target_error(row, *, config_validity=None):
+    """Read-only source eligibility shared by the affordance and cash command."""
+    if row.approval_type not in PAYMENT_TYPES:
+        return (422, "该审批类型不能关联支出")
+    if row.last_success_at is None or row.read_at is None:
+        return (409, "审批尚无成功读取的有效事实，不能关联支出")
+    if not valid_record_source(row, row.config, config_validity=config_validity):
+        return (409, "审批来源配置已变化，请核对后重新读取")
+    if row.currency != "CNY":
+        return (422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
+    if row.approval_type == FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT and (
+        row.conclusion != "APPROVED"
+        or row.approved_amount is None
+        or row.approved_amount <= ZERO
+        or row.project_id is None
+        or row.project_match != "MATCHED"
+    ):
+        return (409, "项目付款必须已有明确人民币批准金额、唯一项目和通过结论")
+    if row.approval_type == "EXPENSE_CLAIM" and (
+        row.conclusion != "APPROVED" or row.approved_amount is None
+    ):
+        return (409, "报销付款须有明确批准金额和通过结论")
+    return None
+
+
 def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
     actor = actor_for_finance(actor)
     from modules.iam.services import require_finance_workspace
@@ -109,30 +143,17 @@ def finance_payment_target_for_cash_write(actor, record_id, *, lock=False):
     if lock:
         rows = rows.select_for_update(of=("self",))
     row = get_object_or_404(rows, pk=record_id)
-    if row.approval_type not in PAYMENT_TYPES:
-        raise HttpError(422, "项目付款须通过兼职结算处理，不能手工重复关联支出")
-    if row.last_success_at is None or row.read_at is None:
-        raise HttpError(409, "审批尚无成功读取的有效事实，不能关联支出")
-    if not valid_record_source(row, row.config):
-        raise HttpError(409, "审批来源配置已变化，请核对后重新读取")
-    if row.currency != "CNY":
-        raise HttpError(422, "本期仅支持人民币收支，外币审批不能关联人民币日记账")
+    error = finance_payment_target_error(row)
+    if error:
+        raise HttpError(*error)
     from modules.iam.services import require_finance_fields
 
     require_finance_fields(
         actor,
         "finance_approval",
-        ("approved_amount", "currency", "conclusion", "paid_amount", "approval_type"),
+        PAYMENT_TARGET_FIELDS,
         action="view",
     )
-    if row.approval_type == FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT and (
-        row.conclusion != "APPROVED" or row.approved_amount is None or row.approved_amount <= ZERO
-    ):
-        raise HttpError(409, "项目付款必须已有明确人民币批准金额和通过结论")
-    if row.approval_type == "EXPENSE_CLAIM" and (
-        row.conclusion != "APPROVED" or row.approved_amount is None
-    ):
-        raise HttpError(409, "报销付款须有明确批准金额和通过结论")
     paid = finance_payment_totals([row.pk]).get(row.pk, ZERO)
     result = _target_out(row, paid)
     if row.approval_type == "EXPENSE_CLAIM":
@@ -182,6 +203,16 @@ def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
         currency="CNY",
         last_success_at__isnull=False,
         read_at__isnull=False,
+    )
+    rows = rows.exclude(
+        Q(approval_type="PROJECT_PAYMENT")
+        & (
+            ~Q(conclusion="APPROVED")
+            | Q(approved_amount__isnull=True)
+            | Q(approved_amount__lte=0)
+            | Q(project_id__isnull=True)
+            | ~Q(project_match="MATCHED")
+        )
     )
     from modules.iam.services import (
         finance_field_access,

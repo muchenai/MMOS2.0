@@ -1,6 +1,6 @@
 import { amountAllowed, marginAllowed, metricPermitted } from '../operations/amountVisibility';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Button, DatePicker, Empty, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Empty, Segmented, Space, Table, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -79,6 +79,16 @@ function CostResults({ projectId, query, navigate, onPage }: Props & { query: Pa
       return <div key={key} className="project-cost-total"><Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text><strong>{!permitted ? '无权限' : key === 'margin' ? percent(data.totals[key]?.value) : operatingAmount(data.totals[key]?.value)}</strong>{permitted && <Quality metric={data.totals[key]} />}</div>;
     })}</div>
     {data.issues.length > 0 && <Alert type="warning" showIcon title={`${new Set(data.issues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(data.issues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}
+    {data.approved_settlement?.permitted === true && <section aria-label="审批成本"><h3>审批成本</h3><Descriptions bordered size="small" items={[
+      { key: 'amount', label: '审批成本', children: operatingAmount(data.approved_settlement.value) },
+      { key: 'subtotal', label: '已知小计', children: operatingAmount(data.approved_settlement.subtotal) },
+      { key: 'count', label: '审批数量', children: data.approved_settlement.record_count },
+      { key: 'pending', label: '待归集', children: data.approved_settlement.pending_count },
+      { key: 'state', label: '归集状态', children: data.approved_settlement.complete ? '完整' : '不完整' },
+      { key: 'period', label: '期间状态', children: data.approved_settlement.period_complete ? '完整' : '日期缺失' },
+      { key: 'undated', label: '缺日期数', children: data.approved_settlement.undated_count },
+      { key: 'undatedAmount', label: '缺日金额', children: operatingAmount(data.approved_settlement.undated_amount) },
+    ]} /></section>}
     <section aria-label="成本构成"><h3>成本构成</h3>{!amountAllowed(data, 'cost') ? <Typography.Text type="secondary">无成本查看权限</Typography.Text> : <Table bordered size="small" rowKey="key" pagination={false} dataSource={entries} scroll={{ x: 620 }} columns={[
       { title: '成本项目', dataIndex: 'label', width: 150 },
       { title: '金额（元）', key: 'amount', width: 145, align: 'right', render: (_, row) => metricPermitted(row.metric) ? operatingAmount(row.metric?.value) : '无权限' },

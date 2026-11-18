@@ -369,3 +369,21 @@ __all__ += [
 
 
 __all__ += ["ExpenseLoanOffset"]
+
+from .part_time_settlement import (  # noqa: E402
+    PartTimeApprovalCost,
+    PartTimeApprovalCostProcessing,
+    PartTimeIdentity,
+    PartTimeIdentityLink,
+    PartTimeSettlementImport,
+    PartTimeSettlementLine,
+)  # noqa: F401
+
+__all__ += [
+    "PartTimeApprovalCost",
+    "PartTimeApprovalCostProcessing",
+    "PartTimeIdentity",
+    "PartTimeIdentityLink",
+    "PartTimeSettlementImport",
+    "PartTimeSettlementLine",
+]

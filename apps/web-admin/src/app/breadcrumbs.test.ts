@@ -177,3 +177,10 @@ it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels autho
 it("shows the creation title without exposing an unauthorized requirement list", () => {
   expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
 });
+
+it('shows settlement detail ancestry only with authorized module navigation', () => {
+  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', [{key: '/finance/part-time-settlements', label: '兼职结算'}])).toEqual([
+    {label: 'MMOS', href: '/'}, {label: '财务'}, {label: '兼职结算', href: '/finance/part-time-settlements'}, {label: '结算详情'}
+  ]);
+  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', [])).toEqual([{label: 'MMOS', href: '/'}, {label: '页面不存在或无权访问'}]);
+});

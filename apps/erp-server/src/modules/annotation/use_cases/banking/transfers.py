@@ -103,7 +103,7 @@ def eligible(row):
         and row.bank_account_id
         and not row.is_opening
         and not row.original_entry_id
-        and not row.allocations.exists()
+        and not row.allocations.filter(is_active=True).exists()
         and not row.returns.filter(status="ACTIVE").exists()
         and not row.receipt_projections.exists()
     )
@@ -131,7 +131,9 @@ def bank_transfer_candidates(actor, *, entry_id=None, offset=0, limit=50):
             original_entry__isnull=True,
         )
         .alias(
-            has_allocations=Exists(CashJournalAllocation.objects.filter(entry_id=OuterRef("pk"))),
+            has_allocations=Exists(
+                CashJournalAllocation.objects.filter(is_active=True, entry_id=OuterRef("pk"))
+            ),
             has_returns=Exists(
                 CashJournalEntry.objects.filter(original_entry_id=OuterRef("pk"), status="ACTIVE")
             ),

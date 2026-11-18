@@ -80,14 +80,22 @@ def finance_configs(actor=None):
     return rows.filter(read_enabled=True, approval_enabled=True)
 
 
-def valid_record_source(record, config):
+def valid_record_source(record, config, *, config_validity=None):
     definitions = getattr(settings, "FEISHU_FINANCE_APPROVAL_DEFINITIONS", {})
-    try:
-        config.full_clean()
-    except ValidationError:
+    if config is None:
         return False
+    # A list projection shares only configuration validation within this call.
+    # Record source identity is always checked independently.
+    validity = config_validity if config_validity is not None else {}
+    if config.pk not in validity:
+        try:
+            config.full_clean()
+        except ValidationError:
+            validity[config.pk] = False
+        else:
+            validity[config.pk] = finance_configs().filter(pk=config.pk).exists()
     return bool(
-        finance_configs().filter(pk=config.pk).exists()
+        validity[config.pk]
         and record.app_id == config.app_id
         and record.tenant_key == config.tenant.tenant_key
         and record.source_instance_code
@@ -105,3 +113,24 @@ def finance_record_rows(actor):
         .exclude(source_instance_code="")
         .select_related("config__tenant", "config__company")
     )
+
+
+def part_time_settlement_records(actor, *, write=False):
+    from modules.iam.services import (
+        part_time_settlement_actor,
+        part_time_settlement_all_allowed,
+    )
+
+    actor = part_time_settlement_actor(actor)
+    if not write and part_time_settlement_all_allowed(actor):
+        return finance_record_rows(actor=None).filter(approval_type="PROJECT_PAYMENT")
+    actor = actor_for_finance(actor)
+    return finance_record_rows(actor).filter(approval_type="PROJECT_PAYMENT")
+
+
+def part_time_settlement_is_finance(actor):
+    try:
+        actor_for_finance(actor)
+    except PermissionDenied:
+        return False
+    return True

@@ -1,11 +1,13 @@
+import { fullFinanceAccess } from "../../test/financeFixtures";
 import { render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { CashAllocationTable } from "./CashAllocationTable";
 
 const invoice = {
+  field_access: fullFinanceAccess("cash"),
   id: "allocation-1", category: "INVOICE", object_key: "receivable/2", amount: "4000.00", receivable_id: 2,
-  business: { kind: "INVOICE" as const, label: "DEMO-INV-1030-10000", detail_path: "/invoices/2", project_name: "【演示】来源项目A", project_code: "DEMO-A", acceptance_no: "DM1030C01A", approval_type: "" },
+  business: { field_access: fullFinanceAccess("cash"), kind: "INVOICE" as const, label: "DEMO-INV-1030-10000", detail_path: "/invoices/2", project_name: "【演示】来源项目A", project_code: "DEMO-A", acceptance_no: "DM1030C01A", approval_type: "" },
 };
 
 it("shows the invoice, project and acceptance as readable facts with a safe new-page link", () => {
@@ -28,8 +30,8 @@ it.each([
   ["LOAN_REQUEST", "借款申请"],
 ])("names %s in Chinese and links to its approval details", (approvalType, label) => {
   render(<AppProviders><CashAllocationTable rows={[{
-    id: "approval-allocation", category: approvalType, object_key: "finance-approval/3", amount: "100.00", finance_approval_id: 3,
-    business: { kind: "FINANCE_APPROVAL", label: "DEMO-APPROVAL-3", detail_path: "/finance/approvals/records/3", approval_type: approvalType, project_name: "", project_code: "", acceptance_no: "" },
+    field_access: fullFinanceAccess("cash"), id: "approval-allocation", category: approvalType, object_key: "finance-approval/3", amount: "100.00", finance_approval_id: 3,
+    business: { field_access: fullFinanceAccess("cash"), kind: "FINANCE_APPROVAL", label: "DEMO-APPROVAL-3", detail_path: "/finance/approvals/records/3", approval_type: approvalType, project_name: "", project_code: "", acceptance_no: "" },
   }]} /></AppProviders>);
   expect(screen.getByText(label)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "DEMO-APPROVAL-3（新页打开）" })).toHaveAttribute("href", "/finance/approvals/records/3");
@@ -48,8 +50,8 @@ it("does not guess or expose unavailable source details from typed internal IDs"
 
 it("keeps human historical notes without inventing a current business association", () => {
   render(<AppProviders><CashAllocationTable label="历史业务分配" rows={[
-    { id: "human", category: "旧项目费用", object_key: "原人工台账备注", amount: "12.00" },
-    { id: "technical", category: "LEGACY", object_key: "receivable/99", amount: "13.00" },
+    { field_access: fullFinanceAccess("cash"), id: "human", category: "旧项目费用", object_key: "原人工台账备注", amount: "12.00" },
+    { field_access: fullFinanceAccess("cash"), id: "technical", category: "LEGACY", object_key: "receivable/99", amount: "13.00" },
   ]} /></AppProviders>);
   const history = screen.getByRole("region", { name: "历史业务分配" });
   expect(within(history).getByText("旧项目费用")).toBeInTheDocument();

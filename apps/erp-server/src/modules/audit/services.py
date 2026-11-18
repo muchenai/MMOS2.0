@@ -511,6 +511,8 @@ BUSINESS_ACTIONS = {
     "cash_journal.created",
     "cash_journal.updated",
     "cash_journal.allocated",
+    "cash_journal.changed",
+    "cash_journal.unlinked",
     "cash_journal.voided",
     "person.employment_synced",
     "employment_sync.completed",
@@ -761,6 +763,7 @@ def record_business_operation(
         ("finance_approval.queued", "finance_approval_record"),
         ("finance_approval.read_succeeded", "finance_approval_record"),
         ("finance_approval.read_failed", "finance_approval_record"),
+        ("part_time_identity.matched", "part_time_identity"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
@@ -1240,3 +1243,8 @@ BUSINESS_ACTIONS.update(
 
 BUSINESS_FIELDS["expense_loan_offset"] = {"reversed", "line_count"}
 BUSINESS_ACTIONS.update({"expense_loan_offset.create", "expense_loan_offset.reverse"})
+
+BUSINESS_FIELDS["part_time_identity"] = {"version", "subject_id", "result"}
+BUSINESS_ACTIONS.update(
+    {"part_time_identity.revealed", "part_time_identity.linked", "part_time_identity.matched"}
+)

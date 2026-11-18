@@ -7,6 +7,36 @@
 from django.db import models
 
 
+class PartTimeAttachmentArchive(models.Model):
+    record = models.ForeignKey(
+        "integration.FinanceApprovalRecord",
+        on_delete=models.PROTECT,
+        related_name="part_time_archives",
+    )
+    occurrence_key = models.CharField(max_length=256)
+    source_reference = models.CharField(max_length=256)
+    generation = models.PositiveIntegerField()
+    state = models.CharField(max_length=24, default="PENDING")
+    storage_name = models.CharField(max_length=512, blank=True)
+    content_digest = models.CharField(max_length=64, blank=True)
+    byte_count = models.PositiveIntegerField(null=True)
+    lease = models.UUIDField(null=True)
+    lease_until = models.DateTimeField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
+    error_code = models.CharField(max_length=64, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["record", "occurrence_key"], name="integration_pt_attachment_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"Settlement attachment {self.pk}"
+
+
 class FinanceApprovalRecord(models.Model):
     class ApprovalType(models.TextChoices):
         PROJECT_PAYMENT = "PROJECT_PAYMENT", "项目付款"
@@ -38,6 +68,11 @@ class FinanceApprovalRecord(models.Model):
     source_applicant_open_id = models.CharField(max_length=128, blank=True, default="")
     version = models.PositiveIntegerField(default=1)
     read_generation = models.PositiveBigIntegerField(default=0)
+    approved_generation = models.PositiveBigIntegerField(default=0)
+    approved_snapshot = models.JSONField(default=dict, blank=True)
+    source_completeness = models.JSONField(default=dict, blank=True)
+    approved_config_hash = models.CharField(max_length=64, blank=True, default="")
+    approved_config_version = models.PositiveIntegerField(null=True, blank=True)
     last_attempt_at = models.DateTimeField(null=True, blank=True)
 
     conclusion = models.CharField(max_length=32, blank=True, default="")
@@ -179,3 +214,82 @@ class FinanceApprovalReadJob(models.Model):
 
     def __str__(self):
         return f"FinanceApprovalReadJob:{self.pk}"
+
+
+class FinanceApprovalHistoryRun(models.Model):
+    config = models.ForeignKey("integration.FeishuSyncConfig", on_delete=models.PROTECT)
+    requested_by = models.ForeignKey("iam.User", null=True, on_delete=models.PROTECT)
+    request_key = models.CharField(max_length=128)
+    config_version = models.PositiveIntegerField()
+    config_hash = models.CharField(max_length=64)
+    scope = models.JSONField()
+    page_token = models.TextField(blank=True, default="")
+    state = models.CharField(
+        max_length=16,
+        default="PENDING",
+        choices=[
+            (value, value)
+            for value in (
+                "PENDING",
+                "PROCESSING",
+                "READING",
+                "PARTIAL",
+                "SUCCEEDED",
+                "FAILED",
+                "STALE",
+            )
+        ],
+    )
+    scan_complete = models.BooleanField(default=False)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    worker_token = models.UUIDField(null=True)
+    lease_until = models.DateTimeField(null=True)
+    next_attempt_at = models.DateTimeField(null=True)
+    error_code = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["config", "request_key"], name="finance_history_request_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(attempt_count__lte=4), name="finance_history_attempts_bounded"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    state__in=[
+                        "PENDING",
+                        "PROCESSING",
+                        "READING",
+                        "PARTIAL",
+                        "SUCCEEDED",
+                        "FAILED",
+                        "STALE",
+                    ]
+                ),
+                name="finance_history_state_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return f"FinanceApprovalHistoryRun:{self.pk}"
+
+
+class FinanceApprovalHistoryItem(models.Model):
+    run = models.ForeignKey(
+        FinanceApprovalHistoryRun, on_delete=models.PROTECT, related_name="items"
+    )
+    record = models.ForeignKey(FinanceApprovalRecord, on_delete=models.PROTECT)
+    job = models.ForeignKey(FinanceApprovalReadJob, on_delete=models.PROTECT)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["run", "record"], name="finance_history_record_uq")
+        ]
+
+    def __str__(self):
+        return f"FinanceApprovalHistoryItem:{self.pk}"

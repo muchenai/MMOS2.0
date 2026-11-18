@@ -865,6 +865,15 @@ for _code, (_field, _action) in FINANCE_PERMISSION_FIELDS.items():
         finance_action=_action,
     )
 
+for _code, _name, _action in (
+    ("view_part_time_settlements_all", "查看全部兼职付款", "view_all"),
+    ("reveal_part_time_identity", "查看兼职完整证件", "reveal_identity"),
+    ("link_part_time_settlement_person", "关联兼职付款人员", "link_person"),
+):
+    BUSINESS_CATALOG["annotation." + _code] = PermissionDefinition(
+        _name, "part_time_settlement", _action, ("all",), "integrated"
+    )
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

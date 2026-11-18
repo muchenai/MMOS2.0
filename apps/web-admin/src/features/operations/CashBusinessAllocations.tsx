@@ -10,7 +10,7 @@ function targetLabel(target: CashTarget): string {
   return [target.label, target.project_name, target.available_amount == null ? null : `待关联 ${target.available_amount} ${target.currency}`].filter(Boolean).join(" · ");
 }
 
-export function CashBusinessAllocations({ direction, disabled, onDenied }: { direction: "income" | "expense"; disabled: boolean; onDenied?: (error: Error) => void }) {
+export function CashBusinessAllocations({ maxRows = 200, direction, disabled, onDenied }: { maxRows?: number; direction: "income" | "expense"; disabled: boolean; onDenied?: (error: Error) => void }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const form = Form.useFormInstance();
@@ -36,7 +36,7 @@ export function CashBusinessAllocations({ direction, disabled, onDenied }: { dir
           <Button disabled={disabled} onClick={() => remove(field.name)}>移除暂存关联</Button></div>
       </div>)}
       <Form.ErrorList errors={errors} />
-      <Button disabled={disabled || fields.length >= 200} onClick={() => add()}>添加业务关联</Button>
+      <Button disabled={disabled || fields.length >= maxRows} onClick={() => add()}>添加业务关联</Button>
     </>}</Form.List>
     <Space style={{ marginTop: 12 }}><Typography.Text type="secondary">可保留部分未关联金额，之后从明细追加关联。</Typography.Text></Space>
   </section>;

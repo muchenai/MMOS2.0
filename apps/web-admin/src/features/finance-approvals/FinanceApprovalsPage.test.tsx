@@ -237,7 +237,8 @@ it("retains the successful source facts while clearly displaying the failed late
   expect(screen.getByText("最后成功读取时间")).toBeInTheDocument();
   expect(screen.getByText("不适用")).toBeInTheDocument();
   expect(screen.queryByText("NOT_APPLICABLE")).not.toBeInTheDocument();
-  expect(screen.getAllByText("尚未接入").length).toBeGreaterThan(0);
+  expect(screen.queryByText("尚未接入")).not.toBeInTheDocument();
+  expect(screen.getByText("未知")).toBeInTheDocument();
   expect(screen.queryByText("0.00")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /付款|审批通过|驳回/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();

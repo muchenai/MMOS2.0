@@ -164,7 +164,9 @@ from .use_cases.operations.cash_balance import (
 from .use_cases.operations.cash_business_links import cash_targets, finance_approval_cash_totals
 from .use_cases.operations.cash_commands import (
     cash_append_allocations,
+    cash_change_allocation,
     cash_create_entry,
+    cash_unlink_allocation,
     cash_update_entry,
     cash_void_entry,
 )
@@ -342,6 +344,8 @@ __all__ = [
     "cash_reconciliations",
     "register_invoice_receipt",
     "cash_append_allocations",
+    "cash_change_allocation",
+    "cash_unlink_allocation",
     "cash_targets",
     "finance_approval_cash_totals",
     "cash_update_entry",
@@ -2296,3 +2300,62 @@ def expense_loan_offset_conflict(actor, record_id):
     from .use_cases.operations.expense_loan_offsets import expense_loan_offset_conflict as execute
 
     return execute(actor, record_id)
+
+
+from .use_cases.external_output_identity import (  # noqa: E402
+    create_external_subject as create_external_subject,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    link_part_time_settlement_person as link_part_time_settlement_person,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_candidates as part_time_settlement_candidates,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_records as part_time_settlement_records,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_rows as part_time_settlement_rows,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    reveal_part_time_confirmation as reveal_part_time_confirmation,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    reveal_part_time_identity as reveal_part_time_identity,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    reveal_part_time_remark as reveal_part_time_remark,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    ensure_part_time_approval_cost as ensure_part_time_approval_cost,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    part_time_cost_projection as part_time_cost_projection,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    queue_part_time_approval_cost as queue_part_time_approval_cost,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    recover_part_time_approval_costs as recover_part_time_approval_costs,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    reset_part_time_cost_failures as reset_part_time_cost_failures,
+)
+from .use_cases.part_time_settlement_import import (  # noqa: E402
+    import_part_time_attachment as import_part_time_attachment,
+)
+from .use_cases.part_time_settlement_import import (  # noqa: E402
+    match_part_time_settlement_people as match_part_time_settlement_people,
+)
+from .use_cases.part_time_settlement_import import (  # noqa: E402
+    reset_part_time_import_failures as reset_part_time_import_failures,
+)
+from .use_cases.part_time_settlement_queries import (  # noqa: E402
+    part_time_settlement_detail as part_time_settlement_detail,
+)
+from .use_cases.part_time_settlement_queries import (  # noqa: E402
+    part_time_settlement_lines as part_time_settlement_lines,
+)
+from .use_cases.part_time_settlement_queries import (  # noqa: E402
+    part_time_settlements as part_time_settlements,
+)

@@ -9,7 +9,9 @@ from ..models import FinanceApprovalReadJob, FinanceApprovalRecord
 from .finance_approval_access import actor_for_finance, finance_configs, finance_record_rows
 from .finance_approval_projection import application_out, original_allowed, record_out
 from .finance_payment_targets import (
+    PAYMENT_TARGET_FIELDS,
     finance_payment_projection,
+    finance_payment_target_error,
     finance_payment_totals,
     finance_settlement_projection,
 )
@@ -72,7 +74,11 @@ def _can_retry(actor):
         return False
 
 
-def finance_record_out(record, *, can_retry=False, paid=None, actor=None):
+def finance_record_out(record, *, can_retry=False, paid=None, actor=None, cost=None):
+    if cost is None and record.approval_type == "PROJECT_PAYMENT":
+        from modules.annotation.services import part_time_cost_projection
+
+        cost = part_time_cost_projection([record.pk]).get(record.pk)
     if paid is None:
         from decimal import Decimal
 
@@ -97,7 +103,7 @@ def finance_record_out(record, *, can_retry=False, paid=None, actor=None):
         else None,
         **finance_payment_projection(record, paid),
         **finance_settlement_projection(record, paid, actor=actor),
-        "cost_status": None,
+        "cost_status": cost["status"] if cost else None,
     }
 
 
@@ -166,6 +172,11 @@ def finance_approval_records(
     definitions = settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS
     selected = list(rows.order_by("-pk")[offset : offset + limit])
     totals = finance_payment_totals([row.pk for row in selected])
+    from modules.annotation.services import part_time_cost_projection
+
+    costs = part_time_cost_projection(
+        [row.pk for row in selected if row.approval_type == "PROJECT_PAYMENT"]
+    )
     return {
         "count": rows.count(),
         "summary": summary if access["approval_type"]["read"] == "full" else {},
@@ -176,6 +187,7 @@ def finance_approval_records(
                     row,
                     actor=actor,
                     paid=totals.get(row.pk, 0),
+                    cost=costs.get(row.pk),
                     can_retry=can_retry
                     and row.config_id in readable_configs
                     and row.source_approval_code == definitions.get(row.approval_type),
@@ -236,3 +248,86 @@ def finance_approval_detail(actor, record_id):
         ],
         "jobs": [finance_job_out(job, access=access) for job in row.read_jobs.order_by("-pk")[:20]],
     }
+
+
+def part_time_source_projection(actor, records, *, include_jobs=False):
+    """Batch source projection. Dedicated module read does not grant workspace access."""
+    from modules.annotation.services import part_time_cost_projection
+    from modules.iam.services import (
+        finance_field_access,
+        part_time_settlement_all_allowed,
+    )
+
+    from .finance_approval_access import part_time_settlement_is_finance
+
+    finance = part_time_settlement_is_finance(actor)
+    finance_access = finance_field_access(actor, "finance_approval")
+    access = finance_access
+    if part_time_settlement_all_allowed(actor):
+        access = {
+            key: {"read": "full", "editable": False, "exportable": key == "attachments"}
+            for key in access
+        }
+    totals = finance_payment_totals([row.pk for row in records])
+    costs = part_time_cost_projection([row.pk for row in records])
+    retry = finance and _can_retry(actor)
+    readable_configs = set(finance_configs(actor).values_list("pk", flat=True)) if retry else set()
+    writable_ids = (
+        set(
+            finance_record_rows(actor)
+            .filter(pk__in=[row.pk for row in records])
+            .values_list("pk", flat=True)
+        )
+        if finance
+        else set()
+    )
+    config_validity = {}
+    return [
+        record_out(
+            finance_record_out(
+                row,
+                actor=actor,
+                paid=totals.get(row.pk, 0),
+                cost=costs.get(row.pk),
+                can_retry=retry and row.config_id in readable_configs,
+            ),
+            access,
+        )
+        | {
+            "can_link_payment": row.pk in writable_ids
+            and all(finance_access[key]["read"] == "full" for key in PAYMENT_TARGET_FIELDS)
+            and finance_payment_target_error(row, config_validity=config_validity) is None,
+            "application": application_out(row.application, access),
+            "attachments": _part_time_attachment_projection(row, access),
+            "jobs": [
+                finance_job_out(job, access=access) for job in row.read_jobs.order_by("-pk")[:20]
+            ]
+            if include_jobs
+            else [],
+        }
+        for row in records
+    ]
+
+
+def _part_time_attachment_projection(record, access):
+    if not original_allowed(record, access):
+        return []
+    frozen = record.approved_snapshot
+    manifest = (
+        frozen.get("attachments", [])
+        if frozen.get("completeness", {}).get("attachments")
+        else record.attachments
+    )
+    return [
+        {
+            **_attachment_out(item, record_id=record.pk, index=index),
+            "occurrence_key": item.get("occurrence_key") or f"{record.pk}:attachment:{index + 1}",
+            "ordinal": index + 1,
+            "attachment_index": index,
+            "download_path": (
+                f"/api/v1/annotation-projects/part-time-settlements/{record.pk}/attachments/{index}"
+            ),
+            "field_access": access,
+        }
+        for index, item in enumerate(manifest)
+    ]
