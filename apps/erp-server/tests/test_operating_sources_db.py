@@ -120,7 +120,7 @@ def test_position_cost_identity_separates_companies_and_blocks_unmapped(data, ba
 
 
 @pytest.mark.parametrize(
-    "work_type,stage,expected", [("试标", "TRIAL", "180"), ("标注", "PRODUCTION", "200")]
+    "work_type,stage,expected", [("试标", "TRIAL", "0"), ("标注", "PRODUCTION", "200")]
 )
 def test_unregistered_external_cost_before_quote_is_consistent_in_daily_and_rows(
     data, work_type, stage, expected
@@ -151,7 +151,7 @@ def test_unregistered_external_cost_before_quote_is_consistent_in_daily_and_rows
         business_key="external-before-quote",
         person_key="external-1",
         person_name="外部测试人员",
-        person_type="兼职",
+        person_type="外包",
         work_date=start,
         work_type=work_type,
         attendance_hours=8,
@@ -160,7 +160,7 @@ def test_unregistered_external_cost_before_quote_is_consistent_in_daily_and_rows
     OperatingExternalRate.objects.create(
         project=project,
         updated_by=actor,
-        person_type="兼职",
+        person_type="外包",
         work_stage=stage,
         pricing_method="包时",
         effective_from=start,
@@ -170,7 +170,7 @@ def test_unregistered_external_cost_before_quote_is_consistent_in_daily_and_rows
     OperatingExternalRate.objects.create(
         project=project,
         updated_by=actor,
-        person_type="兼职",
+        person_type="外包",
         work_stage="PRODUCTION" if stage == "TRIAL" else "TRIAL",
         pricing_method="包时",
         effective_from=start,
@@ -190,26 +190,28 @@ def test_unregistered_external_cost_before_quote_is_consistent_in_daily_and_rows
     result = calculate_report(report, include_calculation_rows=True, include_cost_detail=True)
     assert result["output_value"] == "0"
     assert result["total_cost"] == expected
-    assert result["profit"] == "-" + expected
+    assert result["profit"] == ("0" if stage == "TRIAL" else "-200")
     assert result["issues"] == []
     assert result["calculation_detail"]["cost_only"] is True
     detail_row = result["calculation_detail"]["rows"][0]
     assert detail_row["external_rate"] == (None if stage == "TRIAL" else "25")
-    assert detail_row["external_trial_fee"] == ("180" if stage == "TRIAL" else "0")
+    assert detail_row["external_trial_fee"] is None
     if stage == "TRIAL":
         assert detail_row["external_pricing_method"] is None
         assert detail_row["external_cost_quantity"] is None
         assert detail_row["external_rate_date"] is None
         assert result["source_snapshot"]["rates"] == []
-    assert detail_row["cost"] == expected
+    assert detail_row["cost"] == (None if stage == "TRIAL" else expected)
     assert result["calculation_detail"]["position_attendance"] == []
-    assert result["cost_detail"]["rows"][0]["amount"] == expected
-    assert result["cost_detail"]["rows"][0]["trial_cost"] == ("180" if stage == "TRIAL" else "0")
+    assert result["cost_detail"]["rows"][0]["amount"] == (None if stage == "TRIAL" else expected)
+    assert result["cost_detail"]["rows"][0]["trial_cost"] is None
     assert result["daily"][0]["cost"] == expected
     assert all(row["value"] == "0" for row in result["daily"])
 
 
-def test_generic_external_trial_sums_source_amounts_without_hr_rates_or_quantity_columns(data):
+def test_generic_external_trial_ignores_legacy_amounts_across_rows_without_rates_or_quantities(
+    data,
+):
     from types import SimpleNamespace
 
     actor, _, project, config = data
@@ -252,20 +254,20 @@ def test_generic_external_trial_sums_source_amounts_without_hr_rates_or_quantity
     )
     result = calculate_report(report, include_calculation_rows=True, include_cost_detail=True)
     assert result["output_value"] == "0"
-    assert result["total_cost"] == "250"
-    assert result["profit"] == "-250"
+    assert result["total_cost"] == "0"
+    assert result["profit"] == "0"
     assert result["issues"] == []
     assert result["source_snapshot"]["rates"] == []
-    assert result["cost_detail"]["components"]["external_cost"]["value"] == "250"
-    assert result["cost_detail"]["components"]["external_trial_cost"]["value"] == "250"
-    assert result["cost_detail"]["daily"][0]["components"]["external_trial_cost"]["value"] == "250"
-    assert result["daily"][0]["cost"] == "250"
+    assert result["cost_detail"]["components"]["external_cost"]["value"] == "0"
+    assert result["cost_detail"]["components"]["external_trial_cost"]["value"] == "0"
+    assert result["cost_detail"]["daily"][0]["components"]["external_trial_cost"]["value"] == "0"
+    assert result["daily"][0]["cost"] == "0"
     assert all(day["cost"] == "0" for day in result["daily"][1:])
     assert [row["external_trial_fee"] for row in result["calculation_detail"]["rows"]] == [
-        "180.1",
-        "69.9",
+        None,
+        None,
     ]
-    assert [row["cost"] for row in result["calculation_detail"]["rows"]] == ["180.1", "69.9"]
+    assert [row["cost"] for row in result["calculation_detail"]["rows"]] == [None, None]
 
 
 @pytest.fixture
@@ -330,6 +332,37 @@ def add_week_detail(data, day):
     )
 
 
+def test_shared_training_day_is_charged_to_projects_by_their_actual_hours(data):
+    actor, company, first, first_config = data
+    second = Project.objects.create(
+        project_code="training-2",
+        project_name="Training 2",
+        customer=first.customer,
+        status=first.status,
+        pm=first.pm,
+        project_origin=first.project_origin,
+        is_legacy=False,
+    )
+    second_config = ProjectOutputConfiguration.objects.create(
+        project=second, updated_by=actor, logical_source_id="training-2", source_status="CONFIGURED"
+    )
+    start = date(2026, 10, 16)
+    totals = []
+    for project, config, hours in [(first, first_config, 3), (second, second_config, 5)]:
+        fact = add_week_detail((actor, company, project, config), start)
+        fact.work_type = "培训"
+        fact.attendance_hours = hours
+        fact.save(update_fields=["work_type", "attendance_hours"])
+        report = OperatingWeeklyReport(project=project, week_start=start)
+        result = calculate_report(report, include_cost_detail=True, include_calculation_rows=True)
+        assert result["cost_complete"]
+        line = result["cost_detail"]["rows"][0]
+        assert line["amount"] == str(hours * 10) and line["cost_month"] is None
+        assert result["calculation_detail"]["rows"][0]["cost"] == line["amount"]
+        totals.append(Decimal(result["total_cost"]))
+    assert totals == [30, 50]
+
+
 def test_source_writes_require_permission_and_optimistic_version(data):
     actor, _, project, _ = data
     denied = User.objects.create_user(username="sources-denied")
@@ -378,7 +411,8 @@ def test_calendar_is_explicit_and_rejects_unprivileged_user(data):
     assert result["missing_days"] == [date(2026, 10, 24)]
 
 
-def test_true_external_sources_compute_without_reusing_summary_or_old_source(data):
+@pytest.mark.parametrize("work_type", ["标注", "有产值质检"])
+def test_true_external_sources_compute_without_reusing_summary_or_old_source(data, work_type):
     actor, company, project, config = data
     start = date(2026, 10, 16)
     end = start + timedelta(days=6)
@@ -417,13 +451,13 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         person_name="甲",
         person_type="EXTERNAL",
         work_date=start,
-        work_type="标注",
+        work_type=work_type,
         attendance_hours=8,
         settlement_hours=8,
         output_quantity=1000,
         effective_quantity=999,
         trial_cost=50,
-        raw_fields={"质检通过量": "1000", "外部人员类型": "兼职"},
+        raw_fields={"质检通过量": "1000", "外部人员类型": "外包"},
         missing_columns=["优秀绩效", "返修量"],
     )
     ProjectOutputFact.objects.create(source_record_key="1", **common)
@@ -433,7 +467,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     save_external_rate(
         actor,
         project.pk,
-        person_type="兼职",
+        person_type="外包",
         pricing_method="计件",
         effective_from=start,
         unit_rate="0.4",
@@ -465,11 +499,11 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert parameters["approved_quote"]["pricing_method"] == "计件"
     assert parameters["approved_quote"]["unit_price"] == Decimal("1.06")
     assert result["output_value"] == "1000"
-    assert result["total_cost"] == "480"
-    assert result["profit"] == "520"
+    assert result["total_cost"] == "430"
+    assert result["profit"] == "570"
     assert result["automatic_quantity"] == "1000"
     assert result["cost_complete"] is True
-    assert sum(Decimal(row["cost"]) for row in result["daily"]) == 480
+    assert sum(Decimal(row["cost"]) for row in result["daily"]) == 430
     assert len(result["source_snapshot"]["facts"]) == 1
     from modules.annotation.models import AcceptanceBatch
 

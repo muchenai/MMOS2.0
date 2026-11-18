@@ -22,6 +22,7 @@ from modules.payroll.services import resolve_position_cost
 
 from ..output_trial_scope import trial_output_filter
 from ..output_type_rejections import TYPE_REJECTION_CODES
+from .approved_settlement import OperatingPayments
 
 
 class ReportSourceReads:
@@ -31,6 +32,9 @@ class ReportSourceReads:
         ids = {report.project_id for report in reports}
         weeks = {report.week_start for report in reports}
         self.business_date = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
+        self.payments = OperatingPayments(
+            ids, [(week, min(week + timedelta(days=6), self.business_date)) for week in weeks]
+        )
         self.configs = {
             row.project_id: row
             for row in ProjectOutputConfiguration.objects.filter(project_id__in=ids)

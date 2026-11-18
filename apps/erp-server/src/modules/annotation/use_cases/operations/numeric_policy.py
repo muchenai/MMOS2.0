@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
-BASELINE = "MMOS1.0-WEEKLY-20261030-V9"
+BASELINE = "MMOS1.0-WEEKLY-20261118-V10"
 ZERO_FIELDS = frozenset(
     {
         "attendance_hours",

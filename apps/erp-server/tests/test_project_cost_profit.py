@@ -82,7 +82,7 @@ def costs(settings):
     )
     OperatingExternalRate.objects.create(
         project=project,
-        person_type="兼职",
+        person_type="外包",
         pricing_method="包时",
         effective_from=start,
         unit_rate=Decimal("4"),
@@ -115,7 +115,7 @@ def costs(settings):
             attendance_hours=8,
             settlement_hours=8,
             trial_cost=0 if key == "in" else 50,
-            raw_fields={"外部人员类型": "兼职"} if kind == "EXTERNAL" else {},
+            raw_fields={"外部人员类型": "外包"} if kind == "EXTERNAL" else {},
         )
     for offset in range(7):
         CompanyCalendarDay.objects.create(
@@ -148,17 +148,17 @@ def query(costs, **kwargs):
     return project_cost_profit(costs[0], costs[2].pk, **kwargs)
 
 
-def test_all_project_period_reuses_costs_without_double_counting_trial(costs):
+def test_all_project_period_reuses_costs_without_legacy_trial_fees(costs):
     result = query(costs)
     assert result["scope"] == "all"
     assert result["date_from"] == date(2026, 10, 16)
     assert result["date_to"] == date(2026, 10, 22)
     assert result["totals"]["value"]["value"] == "160"
-    assert result["totals"]["cost"]["value"] == "312"
-    assert result["totals"]["profit"]["value"] == "-152"
+    assert result["totals"]["cost"]["value"] == "262"
+    assert result["totals"]["profit"]["value"] == "-102"
     assert result["components"]["internal_cost"]["value"] == "200"
-    assert result["components"]["external_cost"]["value"] == "82"
-    assert result["components"]["external_trial_cost"]["value"] == "50"
+    assert result["components"]["external_cost"]["value"] == "32"
+    assert result["components"]["external_trial_cost"]["value"] == "0"
     assert result["components"]["subsidy"]["value"] == "20"
     assert result["components"]["extra_cost"]["value"] == "10"
     assert result["row_count"] == 2
@@ -172,7 +172,7 @@ def test_all_project_period_reuses_costs_without_double_counting_trial(costs):
 def test_custom_day_uses_real_daily_cost_and_existing_weekly_allocation(costs):
     result = query(costs, date_from=date(2026, 10, 16), date_to=date(2026, 10, 16))
     assert result["totals"]["value"]["value"] == "32"
-    assert result["totals"]["cost"]["value"] == "288"
+    assert result["totals"]["cost"]["value"] == "238"
     assert result["components"]["internal_cost"]["value"] == "200"
     assert result["components"]["subsidy"]["value"] == "4"
     assert result["components"]["extra_cost"]["value"] == "2"
@@ -185,8 +185,8 @@ def test_blank_manual_charges_are_zero_without_hiding_attendance(costs):
     report.save()
     result = query(costs)
     assert result["components"]["internal_cost"]["value"] == "200"
-    assert result["totals"]["cost"]["value"] == "292"
-    assert result["totals"]["profit"]["value"] == "-132"
+    assert result["totals"]["cost"]["value"] == "242"
+    assert result["totals"]["profit"]["value"] == "-82"
 
 
 def test_pending_or_changed_source_does_not_mix_old_totals_with_new_lines(costs):
@@ -248,7 +248,7 @@ def test_all_period_is_not_truncated_to_one_year_and_ignores_other_project(costs
     result = query(costs)
     assert result["date_from"] == date(2024, 1, 1)
     assert result["totals"]["value"]["value"] == "160"
-    assert result["totals"]["cost"]["value"] == "312"
+    assert result["totals"]["cost"]["value"] == "262"
     assert result["missing_week_count"] == 0
 
 
@@ -263,7 +263,7 @@ def test_scoped_reader_cannot_see_person_costs_or_other_project(costs, settings)
     result = query(costs)
     assert not result["can_view_details"]
     assert result["rows"] == []
-    assert result["totals"]["cost"]["value"] == "312"
+    assert result["totals"]["cost"]["value"] == "262"
     _, other = create_ready_actor(settings, suffix="cost-other")
     project.pm = other
     project.save()
@@ -309,7 +309,7 @@ def test_summary_old_sources_and_other_projects_are_not_added_to_person_cost(cos
     result = query(costs, offset=1, limit=1)
     assert result["row_count"] == 2
     assert len(result["rows"]) == 1
-    assert result["totals"]["cost"]["value"] == "312"
+    assert result["totals"]["cost"]["value"] == "262"
 
 
 def test_no_data_returns_unknown_not_zero_and_does_not_write(costs):
@@ -349,7 +349,7 @@ def test_route_contract_validates_complete_cost_projection(costs):
 
     response = TestClient(router).get(f"/projects/{costs[2].pk}/cost-profit", auth=costs[0])
     assert response.status_code == 200
-    assert response.json()["totals"]["cost"]["value"] == "312"
+    assert response.json()["totals"]["cost"]["value"] == "262"
 
 
 def test_partial_week_unknown_person_kind_never_becomes_zero_category_cost(costs):
@@ -398,9 +398,9 @@ def test_lifetime_first_partial_week_does_not_require_pre_project_sync(costs):
     ProjectOutputSyncJob.objects.filter(project=project).update(date_from=day, date_to=day)
     result = query(costs)
     assert result["date_from"] == day
-    assert result["totals"]["cost"]["value"] == "282"
+    assert result["totals"]["cost"]["value"] == "232"
     assert result["totals"]["value"]["value"] == "160"
-    assert result["totals"]["profit"]["value"] == "-122"
+    assert result["totals"]["profit"]["value"] == "-72"
     assert "incomplete:output_date_coverage" not in [i["code"] for i in result["issues"]]
 
 
@@ -411,9 +411,9 @@ def test_days_without_output_or_sync_do_not_block_actual_output_totals(costs, si
     ProjectOutputFact.objects.filter(project=costs[2]).update(work_date=day)
     ProjectOutputSyncJob.objects.filter(project=costs[2]).update(date_from=day, date_to=day)
     result = query(costs, date_from=day if single_day else date(2026, 10, 16), date_to=day)
-    assert result["totals"]["cost"]["value"] == "282"
+    assert result["totals"]["cost"]["value"] == "232"
     assert result["totals"]["value"]["value"] == "160"
-    assert result["totals"]["profit"]["value"] == "-122"
+    assert result["totals"]["profit"]["value"] == "-72"
     assert "incomplete:output_date_coverage" not in [i["code"] for i in result["issues"]]
 
 

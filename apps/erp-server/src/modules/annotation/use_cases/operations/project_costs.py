@@ -1,7 +1,7 @@
 """Scoped project lifetime cost projection; no writes or external source reads."""
 
 from copy import copy
-from datetime import timedelta
+from datetime import date, timedelta
 from fractions import Fraction
 
 from django.db.models import Max, Min
@@ -20,7 +20,11 @@ from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
 from .access import require_project
 from .amount_projection import project_cost_projection
-from .approved_settlement import approved_settlement_projection
+from .approved_settlement import (
+    approved_settlement_projection,
+    dated_project_payments,
+    pending_payment_days,
+)
 from .cost_detail import COMPONENTS
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
@@ -108,9 +112,22 @@ def _range(project, date_from, date_to):
     reports = OperatingWeeklyReport.objects.filter(
         project=project, week_start__lte=today
     ).aggregate(lo=Min("week_start"), hi=Max("week_start"))
+    payments = (
+        dated_project_payments()
+        .filter(project=project, cost_date__lte=today)
+        .aggregate(lo=Min("cost_date"), hi=Max("cost_date"))
+    )
+    pending = [day for _, day in pending_payment_days([project.pk], date(1970, 1, 1), today)]
     starts = [
         day
-        for day in (project.started_on, facts["lo"], jobs["lo"], reports["lo"])
+        for day in (
+            project.started_on,
+            facts["lo"],
+            jobs["lo"],
+            reports["lo"],
+            payments["lo"],
+            min(pending, default=None),
+        )
         if day and day <= today
     ]
     if not starts:
@@ -121,6 +138,8 @@ def _range(project, date_from, date_to):
             project.ended_on,
             facts["hi"],
             jobs["hi"],
+            payments["hi"],
+            max(pending, default=None),
             reports["hi"] + timedelta(days=6) if reports["hi"] else None,
         )
         if day
