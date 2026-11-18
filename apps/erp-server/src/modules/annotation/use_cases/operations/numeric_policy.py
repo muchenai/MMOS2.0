@@ -8,7 +8,6 @@ ZERO_FIELDS = frozenset(
     {
         "attendance_hours",
         "settlement_hours",
-        "effective_quantity",
         "qc_passed_quantity",
         "output_quantity",
         "target_quantity",
@@ -24,6 +23,12 @@ ZERO_FIELDS = frozenset(
 @dataclass(frozen=True)
 class MissingSourceColumn:
     name: str
+
+
+def needs_piecework_review(result):
+    return result.get("quantity_unit") == "件" and not (result.get("source_snapshot") or {}).get(
+        "piecework_quantity_source"
+    )
 
 
 def blank_zero(value, name):

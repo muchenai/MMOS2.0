@@ -30,6 +30,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
+from ..output_effective_quantity import apply_effective_quantities
 from ..output_person_types import (
     classify_output_person,
     external_billing_category,
@@ -62,8 +63,13 @@ SOURCE_NUMERIC_COLUMNS = {
 
 
 def _fact_number(fact, name):
-    if SOURCE_NUMERIC_COLUMNS[name] in getattr(fact, "missing_columns", []):
+    column = SOURCE_NUMERIC_COLUMNS[name]
+    if column in getattr(fact, "missing_columns", []):
         return MissingSourceColumn(name)
+    if name == "effective_quantity":
+        # The typed fact can contain an acceptance-dependent fallback. Only
+        # captured source evidence is a billable quantity, including zero.
+        return _decimal(source_field_value(fact, column))
     return getattr(fact, name, None)
 
 
@@ -204,6 +210,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
     settlement_costs = payments.costs_for(project.pk, start, cutoff)
     issues = []
     quote, price_issues = _quote(project, source_reads)
+    piecework = quote is not None and quote.pricing_method == PricingMethod.PIECEWORK
     if (not config and not settlement_costs) or (config and config.source_status != "CONFIGURED"):
         issues.append("missing:configured_output_source")
     facts = (
@@ -227,9 +234,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         if config
         else []
     )
-    from ..output_effective_quantity import apply_effective_quantities
-
-    apply_effective_quantities(facts, scope=getattr(source_reads, "output_acceptance_scope", None))
+    if not piecework:
+        apply_effective_quantities(
+            facts, scope=getattr(source_reads, "output_acceptance_scope", None)
+        )
     from ..output_type_rejections import (
         TYPE_REJECTION_CODES,
         TYPE_REJECTION_STALE,
@@ -418,7 +426,9 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
                 output_quantity=_fact_number(fact, "output_quantity"),
-                effective_quantity=_fact_number(fact, "effective_quantity"),
+                effective_quantity=_fact_number(fact, "effective_quantity")
+                if piecework
+                else fact.effective_quantity,
                 qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
@@ -481,10 +491,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "business_effective_quantities": [
             [
                 fact.pk,
-                str(fact.effective_quantity) if fact.effective_quantity is not None else None,
-                getattr(fact, "_effective_quantity_basis", ""),
+                str(row.effective_quantity) if row.effective_quantity is not None else None,
+                "SOURCE_COLUMN" if piecework else getattr(fact, "_effective_quantity_basis", ""),
             ]
-            for fact in facts
+            for fact, row in zip(facts, inputs, strict=True)
         ],
         "jobs": [[job.pk, job.version, job.status, job.error_count] for job in jobs],
         "roles": roles,
@@ -496,6 +506,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "calendar_company_id": calendar_company_id,
         "cutoff": str(cutoff),
     }
+    if piecework:
+        snapshot["piecework_quantity_source"] = "有效产出量"
     classifications = {
         str(fact.pk): fact.person_type_snapshot
         for fact in facts

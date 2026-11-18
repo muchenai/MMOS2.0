@@ -168,7 +168,7 @@ def _fraction(value, exact=None):
 
 
 def _entry(report, period):
-    from .numeric_policy import BASELINE
+    from .numeric_policy import BASELINE, needs_piecework_review
 
     result = report.result
     state = (
@@ -180,7 +180,11 @@ def _entry(report, period):
         if report.calculation_status == "FAILED"
         else "pending"
     )
-    if report.pk and result.get("baseline_version") != BASELINE and state == "success":
+    if (
+        report.pk
+        and state == "success"
+        and (result.get("baseline_version") != BASELINE or needs_piecework_review(result))
+    ):
         state = "pending"
     entry = {
         "project_id": report.project_id,
